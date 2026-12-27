@@ -106,6 +106,7 @@ func _init() -> void:
 	neck = Vector3(0.012, 0.300, 0)
 	toe = 0.170
 	heel = 0.088
+	sole = Vector3(0.202, 0.108, 0.040)
 	gait = 1.9
 	longer = LONGER
 	eye_at = Vector3(0.0794, 0.1276, 0.0368)
@@ -571,6 +572,18 @@ func _stomper(kit: Facet, limb: int) -> void:
 	kit.paint(ZIP, 0.2)
 	kit.on(below, _spot(way, 0.094, 0.126), Vector3(0, -deg_to_rad(way), -PI / 2))
 	_block(kit, Vector3(0.024, 0.010, 0.032), 0.80)
+
+
+# With what's stuffed into it.
+func _footwear(kit: Facet, limb: int) -> void:
+	_stomper(kit, limb)
+	var rings := rows(kit, limb + 2, [
+		Vector4(0.040, 0.096, 0.094, 0.094), Vector4(0.066, 0.120, 0.118, 0.116), Vector4(0.096, 0.114, 0.116, 0.112), Vector4(0.116, 0.084, 0.088, 0.084),
+	], 8, PI / 8)
+	for i: int in range(1, 3):
+		_crumple(rings[i], i, 0.006)
+	kit.paint(CLOTH)
+	kit.skin(rings, true, false, [CLOTH, CREASE, CLOTH])
 
 
 # The arm he was given to pass for a man, in leather down to the wrist.

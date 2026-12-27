@@ -46,6 +46,9 @@ var around := []
 var bare := false
 # Decoration so small that it's left away on somebody at play size, where it would only be specks. Bros only.
 var petty := false
+# Bones whose parts are drawn on another one for now: [that bone, how to get there]. A copy may be a lot bigger, so it has
+# all of its decoration.
+var moves := {}
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -98,6 +101,13 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		ride_a = bone
 		ride_b = bone
 		ride_c = bone
+	if moves:
+		a = _moved(ride_a) * a
+		b = _moved(ride_b) * b
+		c = _moved(ride_c) * c
+		ride_a = _host(ride_a)
+		ride_b = _host(ride_b)
+		ride_c = _host(ride_c)
 	# 0 always shows, 1 only while its joint holds and 2 only once that is cut. A joint goes by the
 	# number of the piece farther from the hips, which is always the higher one.
 	var spans := 2.0 + 64.0 * _joint if _raw else 0.0
@@ -109,7 +119,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		spans += 32.0
 	elif ink in pale:
 		spans += 40.0
-	if petty:
+	if petty and not moves:
 		spans += 8.0
 	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
@@ -129,6 +139,14 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		_lit.append(lit)
 		_middle.append_array([middle.r8, middle.g8, middle.b8, int(gloom * 255.0)])
 		_shade.append_array([shade.r8, shade.g8, shade.b8, chance])
+
+
+func _host(rider: int) -> int:
+	return moves[rider][0] if moves.has(rider) else rider
+
+
+func _moved(rider: int) -> Transform3D:
+	return moves[rider][1] if moves.has(rider) else Transform3D.IDENTITY
 
 
 func _piece(rider: int) -> int:

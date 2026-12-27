@@ -60,6 +60,7 @@ func _init() -> void:
 	hip = 0.112
 	toe = 0.176
 	heel = 0.094
+	sole = Vector3(0.188, 0.101, 0.150)
 	loin = 0.065
 	trunk = 0.150
 	neck = Vector3(0, 0.295, 0)
@@ -241,16 +242,23 @@ func _leg_plates(kit: Facet, far: int) -> void:
 		Vector4(0.046, 0.078, 0.068, 0.066), Vector4(0.090, 0.110, 0.098, 0.096),
 		Vector4(0.200, 0.098, 0.098, 0.088), Vector4(0.308, 0.070, 0.076, 0.068),
 	], 8, PI / 8))
-	# The plate down his shin has an edge in the middle: (forward, along) there, and then (forward, along, sideways) beside it.
-	kit.paint(GLEAM)
-	var edge := [Vector3(0.1250, 0.082, 0), Vector3(0.1115, 0.200, 0), Vector3(0.0815, 0.314, 0)]
-	var rim := [Vector3(0.1035, 0.090, 0.0380), Vector3(0.0925, 0.200, 0.0345), Vector3(0.0665, 0.308, 0.0260)]
-	var over := Vector3(1, 1, -1)
-	for i: int in 2:
-		kit.quad(rim[i] * over, rim[i + 1] * over, edge[i + 1], edge[i])
-		kit.quad(edge[i], edge[i + 1], rim[i + 1], rim[i])
-	kit.facet(edge[0], rim[0], rim[0] * over)
+	_ridge(kit, [Vector3(0.1250, 0.082, 0), Vector3(0.1115, 0.200, 0), Vector3(0.0815, 0.314, 0)],
+		[Vector3(0.1035, 0.090, 0.0380), Vector3(0.0925, 0.200, 0.0345), Vector3(0.0665, 0.308, 0.0260)])
 	_disc(kit, leg + 1, Vector3(0.056, 0, -0.014), Vector3(0, 0.6, -PI / 2), 0.052, 0.034)
+	_steel_foot(kit, leg)
+
+
+# The plate down his shin has an edge in the middle: (forward, along) there, and then (forward, along, sideways) beside it.
+func _ridge(kit: Facet, line: Array[Vector3], rim: Array[Vector3]) -> void:
+	kit.paint(GLEAM)
+	var over := Vector3(1, 1, -1)
+	for i: int in line.size() - 1:
+		kit.quad(rim[i] * over, rim[i + 1] * over, line[i + 1], line[i])
+		kit.quad(line[i], line[i + 1], rim[i + 1], rim[i])
+	kit.facet(line[0], rim[0], rim[0] * over)
+
+
+func _steel_foot(kit: Facet, leg: int) -> void:
 	kit.on(leg + 3)
 	kit.paint(JOINT)
 	kit.skin([_tread(kit, -0.075, 0.176, 0.094, 0.076), _tread(kit, -0.052, 0.188, 0.101, 0.084)], true, false)
@@ -259,6 +267,19 @@ func _leg_plates(kit: Facet, far: int) -> void:
 	kit.around = []
 	kit.paint(STEEL)
 	kit.skin([_tread(kit, 0.006, 0.128, 0.090, 0.075), _tread(kit, 0.046, 0.076, 0.078, 0.066)], false)
+
+
+# With the lower half of the shell on his shin.
+func _footwear(kit: Facet, limb: int) -> void:
+	_steel_foot(kit, limb)
+	kit.paint(JOINT)
+	kit.skin(rows(kit, limb + 2, [Vector4(0.262, 0.054, 0.058, 0.054), Vector4(shin - 0.004, 0.056, 0.060, 0.054)], 8, PI / 8), false, false)
+	kit.skin(rows(kit, limb + 2, [Vector4(0.150, 0.066, 0.066, 0.058), Vector4(0.176, 0.092, 0.091, 0.082)], 8, PI / 8), true, false)
+	kit.paint(STEEL)
+	kit.skin(rows(kit, limb + 2, [
+		Vector4(0.166, 0.106, 0.104, 0.095), Vector4(0.208, 0.098, 0.098, 0.088), Vector4(0.276, 0.076, 0.081, 0.073),
+	], 8, PI / 8), true, true, [GLEAM, STEEL])
+	_ridge(kit, [Vector3(0.1280, 0.160, 0), Vector3(0.0950, 0.282, 0)], [Vector3(0.1010, 0.168, 0.0370), Vector3(0.0720, 0.274, 0.0290)])
 
 
 # Where his sword goes when the shift is over: a dark case on the thigh, with a steel mouth.

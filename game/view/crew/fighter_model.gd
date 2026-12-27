@@ -1037,7 +1037,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	# What burns white is what hits you, for as long as it can.
 	var fist := 1.0 if punching and not harmless else WARM * _balled * _balled
 	var boots := 1.0 if act == Act.BOOTS and not harmless else WARM * _soled * _soled
-	var heat := Vector2(-3.0, boots) if _soled > _balled else Vector2(Physique.MITT, maxf(fist, _hailed * hum))
+	var heat := Vector2(-4.0 if bro >= 0 else -3.0, boots) if _soled > _balled else Vector2(Physique.MITT, maxf(fist, _hailed * hum))
 	if not _head:
 		_glow(heat)
 	# Whoever tumbles through the air would keep covering the gun.

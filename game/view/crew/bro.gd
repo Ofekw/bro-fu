@@ -57,6 +57,9 @@ var scowl := 0.0
 var drowsy := 0.0
 # How far he lies on his back, for whatever he wears.
 var laid := 0.0
+# How far his sole reaches forward and back from the ankle, and how far down his shin the part of it that goes with the boot
+# begins.
+var sole := Vector3(0.12, 0.055, 0.12)
 # How far the open palm is turned from straight ahead to the camera.
 var shown := 0.0
 # How open his sword hand is. Only one that has lost its sword can be.
@@ -145,6 +148,23 @@ func pieces() -> PackedInt32Array:
 
 
 # --- What they're made of ------------------------------------------------------------------------
+
+
+# Whoever jumps on a head does it in what he always wears, only three times as big. It gets equally long and high on everybody.
+func _boot(kit: Facet, bone: int, _gap: Array) -> void:
+	var limb := THIGH + 4 * (bone - BOOT)
+	var by := (HEEL + CAP) / (sole.x + sole.y)
+	var tall := (SHAFT + 0.05) / (ankle + shin - sole.z)
+	var foot := Transform3D(Basis.from_scale(Vector3(by, tall, by)), Vector3(sole.y * by - HEEL, ankle * tall, 0))
+	kit.moves = {limb + 3: [bone, foot], limb + 2: [bone, foot * Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0, shin, 0))]}
+	kit.grain = 0.05
+	_footwear(kit, limb)
+	kit.moves = {}
+
+
+# What he wears on that leg from the calf down.
+func _footwear(_kit: Facet, _limb: int) -> void:
+	pass
 
 
 # The other half of an outline is the mirror image of the one on the camera's side, which goes from front to back.

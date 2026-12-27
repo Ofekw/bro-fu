@@ -113,6 +113,7 @@ func _init() -> void:
 	hip = 0.054
 	toe = 0.112
 	heel = 0.052
+	sole = Vector3(0.116, 0.055, 0.236)
 	neck.y = 0.284
 	head_size = 0.88
 	shoulder = Vector3(0, 0.135, 0.112)
@@ -388,6 +389,13 @@ func _buckled(kit: Facet, limb: int) -> void:
 	kit.on(limb + 3, Vector3(0.050, 0.024, 0.032 * out), Vector3(0, -0.95 * out, 0.4))
 	kit.box(Vector3(0.009, 0.022, 0.020))
 	kit.bare = false
+
+
+func _footwear(kit: Facet, limb: int) -> void:
+	_buckled(kit, limb)
+	# A bit of the trousers, stuffed in at the top.
+	kit.paint(LEATHER)
+	kit.skin(rows(kit, limb + 2, [Vector4(0.236, 0.034, 0.038, 0.034), Vector4(0.268, 0.040, 0.044, 0.039)], 8, PI / 8), true, false)
 
 
 # A small head on a very long neck, everything on it combed and nothing on it moved.

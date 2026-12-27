@@ -134,6 +134,7 @@ func _init() -> void:
 	hip = 0.068
 	toe = 0.150
 	heel = 0.084
+	sole = Vector3(0.160, 0.092, 0.150)
 	shoulder = SHOULDER
 	arm = 0.250
 	fore = 0.230
@@ -278,6 +279,21 @@ func _army_boot(kit: Facet, bone: int) -> void:
 		[Vector2(-0.022, 0), Vector2(-0.026, 0.044), Vector2(-0.066, 0.046), Vector2(-0.088, 0.026), Vector2(-0.092, 0)],
 	]:
 		kit.skin([kit.outline(-ankle, _mirrored(part_of_it)), kit.outline(-0.040, _mirrored(part_of_it))], true, false)
+
+
+# With the end of the trouser leg bulging over the top.
+func _footwear(kit: Facet, limb: int) -> void:
+	_army_boot(kit, limb)
+	var rings := rows(kit, limb + 2, [
+		Vector4(0.150, 0.066, 0.074, 0.068), Vector4(0.164, 0.074, 0.082, 0.076), Vector4(0.186, 0.072, 0.080, 0.074), Vector4(0.200, 0.052, 0.058, 0.054),
+	], 7, 0.2)
+	for i: int in 3:
+		var sides := []
+		for k: int in 7:
+			sides.append(WOODLAND[SPOTS[SPOTS.size() - 3 + i][k]])
+		kit.around = sides
+		kit.skin([rings[i], rings[i + 1]], i == 0, false)
+	kit.around = []
 
 
 # Two cuts through a joint where one would do. They meet where it folds and are this far from the middle in front, so that

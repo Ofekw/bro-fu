@@ -36,7 +36,8 @@ uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 // somebody undead.
 uniform float cold = 0.0;
 uniform float dead = 0.0;
-// Something glowing hot: the bone it's on, -2 for all of them or -3 for both boots, and how hot.
+// Something glowing hot: the bone it's on, -2 for all of them, -3 for both boots or -4 for no more than their soles, and
+// how hot.
 uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can hit
 // them. While the open hands hold on to something ("grabs") they come forward too.
@@ -86,6 +87,7 @@ varying flat float edging;
 varying flat float outer;
 varying flat float coarse;
 varying flat float hot;
+varying float lofty;
 varying flat float big;
 
 void vertex() {
@@ -109,8 +111,11 @@ void vertex() {
 	edging = step(3.5, kind);
 	kind -= 4.0 * edging;
 	hot = heat.y;
+	// How high it is on a boot of which only the sole glows. Every facet has its own idea of where that ends.
+	lofty = 0.0;
 	if (heat.x < -2.5) {
 		hot *= step(abs(UV.x - 42.5), 0.6);
+		lofty = heat.x < -3.5 ? max(p.y + 0.09 * (CUSTOM1.a - 0.5), 0.002) : 0.0;
 	} else if (heat.x > -1.5) {
 		hot *= step(abs(UV.x - heat.x), 0.5);
 	}
@@ -194,7 +199,16 @@ void fragment() {
 	tone = mix(tone, dot(tone, vec3(0.30, 0.59, 0.11)) * vec3(0.84, 0.96, 0.98) + vec3(0.02, 0.05, 0.06), dead);
 	tone = mix(tone, gore_ink * (0.62 + 0.45 * lit.y), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
-	tone = mix(tone, mix(mix(COLOR.rgb, halo_ink, 0.5), vec3(1.0, 1.0, 0.92), mix(0.80, 1.0, lit.y)), hot);
+	// White, then a stretch in the player's colour, and then it's the boot he always wears.
+	vec3 blaze = mix(mix(COLOR.rgb, halo_ink, 0.5), vec3(1.0, 1.0, 0.92), mix(0.80, 1.0, lit.y));
+	if (lofty > 0.0) {
+		// A sole takes on his colour while he winds up, and burns white as soon as it can hit somebody.
+		float above = step(0.115, lofty);
+		float full = smoothstep(0.5, 0.9, hot);
+		tone = mix(tone, mix(halo_ink, blaze, (1.0 - above) * full), mix(min(1.0, hot * 1.9), 0.7 * full, above) * step(lofty, 0.21));
+	} else {
+		tone = mix(tone, blaze, hot);
+	}
 	tone = mix(tone, wash.rgb, wash.a);
 	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);
