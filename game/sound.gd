@@ -114,9 +114,10 @@ const MIX := {
 	&"parry": [&"duel", -7.0, 0.0],
 	# Nobody dies of a fist or a pair of boots, so these are a hollow head and a horn with a bulb. They do cost somebody
 	# their sword, so everything makes room for them the way it does for a blade. Then somebody lands on their backside and
-	# gets up again.
+	# gets up again, or the horn gets its shape back.
 	&"sock": [&"duel", -3.0, 0.03],
 	&"boop": [&"duel", -5.0, 0.03],
+	&"boop_up": [&"duel", -12.0, 0.02],
 	&"flop": [&"silly", -14.0, 0.04],
 	&"up": [&"silly", -12.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
@@ -358,9 +359,10 @@ const THUD_DB := -3.0
 const TURN_DB := -6.0
 # A dive is a warning, so only those hear it who have somebody coming down on them, or this close beside them.
 const UNDER := 80.0
-# Somebody who's down shakes their head this long before they're up. A sword that's called doesn't answer more often than
-# this.
+# Somebody who's down shakes their head this long before they're up, and somebody who's flat pops up in this little time. A
+# sword that's called doesn't answer more often than this.
 const WAKE := 0.3
+const SPRINGS_BACK := 0.08
 const ANSWER_GAP := 0.8
 # Who has got which power-up matters more than the fight around it, for this long. The one it pushes out drops after that.
 const NEWS := 0.7
@@ -558,6 +560,9 @@ const SCALE := [1.0, 1.122, 1.26, 1.498, 1.682]
 const FIRST_STEP := [0, 3, -3, 5]
 const TICK := 1.0 / 60
 
+# A fist sends somebody flying until they sit on their backside, and boots leave them flat.
+enum Down { FLIES, SITS, FLAT }
+
 
 ## A cue waiting for its moment, at a point on the screen.
 class Cue:
@@ -615,8 +620,8 @@ var _now := 0.0
 var _safe: Dictionary[AudioStreamPlayer2D, float] = {}
 # What goes on once they breathe again, and how loud it was.
 var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
-# Who's down, and whether they've landed on their backside yet. When everyone's sword last answered.
-var _down: Dictionary[int, bool] = {}
+# Who's down, and how. When everyone's sword last answered.
+var _down: Dictionary[int, Down] = {}
 var _answered: Dictionary[int, float] = {}
 # How much longer the next big rock or stick of dynamite shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
@@ -1325,13 +1330,14 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_make_way()
 			_soon(&"sock", at)
 			if not _soft:
-				_down[target] = false
-		# The horn gets its shape back at the same time as they do.
+				_down[target] = Down.FLIES
 		&"boop":
 			_make_way()
 			_soon(kind, at)
-		&"land" when _down.get(actor, true) == false:
-			_down[actor] = true
+			if not _soft:
+				_down[target] = Down.FLAT
+		&"land" when _down.get(actor) == Down.FLIES:
+			_down[actor] = Down.SITS
 			_soon(&"flop", at)
 		# Whoever comes down in a pit, everybody should look there.
 		&"tumble":
@@ -1485,15 +1491,16 @@ func _thaw() -> void:
 	_frozen.clear()
 
 
-# Everybody should hear that whoever was punched gets up again.
+# Everybody should hear that whoever was down gets up again.
 func _get_up() -> void:
 	for id: int in _down.keys():
 		var body := _fighter(id)
-		if body.hp > 0 and body.daze > WAKE:
+		var flat := _down[id] == Down.FLAT
+		if body.hp > 0 and body.daze > (SPRINGS_BACK if flat else WAKE):
 			continue
 		_down.erase(id)
 		if body.hp > 0 and _series.phase == Series.Phase.PLAY:
-			play(&"up", _spot(body.center()))
+			play(&"boop_up" if flat else &"up", _spot(body.center()))
 
 
 # What somebody's bro says to something, or nothing if they're no bro or he hasn't found his voice.

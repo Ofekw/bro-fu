@@ -942,8 +942,9 @@ func _cuts() -> void:
 	duel.ears.free()
 
 
-# Whoever is punched can be heard to get up again, and the horn does that for boots. If they've still got their sword, it only
-# drops, because one that whirls away has been cut out of a hand. Nothing about it sounds like a kill.
+# Whoever is punched can be heard to get up again, and so can whoever is jumped on, as the picture pops them up, however long
+# they're flat. If they've still got their sword, it only drops, because one that whirls away has been cut out of a hand.
+# Nothing about it sounds like a kill.
 func _boops() -> void:
 	for case: int in 4:
 		var boots := case % 2 == 1
@@ -964,13 +965,15 @@ func _boops() -> void:
 		while rival.daze <= 0.0 and ears.now < 90:
 			duel.run(1)
 		var down := ears.now
+		if boots and armed:
+			rival.daze += 0.2 # As from high up on a rock.
 		while rival.daze > 0.0 and ears.now < 200:
 			duel.run(1)
-		var up := ears.when(&"up")
-		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != int(not boots):
+		var up := ears.when(&"boop_up" if boots else &"up")
+		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != 1 or ears.when(&"up" if boots else &"boop_up"):
 			_fail("Somebody is down on tick %d and up on %d with %s" % [down, ears.now, ears.told])
-		elif up and absi(ears.now - up[0] - roundi(Sound.WAKE / STEP)) > 1:
-			_fail("Somebody is up on tick %d, but shakes their head on %s" % [ears.now, up])
+		elif absi(ears.now - up[0] - roundi((Model.POPS if boots else Sound.WAKE) / STEP)) > 1:
+			_fail("Somebody is up on tick %d, but gets up on %s" % [ears.now, up])
 		duel.run(60)
 		if ears.when(&"lost_glass") or ears.when(&"stick_glass").size() != 1:
 			_fail("The sword of somebody who goes down %s one on tick %d: %s" % ["with" if armed else "without", down, ears.told])
@@ -2870,8 +2873,27 @@ func _rumbles() -> void:
 	for kind: StringName in [&"disarm", &"knock", &"boop"]:
 		play.call([[kind, 3, 0]])
 		shakes.append(felt[3].filter(func(step: Vector3) -> bool: return step.length() > step.z).size())
-	if shakes != [3, 1, 2]:
+	if shakes != [3, 1, 1]:
 		_fail("A lost sword, a fist and boots are felt this many times: %s" % [shakes])
+	# Whoever was jumped on feels it again when they pop up, however long that takes, unless they've been cut by then.
+	rumble.series = Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
+	rumble.series.phase = Series.Phase.PLAY
+	var squashed: Fighter = rumble.series.fighters[0]
+	for flat: float in [Fighter.SQUASH_TIME, Fighter.SQUASH_TIME + 0.2, 0.0]:
+		squashed.daze = flat if flat else 1.0
+		squashed.hp = Fighter.FULL_HP if flat else 0
+		felt.clear()
+		rumble.event(&"boop", 3, 0, Vector2.ZERO, 0)
+		var pops := []
+		for i: int in 60:
+			var before: int = felt.get(3, []).size()
+			rumble.tick(STEP)
+			if before and felt[3].size() > before:
+				pops.append(squashed.daze)
+			squashed.daze = maxf(0.0, squashed.daze - STEP)
+		if pops.size() != int(flat > 0.0) or pops and absf(pops[0] - Model.POPS) > 1.5 * STEP:
+			_fail("Somebody who's flat for %.2f s feels themselves pop up this long before they can move: %s" % [flat, pops])
+	rumble.series = null
 	# Everyone feels the canyon turn, and most of all when it lands on its back. Then that was it, and the end of the turn
 	# adds nothing.
 	var hardest := []

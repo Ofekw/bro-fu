@@ -135,16 +135,23 @@ function up(random, i) {
 
 // --- Boots ---
 
-const SQUASHED = 0.45; // How long they're flat. See Fighter.SQUASH_TIME.
+const reed = (random, seconds, hz, bright, options) =>
+  filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", bright);
 
-/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. It breathes in again as they get their shape back. */
+/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. */
 function boop(random, i) {
-  const out = blank(0.6), note = [466, 523, 415][i];
+  const out = blank(0.2);
   add(out, slap(random, { low: 500, high: 3800, tau: 0.004 }), 0, 0.3);
-  const reed = (seconds, hz, bright, options) => filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", bright);
-  add(out, reed(0.155, note, 5200), 0.004, 0.55);
-  // The second one is only for whoever is listening: the joke is over by then.
-  return add(out, reed(0.12, note * 1.5, 2400, { air: 1.2, sag: -4 }), SQUASHED - 0.12, 0.19);
+  return add(out, reed(random, 0.155, [466, 523, 415][i], 5200), 0.004, 0.55);
+}
+
+const POPS = 0.08; // How long they take to get their shape back. See fighter_model.gd.
+
+/** The horn breathes in again, and its rubber jumps back into shape. The note goes with all three above. */
+function boop_up(random) {
+  const out = blank(0.18), rubber = turning();
+  add(out, reed(random, POPS + 0.015, 699, 2400, { air: 1.2, scoop: 0.6, sag: -4 }), 0, 0.5);
+  return add(out, make(0.09, t => Math.sin(rubber(mix(330, 740, rise(t, 0.03)))) * rise(t, 0.003) * fall(Math.max(0, t - 0.02), 0.014)), POPS, 0.6);
 }
 
 const dull = true;
@@ -154,5 +161,5 @@ export default [
   ...takes("clash_touch", 2, clash_touch), ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
   ...takes("parry", 3, parry), ...takes("disarm", 3, disarm),
   ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),
-  ...takes("boop", 3, boop, { dull }),
+  ...takes("boop", 3, boop, { dull }), ...takes("boop_up", 2, boop_up, { dull }),
 ];
