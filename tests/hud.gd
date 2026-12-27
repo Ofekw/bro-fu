@@ -1231,7 +1231,7 @@ func _next_cut() -> void:
 
 
 # When a sword is knocked out of a hand, the stone of whoever did it stands on the left of the loser's for a moment and
-# points at it. Then only the fist is left. It's gone at once when they have their sword back.
+# points at it. Then only the fist is left. It's gone at once when they have their sword back, or both of them if they had two.
 func _who_took_it() -> void:
 	_open_air(0, false, true)
 	var bout := game.series
@@ -1265,6 +1265,14 @@ func _who_took_it() -> void:
 		marks.tick(1.0 / 60)
 	if mark.taken or mark.holds != mark.Holds.NOTHING:
 		_fail("Nothing should be left of that once P4 has their sword back")
+	loser.other = Main.Ui.MatchHud.Marks.Fighter.Sword.new(loser.id, bout.arena)
+	loser.other.fly(loser.center(), Vector2.RIGHT)
+	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	for i: int in 12:
+		marks.tick(1.0 / 60)
+	if not mark.taken or not mark.news:
+		_fail("P2 should have the credit for one of P4's two swords while P4 still holds the other")
+	loser.other = null
 
 
 # The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that

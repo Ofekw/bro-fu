@@ -974,8 +974,8 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# It goes up faster than it comes back. A dive itself is too fast for the others to make way. An empty hand comes down as
 	# soon as they do something else with it, or somebody knocks them over.
 	var bracing := _bracing(body)
-	if body.sword and body.sword.in_hand():
-		# They have it back already, so it's no news any more.
+	if body.sword and body.sword.in_hand() and (not body.other or body.other.in_hand()):
+		# They have it back already, so it's no news any more. Somebody with two may still hold one of them.
 		mark.news = minf(mark.news, SHRINK)
 		mark.taken = minf(mark.taken, Marker.LEAVES)
 	mark.robbed = 0.0 if bracing or body.dash > 0.0 or body.daze > 0.0 or body.knee > 0.0 else maxf(0.0, mark.robbed - dt)
