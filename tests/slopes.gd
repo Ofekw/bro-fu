@@ -208,7 +208,10 @@ func _check_heads() -> void:
 			_fail("A hop %s %s on their head" % [hop[0], "doesn't end" if hop[4] else "ends"])
 	# From up on a rock it goes further and hits harder.
 	for high: bool in [false, true]:
-		_pair(Vector2(40, 0), Vector2(-145, 0), [PLATEAU] if high else ([] as Array[Rect2]))
+		var rocks: Array[Rect2] = []
+		if high:
+			rocks.append(PLATEAU)
+		_pair(Vector2(40, 0), Vector2(-145, 0), rocks)
 		if _hop_at(Vector2.LEFT) != high:
 			_fail("From %s a hop %s 185 px away" % ["up on a rock" if high else "level ground", "misses" if high else "gets"])
 		if high and _game.fighters[1].daze < Fighter.SQUASH_TIME * 1.4:
