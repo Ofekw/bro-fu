@@ -432,6 +432,9 @@ func _planes() -> PackedByteArray:
 	for i: int in _at.size():
 		var ride := int(_rides[i].x)
 		var way := sums[planes[i / 3]]
+		# All sides of a small closed part together face nowhere. Then every facet is on its own.
+		if way.length() < SPECK * 0.01:
+			way = faces[i / 3]
 		if ride < rest.size():
 			way = rest[ride].basis.inverse() * way
 		way = way.normalized() * 127.0
