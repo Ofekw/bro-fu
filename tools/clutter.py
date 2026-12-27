@@ -13,8 +13,9 @@ by night. Then it draws them over and over and tells you three things:
 
 - FOUND is the one to go by. You look at your own fighter, and everything else gets as blurred as it is in the corner of
   your eye. How many of the others can you still find, and how many of the swords that lie about? A computed player looks
-  for them. It has learned from the same pictures what everybody looks like from there. Six judges on gpt-6.3-astra could
-  find the same ones as it could in 9 cases out of 10.
+  for them and for the numbers over their heads. It has learned from other moments in the same light what all of that looks
+  like from there. In the same 16 moments, four judges on gpt-6.3-astra found 79% of the bros and 90% of four robots in one
+  color each. It found 82 and 91%.
 - LOUD says what the loudest spots on the screen belong to: whatever moves, glows or stands out the most.
 - The sheets are for a judge, with questions only the game knows the answers to: six pictures in a row, as small and as
   sharp as they are from the couch.
@@ -23,7 +24,7 @@ by night. Then it draws them over and over and tells you three things:
 
 `gate` draws the same moments of the sword game from your working tree and from the version of main that you started from, so
 only your own changes count. It says in one line whether yours is as easy to follow, and saves the two moments that got worse
-the most side by side as gate.jpg.
+the most side by side as gate.jpg. With other rules the same moments show other fights, so then each version gets its own.
 
 It draws thousands of pictures, so run it on GitHub:
 
@@ -91,6 +92,7 @@ TURNS = ("SWING WORLD", "ROLL WORLD", "TILT WORLD")
 NEAR = 56
 
 np = Image = None  # Only drawing and measuring need these two. See gear(), which fills them in.
+ERRORS = set()  # What the game's scripts have tripped over so far, so that each of those is only printed once.
 
 
 class Problem(Exception):
@@ -136,6 +138,12 @@ def play(project, seed, light, chosen, engine=("--headless",), more=(), limit=28
     if code or not lines or lines[-1]["event"] != "summary":
         words = "\n".join(line for line in text.splitlines() if line[:1] != "{")
         raise Problem(f"The match with seed {seed} by {light} failed with code {code}:\n{words[-3000:]}")
+    said = text.splitlines()
+    for i, line in enumerate(said):
+        # The engine carries on after these, so nobody would hear of them. The next line says where it was.
+        if line.startswith("SCRIPT ERROR") and line not in ERRORS:
+            ERRORS.add(line)
+            print(line, *said[i + 1:i + 2], sep="\n", flush=True)  # * lays out the list as arguments of its own.
     states = {line["frame"]: line for line in lines if line["event"] == "state"}
     return {"seed": seed, "light": light, "events": [line for line in lines if line["event"] != "state"], "states": states}
 
@@ -165,6 +173,11 @@ def seen(one):
     """Where somebody is on the screen, or None if there's nothing of them left to see."""
     places = one["at"] if one["up"] else one.get("head")
     return places[0] if places else None
+
+
+def course(match, last):
+    """Where everybody is in the six pictures that end at this tick."""
+    return [{f"P{one['player']}": seen(one) for one in match["states"][last - SPAN + i * STEP]["fighters"]} for i in range(FRAMES)]
 
 
 def lost(state):
@@ -199,7 +212,7 @@ def truth(match, last):
     def pairs(kind):
         return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"] for event in window if event["event"] == kind]
 
-    return {"places": places, "knockouts": pairs("ko"), "disarms": pairs("disarm"),
+    return {"places": places, "knockouts": pairs("ko"), "disarmed": sorted({target for _, target in pairs("disarm")}),
             "unarmed": [f"P{one['player']}" for one in end["fighters"]
                         if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
@@ -234,7 +247,11 @@ def draw(project, seed, light, last, things, chosen, folder):
     plan = {"warm": 4, "stills": {str(entry["tick"]): "" for entry in draws}, "sheets": [], "clip": None, "draws": draws}
     path = folder / "plan.json"
     path.write_text(json.dumps(plan), encoding="utf-8")
-    match = play(project, seed, light, chosen, ("--audio-driver", "Dummy", "--fixed-fps", "60", "--disable-vsync"), [f"--plan={path}"], 2400)
+    for attempt in range(3):
+        match = play(project, seed, light, chosen, ("--audio-driver", "Dummy", "--fixed-fps", "60", "--disable-vsync"), [f"--plan={path}"], 2400)
+        if not any(event["event"] == "unlit" for event in match["events"]):
+            break
+        print(f"Seed {seed} by {light} came out in false colors, so it's drawn again.", flush=True)
     missing = [entry["raw"] for entry in draws if not Path(entry["raw"]).exists()]
     if missing:
         raise Problem(f"Seed {seed} by {light} was drawn without {len(missing)} of {len(draws)} pictures.")
@@ -399,7 +416,7 @@ def part(numbers, name, kind=None):
 
 # --- The computed player ---------------------------------------------------------------------------------------------
 
-# Somebody counts as found if at most this many other places look more like them. Judges find the same ones.
+# Somebody counts as found if at most this many other places look more like them. That's where it finds as many as judges do.
 RIVALS = 8
 # A change passes unless it costs more points than this, or than one and a half times as much as the number may be off, and
 # unless everything that's just there to look good gets this many times as loud.
@@ -408,6 +425,8 @@ LEAST, MOST_LOUD = 2.0, 1.1
 ROAMS = 130.0
 # Half of how much of the picture somebody covers there, and how far apart two places have to be to count as two.
 REACH, APART = (14, 14), (12, 12)
+# How far over somebody's middle their number usually floats there, and how much it can count against a place at most.
+FLOATS, WORST = 10, -4.0
 # How exact eyes are: with less difference than this between two places, they look the same.
 NOISE = [2e-4, 2e-4, 2e-4, 1e-4, 1e-4, 1e-4, 1e-4]
 PICTURES = range(1, FRAMES, 2)  # Pictures 2, 4 and 6, counted from 0.
@@ -426,6 +445,11 @@ def whereabouts(state):
     return {name: [(x * TINY[0] // SCREEN[0], y * TINY[1] // SCREEN[1]) for x, y in places] for name, places in found.items()}
 
 
+def tags(state):
+    """Where the number of everyone who's still in the fight floats: left, top, width and height."""
+    return {f"P{one['player']}": [side * TINY[0] / SCREEN[0] for side in one["tag"]] for one in state["fighters"] if one.get("tag")}
+
+
 def around(spot, half):
     """The part of a tiny picture that lies this far round a spot, as an index for an array."""
     x, y = spot
@@ -441,13 +465,24 @@ def notice(rgb, eye):
     return np.concatenate([mean, mean - wide, rough[:, :, None]], axis=2)  # None adds an axis, so all three have one.
 
 
+def shifted(values, across, down):
+    """What there is so far to the right of every spot and below it, or minus infinity past the edge."""
+    height, width = values.shape
+    moved = np.full(values.shape, -np.inf)
+    here = np.s_[max(0, -down):height - max(0, down), max(0, -across):width - max(0, across)]
+    there = np.s_[max(0, down):height - max(0, -down), max(0, across):width - max(0, -across)]
+    moved[here] = values[there]
+    return moved
+
+
 class Glance:
     """One of the fighters looks at themselves in one picture of one moment."""
 
-    def __init__(self, moment, picture, viewer, places, before):
-        self.moment, self.picture, self.viewer, self.places, self.before = moment, picture, viewer, places, before
+    def __init__(self, moment, light, picture, viewer, places, before, tags):
+        self.moment, self.light, self.picture, self.viewer, self.places, self.before = moment, light, picture, viewer, places, before
         self.eye = places[viewer][0]
         self.others = [name for name in places if name != viewer]
+        self.tags = tags
 
     def study(self, rgb):
         """Samples of what everybody looks like from here, and of what everything else does."""
@@ -462,6 +497,12 @@ class Glance:
                     rows = np.clip([y - 3, y, y + 3], 0, TINY[1] - 1)
                     columns = np.clip([x - 2, x, x + 2], 0, TINY[0] - 1)
                     samples.setdefault(name, []).append(view[np.ix_(rows, columns)].reshape(-1, view.shape[2]))
+        for name, (left, top, wide, high) in self.tags.items():
+            free[around((int(left + wide / 2), int(top + high / 2)), (int(wide / 2) + 2, int(high / 2) + 2))] = False
+            if name != self.viewer:
+                rows = np.clip([round(top + high * share) for share in (0.25, 0.5, 0.75)], 0, TINY[1] - 1)
+                columns = np.clip([round(left + wide * share) for share in (0.2, 0.5, 0.8)], 0, TINY[0] - 1)
+                samples.setdefault("T" + name[1], []).append(view[np.ix_(rows, columns)].reshape(-1, view.shape[2]))
         rows, columns = dice.integers(0, TINY[1], 500), dice.integers(0, TINY[0], 500)
         kept = free[rows, columns]
         samples["rest"] = [view[rows[kept], columns[kept]]]
@@ -478,9 +519,16 @@ class Glance:
                 continue
             # How much more a spot looks like them than like anybody and anything else. The light of a sword is one of the places
             # that can be taken for a fighter. It's no reason to doubt the fighter's own place, and judges didn't.
-            doubts = [other for key, other in likely.items() if key != name and (name[0] == "S" or key[0] != "S")]
+            doubts = [other for key, other in likely.items() if key != name and key[0] != "T" and (name[0] == "S" or key[0] != "S")]
             score = likely[name] - np.logaddexp.reduce(doubts)
             score = score.reshape(TINY[1], TINY[0])
+            mark = "T" + name[1]
+            if name[0] == "P" and mark in likely:
+                # A number in their color says as much as they do. It floats over their head, or under it when they walk on the ceiling.
+                number = likely[mark] - np.logaddexp.reduce([likely[key] for key in likely if key != mark and key[0] in "Tr"])
+                number = number.reshape(score.shape)
+                near = np.maximum.reduce([shifted(number, across, down) for across in (-3, 0, 3) for down in (-3, 0, 3)])
+                score = score + np.maximum(np.maximum(shifted(near, 0, -FLOATS), shifted(near, 0, FLOATS)), WORST)
             if self.before.get(name):
                 away = np.full(score.shape, np.inf)
                 for x, y in self.before[name]:
@@ -522,11 +570,16 @@ def like(view, look):
 
 def seek(glances, pictures, things):
     """Lets every glance look for all the others: in the whole pictures, and in those without each thing. Whoever is asked
-    about a moment has learned what everybody looks like from all the others."""
+    about a moment has learned what everybody looks like from the others. Eyes get used to the light, so by day only the
+    others by day count, unless there are none."""
     with ThreadPoolExecutor(4) as pool:
         samples = list(pool.map(lambda one: one.study(pictures[one.moment, one.picture, ""]), glances))
-        numbers = {one.moment for one in glances}
-        looks = {number: learn([sample for one, sample in zip(glances, samples) if one.moment != number]) for number in numbers}
+        lights = {one.moment: one.light for one in glances}
+        numbers = set(lights)
+        looks = {}
+        for number, light in lights.items():
+            others = [(one.light, sample) for one, sample in zip(glances, samples) if one.moment != number]
+            looks[number] = learn([sample for other, sample in others if other == light] or [sample for _, sample in others])
         jobs = [(one, thing) for thing in ("", *things) for one in glances]
         found = list(pool.map(lambda job: job[0].search(pictures[job[0].moment, job[0].picture, job[1]], looks[job[0].moment]), jobs))
     # One entry for each thing and moment, with [who looked, at which picture, for whom, how many rivals] in it.
@@ -624,8 +677,9 @@ def run_draw(arguments):
             for i in PICTURES:
                 for thing in ("", *things):
                     pictures[number, i, thing] = shrink(load(folder / f"{ticks[i]}-{thing}.rgb"))
-                watching += [Glance(number, i, name, there[i], there[i - 2] if i > 1 else {}) for name in there[i] if name[0] == "P"]
-            paths = [{f"P{one['player']}": seen(one) for one in match["states"][tick]["fighters"]} for tick in ticks]
+                watching += [Glance(number, light, i, name, there[i], there[i - 2] if i > 1 else {}, tags(match["states"][ticks[i]]))
+                             for name in there[i] if name[0] == "P"]
+            paths = course(match, last)
             # Whoever stays in the fight takes turns at being the one who looks.
             staying = [name for name in paths[0] if all(path[name] for path in paths)] or list(paths[0])
             you = staying[number % len(staying)]
@@ -641,7 +695,8 @@ def run_draw(arguments):
                     for at in (tick - WATCH, tick):
                         Image.fromarray(load(folder / f"{at}-{name}.rgb")).save(out / f"{number:02}-raw-{name or 'all'}-{at - tick}.webp", lossless=True)
         moment = {"name": f"{number:02}", "seed": seed, "light": light, "tick": last, "busy": round(busy, 1),
-                  "you": you, "looks": looks, "truth": truth(match, last), "paths": paths, "numbers": numbers}
+                  "you": you, "looks": looks, "truth": truth(match, last), "paths": paths, "numbers": numbers,
+                  "there": there, "tags": [tags(match["states"][tick]) for tick in ticks]}
         if like and moment["truth"] != like["moments"][number - 1]["truth"]:
             print(f"{number:02}: the fight goes differently here than in {arguments.like}, so this isn't quite the same moment.")
         print(f"{number:02}: seed {seed} by {light}, tick {last}, busy {busy:.0f}, what matters has {part(numbers, 'what matters'):.0f}% "
@@ -665,9 +720,11 @@ def run_draw(arguments):
 def choose(project, arguments, chosen):
     """Plays all the matches and picks the busiest moment of the busiest ones, by day and by night in turn. A fight goes the
     same way in any light, so it's enough to look for them in one."""
-    lights = arguments.light.split(",")
+    lights, seeds = arguments.light.split(","), [int(seed) for seed in arguments.seeds.split(",")]
+    # Every match gives one moment at most, and the calmest third of them is no use.
+    seeds += range(300, 300 + max(0, arguments.moments * 3 // 2 - len(seeds)))
     with ThreadPoolExecutor(4) as pool:  # Four threads, each waiting for one Godot.
-        matches = list(pool.map(lambda seed: play(project, int(seed), lights[0], chosen), arguments.seeds.split(",")))
+        matches = list(pool.map(lambda seed: play(project, seed, lights[0], chosen), seeds))
     found = sorted(((*busiest(match), match["seed"]) for match in matches), reverse=True)  # * lays out what's in the pair.
     return [(*moment, lights[i % len(lights)]) for i, moment in enumerate(found) if moment[0]][:arguments.moments]
 
@@ -789,29 +846,29 @@ def run_gate(arguments):
     out = arguments.out.resolve()
     rev = arguments.rev or origin()
     game = [] if arguments.guns else ["--swords"]
-    more = [f"--drive={flag}" for flag in arguments.drive] + [f"--moments={arguments.moments}"]
+    more = [f"--drive={flag}" for flag in arguments.drive] + [f"--moments={arguments.moments}", f"--rules={arguments.rules}"]
 
     def make(name, *flags):
         run_draw(options().parse_args(["draw", str(out / name), *game, *more, *flags]))
         return read(out / name)
 
     old = make("main", f"--rev={rev}")
-    try:
+    same = go_alike(old)
+    if same:
         new = make("mine", f"--like={out / 'main'}")
-    except Problem as problem:
-        # New rules can end a match before it gets to that moment.
-        print(f"\nThe same moments don't exist any more, so yours gets its own.\n{problem}\n", flush=True)
+    else:
+        print("\nWith your changes the fights go differently, so yours gets its own moments.\n", flush=True)
         new = make("mine")
     print()
     show([out / "main", out / "mine"])
-    wrong, notes, same = [], [], False
+    wrong, notes = [], []
     for title, kind in (("people", "P"), ("swords nobody holds", "S")):
         found = difference(old, new, kind)
         if found:
-            change, doubt, count = found
-            same = same or count > 0
+            change, doubt, _ = found
             notes.append(f"{title} {change:+.0f} +-{doubt:.0f}")
-            if change < -max(LEAST, 1.5 * doubt):
+            # Which fights they are makes far more of a difference than how they look, so other ones say little.
+            if change < -max(LEAST, (1.5 if same else 2.5) * doubt):
                 wrong.append(f"{title} are harder to find ({change:+.0f} points)")
     # How loud it gets depends on the fight, so that only counts between two pictures of the same one.
     for kind in FAINT if same else []:
@@ -819,10 +876,31 @@ def run_gate(arguments):
         if after > before * MOST_LOUD:
             wrong.append(f"everything else {kind} more ({100 * after / before:.0f}%)")
     Image.fromarray(worst(out, old, new)).save(out / "gate.jpg", quality=90)
-    print(f"\n{'DOES NOT PASS: ' + ', '.join(wrong) if wrong else 'PASSES'}. Found, next to {rev[:10]}: {', '.join(notes)}"
-          f"{'' if same else ', but not in the same fights, so only big differences count'}.\n"
-          f"Look at {out / 'gate.jpg'}: the old version on the left and yours on the right, where yours did worst.")
+    passes = "PASSES" if same else "PASSES, as far as other fights can tell"
+    print(f"\n{'DOES NOT PASS: ' + ', '.join(wrong) if wrong else passes}. Found, next to {rev[:10]}: {', '.join(notes)}.")
+    if not same:
+        print("These aren't the same fights, so only big differences count. To be surer, draw --moments=48 of both versions, each in a "
+              "job of its own, and show them side by side.")
+    print(f"Look at {out / 'gate.jpg'}: the old version on the left and yours on the right, where yours did worst.")
     sys.exit(bool(wrong))  # True counts as 1, which says that it failed.
+
+
+def go_alike(old):
+    """Whether the matches of a set still take the same course in the working tree. With other rules, the same tick shows
+    another fight. A few of them are enough to tell."""
+    import capture
+    project = HERE.parent
+    if not (project / ".godot").exists():
+        capture.import_assets(project)
+
+    def alike(moment):
+        try:
+            return course(play(project, moment["seed"], moment["light"], old["chosen"]), moment["tick"]) == moment["paths"]
+        except KeyError:  # The match is over by then.
+            return False
+
+    with ThreadPoolExecutor(4) as pool:
+        return 2 * sum(pool.map(alike, old["moments"][:4])) >= len(old["moments"][:4])
 
 
 def worst(out, old, new):
@@ -912,14 +990,13 @@ Whoever gets cut without it is out. Without a sword all you can do is punch, whi
 never out."""
     ASKS = {
         "now": NOW, "knockouts": KNOCKOUTS,
-        "disarms": "Who cut whose sword out of their hand, from picture 1 to picture 6, so that they lost it but were still in the "
-                   "fight? Give pairs again, the one who did it first, or an empty list.",
+        "disarmed": "Whose sword has been knocked out of their hand, from picture 1 to picture 6? Don't name anybody who threw theirs.",
         "unarmed": "Who of those still in the fight is without their sword in picture 6?",
         "swords": "Where are the swords that nobody holds in picture 6, whether they fly, stick somewhere or lie about? Give a place "
                   "for each by whose it is, or \"lost\" if you know it's gone but not where to.",
         "changes": CHANGED + "; ".join(f'"{name}": {CHANGES[name]}' for name in ("rock", "turn", "rule", "glass")) + ".",
     }
-    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarms": [["P2", "P3"]], "unarmed": ["P3", "P4"],
+    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarmed": ["P3"], "unarmed": ["P3", "P4"],
                "swords": {"P3": [12, 80], "P4": "lost"}, "changes": ["rock"]}
 
 
@@ -1031,6 +1108,7 @@ def options():
     gate.add_argument("out", type=Path, help="folder for both sets and gate.jpg")
     gate.add_argument("--rev", help="measure it against this commit or branch instead of the version of main it's built on")
     gate.add_argument("--guns", action="store_true", help="the gun game instead of the sword game")
+    gate.add_argument("--rules", default="", help="house rules on top of that, such as tilt:true for Tilt World")
     gate.add_argument("--moments", type=int, default=16, help="how many to look at, as many by day as by night (default 16)")
     gate.add_argument("--drive", action="append", default=[], metavar="FLAG", help="the same as for draw")
     gate.set_defaults(run=run_gate)

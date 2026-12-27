@@ -119,7 +119,35 @@ func _expose(_bout: Series) -> bool:
 			return false
 		for bring: Callable in back:
 			bring.call()
+	if frame == film.last and not await _well_lit():
+		print(JSON.stringify({"event":"unlit"}))
 	return true
+
+
+# Once in a few dozen runs the graphics card reads the map's rock where the light should be that all the 3D shaders share.
+# Then the whole run has false colours. So this fills one more picture with white if the way to the light is still one long.
+func _well_lit() -> bool:
+	if not ProjectSettings.has_setting("shader_globals/look_key"):
+		return true
+	var ink := ShaderMaterial.new()
+	ink.shader = Shader.new()
+	ink.shader.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+global uniform vec3 look_key;
+void vertex() { POSITION = vec4(VERTEX.xy * 2.0, 0.5, 1.0); }
+void fragment() { ALBEDO = vec3(step(abs(length(look_key) - 1.0), 0.02)); ALPHA = 1.0; }
+"""
+	ink.render_priority = 127
+	var probe := MeshInstance3D.new()
+	probe.mesh = QuadMesh.new()
+	probe.material_override = ink
+	probe.extra_cull_margin = 1000.0
+	game.stage.camera.add_child(probe)
+	await RenderingServer.frame_post_draw
+	var shot := root.get_texture().get_image()
+	probe.free()
+	shot.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+	return shot.get_pixel(0, 0).get_luminance() > 0.5
 
 
 func _save(shot: Image, draw: Dictionary) -> bool:
@@ -235,9 +263,15 @@ func _locate(bout: Series) -> void:
 	var arena := bout.arena
 	var report := {"event":"state", "frame":frame, "map":bout.map, "live":bout.phase == Series.Phase.PLAY,
 		"night":arena.night, "turning":arena.turn != null, "world":arena.world, "fighters":[], "shots":[]}
+	var marks := _find("hud._match.marks")
+	var tags: Array = marks[0].get(&"_marks") if marks and marks[0].get(&"_marks") else []
 	for body: Fighter in bout.fighters:
 		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)), "ammo":body.ammo,
 			"undead":body.undead, "shield":body.shielded}
+		if body.hp > 0 and body.id < tags.size():
+			# The number over their head: left, top, width and height.
+			var box: Rect2 = tags[body.id].box()
+			one.tag = [roundi(box.position.x), roundi(box.position.y), roundi(box.size.x), roundi(box.size.y)]
 		if body.hp <= 0 and body.head:
 			one.head = _places(arena, body.head.pos)
 		elif body.hp <= 0 and body.grave and body.grave.seen():
