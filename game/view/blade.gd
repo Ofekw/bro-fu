@@ -33,9 +33,10 @@ const TIP := 0.4
 const KINK := 0.55
 const HIGH_KINK := 0.68
 const BACK := 0.03
-const JAG := 0.15
-# When it's both curved and kinked, there's only this much to see of the older one.
+const JAG := 0.08
+# When it's both curved and kinked, there's only this much to see of the curve or of the kink, whichever is older.
 const HINT := 0.55
+const KINK_HINT := 0.9
 # A piercing one is a needle: how long it is, and how thick at its root and right before its point.
 const NEEDLE := 1.3
 const ROOT := 1.25
@@ -229,7 +230,7 @@ static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
 		stops.append(end)
 		stops = stops.filter(func(along: float) -> bool: return along <= end)
 	stops.sort()
-	var jag := JAG * size.x * (HINT if kit.rfind(Perk.RETURN) > kit.find(Perk.BOUNCE) else 1.0) if Perk.BOUNCE in kit else 0.0
+	var jag := JAG * size.x * (KINK_HINT if kit.rfind(Perk.RETURN) > kit.find(Perk.BOUNCE) else 1.0) if Perk.BOUNCE in kit else 0.0
 	var kink := (HIGH_KINK if Perk.SPLIT in kit else KINK) * size.x / long
 	if end < 1.0:
 		kink = minf(kink, end * 0.62)
