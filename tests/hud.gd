@@ -74,8 +74,10 @@ func _run() -> void:
 	await _on_their_own()
 	_stand_ins()
 	_company()
+	await _how_good()
 	await _break_page()
 	await _results()
+	_put_away()
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
@@ -346,12 +348,13 @@ func _seam_contact() -> void:
 				_fail("A wrapped KO must show once at x=%d, even if physics stops (frame %d)" % [x, presentation])
 
 
-func _fresh_3d() -> void:
+func _fresh_3d(swords := false) -> void:
 	game.free()
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = ""
 	game.controls_path = _controls_file("")
 	game.stage_3d = true
+	game.rules.swords = swords
 	root.add_child(game)
 	game.controls.pads.clear()
 	game.set_physics_process(false)
@@ -3357,6 +3360,96 @@ func _company() -> void:
 		_pad(5, JOY_BUTTON_A)
 		_seated([-2, -3, 5, -3 if wait else -4], "a gamepad's button after that")
 
+
+# In the sword game, people set how good the computer players are where they add them. The switch is there while one of them
+# fights: V and the right trigger go on to the next level, a click on a face picks that one, and it's there next time.
+func _how_good() -> void:
+	var path := "user://test-levels-%d.cfg" % OS.get_process_id()
+	_fresh_3d(true)
+	game.settings_path = path
+	var inputs: Controls = game.controls
+	for key: Key in [KEY_ENTER, KEY_V, KEY_ENTER, KEY_F]:
+		_key(key)
+	if game.rules.skill != Rules.Skill.TRY_HARD:
+		_fail("V has nothing to do on the page before the fighters")
+	_clear_switch("one person and the computer player they are up against")
+	for expected: Rules.Skill in [Rules.Skill.CRACKED, Rules.Skill.CHILLER, Rules.Skill.TRY_HARD]:
+		_key(KEY_V)
+		await _graded(expected, "V")
+	var over := Vector2(Fighters.LEVEL.get_center().x, Fighters.NAMED + 12.0)
+	var under := Vector2(over.x, Fighters.TAB - 12.0)
+	for step: Array in [
+			[Fighters._part(0).get_center(), Rules.Skill.CHILLER], [Fighters._part(2).get_center(), Rules.Skill.CRACKED],
+			[Fighters._part(1).get_center(), Rules.Skill.TRY_HARD], [Fighters._part(1).get_center(), Rules.Skill.CRACKED],
+			[over, Rules.Skill.CHILLER], [under, Rules.Skill.TRY_HARD]]:
+		_click(step[0])
+		await _graded(step[1], "a click at %s" % step[0])
+	_key(KEY_T)
+	_clear_switch("three computer players in two teams")
+	_key(KEY_T)
+	_clear_switch("three computer players who fight alone")
+	for id: int in [1, 2, 3]:
+		inputs.seats[id].assign(Controls.EMPTY)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_V)
+	if Fighters.buttons(inputs, 2).has(KEY_V) or game.rules.skill != Rules.Skill.TRY_HARD:
+		_fail("Two people against each other have no computer players to change")
+	_key(KEY_C)
+	# A trigger sends many values on its way, but one squeeze is one press.
+	for value: float in [0.3, 0.7, 1.0, 0.5, 0.9, 0.0]:
+		_axis(5, JOY_AXIS_TRIGGER_RIGHT, value)
+	await _graded(Rules.Skill.CRACKED, "one squeeze of the right trigger")
+	for value: float in [0.7, 1.0, 0.0]:
+		_axis(6, JOY_AXIS_TRIGGER_RIGHT, value)
+	if inputs.seat_of(6) < 0:
+		_fail("A new gamepad's trigger must let it in")
+	await _graded(Rules.Skill.CRACKED, "a new gamepad's trigger, which only lets it in,")
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_V)
+	if Fighters.buttons(inputs, 2).has(KEY_V) or game.rules.skill != Rules.Skill.CRACKED:
+		_fail("Four people have no computer players to change")
+	# The defaults of the settings leave what was chosen on this page, and nobody back in the game with guns.
+	game.rules.still = true
+	for key: Key in [KEY_O, KEY_R, KEY_R, KEY_ENTER]:
+		_key(key)
+	if game.settings or game.rules.still or not game.rules.swords or game.rules.skill != Rules.Skill.CRACKED:
+		_fail("Back to the defaults must keep the sword game and how good the computer players are")
+	DirAccess.remove_absolute(path)
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_V]:
+		_key(key)
+	_ticks(1)
+	if Fighters.buttons(game.controls, 2).has(KEY_V) or game.rules.skill != Rules.Skill.TRY_HARD or game.hud._lobby.lineup.level >= 0:
+		_fail("Computer players with guns are all the same, so there must be no switch")
+
+
+# The rules, the light on the switch and the file must agree on how good they are.
+func _graded(expected: Rules.Skill, after: String) -> void:
+	_ticks(20)
+	var image := await _picture()
+	var lit := range(3).filter(func(i: int) -> bool: return _painted(image, Rect2i(Fighters._part(i)), Choose.Look.CLOUD) > 1000)
+	var kept := Rules.new()
+	if game.rules.skill != expected or lit != [expected] or kept.read_from(game.settings_path) != OK or kept.skill != expected:
+		_fail("After %s the computer players must be %s, not %s by the rules, %s on the switch and %s in the file" \
+			% [after, Rules.SKILL_NAMES[expected], Rules.SKILL_NAMES[game.rules.skill], lit, Rules.SKILL_NAMES[kept.skill]])
+
+
+# Nothing else to click on may be where that switch is.
+func _clear_switch(when: String) -> void:
+	_ticks(1)
+	var table := Fighters.buttons(game.controls, 2)
+	if not table.has(KEY_V):
+		_fail("With %s there must be a switch for how good computer players are" % when)
+		return
+	var own: Rect2 = table[KEY_V]
+	for key: Key in table:
+		if key != KEY_V and own.intersects(table[key]):
+			_fail("With %s the switch at %s covers the button for %s at %s" % [when, own, OS.get_keycode_string(key), table[key]])
+	for chip: Fighters.Seats.Chip in Fighters.chips(game.controls, 2):
+		if own.intersects(chip.box):
+			_fail("With %s the switch at %s covers P%d's own button at %s" % [when, own, chip.id + 1, chip.box])
+
+
 # Over a paused match everyone has a way out of their own, and somebody new takes over from the computer
 # wherever the choice is. The score stays as bright as it was.
 func _break_page() -> void:
@@ -3587,6 +3680,30 @@ func _results() -> void:
 				_fail("The next match must have its own sky back")
 		elif game.series or game.page != Controls.Page.FIGHTERS or not lobby.visible:
 			_fail("MENU must lead back to the fighters")
+
+
+# The swords and the prize of a fight are gone from its results, and there again in the next one.
+func _put_away() -> void:
+	_fresh_3d(true)
+	game.rules.mode = Series.Mode.SLAYER
+	game.page = Controls.Page.FIGHTERS
+	for id: int in [0, 2]:
+		game.controls.seats[id].assign(30 + id)
+	_play()
+	_ticks(80)
+	var bout := game.series
+	var seen: Array[bool] = [game._blades.visible]
+	bout.scores[0] = 3
+	bout.map = bout.map_limit
+	bout.phase = Series.Phase.RESULT
+	bout.clock = Series.INTERMISSION
+	_ticks(60)
+	seen.append(game._blades.visible)
+	_click(Menu.MAIN.get_center())
+	_ticks(1)
+	seen.append(game._blades.visible)
+	if bout.phase != Series.Phase.DONE or game.series == bout or seen != [true, false, true]:
+		_fail("A fight's swords must show in it, not over its results, and in the rematch: %s" % [seen])
 
 
 # Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.

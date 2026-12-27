@@ -2,7 +2,7 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 
-enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO }
+enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO, SKILL }
 enum Page { TITLE, MODE, FIGHTERS, MODIFIERS }
 
 signal seat_identified(id: int)
@@ -37,15 +37,18 @@ const MENU_ROLES := [
 		KEY_A: "SELECTS A CARD", KEY_D: "SELECTS A CARD", KEY_F: "JOINS", KEY_G: "LEAVES OR YIELDS",
 		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "CHANGES TEAMS", KEY_TAB: "CHANGES MODE",
 		KEY_H: "OPENS THE GUIDE", KEY_SPACE: "STARTS SOLO OR TOGGLES",
-		KEY_LEFT: "SELECTS A CARD", KEY_RIGHT: "SELECTS A CARD",
+		KEY_LEFT: "SELECTS A CARD", KEY_RIGHT: "SELECTS A CARD", KEY_V: "CHANGES THE CPUS",
 	},
 	{
 		JOY_BUTTON_DPAD_LEFT: "SELECTS A CARD", JOY_BUTTON_DPAD_RIGHT: "SELECTS A CARD",
 		JOY_BUTTON_A: "JOINS", JOY_BUTTON_X: "JOINS", JOY_BUTTON_B: "LEAVES OR YIELDS",
 		JOY_BUTTON_LEFT_SHOULDER: "OPENS SETTINGS", JOY_BUTTON_RIGHT_SHOULDER: "ADDS A CPU",
 		JOY_BUTTON_DPAD_UP: "CHANGES TEAMS", JOY_BUTTON_DPAD_DOWN: "OPENS THE GUIDE", JOY_BUTTON_Y: "CHANGES MODE",
+		Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT: "CHANGES THE CPUS",
 	},
 ]
+# These are only there with swords: how good the computer players are.
+const SKILL_INPUTS := [KEY_V, Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT]
 const TRIGGER_RELEASE := 0.28
 # How far a stick has to go before somebody is using the gamepad. A worn one can rest a little off its middle.
 const PUSHED := 0.5
@@ -575,6 +578,7 @@ func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
 		KEY_O when menu: return Cue.SETTINGS
 		KEY_H when menu: return Cue.GUIDE
 		KEY_T when lobby: return teams(WASD)
+		KEY_V when lobby and Bindings.swords: return Cue.SKILL
 		KEY_C when menu: return _cpu(lobby)
 		KEY_F when menu: return _route(WASD, ATTACK, lobby)
 	if hold:
@@ -585,7 +589,7 @@ func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
 
 
 static func menu_role(side: int, input: int) -> String:
-	return MENU_ROLES[side].get(input, "")
+	return "" if input == SKILL_INPUTS[side] and not Bindings.swords else MENU_ROLES[side].get(input, "")
 
 
 func guide_seat() -> int:
@@ -603,7 +607,8 @@ func note_press(device: int) -> void:
 func setup_input(event: InputEvent, page: Page) -> Cue:
 	# Only Fighters accepts seat commands. Releases, axes and mouse holds stay live throughout setup.
 	if page == Page.FIGHTERS or not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed():
-		return feed(event, true)
+		var cue := feed(event, true)
+		return cue if page == Page.FIGHTERS else Cue.NONE
 	if event.is_echo():
 		return Cue.NONE
 	var device := event.device if event is InputEventJoypadButton else WASD
@@ -714,6 +719,8 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 					_triggers[latch] = true
 					_hold(device, input, true, menu)
 					note_press(device)
+					if lobby and Bindings.swords and event.axis == JOY_AXIS_TRIGGER_RIGHT:
+						return Cue.SKILL
 	return Cue.NONE
 
 

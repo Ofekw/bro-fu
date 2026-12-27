@@ -12,10 +12,12 @@ const Canyon = preload("res://game/ui/canyon.gd")
 const Controls = preload("res://game/controls.gd")
 const Hud = preload("res://game/hud.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://game/view/stage.gd")
@@ -62,7 +64,7 @@ const HEM := 12.0
 # The arrows are below everyone's feet, and over the switch.
 const SIDES := 484.0
 # That row.
-const LIP := 490.0
+const LIP := 486.0
 # The switch for four: two teams, with the moon and the sun beside it, or everyone for themselves. How big that is
 # written, how tall those signs are and how far beside it, where the switch and its halves are, and how long it takes to
 # settle once it's there.
@@ -82,6 +84,17 @@ const LETTER := 26.0
 const SWAPS := 26.0
 # While everyone fights alone, the moon and the sun are only this much lighter than the switch they are on.
 const DIMMED := 0.55
+# The switch for how good the computer players are, on the other side: where it and its three faces are, and how big one is.
+# Its dark edge reaches up to here, for whom that is and the name of the one that's on.
+const LEVEL := Rect2(20, 570, 250, 70)
+const FACES := Rect2(26, 575, 238, 60)
+const FACE := 40.0
+const NAMED := 544.0
+const WHOM := "CPUS"
+const NAME := 18.0
+const NAME_APART := 11.0
+# Their colors when they are on, from cool to hot. None of them is a player's.
+const TEMPERS: Array[Color] = [Look.SKY_LOW, Look.ORANGE, Look.GLOW]
 # Who plays a fighter that the computer only keeps for a gamepad nobody has touched yet. No device has this number.
 const KEPT := -5
 # At the very bottom, the gamepads we know about: the middle of that row and how tall it is, how big a gamepad, its player's
@@ -93,6 +106,9 @@ const PAD_STONE := 9.0
 const PAD_WORDS := 13.0
 const PAD_APART := 15.0
 const ASLEEP := 0.5
+
+# How good the computer players are, or -1 where that makes no difference. The interface sets it.
+static var level := -1
 
 
 # How many have to fight in a mode.
@@ -120,6 +136,36 @@ static func newcomer(controls: Controls) -> int:
 	if controls.seats[controls.cursor].source == Controls.CPU:
 		return controls.cursor
 	return controls.seat_for(KEPT, range(4).map(func(offset: int) -> int: return (controls.cursor + offset) % 4))
+
+
+# Whether a computer player fights here, so that how good they are matters. One that only keeps a seat for a gamepad doesn't
+# count.
+static func leveled(controls: Controls, least: int) -> bool:
+	if not Bindings.swords:
+		return false
+	return not stand_ins(controls, least).is_empty() \
+		or range(4).any(func(id: int) -> bool: return _who(controls, id) == Controls.CPU)
+
+
+# Where a face is on that switch. Everything leans, so the parts overlap a little.
+static func _part(i: float) -> Rect2:
+	var lean := FACES.size.y * Pen.LEAN
+	var step := (FACES.size.x - lean) / 3.0
+	return Rect2(FACES.position.x + i * step, FACES.position.y, step + lean, FACES.size.y)
+
+
+# The dark behind them, with room for the words on top. It leans like everything else, so it gets wider, too.
+static func _back() -> Rect2:
+	var rise := LEVEL.position.y - NAMED
+	return LEVEL.grow_individual(0, rise, rise * Pen.LEAN, 0)
+
+
+# Which face is at a point, or -1.
+static func level_at(point: Vector2) -> int:
+	if not LEVEL.has_point(point):
+		return -1
+	var step := _part(1).position.x - _part(0).position.x
+	return clampi(floori((point.x - _part(0).get_center().x) / step + 0.5), 0, 2)
 
 
 # Whether a computer player stands where the next one joins.
@@ -228,6 +274,8 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 		KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.BACK, KEY_TAB: MODE, KEY_O: Menu.GEAR, KEY_H: Menu.HELP,
 		KEY_M: Menu.SOUND, KEY_F11: Menu.FULL, KEY_T: SWITCH.expand(Vector2(SWITCH.position.x, TAB)) if controls.lineup().size() == 4 else Menu.OTHER,
 	}
+	if leveled(controls, least):
+		found[KEY_V] = _back().expand(Vector2(LEVEL.position.x, TAB))
 	if _chooses(controls):
 		found[KEY_A] = Rect2(12, SIDES - 26, 56, 76)
 		found[KEY_D] = Rect2(1212, SIDES - 26, 56, 76)
@@ -276,7 +324,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 			var near := (over == KEY_NONE and pick(controls.pointer, controls.pairs()) == slot) or (next and over == KEY_F)
 			_plus(on, Vector2(x, top - PLUS), NEXT_PLUS * (0.93 + 0.07 * warm) if next else OPEN_PLUS, near)
 		else:
-			_mark(on, id, _place(lineup, slot, small), _who(controls, id))
+			_mark(on, id, _place(lineup, slot, small), _who(controls, id), lineup.since)
 		if next:
 			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 	for chip: Seats.Chip in small:
@@ -290,6 +338,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	_sides(on, lineup, over == KEY_T)
+	_levels(on, lineup, over == KEY_V)
 	_pads(on)
 	Menu.common(on, over)
 	Menu.back(on, over, "BACK")
@@ -307,7 +356,7 @@ static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 		return
 	var grown := 1.0 + 0.16 * pow(maxf(0.0, 1.0 - lineup.full / POPS), 2.0)
 	on.draw_set_transform(SWITCH.get_center() * (1.0 - grown), 0.0, Vector2.ONE * grown)
-	_tab(on, 1.0 - absf(lineup.choice * 2.0 - 1.0))
+	_tab(on, KEY_T, Icon.UP, (HALVES[0].end.x + HALVES[1].position.x) * 0.5, 1.0 - absf(lineup.choice * 2.0 - 1.0))
 	var ring := Pen.slab(SWITCH)
 	if near:
 		Pen.glow(on, ring, Color(Look.HALO, 0.7), 18)
@@ -325,11 +374,56 @@ static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 	on.draw_set_transform(Vector2.ZERO)
 
 
-# What flips the switch, on a tab of its own, so nobody has to look for it. "heat" is how brightly it's lit, because
+# How good the computer players are: three faces from cool to hot, the light on the one that's on, and its name on top. One
+# press goes on to the next. It counts for all of them, and that's written there, too.
+static func _levels(on: Hud, lineup: Lineup, near: bool) -> void:
+	if lineup.level < 0:
+		return
+	var whole := _about(LEVEL.get_center(), 1.0 + 0.16 * pow(maxf(0.0, 1.0 - lineup.graded / POPS), 2.0))
+	on.draw_set_transform_matrix(whole)
+	var news := maxf(0.0, 1.0 - lineup.since / POPS)
+	_tab(on, KEY_V, "RT", LEVEL.get_center().x, news)
+	var back := Pen.slab(_back())
+	if near:
+		Pen.glow(on, back, Color(Look.HALO, 0.7), 18)
+	Pen.fill(on, back, [Look.INK], 4.0)
+	Pen.fill(on, Pen.slab(LEVEL), [Look.COBALT])
+	Pen.fill(on, Pen.slab(_part(lineup.light)), [Look.CLOUD])
+	var word: String = Rules.SKILL_NAMES[lineup.level]
+	var whom := Type.width(WHOM, NAME) + NAME_APART
+	var row := (NAMED - 4.0 + LEVEL.position.y) * 0.5
+	var from := LEVEL.get_center().x + (LEVEL.get_center().y - row) * Pen.LEAN - (whom + Type.width(word, NAME)) * 0.5
+	Type.draw(on, WHOM, Vector2(from, row - NAME * 0.5), NAME, Look.PAPER)
+	Type.draw(on, word, Vector2(from + whom, row - NAME * 0.5), NAME, TEMPERS[lineup.level])
+	for i: int in 3:
+		var lit := Menu.turned(1.0 - absf(lineup.light - i))
+		var at := _part(i).get_center()
+		on.draw_set_transform_matrix(whole * _about(at, 1.0 + 0.25 * news * news if lit else 1.0))
+		_face(on, i, at, TEMPERS[i] if lit else Look.CLOUD_SHADE)
+	on.draw_set_transform(Vector2.ZERO)
+
+
+# One of those faces. What is cut out of it stays dark, on the light as well as beside it.
+static func _face(on: Hud, which: int, at: Vector2, tint: Color) -> void:
+	var icon: String = Icon.SKILLS[which]
+	var corner := at - Vector2.ONE * FACE * 0.5
+	for piece: Letters.Piece in Letters.glyph(icon).pieces:
+		var ring := PackedVector2Array()
+		for spot: Vector2 in piece.rings[0]:
+			ring.append(corner + spot * FACE / 100.0)
+		Pen.fill(on, ring, [Look.INK], 2.5)
+	Type.draw(on, icon, corner, FACE, tint)
+
+
+# Grows what is drawn next around a point.
+static func _about(at: Vector2, size: float) -> Transform2D:
+	return Transform2D(0.0, Vector2.ONE * size, 0.0, at * (1.0 - size))
+
+
+# What flips a switch, on a tab of its own, so nobody has to look for it. "heat" is how brightly it's lit, because
 # somebody just did.
-static func _tab(on: Hud, heat: float) -> void:
-	var row := Menu.presses(KEY_T, Icon.UP)
-	var middle := (HALVES[0].end.x + HALVES[1].position.x) * 0.5
+static func _tab(on: Hud, key: Key, button: String, middle: float, heat: float) -> void:
+	var row := Menu.presses(key, button)
 	var wide := Type.width(Icon.SWAP, SWAPS)
 	var tall := 0.0
 	for cap: Menu.Cap in row:
@@ -378,9 +472,12 @@ static func _game(on: Hud, near: bool) -> void:
 
 
 # Who fights here, over their head: their number and what they play with, on a light plate, or that a computer does, on
-# a smaller dark one.
-static func _mark(on: Hud, id: int, at: Vector2, source: int) -> void:
+# a smaller dark one. Those of all computer players grow for a moment once somebody has changed how good they are, "since"
+# seconds ago, so it's clear who that is for.
+static func _mark(on: Hud, id: int, at: Vector2, source: int, since: float) -> void:
 	var person := _person(source)
+	if source in [Controls.CPU, Controls.EMPTY]:
+		on.draw_set_transform_matrix(_about(at, 1.0 + 0.2 * pow(maxf(0.0, 1.0 - since / POPS), 2.0)))
 	var size := PLAYS[int(person)]
 	var tag := _tag(id, at, source)
 	var ring := Pen.slab(tag.grow_side(SIDE_LEFT, -STONES[int(person)] * Badge.ROOM[id] - 2.0))
@@ -389,6 +486,7 @@ static func _mark(on: Hud, id: int, at: Vector2, source: int) -> void:
 	Pen.fill(on, ring, [Look.PAPER if person else Color(Look.INK, 0.9)])
 	Type.draw(on, _plays(source), Vector2(tag.end.x - 12.0 - Type.width(_plays(source), size) * 0.5, at.y - size * 0.5), size, Look.INK if person else Look.PAPER, Type.MID)
 	Badge.draw(on, id, Vector2(tag.position.x + STONES[int(person)] * Badge.ROOM[id], at.y), STONES[int(person)])
+	on.draw_set_transform(Vector2.ZERO)
 
 
 # How much room that takes.
@@ -405,7 +503,10 @@ static func _person(source: int) -> bool:
 
 
 static func _plays(source: int) -> String:
-	return Icon.CPU + " CPU" if source in [Controls.CPU, Controls.EMPTY] else Icon.KEYS if source == Controls.WASD else Icon.PAD
+	if source in [Controls.CPU, Controls.EMPTY]:
+		var face: String = Icon.CPU if level < 0 else Icon.SKILLS[level]
+		return face + " CPU"
+	return Icon.KEYS if source == Controls.WASD else Icon.PAD
 
 
 # The gamepads we know about, each with the stone of its player. Nobody has touched the pale ones. A browser hides a gamepad

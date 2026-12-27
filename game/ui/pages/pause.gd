@@ -4,11 +4,13 @@ extends RefCounted
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
+const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Powers = preload("res://game/powers.gd")
+const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
@@ -18,12 +20,18 @@ const Type = preload("res://game/ui/type.gd")
 const PLACES := {2: [535.0, 745.0], 3: [430.0, 640.0, 850.0], 4: [290.0, 500.0, 780.0, 990.0]}
 const ALONE := [325.0, 535.0, 745.0, 955.0]
 # The row of the stones, half a stone's height, and the frame around one, which a click can hit anywhere.
-const ROW := 236.0
+const ROW := 226.0
 const HALF := 46.0
-const FRAME := Rect2(-74, -60, 148, 158)
+const FRAME := Rect2(-74, -58, 148, 172)
 # The upper edge of the buttons under them, and how far the arrows stand from the outer ones.
 const LIP := 346.0
 const ASIDE := 118.0
+# Under a stone: how big the device is that somebody plays with, how far down its middle is, and the two lines
+# that say a computer plays and how good it is, each as its upper edge and its size.
+const DEVICE := 28.0
+const UNDER := 76.0
+const ROBOT := Vector2(61, 20)
+const LEVEL := Vector2(88, 17)
 # How big the word on top is, and where the chosen fighter's suit is explained.
 const TITLE := 64.0
 const SUIT := 432.0
@@ -127,11 +135,12 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 	var row := places(controls)
 	var under := pick(controls.pointer, controls)
 	var slot := 0
+	var level := series.rules.skill if Bindings.swords else -1
 	for id: int in row:
 		var t := clampf((since - 0.04 * slot) / 0.18, 0.0, 1.0)
 		var grown := sin(t * PI * 0.5) * (1.0 + 0.3 * sin(t * PI))
 		if grown > 0.05:
-			_player(on, controls, id, row[id], id == under, grown, flash[id], still)
+			_player(on, controls, id, row[id], id == under, grown, flash[id], level, still)
 		slot += 1
 	_rivals(on, row.values(), controls.pairs())
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
@@ -165,8 +174,9 @@ static func _title(on: CanvasItem, controls: Controls, caller: int) -> void:
 		Type.draw(on, _device(caller), at - Vector2(0, 26), 52, Look.PAPER, Type.MID, 4.0, Look.INK)
 
 
+# "level" is how good the computer players are, or -1 when they're all the same.
 static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near: bool, grown: float, flash: float,
-		still: bool) -> void:
+		level: int, still: bool) -> void:
 	var ring := Pen.chip(Rect2(FRAME.position + Vector2(x, ROW), FRAME.size), 16.0)
 	if controls.cursor == id:
 		Pen.fill(on, ring, [Color(Look.INK, 0.55)])
@@ -176,8 +186,13 @@ static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near:
 	var hop := 0.0 if still else absf(sin(flash / 0.75 * TAU)) * 40.0 * flash
 	Badge.draw(on, id, Vector2(x, ROW - hop), HALF * grown)
 	var source := controls.seats[id].source
-	Type.draw(on, Icon.CPU if source == Controls.CPU else _device(source), Vector2(x, ROW + 58), 28, Look.PAPER,
-			Type.MID, 3.0, Look.INK)
+	if source == Controls.CPU and level >= 0:
+		Type.draw(on, Icon.SKILLS[level] + " CPU", Vector2(x, ROW + ROBOT.x), ROBOT.y, Look.PAPER, Type.MID, 3.0, Look.INK)
+		Type.draw(on, Rules.SKILL_NAMES[level], Vector2(x, ROW + LEVEL.x), LEVEL.y, Fighters.TEMPERS[level], Type.MID, 3.0,
+				Look.INK)
+		return
+	Type.draw(on, Icon.CPU if source == Controls.CPU else _device(source), Vector2(x, ROW + UNDER - DEVICE * 0.5), DEVICE,
+			Look.PAPER, Type.MID, 3.0, Look.INK)
 
 
 # Who fights whom: one team against the other, or everyone for themselves.

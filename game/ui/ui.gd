@@ -142,6 +142,8 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 func _seat() -> void:
 	var lineup := _lobby.lineup
 	var least := Fighters.needed(mode, gold_for_two)
+	Fighters.level = options.skill if Fighters.Bindings.swords else -1
+	lineup.level = Fighters.level if Fighters.leveled(controls, least) else -1
 	lineup.order = Fighters.order(controls, least)
 	lineup.pairs = controls.pairs()
 	lineup.cursor = Fighters.newcomer(controls)

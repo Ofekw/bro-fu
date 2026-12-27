@@ -373,11 +373,11 @@ func feed(event: InputEvent) -> Action:
 				for row: StringName in ROWS[Page.SOUND]:
 					draft.set(row, fresh.get(row))
 			elif reset_armed:
-				# The game and who fights whom belong to other pages.
-				var before := draft
-				draft = Rules.new()
-				draft.mode = before.mode
-				draft.solo = before.solo
+				# The game, who fights whom and how good computer players are belong to other pages, and swords to the address.
+				var fresh := Rules.new()
+				for row: StringName in [&"mode", &"solo", &"skill", &"swords", &"disarms"]:
+					fresh.set(row, draft.get(row))
+				draft = fresh
 			reset_armed = not reset_armed
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page == Page.CONTROLS:
 			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)

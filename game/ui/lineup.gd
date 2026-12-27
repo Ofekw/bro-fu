@@ -108,6 +108,13 @@ var pairs := false
 # For the switch: how long four have been in, and where its light is, from two teams (0) to everyone for themselves (1).
 var full := 0.0
 var choice := 0.0
+# For the other switch: how good the computer players are, or -1 while there are none, how long it has been there, where its
+# light is, and how long ago somebody changed it.
+var level := -1
+var graded := 0.0
+var light := 0.0
+var since := INF
+var _level := -1
 var stones: Array[Plinth] = []
 var _blanks: Array[FighterModel] = []
 var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -199,11 +206,17 @@ func tick(dt: float, still: bool) -> void:
 	_shapes(dt, still)
 
 
-# The switch comes with the fourth who is in, and its light is where it belongs from the start. Later it slides.
+# A switch comes with the fourth who is in, and one with the first computer player. Its light is where it belongs from the
+# start. Later it slides.
 func _flip(dt: float, at_once: bool) -> void:
 	full = 0.0 if filled != EVERYONE else INF if at_once else full + dt
 	var side := 0.0 if pairs else 1.0
 	choice = side if at_once or full <= dt else move_toward(choice, side, dt / FLIPS)
+	graded = 0.0 if level < 0 else INF if at_once else graded + dt
+	var fresh := at_once or graded <= dt
+	since = INF if fresh else 0.0 if level != _level else since + dt
+	light = float(level) if fresh else move_toward(light, level, dt / FLIPS)
+	_level = level
 
 
 # Everyone who is going to fight stands on their stone. Who has just joined celebrates once they land.

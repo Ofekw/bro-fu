@@ -147,6 +147,12 @@ func _check_menu_roles() -> void:
 			_fail("Menu button %d needs a role" % button)
 	if not Controls.menu_role(Bindings.Side.DESK, KEY_J).is_empty():
 		_fail("A key with no menu job must not warn")
+	# How good the computer players are is only up to people with swords.
+	for swords: bool in [true, false]:
+		Bindings.swords = swords
+		for side: int in 2:
+			if Controls.menu_role(side, Controls.SKILL_INPUTS[side]).is_empty() == swords:
+				_fail("%s needs a role with swords and none with guns" % Bindings.describe(side, Controls.SKILL_INPUTS[side]))
 
 
 func _check_guide_follows_presses() -> void:

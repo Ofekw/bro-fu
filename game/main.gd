@@ -227,6 +227,8 @@ func _input(event: InputEvent) -> void:
 		_choose_next()
 	if cue == Controls.Cue.SOLO and controls.lineup() not in [[], [controls.seat_of(device)]]:
 		return # It's for one person, and somebody else has a seat.
+	if cue == Controls.Cue.SKILL and not Ui.Fighters.leveled(controls, _needed()):
+		return # Only people fight here.
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -262,6 +264,9 @@ func _input(event: InputEvent) -> void:
 				_save_setup()
 		Controls.Cue.TOGGLE:
 			rules.worlds ^= 1 << modifier
+			_save_setup()
+		Controls.Cue.SKILL:
+			rules.skill = posmod(rules.skill + 1, Rules.SKILL_NAMES.size()) as Rules.Skill
 			_save_setup()
 		Controls.Cue.START, Controls.Cue.SOLO:
 			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO):
@@ -619,6 +624,7 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 		KEY_SPACE: return Controls.Cue.SOLO if page == Page.TITLE else Controls.Cue.TOGGLE
 		KEY_A: return _walk(controls.cursor, -1) if page == Page.FIGHTERS else Controls.Cue.PREVIOUS
 		KEY_D: return _walk(controls.cursor, 1) if page == Page.FIGHTERS else Controls.Cue.NEXT
+		KEY_V: return _grade(point)
 	return controls.key_down(button, true, false, false)
 
 
@@ -652,6 +658,18 @@ func _walk(from: int, step: int) -> Controls.Cue:
 			break
 	controls.cursor = row[slot]
 	return Controls.Cue.SELECT
+
+
+# A click on the switch for the computer players picks the level it's on. Anywhere else there it's the next one, like a
+# press.
+func _grade(point: Vector2) -> Controls.Cue:
+	var level := Ui.Fighters.level_at(point)
+	if level < 0 or level == rules.skill:
+		return Controls.Cue.SKILL
+	rules.skill = level as Rules.Skill
+	_save_setup()
+	_press(Controls.Cue.SKILL)
+	return Controls.Cue.NONE
 
 
 # Picks a mode, or picks a modifier and switches it.
@@ -1004,6 +1022,9 @@ func tick(dt: float) -> void:
 				stage.tick(dt, still)
 			else:
 				field.tick(dt, still)
+		if _blades:
+			# The results have swords of their own, and nothing of the fight in front of them.
+			_blades.visible = series != null and series.phase != Series.Phase.DONE
 		var heard := settings.draft if settings else rules
 		_sound.set_volumes(heard.music_volume / 10.0, heard.effects_volume / 10.0)
 		_sound.tick(dt, series, paused)
