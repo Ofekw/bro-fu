@@ -27,7 +27,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 **Slash** cuts whoever is right in front of you and takes a bite out of the rock. On a pad it also turns to somebody right beside you when you point past them. Two swords that meet clash, and nobody gets hurt. Even when a slash has just got to you, slashing back in that very moment stops it. A slash at the right moment sends a flying sword back where it came from. Slashing the other way doesn't help.
 
-**Throw** takes your arm back and lets the sword fly when you let go, until it sticks in something. Hold **Throw** again and it flies back to your hand, straight through the rock, and cuts whoever is in its way. One that was knocked out of your hand doesn't come: that one you have to fetch.
+**Throw** takes your arm back and lets the sword fly when you let go, until it sticks in something. Hold **Throw** again and it flies back to your hand, straight through the rock, and cuts whoever is in its way. A line of light runs from the sword to your hand, so everybody can see which way it comes. One that was knocked out of your hand doesn't come: that one you have to fetch.
 
 **Dash** gets you through any blade. Hold a direction and you go that way: up, down and diagonally too, in the air or off the ground, through ledges but not through rock. On the keyboard, your Jump key is also up: press it together with Dash.
 

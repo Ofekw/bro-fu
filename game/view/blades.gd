@@ -50,11 +50,14 @@ const GOLDEN := Color("ffe996")
 const SHINE := Color("ffb01c")
 const GRAND := 1.25
 # One that its owner calls shakes this fast and this far before it sets out. At the end of its way it comes up this much to
-# their hand, which is higher than their middle, over this many pixels.
+# their hand, which is higher than their middle, or than their feet while the canyon lies, over this many pixels.
 const SHAKES := 90.0
 const SHAKE := 3.0
-const UP := 28.0
+const UP := Vector2(28.0, 41.0)
 const RISES := 112.0
+# A line of light draws it in, from its hilt to their palm: how thick its dark edge, its color and its white core are at the sword and
+# at the palm.
+const LINE: Array[Vector2] = [Vector2(10.0, 4.5), Vector2(6.0, 2.0), Vector2(2.5, 0.8)]
 
 var series: Series
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
@@ -155,6 +158,7 @@ func _draw() -> void:
 		_point_out(stage, sword, _pings[sword])
 	for sword: Sword in series.swords:
 		if not sword.in_hand():
+			_draw_in(stage, sword)
 			_loose(stage, sword)
 	for blast: Array in _blasts:
 		# A ring right where it ends, from the first frame on. The bang itself is in blows.gd, behind everybody, because it
@@ -256,17 +260,55 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	if sword.golden:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
 	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
-		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, _place(stage, sword), sword.height) - way * from * size))
+		Transform2D(way.angle(), Vector2.ONE * size, 0, _spot(stage, sword) - way * from * size))
 
 
-# Where one that's out of their hand shows on the map, if its owner is calling it.
-func _place(stage: Arena, sword: Sword) -> Vector2:
-	var at := sword.pos + sword.way.orthogonal() * sin(_clock * SHAKES) * SHAKE * sword.tug
+# Where one that's out of their hand shows, if its owner is calling it.
+func _spot(stage: Arena, sword: Sword) -> Vector2:
+	var spot := _show(stage, sword.pos + sword.way.orthogonal() * sin(_clock * SHAKES) * SHAKE * sword.tug, sword.height)
 	if sword.called and sword.hot:
 		var body := series.fighters[series.players.find(sword.owner)]
 		var left := stage.delta(sword.pos, body.center()).length() - sword.length * 0.5 - Sword.PALM
-		at.y -= UP * body.down * (1.0 - stage.leant) * (1.0 - smoothstep(0.0, RISES, left))
-	return at
+		spot += _up(stage, body) * (1.0 - smoothstep(0.0, RISES, left))
+	return spot
+
+
+# How much higher than their middle somebody's hands show, or than their feet while the canyon lies.
+func _up(stage: Arena, body: Fighter) -> Vector2:
+	return Vector2(0, -lerpf(UP.x * body.down, UP.y, stage.leant) * stage.view.get_scale().y)
+
+
+# A line of light runs from the palm of whoever calls their sword to its hilt and draws it in. While they only just hold the button
+# it reaches out for it. So everybody sees whose it is, and whoever is in between that it's coming.
+func _draw_in(stage: Arena, sword: Sword) -> void:
+	var share := float(sword.hot) if sword.called else sword.tug
+	if share <= 0.0 or sword.spare or sword.golden:
+		return
+	var body := series.fighters[series.players.find(sword.owner)]
+	var zoom := stage.view.get_scale().y
+	var hilt := _spot(stage, sword) - sword.way * sword.length * 0.5 * zoom
+	var shoulder := _show(stage, body.center(), body.height) + _up(stage, body)
+	# It comes the shortest way. If that goes over the edge of the map, this is where they'd be on its side of that, and it shows on both.
+	var way := stage.view.basis_xform(stage.delta(sword.pos, body.center())) + stage.rise * (body.height - sword.height) * stage.leant
+	var beyond := _show(stage, sword.pos, sword.height) + way + _up(stage, body)
+	_line(hilt, beyond, share, zoom, _color(sword.owner))
+	if beyond.distance_to(shoulder) > 1.0:
+		_line(hilt + shoulder - beyond, shoulder, share, zoom, _color(sword.owner))
+
+
+func _line(hilt: Vector2, shoulder: Vector2, share: float, zoom: float, tint: Color) -> void:
+	var out := (hilt - shoulder).normalized()
+	var palm := shoulder + out * Sword.PALM * zoom
+	var reach := (hilt - palm).dot(out) * share
+	if reach <= 0.0:
+		return
+	var end := palm + out * reach
+	var aside := out.orthogonal() * 0.5 * zoom
+	for i: int in LINE.size():
+		var color: Color = [Look.INK, tint, Color.WHITE][i]
+		var faint := Color(color, 0.6)
+		draw_primitive(PackedVector2Array([palm - aside * LINE[i].y, end - aside * LINE[i].x, end + aside * LINE[i].x, palm + aside * LINE[i].y]),
+			PackedColorArray([faint, color, color, faint]), PackedVector2Array())
 
 
 # Its rings are at the edge of the picture if it's further out on that side.
