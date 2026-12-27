@@ -1079,6 +1079,7 @@ func _words() -> void:
 	Model.cast.assign([bro, bro, bro])
 	var after := func(wait: float) -> int: return ceili((wait - 0.001) / STEP)
 	var again: int = after.call(Sound.SAYS_WAIT + Sound.QUIET_FOR)
+	var sulks: int = 1 + after.call(Sound.SULKS)
 	var proud := Sound.LANDING + Sound.PROUD_WAIT
 	# Who plays the three of them, what happens on which tick, and who then says what, how long after which tick. The first
 	# and the last are on one side and close to each other, far from the second one.
@@ -1089,10 +1090,14 @@ func _words() -> void:
 		[[0, 1, 2], [[1, &"ko", -1, 0]], []],
 		[[Controls.CPU, Controls.CPU, 2], [[1, &"ko", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 1]]],
 		[[Controls.CPU, 1, 2], [[1, &"ko", 0, 1]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
-		# Losing a sword is only worth a word if nobody has just said one.
+		# Losing a sword is only worth a word if nobody has just said one, and only once in a while.
 		[[0, 1, 2], [[1, &"disarm", 0, 1], [11, &"disarm", 1, 0]], [[1, "robbed", Sound.ROBBED_WAIT, 1]]],
 		[[0, 1, 2], [[1, &"ko", 0, 1], [again - 1, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
 		[[0, 1, 2], [[1, &"ko", 0, 1], [again + 3, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0], [again + 3, "robbed", Sound.ROBBED_WAIT, 0]]],
+		[
+			[0, 1, 2], [[1, &"disarm", 0, 1], [101, &"ko", 2, 1], [sulks - 1, &"disarm", 2, 0], [sulks + 3, &"disarm", 2, 0]],
+			[[1, "robbed", Sound.ROBBED_WAIT, 1], [101, "ko", Sound.SAYS_WAIT, 2], [sulks + 3, "robbed", Sound.ROBBED_WAIT, 0]],
+		],
 		[[0, Controls.CPU, 2], [[1, &"disarm", 0, 1]], []],
 		# Whoever knocked somebody out last speaks for their side, or somebody else who's still standing.
 		[[0, 1, 2], [[1, &"ko", 2, 1], [1, &"result", 0, -1], [120, &"done", 0, -1]], [[1, "ko", Sound.WIN_WAIT, 2], [120, "win", proud, 2]]],
@@ -1109,7 +1114,7 @@ func _words() -> void:
 		bodies.append(Fighter.new(2, 0, bodies[0].pos + Vector2(100, 0), duel.game.arena))
 		for i: int in 3:
 			duel.game.controls.seats[i].source = story[0][i]
-		for now: int in range(1, 320):
+		for now: int in range(1, story[1][-1][0] + 200):
 			ears.now = now
 			for deed: Array in story[1]:
 				if deed[0] == now:

@@ -353,11 +353,13 @@ const DROP_TIME := 0.5
 const PLOP_GAP := 0.035
 const PLOPS := [1.0, 1.12, 0.89, 1.26]
 # All a bro ever says is "bro", each of them in his own way. He lets the splatter die away first, or his sword whirl away.
-# Nobody complains about that unless they've all been quiet for this long, and whoever wins the match lets the fanfare
-# finish. Two people can be the same bro, and then the second one sounds this much higher.
+# Nobody complains about that unless they've all been quiet for this long, and then nobody does again for a good while, or
+# it stops being funny. Whoever wins the match lets the fanfare finish. Two people can be the same bro, and then the second
+# one sounds this much higher.
 const SAYS_WAIT := 0.45
 const ROBBED_WAIT := 0.5
 const QUIET_FOR := 2.5
+const SULKS := 30.0
 const PROUD_WAIT := 0.7
 const SECOND_BRO := 1.12
 # How close to a sword something has to happen to be its doing, in pixels.
@@ -1177,8 +1179,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_make_way()
 			_soon(kind, at)
 			_lose(target, at)
-			if _talked <= 0.0 and target in _series.controls.humans():
-				_quip(target, "robbed", ROBBED_WAIT, _spot(at))
+			if _talked <= 0.0 and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
+				_talked = SULKS
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"dive":
@@ -1350,7 +1352,7 @@ func _quip(id: int, about: String, wait: float, at := CENTRE) -> bool:
 	_drop("says")
 	_queue.append(Cue.new(line, at, 0.0, _tone(id), wait))
 	_speaker = id
-	_talked = wait + QUIET_FOR
+	_talked = maxf(_talked, wait + QUIET_FOR)
 	return true
 
 
