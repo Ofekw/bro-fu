@@ -134,9 +134,9 @@ const MIX := {
 	&"glass": [&"hazard", -6.0, 0.03],
 	&"teeth": [&"hazard", -5.0, 0.0],
 	&"spikes": [&"hazard", -5.0, 0.02],
-	&"win": [&"round", -7.0, 0.0],
-	# What the bros have to say.
+	# What the bros have to say. When nobody has won, a balloon takes the word from them, so it shares their voice.
 	&"says": [&"says", -6.0, 0.02],
+	&"win": [&"says", -7.0, 0.0],
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
@@ -160,8 +160,6 @@ const VOICES := {
 	&"whistle": 4, &"fist": 5, &"blast": 4, &"fuse": 7, &"rope": 4, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8,
 	&"duel": 7, &"silly": 4, &"says": 1,
 }
-# Which animal cheers for each side when nobody has won a match. Teams are the first two, Moon and Sun.
-const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
 # What everyone's sword is made of, in the order they sit.
 const BLADES := ["deep", "glass", "steel", "hot"]
 # What a press in a menu sounds like. The rest are a tap.
@@ -717,9 +715,9 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if not (_series and _series.rules.still): # Then they're up at once.
 				_later(&"columns", Podium.WAIT)
 			if actor < 0:
-				# They all say they won, and then the air goes out of it.
+				# Each side says it won until the next one does, and then the air goes out of it.
 				for i: int in _series.sides.size():
-					_later(StringName("win_" + ANIMALS[_series.sides[i]]), i * 0.15)
+					_quip(_hero(_series.sides[i]), "win", LANDING * i / _series.sides.size())
 				_later(&"win_none", LANDING)
 				return
 			play(&"done")

@@ -1,13 +1,10 @@
 // How a round starts and ends. Wooden blocks close in on "go", the way they do before a kabuki play or a
 // sumo bout, and one great drum answers them.
-//
-// When nobody has won a match, every side has an animal that cheers anyway. Moon howls, because coyotes do that at the moon. Sun
-// crows. Without teams there can be two more sides, a donkey and a goat.
 import {
-  RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, pair, ring, rise, scale, seeded, shape, sum, swing, turning,
+  RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, pair, ring, rise, scale, shape, sum, swing, turning,
 } from "../dsp.mjs";
 import { crack, outdoors, slap, takes } from "../parts.mjs";
-import { along, crow, howl, throat } from "../voices.mjs";
+import { along, throat } from "../voices.mjs";
 import { grid, line, pick } from "../music/score.mjs";
 import { amp, bass, drummer, guitar, kit, lead, pad } from "../music/band.mjs";
 import { both, hall, pan, send } from "../music/desk.mjs";
@@ -52,57 +49,6 @@ function drum(random) {
   add(out, slap(random, { low: 300, high: 4600, tau: 0.017 }), 0, 1.8);
   add(out, clack(random), 0, 1);
   return shape(outdoors([out], random, { gain: 0.16, seconds: 0.7, near: 0.07 })[0], t => rise(long - t, 0.25));
-}
-
-// --- The animals ---
-
-/** A coyote is part whistle and part throat. `raw` is how much of it is throat. */
-function muzzle(random, seconds, hz, raw, mouth, { open, waver, gain, breath, ...cords }) {
-  const clear = howl(random, seconds, hz, { open, waver, gain, breath });
-  return sum(scale(clear, 1 - raw), scale(throat(random, seconds, hz, mouth, { gain, breath, ...cords }), 1.5 * raw));
-}
-
-/** It clears its throat, and then a coyote lets the whole canyon know. Its voice breaks on the way down. */
-function coyote(random) {
-  const long = 0.8, all = 1.1, first = 0.095, out = blank(all);
-  add(out, howl(random, first, along([[0, 780], [0.024, 1420], [0.057, 1250], [first, 780]]), {
-    open: along([[0, 0.5], [0.03, 0.46], [first, 0.3]]), gain: t => rise(t, 0.006) * rise(first - t, 0.03), waver: 0.03, breath: 0.09,
-  }), 0, 1.05);
-  const tune = along([[0, 420], [0.09, 920], [0.47, 880], [0.51, 1220], [0.56, 855], [0.6, 810], [long, 555]]);
-  const hz = t => tune(t) * (1 + 0.034 * rise(t - 0.09, 0.15) * Math.sin(TAU * 6.2 * t));
-  add(out, muzzle(random, long, hz, 0.65, [[t => Math.max(1160, hz(t)), 3, 1], [2310, 5, 0.6], [4850, 5, 0.3]], {
-    open: along([[0, 0.3], [0.09, 0.38], [0.6, 0.17], [long, 0.11]]), waver: 0.006, gain: t => rise(t, 0.085) * rise(long - t, 0.18), breath: 0.09, width: 0.16, jitter: 0.008,
-  }), 0.13);
-  const [far] = outdoors([drive(out, 1.3, 0.1)], random, { gain: 0.27, seconds: all, near: 0.09, slaps: 5, wash: 0.5 });
-  return shape(far, t => rise(all - t, 0.08));
-}
-
-const HEE = [[533, 3, 0.7], [1720, 5, 1.2], [2408, 5, 0.9]], HAW = [[653, 4.9, 1.2], [1150, 6.4, 1], [3160, 7.8, 0.6]];
-
-/** Hee is breathing in and haw is breathing out, and neither goes well. It goes on for as long as there's time. */
-function bray(random, seconds, up = 1) {
-  const out = blank(seconds), hee = 0.12 / up, rest = 0.02;
-  for (let at = 0, k = 0; at + hee < seconds; k++) {
-    const worn = up * (1 - 0.06 * k), from = at + hee + rest, haw = Math.min(0.287 / up, seconds - from);
-    add(out, throat(random, hee, along([[0, 722 * worn], [0.4 * hee, 810 * worn], [hee, 853 * worn]]), HEE, {
-      gain: t => rise(t, 0.02) * rise(hee - t, 0.02), rough: () => 0.58, width: 0.07, jitter: 0.003, breath: 0.45,
-    }), at, 0.75);
-    if (haw > 0.05) add(out, throat(random, haw, along([[0, 229 * worn], [0.25 * haw, 199 * worn], [0.7 * haw, 171 * worn], [haw, 123 * worn]]), HAW, {
-      gain: t => rise(t, 0.01) * rise(haw - t, 0.4 * haw) * (0.91 - 0.09 * Math.sin(TAU * 38 * t)), rough: () => 0.48, width: 0.11, jitter: 0.02, breath: 0.3,
-    }), from, 1.2);
-    at = from + haw + rest;
-  }
-  return drive(out, 2.25, 0.25);
-}
-
-const MEH = [[along([[0, 360], [0.07, 810]]), 5.2, 0.9], [along([[0, 1380], [0.07, 2120]]), 8.3, 1.9], [2730, 10.4, 1.6], [3820, 10.4, 0.8]];
-
-/** "Meh-eh-eh-eh-eh." It could be pleased. With a goat you never know. */
-function bleat(random, long, up = 1) {
-  const shiver = t => Math.sin(TAU * 10.1 * t - 1.6) * rise(t - 0.03, 0.05);
-  return drive(throat(random, long, t => up * mix(245, 405, rise(t, 0.08)) * (1 - 0.2 * rise(t - 0.6 * long, 0.4 * long)) * (1 + 0.056 * shiver(t)), MEH, {
-    gain: t => rise(t, 0.012) * rise(long - t, 0.3 * long) * (0.56 + 0.44 * shiver(t)), rough: () => 0.22, width: 0.037, jitter: 0.005, breath: 0.31,
-  }), 1.36, 0.2);
 }
 
 // --- How it ended ---
@@ -154,13 +100,8 @@ function fanfare(random) {
 const dull = true;
 const one = (name, make) => ({ name: `${name}_1`, make: random => { const sound = make(random); return Array.isArray(sound) ? sound : [sound]; }, dull });
 
-/** Animals have good days and bad ones. These are the days on which a listening model was surest what it heard. */
-const best = (name, build, ...days) => days.map((day, i) => ({ name: `${name}_${i + 1}`, make: () => [build(seeded(day), i)], dull }));
-
 export default [
   ...takes("clack", 2, knock, { dull }), one("count", random => count(random, false)), one("count_last", random => count(random, true)), one("go", drum),
-  ...best("win_coyote", coyote, "win_coyote_1 1"), ...best("win_rooster", random => crow(random, 0.7), "win_rooster_1 7"),
-  ...best("win_donkey", random => bray(random, 1.1), "win_donkey_1 16"), ...best("win_goat", random => bleat(random, 0.78), "win_goat_1 4"),
   one("win_none", balloon), ...takes("five", 2, five),
   one("done", fanfare),
 ];

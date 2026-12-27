@@ -168,8 +168,6 @@ func _clips() -> void:
 		for kind: String in ["omen", "world"]:
 			wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
 	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt", "tock_high", "tock_low", "crash_small"])
-	for animal: String in Sound.ANIMALS:
-		wanted.append("win_" + animal)
 	for how: String in ["spikes", "walls", "blast"]:
 		wanted.append("how_" + how)
 	for perk: String in Perks.Perk:
@@ -1109,6 +1107,8 @@ func _words() -> void:
 		],
 		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", -1, 2], [11, &"done", 0, -1]], [[11, "win", proud, 0]]],
 		[[0, 1, 2], [[1, &"done", 1, -1]], [[1, "win", proud, 1]]],
+		# When nobody has won, somebody from each side says they have.
+		[[0, 1, 2], [[1, &"ko", 2, 1], [1, &"done", -1, -1]], [[1, "win", 0.0, 2], [1, "win", Sound.LANDING * 0.5, 1]]],
 		[[0, 1, 2], [[1, &"ko", -1, 1], [1, &"ko", -1, 0], [1, &"done", 1, -1]], [[1, "win", proud, 1], [1, "robbed", proud + Sound.ANSWER_WAIT, 0]]],
 	]:
 		var duel := Duel.new(root, 600)
@@ -1898,9 +1898,11 @@ func _stones() -> void:
 
 
 # The results page is timed in game/ui/podium.gd. The stone grinds for as long as the columns rise, and the word lands
-# on the fanfare's big chord, or takes the air out of a draw. The winner has his say once the fanfare is through.
+# on the fanfare's big chord, or takes the air out of a draw and shuts everybody up. The winner has his say once the fanfare is
+# through.
 func _results() -> void:
 	const NEAR := 2.5 * STEP
+	Bindings.swords = true
 	var lands := Podium.STANDS + Podium.DROPS * 0.37 # It drops in, goes too far and comes back.
 	var inputs := Controls.new()
 	for i: int in 4:
@@ -1920,6 +1922,8 @@ func _results() -> void:
 					if voice.playing:
 						var clip := voice.stream.resource_path.get_file().get_basename().rsplit("_", true, 1)[0]
 						clip = "says" if clip.begins_with("says_") else clip
+						if clip == "says" and began.has("win_none"):
+							_fail("Somebody is still talking %f s after the air went out" % (i * STEP - began.win_none))
 						if not began.has(clip):
 							began[clip] = i * STEP
 							lasts[clip] = voice.stream.get_length()
