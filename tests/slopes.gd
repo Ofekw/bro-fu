@@ -536,18 +536,21 @@ func _check_kips() -> void:
 	_ticks(20)
 	if &"boop" not in _said or _game.fighters[0].daze <= 0.0:
 		_fail("Out of a pit they don't spring onto the head of whoever has punched them in")
-	# Computers do it as well, and the better they are the more often.
+	# Computers do it as well, the better they are the more often, and mostly onto that head.
 	var sprung := [0, 0]
+	var heads := 0
 	for key: int in 16:
 		for skill: int in [Rules.Skill.CHILLER, Rules.Skill.CRACKED]:
 			_knock_in([], false, Vector2.ZERO, Cpu.new(key, 1, skill))
 			sprung[int(skill == Rules.Skill.CRACKED)] += _said.count(&"kip")
-	if sprung[0] > 6 or sprung[1] < 11:
-		_fail("Of 16 times CHILLER springs out of a pit %d times and CRACKED %d times" % sprung)
+			heads += int(&"kip" in _said and &"boop" in _said)
+	if sprung[0] > 6 or sprung[1] < 11 or heads < (sprung[0] + sprung[1]) * 0.7:
+		_fail("Of 16 times CHILLER springs out of a pit %d times and CRACKED %d times, %d of them onto a head" % (sprung + [heads]))
 
 
 # Punch the second one into a pit. From the blow on they press Jump in these ticks and steer this way, unless a computer plays
-# for them. Returns the tick they reach the bottom in. It's a third of a second after that when this ends.
+# for them. Returns the tick they reach the bottom in. It's a third of a second after that when this ends, or with a computer
+# as soon as it could have come down again.
 func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = null) -> int:
 	_pair(Vector2(-75, 0), Vector2(-28, 0))
 	_dig_pit(Vector2(30, 0))
@@ -580,7 +583,7 @@ func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = 
 		if lands < 0 and body.daze > 0.0 and body.landing.is_finite() != (_game.arena.relief.pit_at(body.center()) != null):
 			_fail("Whoever is punched into a pit sees where they come down only %s" % ("before it" if body.landing.is_finite() else "after it"))
 			break
-		if lands >= 0 and tick >= lands + 20:
+		if lands >= 0 and tick >= lands + (45 if brain else 20):
 			break
 	return lands
 

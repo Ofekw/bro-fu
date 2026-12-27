@@ -192,14 +192,17 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if plunge <= KIP and plunge + dt > KIP and _dice.randf() < _habits.kips:
 		seat.button(Controls.JUMP, true)
 	if Slopes.poised(body):
-		_move = Move.NONE
-		seat.motion(_springs(body), false)
+		# Out of that pit onto its rival's head if it gets there, or else where it wants to be anyway.
+		_move = Move.LEAP if _rival and not _habits.spares(_rival) and Slopes.gets(body, _rival, SURE) else Move.NONE
+		if _move == Move.LEAP:
+			_way = Slopes.towards(body, _rival).normalized()
+		seat.motion(_way if _way else body.heading, false)
 		return
 	if body.daze > 0.0 or body.lock > 0.0:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
-	if Slopes.sunk(body):
+	if Slopes.sunk(body) and not leaps:
 		# Out of that pit first of all, even with nobody left to fight.
 		_move = Move.NONE
 		seat.motion(_way if _way else body.heading, false)
@@ -237,13 +240,6 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			if rest.length() < NEXT:
 				_way = rest.normalized()
 	seat.motion(_skirts(body, seat), false)
-
-
-# Which way it springs out of a pit: onto its rival's head if it gets there, or else where it wants to be anyway.
-func _springs(body: Fighter) -> Vector2:
-	if _rival and Slopes.gets(body, _rival, SURE):
-		return Slopes.towards(body, _rival).normalized()
-	return _way if _way else body.heading
 
 
 func _among(span: Vector2) -> float:
