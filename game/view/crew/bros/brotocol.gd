@@ -15,27 +15,27 @@ const CLEFT := [Color("c98a68"), Color("a86a50"), Color("74453c")]
 const SLIT := [Color("1c1c38"), Color("101026"), Color("08081a")]
 const RED := [Color("ff6a58"), Color("ff2a3a"), Color("c8102e")]
 const BRASS := [Color("ffe27c"), Color("e9b03c"), Color("a5662a")]
-const BADGE := Vector3(0.206, 0.126, 0.105)
+const BADGE := Vector3(0.206, 0.132, 0.120)
 
 # The door on his chest, cut by cut from the bottom to the top. Each is one half of a rim, from the middle in front round to the
 # middle behind: (forward, up, to the side). It's widest across the top, and in front it arches up over his belly.
 const DOOR := [
-	[Vector3(0.118, 0.044, 0), Vector3(0.126, 0.030, 0.042), Vector3(0.130, -0.026, 0.078), Vector3(0.090, -0.038, 0.106),
-		Vector3(-0.026, -0.038, 0.118), Vector3(-0.084, -0.036, 0.088), Vector3(-0.098, -0.032, 0.036), Vector3(-0.096, -0.032, 0)],
-	[Vector3(0.138, 0.036, 0), Vector3(0.147, 0.020, 0.050), Vector3(0.152, -0.038, 0.092), Vector3(0.106, -0.052, 0.126),
-		Vector3(-0.030, -0.052, 0.140), Vector3(-0.098, -0.048, 0.104), Vector3(-0.114, -0.042, 0.042), Vector3(-0.112, -0.042, 0)],
-	[Vector3(0.166, 0.054, 0), Vector3(0.177, 0.042, 0.060), Vector3(0.184, 0.002, 0.138), Vector3(0.130, -0.010, 0.186),
-		Vector3(-0.036, -0.010, 0.200), Vector3(-0.118, -0.008, 0.146), Vector3(-0.136, -0.006, 0.050), Vector3(-0.132, -0.006, 0)],
-	[Vector3(0.172, 0.076, 0), Vector3(0.188, 0.070, 0.050), Vector3(0.188, 0.066, 0.160), Vector3(0.140, 0.060, 0.210),
-		Vector3(-0.040, 0.056, 0.220), Vector3(-0.126, 0.056, 0.164), Vector3(-0.144, 0.056, 0.050), Vector3(-0.140, 0.056, 0)],
-	[Vector3(0.192, 0.086, 0), Vector3(0.216, 0.080, 0.045), Vector3(0.210, 0.076, 0.165), Vector3(0.156, 0.072, 0.222),
-		Vector3(-0.040, 0.070, 0.232), Vector3(-0.130, 0.070, 0.172), Vector3(-0.148, 0.070, 0.050), Vector3(-0.144, 0.070, 0)],
-	[Vector3(0.182, 0.168, 0), Vector3(0.202, 0.168, 0.050), Vector3(0.192, 0.166, 0.160), Vector3(0.140, 0.162, 0.214),
-		Vector3(-0.040, 0.160, 0.220), Vector3(-0.128, 0.160, 0.166), Vector3(-0.146, 0.162, 0.050), Vector3(-0.142, 0.162, 0)],
-	[Vector3(0.122, 0.206, 0), Vector3(0.132, 0.206, 0.045), Vector3(0.124, 0.204, 0.130), Vector3(0.086, 0.202, 0.168),
-		Vector3(-0.036, 0.200, 0.172), Vector3(-0.102, 0.200, 0.130), Vector3(-0.120, 0.202, 0.045), Vector3(-0.116, 0.202, 0)],
-	[Vector3(0.066, 0.224, 0), Vector3(0.070, 0.224, 0.030), Vector3(0.064, 0.223, 0.070), Vector3(0.044, 0.222, 0.088),
-		Vector3(-0.024, 0.222, 0.092), Vector3(-0.060, 0.222, 0.070), Vector3(-0.072, 0.223, 0.030), Vector3(-0.070, 0.223, 0)],
+	[Vector3(0.118, 0.066, 0), Vector3(0.126, 0.048, 0.049), Vector3(0.130, -0.022, 0.090), Vector3(0.090, -0.038, 0.123),
+		Vector3(-0.026, -0.038, 0.137), Vector3(-0.084, -0.036, 0.102), Vector3(-0.098, -0.032, 0.042), Vector3(-0.096, -0.032, 0)],
+	[Vector3(0.138, 0.058, 0), Vector3(0.147, 0.038, 0.058), Vector3(0.152, -0.036, 0.107), Vector3(0.106, -0.052, 0.146),
+		Vector3(-0.030, -0.052, 0.162), Vector3(-0.098, -0.048, 0.121), Vector3(-0.114, -0.042, 0.049), Vector3(-0.112, -0.042, 0)],
+	[Vector3(0.166, 0.068, 0), Vector3(0.177, 0.057, 0.070), Vector3(0.184, 0.004, 0.160), Vector3(0.130, -0.010, 0.216),
+		Vector3(-0.036, -0.010, 0.232), Vector3(-0.118, -0.008, 0.169), Vector3(-0.136, -0.006, 0.058), Vector3(-0.132, -0.006, 0)],
+	[Vector3(0.172, 0.079, 0), Vector3(0.188, 0.073, 0.058), Vector3(0.188, 0.066, 0.186), Vector3(0.140, 0.060, 0.244),
+		Vector3(-0.040, 0.056, 0.255), Vector3(-0.126, 0.056, 0.190), Vector3(-0.144, 0.056, 0.058), Vector3(-0.140, 0.056, 0)],
+	[Vector3(0.192, 0.088, 0), Vector3(0.216, 0.081, 0.052), Vector3(0.210, 0.077, 0.191), Vector3(0.156, 0.073, 0.258),
+		Vector3(-0.040, 0.070, 0.269), Vector3(-0.130, 0.070, 0.200), Vector3(-0.148, 0.070, 0.058), Vector3(-0.144, 0.070, 0)],
+	[Vector3(0.182, 0.178, 0), Vector3(0.202, 0.178, 0.058), Vector3(0.192, 0.176, 0.186), Vector3(0.140, 0.172, 0.248),
+		Vector3(-0.040, 0.169, 0.255), Vector3(-0.128, 0.169, 0.193), Vector3(-0.146, 0.172, 0.058), Vector3(-0.142, 0.172, 0)],
+	[Vector3(0.122, 0.220, 0), Vector3(0.132, 0.220, 0.052), Vector3(0.124, 0.218, 0.151), Vector3(0.086, 0.216, 0.195),
+		Vector3(-0.036, 0.213, 0.200), Vector3(-0.102, 0.213, 0.151), Vector3(-0.120, 0.216, 0.052), Vector3(-0.116, 0.216, 0)],
+	[Vector3(0.066, 0.240, 0), Vector3(0.070, 0.240, 0.035), Vector3(0.064, 0.239, 0.081), Vector3(0.044, 0.238, 0.102),
+		Vector3(-0.024, 0.238, 0.107), Vector3(-0.060, 0.238, 0.081), Vector3(-0.072, 0.239, 0.035), Vector3(-0.070, 0.239, 0)],
 ]
 
 # (phase, x, y, pitch). A foot is on the ground from 0.30 to -0.30, for 0.30 of a stride.
@@ -63,11 +63,11 @@ func _init() -> void:
 	sole = Vector3(0.188, 0.101, 0.150)
 	loin = 0.065
 	trunk = 0.150
-	neck = Vector3(0, 0.295, 0)
-	shoulder = Vector3(0, 0.112, 0.254)
+	neck = Vector3(0, 0.312, 0)
+	shoulder = Vector3(0, 0.124, 0.294)
 	arm = 0.252
 	fore = 0.220
-	head_size = 0.84
+	head_size = 0.70
 	stands = 0.770
 	clears = 0.194
 	stoops = 0.095
@@ -75,11 +75,11 @@ func _init() -> void:
 	strides = 0.205
 	gait = 2.0
 	eye_at = Vector3(0.068, 0.084, 0.027)
-	# Narrow at the top and widest at the chin.
+	# Narrow at the top, and a jaw wider than the helmet.
 	skull_cuts = [
-		[-0.062, [Vector2(0.088, 0), Vector2(0.088, 0.034), Vector2(0.050, 0.046), Vector2(0.004, 0.044), Vector2(-0.030, 0.038), Vector2(-0.046, 0.020), Vector2(-0.048, 0)]],
-		[-0.036, [Vector2(0.116, 0), Vector2(0.118, 0.047), Vector2(0.066, 0.064), Vector2(0.004, 0.060), Vector2(-0.040, 0.050), Vector2(-0.062, 0.026), Vector2(-0.066, 0)]],
-		[0.006, [Vector2(0.106, 0), Vector2(0.104, 0.045), Vector2(0.062, 0.066), Vector2(0.004, 0.064), Vector2(-0.046, 0.056), Vector2(-0.074, 0.030), Vector2(-0.078, 0)]],
+		[-0.078, [Vector2(0.112, 0), Vector2(0.113, 0.050), Vector2(0.066, 0.066), Vector2(0.012, 0.056), Vector2(-0.024, 0.040), Vector2(-0.042, 0.020), Vector2(-0.044, 0)]],
+		[-0.050, [Vector2(0.138, 0), Vector2(0.140, 0.062), Vector2(0.080, 0.086), Vector2(0.012, 0.078), Vector2(-0.038, 0.054), Vector2(-0.062, 0.026), Vector2(-0.066, 0)]],
+		[0.004, [Vector2(0.116, 0), Vector2(0.115, 0.054), Vector2(0.070, 0.077), Vector2(0.008, 0.074), Vector2(-0.046, 0.057), Vector2(-0.074, 0.030), Vector2(-0.078, 0)]],
 		[0.060, [Vector2(0.092, 0), Vector2(0.087, 0.036), Vector2(0.056, 0.060), Vector2(0.004, 0.064), Vector2(-0.050, 0.060), Vector2(-0.082, 0.032), Vector2(-0.088, 0)]],
 		[0.130, [Vector2(0.086, 0), Vector2(0.080, 0.034), Vector2(0.052, 0.058), Vector2(0.002, 0.064), Vector2(-0.050, 0.060), Vector2(-0.084, 0.032), Vector2(-0.090, 0)]],
 	]
@@ -172,18 +172,18 @@ func _bodywork(kit: Facet) -> void:
 	kit.gloom = 0.0
 	kit.paint(JOINT)
 	for side: float in [1.0, -1.0]:
-		for y: float in [0.092, 0.116, 0.140]:
-			_stroke(kit, Vector3(-0.1485, y, 0.064 * side), Vector3(-0.1383, y, 0.132 * side), Vector3.LEFT, 0.012)
+		for y: float in [0.095, 0.121, 0.147]:
+			_stroke(kit, Vector3(-0.1490, y, 0.074 * side), Vector3(-0.1388, y, 0.153 * side), Vector3.LEFT, 0.013)
 	# The seam down the middle.
 	kit.paint(NAVY)
-	_stroke(kit, Vector3(0.1970, 0.084, 0), Vector3(0.1870, 0.168, 0), Vector3.RIGHT, 0.013)
-	_stroke(kit, Vector3(0.1870, 0.168, 0), Vector3(0.1255, 0.2095, 0), Vector3(0.55, 0.83, 0), 0.013)
+	_stroke(kit, Vector3(0.1970, 0.0880, 0), Vector3(0.1870, 0.1782, 0), Vector3.RIGHT, 0.013)
+	_stroke(kit, Vector3(0.1870, 0.1782, 0), Vector3(0.1255, 0.2240, 0), Vector3(0.58, 0.81, 0), 0.013)
 	# Where the light catches on it.
 	kit.paint(GLEAM, 0.7)
 	for side: float in [1.0, -1.0]:
-		_stroke(kit, Vector3(0.1676, 0.1894, 0.056 * side), Vector3(0.1608, 0.1879, 0.130 * side), Vector3(0.47, 0.88, 0), 0.012)
+		_stroke(kit, Vector3(0.1686, 0.2027, 0.065 * side), Vector3(0.1618, 0.2011, 0.151 * side), Vector3(0.50, 0.87, 0), 0.013)
 	kit.bare = true
-	kit.quad(Vector3(0.2158, 0.092, -0.066), Vector3(0.2146, 0.092, -0.088), Vector3(0.2021, 0.150, -0.118), Vector3(0.2039, 0.150, -0.096))
+	kit.quad(Vector3(0.2158, 0.0946, -0.077), Vector3(0.2146, 0.0946, -0.102), Vector3(0.2021, 0.1584, -0.137), Vector3(0.2039, 0.1584, -0.111))
 	kit.bare = false
 	var shield := PackedVector2Array([
 		Vector2(0.026, 0.024), Vector2(0, 0.034), Vector2(-0.026, 0.024), Vector2(-0.023, -0.010), Vector2(0, -0.036), Vector2(0.023, -0.010)])
@@ -312,8 +312,8 @@ func _arm_plates(kit: Facet, far: int) -> void:
 	kit.paint(STEEL)
 	kit.on(limb)
 	var rings := []
-	for cut: Vector3 in [Vector3(-0.108, 0.056, 0.046), Vector3(-0.080, 0.104, 0.086), Vector3(-0.008, 0.124, 0.102), Vector3(0.070, 0.116, 0.096), Vector3(0.118, 0.084, 0.072)]:
-		rings.append(kit.ring(cut.x, cut.y, cut.y, cut.z, 8, PI / 8, Vector2(0, 0.014 * out)))
+	for cut: Vector3 in [Vector3(-0.124, 0.064, 0.054), Vector3(-0.092, 0.118, 0.100), Vector3(-0.010, 0.140, 0.118), Vector3(0.074, 0.130, 0.110), Vector3(0.126, 0.090, 0.078)]:
+		rings.append(kit.ring(cut.x, cut.y, cut.y, cut.z, 8, PI / 8, Vector2(0, 0.018 * out)))
 	kit.skin(rings)
 	kit.skin(rows(kit, limb + 2, [
 		Vector4(0.020, 0.066, 0.060, 0.062), Vector4(0.056, 0.105, 0.091, 0.095),
@@ -321,8 +321,8 @@ func _arm_plates(kit: Facet, far: int) -> void:
 	], 8, PI / 8))
 	kit.on(limb)
 	kit.paint(GLEAM, 0.7)
-	_stroke(kit, Vector3(-0.050, -0.051, 0.0995 * out), Vector3(-0.101, -0.051, 0.0530 * out), Vector3(-0.70, -0.15, 0.70 * out), 0.015)
-	_grasp(kit, limb + 3, STEEL, 1.5, 0.2)
+	_stroke(kit, Vector3(-0.057, -0.058, 0.1165 * out), Vector3(-0.115, -0.058, 0.0640 * out), Vector3(-0.70, -0.15, 0.70 * out), 0.016)
+	_grasp(kit, limb + 3, STEEL, 1.75, 0.2)
 
 
 # A strip round his helmet, along a path of (forward, sideways) and from one height to another.
@@ -340,8 +340,8 @@ func _looks(kit: Facet) -> void:
 	kit.paint(JOINT)
 	var tube := []
 	for cut: Vector2 in [
-		Vector2(0.200, 0.064), Vector2(0.236, 0.062), Vector2(0.241, 0.050), Vector2(0.250, 0.050),
-		Vector2(0.255, 0.058), Vector2(0.270, 0.058), Vector2(0.275, 0.046),
+		Vector2(0.212, 0.064), Vector2(0.250, 0.060), Vector2(0.255, 0.048), Vector2(0.264, 0.048),
+		Vector2(0.269, 0.055), Vector2(0.285, 0.055), Vector2(0.290, 0.042),
 	]:
 		tube.append(Vector4(cut.x, cut.y, cut.y + 0.006, cut.y + 0.004))
 	kit.skin(rows(kit, CHEST, tube, 8, PI / 8) + rows(kit, HEAD, [Vector4(-0.010, 0.047, 0.053, 0.051)], 8, PI / 8), false, false)
@@ -354,18 +354,18 @@ func _looks(kit: Facet) -> void:
 		Vector3(0.100, 0.026, 0.018), Vector3(0.100, 0.026, -0.018), Vector3(0.112, 0.024, 0),
 	])
 	kit.paint(CLEFT)
-	_mark(kit, HEAD, [Vector2(-0.004, -0.044), Vector2(-0.003, -0.014), Vector2(0.003, -0.014), Vector2(0.004, -0.044)])
+	_mark(kit, HEAD, [Vector2(-0.005, -0.060), Vector2(-0.003, -0.026), Vector2(0.003, -0.026), Vector2(0.005, -0.060)])
 	# The one mouth he has, with its corners down, and the one he makes when he's out cold.
 	kit.paint(MAW)
-	_mark(kit, MOUTH + FLAT, [Vector2(-0.024, 0.014), Vector2(-0.024, 0.021), Vector2(0.024, 0.021), Vector2(0.024, 0.014)])
-	_mark(kit, MOUTH + FLAT, [Vector2(-0.040, 0.003), Vector2(-0.038, 0.010), Vector2(-0.024, 0.021), Vector2(-0.024, 0.014)])
-	_mark(kit, MOUTH + FLAT, [Vector2(0.024, 0.014), Vector2(0.024, 0.021), Vector2(0.038, 0.010), Vector2(0.040, 0.003)])
+	_mark(kit, MOUTH + FLAT, [Vector2(-0.028, 0.004), Vector2(-0.028, 0.013), Vector2(0.028, 0.013), Vector2(0.028, 0.004)])
+	_mark(kit, MOUTH + FLAT, [Vector2(-0.047, -0.009), Vector2(-0.045, 0.000), Vector2(-0.028, 0.013), Vector2(-0.028, 0.004)])
+	_mark(kit, MOUTH + FLAT, [Vector2(0.028, 0.004), Vector2(0.028, 0.013), Vector2(0.045, 0.000), Vector2(0.047, -0.009)])
 	_mark(kit, MOUTH + YELL, [
-		Vector2(-0.024, -0.026), Vector2(-0.036, -0.004), Vector2(-0.028, 0.024), Vector2(0.028, 0.024), Vector2(0.036, -0.004), Vector2(0.024, -0.026)])
+		Vector2(-0.030, -0.044), Vector2(-0.044, -0.016), Vector2(-0.034, 0.018), Vector2(0.034, 0.018), Vector2(0.044, -0.016), Vector2(0.030, -0.044)])
 	kit.paint(TEETH)
-	_mark(kit, MOUTH + YELL, [Vector2(-0.030, 0.013), Vector2(-0.026, 0.021), Vector2(0.026, 0.021), Vector2(0.030, 0.013)], 0.0045)
+	_mark(kit, MOUTH + YELL, [Vector2(-0.036, 0.004), Vector2(-0.032, 0.015), Vector2(0.032, 0.015), Vector2(0.036, 0.004)], 0.0045)
 	kit.paint(TONGUE)
-	_mark(kit, MOUTH + YELL, [Vector2(-0.020, -0.024), Vector2(-0.024, -0.012), Vector2(0.024, -0.012), Vector2(0.020, -0.024)], 0.0045)
+	_mark(kit, MOUTH + YELL, [Vector2(-0.026, -0.041), Vector2(-0.031, -0.026), Vector2(0.031, -0.026), Vector2(0.026, -0.041)], 0.0045)
 	# The lower edge of the helmet runs from the bridge of his nose down to the nape.
 	kit.paint(STEEL)
 	kit.on(HEAD)
@@ -392,12 +392,12 @@ func _looks(kit: Facet) -> void:
 		line.append(at * 1.035)
 	kit.on(HEAD)
 	kit.paint(SLIT)
-	_strip(kit, slit, 0.070, 0.117)
+	_strip(kit, slit, 0.056, 0.122)
 	kit.paint(GLEAM, 0.7)
 	_stroke(kit, Vector3(0.103, 0.1335, 0.0455), Vector3(0.110, 0.1335, 0.004), Vector3(0.77, 0.64, 0), 0.010)
 	kit.on(SCAN)
 	kit.paint(RED, 0.9)
-	_strip(kit, line.slice(1, 6), 0.087, 0.101)
+	_strip(kit, line.slice(1, 6), 0.080, 0.102)
 	kit.gloom = 1.0
 
 
@@ -487,7 +487,7 @@ func _attention(yaw: float, low := 0.0) -> void:
 	_apart = 0.45
 	torso(0.0)
 	head(-0.06 - aim.angle() * 0.40, 1.05)
-	arms(Vector3(-0.16, -0.20, 0.14), along(Vector3(-0.08, 1, 0.05), 0.35), Vector3(0.11, -0.365, -0.05), 0.0, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2))
+	arms(Vector3(-0.16, -0.20, 0.14), along(Vector3(-0.08, 1, 0.05), 0.35), Vector3(0.15, -0.380, -0.02), 0.0, Vector3(-0.7, -1, 0.3), Vector3(1, -0.35, -0.1))
 
 
 # He looks round in three clicks: head, chest, hips.
@@ -498,19 +498,20 @@ func idle() -> void:
 	var belt := _click(t, 1.2) - _click(t, 3.8)
 	var yaw := lerpf(1.15, 0.90, belt)
 	_attention(yaw, 0.03 * (1.0 - _has))
-	torso(0.0, lerpf(1.20, 0.75, ribs) - yaw)
+	torso(0.0, lerpf(1.25, 0.95, ribs) - yaw)
 	head(-0.06 - aim.angle() * 0.40, lerpf(1.15, 0.60, look))
 
 
-# He stamps. Hips and head stay at one height, and only the free arm goes to and fro, bent at a right angle.
+# He stamps, as on parade: the chest towards the people, the sword upright beside his shoulder. Hips and head stay at one
+# height, and only the free arm goes to and fro, bent at a right angle.
 func run() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var piston := clampf(cos(TAU * stride * way) * 1.8, -1.0, 1.0)
 	hips(-0.01, 0.705, 0.05 if way > 0.0 else -0.04, 0.38)
 	pace(STAMP, stride * way, 0.075, -0.075, 1.0 if way > 0.0 else 0.75)
-	torso(0.03, 0.12 * piston)
+	torso(0.03, 0.62 + 0.12 * piston)
 	head(-aim.angle() * 0.40, 0.45)
-	arms(Vector3(0.26, -0.16 + 0.03 * piston, 0.08), along(Vector3(0.35, 1, 0.05), 0.35), Vector3(0.14, -0.20, -0.04), 0.0, Vector3(-0.8, -1, 0.3), Vector3(-0.8, -1, -0.3), 0.0)
+	arms(Vector3(-0.15, -0.22 + 0.03 * piston, 0.14), along(Vector3(-0.20, 1, 0.08), 0.35), Vector3(0.14, -0.20, -0.04), 0.0, Vector3(-0.7, -1, 0.3), Vector3(-0.8, -1, -0.3), 0.0)
 	var other := swing(-0.05 + 0.75 * piston, PI / 2, -0.10, -0.04)
 	off(other[0], other[1])
 	_pump(piston)
@@ -520,7 +521,7 @@ func run() -> void:
 func leap() -> void:
 	hips(0.0, 0.715, 0.0, 0.55)
 	legs(0.04, -0.04, Vector2(0.785, 0.785), 0.9)
-	torso(0.0)
+	torso(0.0, 0.30)
 	head(-0.10 - aim.angle() * 0.40, 0.55)
 	arms(Vector3(-0.15, -0.33, 0.12), along(Vector3(-0.15, 1, 0.10), 0.35), Vector3(0.10, -0.37, -0.05), 0.0, Vector3(-1, -0.4, 0.4), Vector3(-1, -0.2, -0.4), 0.0)
 
@@ -533,6 +534,17 @@ func fall() -> void:
 	torso(0.0)
 	head(0.16 - aim.angle() * 0.40, 0.75)
 	arms(Vector3(-0.24, -0.25, 0.14), along(Vector3(-0.25, 1, 0.10), 0.35), Vector3(0.22, -0.26, -0.10), 0.0, Vector3(-0.6, -1, 0.5), Vector3(0.6, -1, -0.4), 0.0)
+
+
+# Off a wall in one piece, fist first, the way he'd go through a door.
+func kick() -> void:
+	var t := clampf(since / 0.22, 0, 1)
+	hips(0.02, _by_leg(0.610), 0.42, 0.45)
+	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
+	far_foot(0.24, 0.40, -0.050, 1.0)
+	torso(-0.05, 0.30)
+	head(-0.12 - aim.angle() * 0.40, 0.55)
+	arms(Vector3(-0.18, -0.22, 0.16), along(Vector3(-0.35, 1, 0.10), 0.35), Vector3(0.36, 0.10, -0.06), 0.0, Vector3(-0.7, -1, 0.3), Vector3(-0.4, -1, -0.5), 0.0)
 
 
 # All in one piece, like something that has been knocked over.
@@ -587,7 +599,7 @@ func win() -> void:
 	head(-0.12, 1.30)
 	arms(Vector3(-0.20, -0.22, 0.14), Vector3(-0.18, 1, 0.08), Vector3(0.11, -0.365, -0.05), up, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2), 0.0)
 	# That's the wrist. The fingers go on from there to the corner of the visor, with the edge of the hand to the front.
-	_fetch(HEAD, Vector3(0.05, 0.02, -0.215), Vector3(1, -0.35, -0.1), up)
+	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
 	shown = 2.7
 	_point(Vector3(0.5, 1, -0.2), 1.0, TWIN_X)
 
@@ -637,6 +649,10 @@ func _outstretched(cut: float) -> float:
 	return super(cut) * (0.92 - 0.17 * maxf(0.0, aim.y))
 
 
+# How he hangs there: turned this far to the front, bent this far over, and his head this far down.
+const BOW := Vector3(1.30, 0.95, 1.30)
+
+
 # Switched off, one part after the other: the sword and its arm, the head, and then everything above his waist folds over and
 # hangs there. Every three seconds he starts up again, gets halfway, and that was it.
 func sulk() -> void:
@@ -645,10 +661,11 @@ func sulk() -> void:
 	var limp := _click(since, 0.25)
 	var bow := _click(since, 0.50)
 	var fold := _click(since, 0.80, 0.14) - 0.55 * up
-	_attention(0.55, 0.05 * _click(since, 1.10))
-	dials[HIP_X] -= 0.07 * fold
-	torso(1.45 * fold)
-	head(lerpf(-0.06 + 0.56 * bow, 2.35, fold) - 0.95 * up, lerpf(lerpf(1.05, 0.50, bow), 0.95, up))
+	_attention(lerpf(0.55, BOW.x, fold), 0.05 * _click(since, 1.10))
+	var over := bowed(dials[YAW], BOW.y * fold)
+	torso(over.x, over.y - dials[YAW], over.z)
+	over = bowed(lerpf(1.05, BOW.x, fold), lerpf(-0.06 + 0.56 * bow, BOW.z, fold) - 0.60 * up)
+	head(over.x, over.y, over.z)
 	# Whenever he has just come down, his arms go on swinging for a while.
 	var fell := since - 0.80 if since < TRIES + 0.62 else fmod(since - TRIES - 0.62, 3.0)
 	var sway := 0.13 * sin(fell * 7.5) * exp(-fell * 1.4) if fell > 0.0 else 0.0

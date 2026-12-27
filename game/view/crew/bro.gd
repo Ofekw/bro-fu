@@ -612,6 +612,12 @@ func _from_chest(at: Vector3, side := 1.0) -> Vector3:
 	return _bend(1.0) * (at - shoulder * Vector3(1, 1, side))
 
 
+# Bent this far forward while he's turned this far to the front, as a lean, a yaw and a roll. A plain bend only knows the plane
+# of the picture, so somebody who faces the front would tip over sideways.
+static func bowed(yaw: float, by: float) -> Vector3:
+	return Vector3(atan2(sin(by), cos(yaw) * cos(by)), asin(sin(yaw) * cos(by)), atan2(sin(yaw) * sin(by), cos(yaw)))
+
+
 # Legs apart, for whoever has more in his hands than one ordinary sword.
 func _straddle(by: float) -> void:
 	dials[HIP_Y] -= 0.035 * by
@@ -669,13 +675,15 @@ func _staff(footing: Footing, by: float) -> void:
 
 
 # Far too big for him. Standing he leans back to keep it up, and it trembles. Running he drags it along behind him, and in
-# the air it's up over his head.
+# the air it lies over his shoulder: seen from the side he holds it up beside his ear, from the front in both fists on his chest.
 func _lug(footing: Footing, by: float) -> void:
 	match footing:
 		Footing.RUNNING:
 			_both_on(Vector3(0.10, -0.16, 0.10), along(Vector3(-0.95, 0.28, 0.08), 0.0), by)
 		Footing.ALOFT:
-			_both_on(Vector3(0.12, 0.34, 0.02), along(Vector3(-0.55, 0.83, 0.05), 0.35), by)
+			var front := smoothstep(0.65, 0.85, dials[YAW] + dials[TWIST])
+			var blade := Vector3(-0.78, 0.60, 0.05).lerp(Vector3(-0.60, 0.78, 0.07), front)
+			_both_on(Vector3(0.05, 0.14, 0.10).lerp(Vector3(0.16, -0.04, 0.10), front), along(blade, 0.35), by)
 		_:
 			dials[LEAN] -= 0.10 * by
 			_straddle(by)
@@ -1368,7 +1376,8 @@ func hurt() -> void:
 	far_foot(0.38, 0.26, -0.060, -0.2)
 	torso(0.45, 0.35)
 	head(-0.45, 0.45)
-	swing_gun(1.7, 0.6, 0.4)
+	# With shoulders as high and wide as some have, that arm would be right across the face.
+	swing_gun(1.7 if shoulder.z < BROAD else 1.05, 0.6, 0.4)
 	swing_off(-1.7, 0.4, 0.45)
 	_point(Vector3(0.5, 1, 0.2))
 	mouth = YELL
