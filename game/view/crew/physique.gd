@@ -299,6 +299,9 @@ var grip := 1.0
 var climb := 0.0
 # How long a blast has been turning it over: above 0 forwards, below 0 backwards.
 var tumbled := 0.0
+# How far through the air somebody is whom the canyon has thrown up as it landed on its back, from 0 to 1. Below 0 for all
+# others.
+var airtime := -1.0
 # The wind while the world turns: 1 blows hard from behind, -1 from ahead.
 var gust := 0.0
 # Where the free hand ended up, from its shoulder.
@@ -1447,6 +1450,11 @@ func hang() -> void:
 # Thrown through the air by a blast that hasn't hurt them: helpless, except for the arm with the gun.
 func flung() -> void:
 	pass
+
+
+# Thrown up by the canyon as it lands, each in one of four ways of his own. He's upright again when "airtime" is 1.
+func trick(_way: int) -> void:
+	flung()
 
 
 # Head over heels "rounds" times a second, backward if that's negative. It whips through upright, where anybody looks as

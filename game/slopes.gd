@@ -39,12 +39,12 @@ const TOUCH := 2.0
 ## How much of getting up has passed when everyone has lifted off.
 const LIFT_OFF := 0.3
 # The least the landing leaves between two people: nobody's in reach of anybody else then. And the least that shows between
-# them, because whoever is higher up shows further up as well.
-const APART := 72.0
-const ABREAST := 48.0
+# them side by side, because whoever is higher up shows further up as well. One above the other it's twice that.
+const APART := 96.0
+const ABREAST := 96.0
 # How far inside the picture a place has to be for somebody who hangs above it to show from head to foot, and for them to
 # get going without leaving it at once.
-const OVERHEAD := 112.0
+const OVERHEAD := 160.0
 const UNDERFOOT := 56.0
 const BESIDE := 44.0
 
@@ -239,6 +239,8 @@ static func _part(stage: Arena, one: Vector2, other: Vector2) -> Vector2:
 	if way.length() < APART:
 		return (way.normalized() if way else Vector2.RIGHT) * (APART - way.length()) * 0.5
 	way.y -= Relief.RISE * (stage.relief.at(other) - stage.relief.at(one))
+	# They show about twice as tall as wide.
+	way.y *= 0.5
 	if way.length() < ABREAST:
 		return Vector2((sqrt(ABREAST * ABREAST - way.y * way.y) - absf(way.x)) * (0.5 if way.x >= 0.0 else -0.5), 0)
 	return Vector2.ZERO

@@ -35,12 +35,21 @@ const SINK := Relief.HIGH / UNIT + 0.36
 # that way. It goes slower after a fall, with the wave of dust standing on it.
 const BEYOND := Vector2(12.7, 22.5)
 const PACE := Vector2(0.0067, 0.037)
+# From when to when the dust it throws up settles, as shares of the whole turn.
+const SETTLES := Vector2(0.77, 0.9)
 # How fast the jolt of it landing goes up the map through the low ground, in pixels a second.
 const JOLT := 2400.0
 # How much nearer to the eye high ground is than low ground, as a share of its height.
 const NEARER := 0.15
 # How far the canyon shakes by the time it goes, in pixels.
 const TREMBLE := 1.6
+# How much higher the slam throws everybody than the rules have it, in pixels, from whoever shows furthest up the screen to
+# the last one. They get about half of it, a moment later.
+const SOARS: Array[float] = [150.0, 105.0, 60.0, 15.0]
+# How far their feet stay below the top edge of the screen, so that somebody with his arms up is all there. Then how far
+# apart up and down it keeps two of them who aren't far enough apart side by side, in pixels on the map.
+const HEADROOM := 84.0
+const CLEARS := 66.0
 # How far it is from one splash to the next for somebody who runs through the river.
 const STEP := 34.0
 
@@ -68,6 +77,8 @@ var _down := false
 var _steps: Dictionary[int, Vector2] = {}
 # How far a pixel of height shows up the map and towards the eye.
 var _rise := 0.0
+# How much of that extra height everybody gets, by the number of the player.
+static var _soars: Dictionary[int, float] = {}
 var _nearer := 1.0
 
 
@@ -132,7 +143,9 @@ func tick(flat: Overlay, dt: float) -> void:
 			over -= _hop(share - Arena.SLAM)
 		grown = smoothstep(0.7 * Arena.SLAM, 0.15 * Arena.SLAM, share)
 		up = float(lies)
-		gone = smoothstep(0.77, 0.9, share)
+		gone = smoothstep(SETTLES.x, SETTLES.y, share)
+		if not lies:
+			_share_out(series)
 	else:
 		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
 		lies = share < HEAVE
@@ -185,7 +198,23 @@ func leaning(angle := over - climb) -> Transform3D:
 ## How far from their feet on the rock somebody shows while the canyon lies on its back, as a way across the map.
 ## Everybody stands right on their place then, and whoever is higher up shows higher.
 static func shift(body: Fighter) -> Vector2:
-	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * body.height) * body.stage.leant)
+	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * (body.height + soars(body))) * body.stage.leant)
+
+
+## How far everybody is on his way through the air since the canyon landed on its back: from 0 to 1, when the turn is over.
+static func aloft(arena: Arena) -> float:
+	if not arena.turn or arena.turn.kind != Rules.World.TILT or arena.world != Rules.World.TILT:
+		return 0.0
+	return clampf((arena.turn.progress - Arena.SLAM) / (1.0 - Arena.SLAM), 0.0, 1.0)
+
+
+## How much higher somebody shows on that way than the rules have him, so that everybody flies on a path of his own. He's
+## back in his place by the time they let him fall, and at rest.
+static func soars(body: Fighter) -> float:
+	var past := aloft(body.stage)
+	if past <= 0.0 or body.hp <= 0:
+		return 0.0
+	return _soars.get(body.id, 0.0) * (1.0 - past) * (1.0 - past) * (1.0 - exp(-8.0 * past))
 
 
 ## Where a sword that's out of everyone's hands shows.
@@ -201,6 +230,27 @@ static func moved(series: Series, kind: StringName, actor: int, target: int, at:
 	var who := target if kind in [&"ko", &"hit"] else -1 if kind == &"dig" else actor
 	var place := series.players.find(who)
 	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.at(at) * arena.leant))
+
+
+# How high the slam is going to throw each of them. Whoever shows further up flies higher, so that they only ever get
+# further apart, and nobody leaves the screen.
+func _share_out(series: Series) -> void:
+	_soars.clear()
+	var turn := _arena.turn
+	var above := (_arena.view.affine_inverse() * _arena.frame()).position.y + HEADROOM
+	var places: Array[Vector3] = []
+	for i: int in series.fighters.size():
+		if series.fighters[i].hp > 0:
+			var place := _arena.nearest(turn.hung[i] + turn.aside[i])
+			places.append(Vector3(place.x, place.y - Relief.RISE * (_arena.relief.at(place) + Slopes.DROP), series.fighters[i].id))
+	places.sort_custom(func(one: Vector3, other: Vector3) -> bool: return one.y < other.y)
+	for i: int in places.size():
+		var place := places[i]
+		var most := minf(SOARS[i], maxf(0.0, place.y - above) * 2.0 / Relief.RISE)
+		for j: int in i:
+			if absf(_arena.delta(Vector2(place.x, 0), Vector2(places[j].x, 0)).x) < Slopes.ABREAST:
+				most = minf(most, _soars[int(places[j].z)] + maxf(0.0, place.y - places[j].y - CLEARS) * 2.0 / Relief.RISE)
+		_soars[int(place.z)] = most
 
 
 func _stand() -> void:

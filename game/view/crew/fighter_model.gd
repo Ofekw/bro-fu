@@ -817,12 +817,14 @@ func _read(body: Fighter, dt: float) -> Act:
 		elif leapt and _hurt_time > 0.05:
 			_air = Act.LAUNCH if _act == Act.PERCH else Act.KICK
 			_air_time = 0.0
+	figure.airtime = -1.0
 	if hanging:
 		if not _lies(body) or body.stage.tilt < body.stage.SLAM:
 			return Act.HANG
 		# The canyon has just landed on its back, and that throws everybody up.
 		if _act != Act.FLUNG:
 			tossed = -_side
+		figure.airtime = (body.stage.tilt - body.stage.SLAM) / (1.0 - body.stage.SLAM)
 		return Act.FLUNG
 	if body.daze > 0.0:
 		return _floor(body)
@@ -1370,7 +1372,10 @@ func _play(act: Act) -> void:
 		Act.SQUASH: figure.squash(figure.since)
 		Act.CATCH: figure.hold()
 		Act.FLUNG:
-			figure.flung()
+			if figure.airtime >= 0.0:
+				figure.trick(player % 4)
+			else:
+				figure.flung()
 			# The bang itself pulls them long.
 			figure.lengthen(0.32 * exp(-figure.since * 9.0))
 	if bro >= 0:

@@ -44,7 +44,7 @@ const BEFORE := 0.45
 # into the sky. This is how fast it drifts back, as a share of the way in a second.
 const DRIFT := 1.2
 # From this far up over the canyon on its back, a quarter turn being right above it, the ground hides all behind it.
-const GONE := 0.8
+const GONE := 1.15
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1

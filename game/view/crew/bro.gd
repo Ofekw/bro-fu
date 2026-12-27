@@ -1248,6 +1248,94 @@ func flung() -> void:
 	brows = Vector2.ONE * 0.010
 
 
+# The canyon lands on its back and throws them up. The bang tears everybody's arms and legs out alike, and then each does a
+# trick of his own, so that anybody can tell them apart in the air: a long backflip, two rolls in a ball, a belly flop that
+# he swims his way out of, and a pirouette.
+func trick(way: int) -> void:
+	var t := airtime
+	var before := dials.duplicate()
+	flung()
+	var torn := dials
+	dials = before
+	# What they all come out of it with: feet first, and ready to land.
+	drop()
+	mouth = GRIN
+	var held := 1.0 - smoothstep(0.74, 0.98, t)
+	match way:
+		0: _arch(t, held)
+		1: _ball(t, held)
+		2: _flop(t)
+		3: _twirl(t, held)
+	var own := smoothstep(0.06, 0.22, t)
+	for i: int in DIALS:
+		if i != SPIN and i != TWIRL:
+			dials[i] = lerpf(torn[i], dials[i], own)
+
+
+# How much of his turn is over by now, from 0 to 1. It waits for the snap, is soon at its fastest and runs out in the air.
+func _whirled(t: float) -> float:
+	return smoothstep(0.0, 1.0, pow(clampf((t - 0.05) / 0.87, 0.0, 1.0), 0.7))
+
+
+# Over backward, as long as he can make himself, with the sword at the far end.
+func _arch(t: float, by: float) -> void:
+	dials[SPIN] = -TAU * _whirled(t)
+	dials[LEAN] = lerpf(dials[LEAN], -0.16, by)
+	legs(-0.42 * by, -0.12 * by, Vector2(_by_leg(0.70), _by_leg(0.66)), lerpf(0.6, 1.35, by))
+	torso(-0.42 * by, 0.10)
+	head(-0.60 * by, 0.40)
+	swing_gun(lerpf(2.6, 3.35, by), 0.05, 0.15)
+	swing_off(lerpf(2.4, 3.10, by), 0.05, 0.25)
+	_point(Vector3(-0.20, 1, 0.08))
+	dials[OPEN] = 1.0
+
+
+# Twice forward, rolled up, with the blade sticking out so that it draws a ring round him.
+func _ball(t: float, by: float) -> void:
+	dials[SPIN] = 2.0 * TAU * _whirled(t)
+	hips(-0.08 * by, _by_leg(lerpf(0.64, 0.50, by)), 0.62 * by, 0.25)
+	near_foot(lerpf(-0.04, 0.16, by), lerpf(0.0, 0.40, by), 0.080, lerpf(1.2, 0.5, by))
+	far_foot(lerpf(0.05, 0.06, by), lerpf(0.02, 0.34, by), -0.080, lerpf(1.2, 0.8, by))
+	torso(0.42 * by, 0.12)
+	head(0.50 * by, 0.35)
+	gun(Vector3(0.20, -0.16, 0.14).lerp(Vector3(-0.03, 0.35, 0.10), 1.0 - by), Vector3(-0.6, -0.8, 0.5))
+	off(Vector3(0.24, -0.24, -0.08).lerp(Vector3(0.05, 0.34, -0.12), 1.0 - by), Vector3(-0.6, -0.8, -0.5))
+	_point(Vector3(1.0, -0.30, 0.15).lerp(Vector3(-0.10, 1, 0.05), 1.0 - by))
+
+
+# Flat on his belly on nothing at all, and that isn't what he had in mind.
+func _flop(t: float) -> void:
+	var by := (1.0 - exp(-14.0 * t)) * (1.0 - smoothstep(0.62, 0.94, t))
+	var beat := clock * 24.0
+	dials[SPIN] = 1.42 * by
+	hips(0.0, _by_leg(0.60), -0.22 * by, lerpf(0.35, 0.80, by))
+	legs(lerpf(0.05, -0.55, by) + 0.30 * by * sin(beat), lerpf(-0.05, 0.15, by) - 0.30 * by * sin(beat), Vector2.ONE * _by_leg(0.64), 0.9)
+	torso(-0.30 * by, 0.10)
+	head(-0.75 * by, lerpf(0.42, 0.95, by))
+	swing_gun(2.55 + 0.50 * by * sin(beat * 0.9), 0.25, 0.40)
+	swing_off(lerpf(2.55, 1.25, by) + 0.55 * by * cos(beat * 0.9), 0.35, 0.45)
+	_point(Vector3(lerpf(-0.10, 0.45, by), 1, 0.10))
+	dials[FLARE] = 0.6 * by
+	dials[OPEN] = 1.0
+	mouth = YELL
+	brows = Vector2.ONE * 0.010
+
+
+# Bolt upright, one knee up, and round twice with both arms out.
+func _twirl(t: float, by: float) -> void:
+	dials[TWIRL] = 2.0 * TAU * _whirled(t)
+	hips(0.0, _by_leg(0.66), 0.0, lerpf(0.35, 0.0, by))
+	near_foot(lerpf(-0.04, 0.16, by), lerpf(0.0, 0.34, by), lerpf(0.060, 0.150, by), lerpf(1.2, 0.9, by))
+	far_foot(0.0, -0.05 * by, -0.040, 1.35)
+	torso(-0.06 * by, 0.0)
+	head(-0.12 * by, lerpf(0.42, 0.0, by))
+	gun(Vector3(-0.03, 0.35, 0.10).lerp(Vector3(0.04, 0.02, 0.38), by), Vector3(-0.6, -0.6, 0.6))
+	off(Vector3(0.05, 0.34, -0.12).lerp(Vector3(0.04, 0.02, -0.38), by), Vector3(-0.6, -0.6, -0.6))
+	_point(Vector3(-0.10, 1, 0.05).lerp(Vector3(0.05, 0.10, 1.0), by))
+	dials[FLARE] = by
+	dials[OPEN] = 1.0
+
+
 func hang() -> void:
 	var drift := sin(clock * 2.2)
 	hips(0.0, _by_leg(0.62) + 0.02 * drift, 0.10, 0.45)

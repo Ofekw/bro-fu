@@ -1,6 +1,7 @@
 extends Node3D
 ## The fighters on the stage, as models.
 
+const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
@@ -70,6 +71,7 @@ func tick(flat: Overlay, dt: float) -> void:
 		# It stands on its feet. The model lowers itself by "settle", but at its own size.
 		var middle := body.center()
 		var stand := body.pos.y - body.settle * (SIZE - 1.0)
+		var high := body.height + Fall.soars(body)
 		if body.head:
 			# It's only a loose head, with its middle here.
 			middle = body.head.pos
@@ -85,9 +87,9 @@ func tick(flat: Overlay, dt: float) -> void:
 		if _lain > 0.0:
 			# It leans back there, so what it lowers itself by looks a little shorter.
 			var lowers := body.settle * SIZE * lerpf(1.0, TALLER, _lain) * cos(LEAN * _lain) if body.hp > 0 else 0.0
-			stand = lerpf(stand, middle.y - Relief.RISE * body.height - lowers, _lain)
+			stand = lerpf(stand, middle.y - Relief.RISE * high - lowers, _lain)
 		# Whoever is high up shows further up as well, so they're over an edge sooner.
-		var places := flat._images(middle, REACH + Relief.RISE * body.height)
+		var places := flat._images(middle, REACH + Relief.RISE * high)
 		# While the canyon lies on its back the camera goes round the map this way too.
 		stand += series.arena.nearest(middle).y - middle.y
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
