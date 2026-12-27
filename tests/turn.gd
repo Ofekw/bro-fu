@@ -903,7 +903,8 @@ func _check_falls() -> void:
 			game.fighters[3].hp = 0
 			window = Vector2.ONE * (out + Arena.AFTERSHOCK)
 		var told := _heard(game, Series.WARNING)
-		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
+		# Once it stands again it may just have time for a turn.
+		var story := told.slice(0, 6).map(func(part: Array) -> Array: return part.slice(1, 4))
 		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT], [&"omen", -1, NORMAL], [&"world", -1, NORMAL], [&"turned", -1, NORMAL]]:
 			_fail("Seed %d: it should fall over and get up again, but %s" % [key, told])
 			continue
