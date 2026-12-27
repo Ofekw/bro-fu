@@ -72,7 +72,7 @@ func _play(some: int) -> int:
 	_match.event.connect(_event)
 	var minds: Array[Cpu] = []
 	for id: int in 4:
-		minds.append(Cpu.new(start, id))
+		minds.append(Cpu.new(start, id, rules.skill))
 	for i: int in some:
 		var kits := _hand_out(i)
 		_kos.clear()
