@@ -192,6 +192,8 @@ const GREETS := 1.5
 const GREETING := 26.0
 # How long everybody's stone is big once the landing canyon has thrown them, so they find themselves before they're down.
 const THROWN := 1.3
+# How long everybody's whole marker is bigger as sudden death starts.
+const TOLLS := 1.3
 # The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
 const SHINE := 10.0
 
@@ -421,6 +423,12 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			for body: Fighter in series.fighters:
 				if body.hp > 0:
 					_marks[body.id].named = THROWN
+		&"sudden" when series.rules.disarms:
+			# From now on one hit is the end. Nobody looks at the board in a fight, so it's on everyone they could look at.
+			for body: Fighter in series.fighters:
+				if body.hp > 0:
+					_marks[body.id].flash = Marker.FLASH
+					_marks[body.id].news = TOLLS
 		&"ko":
 			_hits.append(Hit.new(target, at, HUSH))
 			_hold_back(_marks[target], actor)
@@ -970,6 +978,12 @@ func _waiting() -> bool:
 	return series.phase == Series.Phase.READY and series.clock < series.queue_opens_at()
 
 
+# Whether it's sudden death, where even somebody with a sword in their hand has only one hit left.
+func _one_hit() -> bool:
+	return series.rules.swords and series.rules.disarms and not series.timed and series.phase == Series.Phase.PLAY \
+		and series.elapsed >= series.sudden
+
+
 # Everything the marker of a living fighter shows.
 func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	var waiting := _waiting()
@@ -978,10 +992,13 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# It goes up faster than it comes back. A dive itself is too fast for the others to make way. An empty hand comes down as
 	# soon as they do something else with it, or somebody knocks them over.
 	var bracing := _bracing(body)
+	var doomed := _one_hit()
 	if body.sword and body.sword.in_hand() and (not body.other or body.other.in_hand()):
-		# They have it back already, so it's no news any more. Somebody with two may still hold one of them.
-		mark.news = minf(mark.news, SHRINK)
+		# They have it back already, so it's no news any more, unless the bell has just called it home. Somebody with two may
+		# still hold one of them.
 		mark.taken = minf(mark.taken, Marker.LEAVES)
+		if not doomed:
+			mark.news = minf(mark.news, SHRINK)
 	mark.robbed = 0.0 if bracing or body.dash > 0.0 or body.daze > 0.0 or body.knee > 0.0 else maxf(0.0, mark.robbed - dt)
 	var raised := bracing or mark.robbed > 0.0
 	var posing := raised and not (body.diving and body.hang <= 0.0)
@@ -998,9 +1015,12 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.holds = Marker.Holds.SWORD if body.sword and body.sword.golden \
 		else Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.JAWS if body.undead \
+		else Marker.Holds.DOOM if doomed and not mark.exposed \
 		else Marker.Holds.NOTHING if (bracing and not body.diving and not mark.exposed) or (body.sword and body.sword.in_hand()) \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	if mark.holds == Marker.Holds.FISTS and (was == Marker.Holds.SHOTS or (mark.exposed and was != Marker.Holds.FISTS)) and not still:
+		mark.bump = 0.6
+	elif mark.holds == Marker.Holds.DOOM and was != Marker.Holds.DOOM and not still:
 		mark.bump = 0.6
 	mark.gun_left = not body.unarmed
 	mark.hollow = body.undead

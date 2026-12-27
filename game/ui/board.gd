@@ -277,7 +277,9 @@ func _follow_bet(id: int, dt: float) -> void:
 func _talk(dt: float) -> void:
 	if not _sudden and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= series.sudden:
 		_sudden = true
-		say("SUDDEN DEATH", 1.2)
+		# Where a first cut only takes a sword, that's over now. Then ONE HIT hangs in the canyon, see game/ui/herald.gd.
+		if not series.rules.swords or not series.rules.disarms:
+			say("SUDDEN DEATH", 1.2)
 	_hold -= dt
 	# Nothing talks over the last seconds of a map, until they're over.
 	var speaking := _hold > 0.0 and (_late() or not (series.timed and _hurry()))

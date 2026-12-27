@@ -7,6 +7,8 @@ extends "res://game/view/air.gd"
 ## other until then, and it goes with a hint of what the world does now. If the rock is about to turn, the word does that first: it
 ## turns like a door, tips over or falls onto its back. SWING and ROLL have a sign, at the end the rock goes to. TILT has none, because
 ## an arrow for "back" always looks like one for "up".
+##
+## As sudden death starts, ONE HIT comes up at the bottom edge as well.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Blade = preload("res://game/view/blade.gd")
@@ -20,6 +22,10 @@ const Rules = preload("res://game/rules.gd")
 const Solid = preload("res://game/view/props/solid.gd")
 
 const World = Rules.World
+
+# What there is to say as sudden death starts, if a first cut only took a sword until then. It's no effect on the map, so it goes by
+# this number among them.
+const ONE_HIT := -1
 
 # The word about the map, in pixels of the screen: how tall and how wide it is at most, the room it has between the score and
 # the arrows along the edges, and the room in the sword game. That's just far enough up for a word that tips over while its letters
@@ -77,9 +83,10 @@ const BEGINS := 0.3
 const FALLS := 3.0
 const DEEP := 22.0
 const PAGES := 8
-# How long the word for a change without a warning stays up, and how long any of them does after its change while nothing on the
-# screen may move.
+# How long the word for a change without a warning stays up, how long ONE HIT does, and how long any of them does after its change
+# while nothing on the screen may move.
 const SHOWN := 0.9
+const TOLLS := 1.3
 const RESTS := 0.4
 # How long it takes to go once the map has changed. Where the rock turns, that soon comes nearer than the word hangs.
 const LEAVES := 0.2
@@ -219,6 +226,7 @@ func show_match(flat: Overlay) -> void:
 		_want(words_for(effect) + Icon.world(effect) + Icon.world(effect, -1))
 	_want("BACK")
 	if _series.rules.swords:
+		_want(words_for(ONE_HIT) + Icon.SKULL)
 		var falls := words_for(World.TILT)
 		var pens := Letters.layout(falls)
 		for i: int in falls.length():
@@ -244,7 +252,7 @@ func clear() -> void:
 
 
 static func words_for(effect: int) -> String:
-	return Rules.world_name(effect).trim_suffix(" WORLD")
+	return "ONE HIT" if effect == ONE_HIT else Rules.world_name(effect).trim_suffix(" WORLD")
 
 
 func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
@@ -261,6 +269,9 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 				_waits = SHOWN
 			elif word:
 				_gone = 0.0
+		&"sudden" when _series.rules.disarms:
+			_announce(ONE_HIT, -1, at)
+			_waits = TOLLS
 		&"pickup":
 			# The prize still holds what they're taking. It's cleared right after this.
 			var prize := _arena.special()
@@ -333,7 +344,7 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	_off = false
 	_who = who
 	_way = _heading() if effect in [World.SWING, World.ROLL] else 0
-	_icon = "" if effect == World.TILT else Icon.world(effect, _way)
+	_icon = "" if effect == World.TILT else Icon.SKULL if effect == ONE_HIT else Icon.world(effect, _way)
 	_from = Fall.moved(_series, &"omen", who, -1, at)
 	_age = 0.0
 	_told = 0.0
@@ -343,12 +354,14 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	word = words_for(effect) + (" BACK" if back else "")
 	_cuts.clear()
 	var pen := 0.0
-	var tall := POINTS if _way and _series.rules.swords else 1.0
+	var tall := POINTS if (_way or effect == ONE_HIT) and _series.rules.swords else 1.0
+	# The same white skull stands beside everyone's number then.
+	var tone := Look.PAPER if effect == ONE_HIT else Look.NEON_PINK
 	if who >= 0:
 		pen = _add(_stone_of(who), 100.0 * Badge.ROOM[who], pen, Look.CREW[who][0]) + APART
 	# As on a road sign, it's at the end it points to.
 	if _icon and _way <= 0:
-		pen = _add(_icon, _width(_icon), pen, Look.NEON_PINK, tall) + APART
+		pen = _add(_icon, _width(_icon), pen, tone, tall) + APART
 	var pens := Letters.layout(word)
 	for i: int in word.length():
 		if word[i] != " ":
@@ -356,7 +369,7 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 			_cuts[-1].letter = true
 	_wide = pen + pens[-1]
 	if _way > 0:
-		_wide = _add(_icon, _width(_icon), _wide + APART, Look.NEON_PINK, tall)
+		_wide = _add(_icon, _width(_icon), _wide + APART, tone, tall)
 	for cut: Cut in _cuts:
 		cut.at -= _wide * 0.5
 	_tall = minf(TALL * (TALLER if effect == World.TILT else 1.0), BROAD * 100.0 / _wide)

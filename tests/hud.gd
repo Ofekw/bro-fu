@@ -94,6 +94,7 @@ func _run() -> void:
 	await _empty_hands()
 	await _next_cut()
 	await _who_took_it()
+	await _one_hit()
 	_over_their_heads()
 	_under_their_feet()
 	for alone: bool in [false, true]:
@@ -1273,6 +1274,73 @@ func _who_took_it() -> void:
 	if not mark.taken or not mark.news:
 		_fail("P2 should have the credit for one of P4's two swords while P4 still holds the other")
 	loser.other = null
+
+
+# In sudden death even a first cut is the end, and people look at the fight, not at the score. So from the bell on, whoever holds
+# their sword has a small white skull beside their stone, even in a crowd. All markers are bigger for a moment, and ONE HIT comes up at
+# the bottom edge. A fist still says whose sword is gone. Where every cut is the end anyway, nothing of that shows.
+func _one_hit() -> void:
+	const STEP := 1.0 / 60
+	for disarms: bool in [false, true]:
+		_open_air(0, false, true)
+		var bout := game.series
+		bout.rules.disarms = disarms
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+		var eye: Vector3 = game.stage.camera.position
+		var mark := marks._marks[0]
+		var usual := mark.zoom
+		if mark.holds != mark.Holds.NOTHING or herald.word:
+			_fail("Nothing should say that one hit is the end before it is")
+		bout.elapsed = bout.sudden - STEP * 0.5
+		_ticks(1)
+		if not disarms:
+			if mark.holds != mark.Holds.NOTHING or mark.news or herald.word or board._words != "SUDDEN DEATH":
+				_fail("Where every cut is the end, sudden death should only have its name on the score")
+			continue
+		var image := await _picture()
+		for body: Main.Fighter in bout.fighters:
+			var theirs := marks._marks[body.id]
+			var skull := _painted(image, Rect2i(theirs.kit()), Main.Ui.Look.PAPER)
+			if theirs.holds != theirs.Holds.DOOM or skull < 100:
+				_fail("P%d should have a white skull beside their stone as the bell rings (%d pixels)" % [body.id + 1, skull])
+		for i: int in 20:
+			marks.tick(STEP)
+			herald.tick(STEP, eye)
+		var box := herald.box()
+		var word := _painted(await _picture(), Rect2i(box), Main.Ui.Look.PAPER, 8)
+		if herald.word != "ONE HIT" or board._words == "SUDDEN DEATH" or not Rect2(96, 560, 1088, 160).encloses(box) or word < 9000 \
+				or box.size.y < 96.0:
+			_fail("ONE HIT should come up at the bottom edge with a big skull, and only there: \"%s\" at %s (%d pixels)" % [herald.word, box, word])
+		if mark.zoom < usual * 1.4:
+			_fail("The bell should make all markers bigger, not %.2f times as big" % (mark.zoom / usual))
+		for i: int in 75:
+			marks.tick(STEP)
+			herald.tick(STEP, eye)
+		if herald.word or absf(mark.zoom - usual) > 0.02 or mark.holds != mark.Holds.DOOM:
+			_fail("A moment later only the skulls should be left, at their usual size")
+		for body: Main.Fighter in bout.fighters:
+			body.pos = bout.arena.view.affine_inverse() * [Vector2(640, 400), Vector2(648, 354), Vector2(606, 370), Vector2(682, 370)][body.id]
+		for i: int in 40:
+			marks.tick(STEP)
+		await _picture()
+		for body: Main.Fighter in bout.fighters:
+			var room := marks._marks[body.id].box()
+			if room.size.x < room.size.y * 1.2:
+				_fail("In a crowd, the skull should stay beside P%d's stone (%s)" % [body.id + 1, room.size])
+		var holder := bout.fighters[0]
+		holder.sword.drop(holder.center())
+		marks.tick(STEP)
+		var lost := mark.holds
+		holder.sword.home()
+		marks.tick(STEP)
+		if lost != mark.Holds.FISTS or mark.holds != mark.Holds.DOOM:
+			_fail("P1's fist should be there instead of the skull for as long as their sword is gone")
+		bout.phase = Series.Phase.RESULT
+		marks.tick(STEP)
+		if mark.holds != mark.Holds.NOTHING:
+			_fail("Nobody should have a skull any more once the round is over")
 
 
 # The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that
