@@ -94,6 +94,7 @@ func _run() -> void:
 	await _empty_hands()
 	await _next_cut()
 	await _who_took_it()
+	await _to_their_sword()
 	_over_their_heads()
 	_under_their_feet()
 	for alone: bool in [false, true]:
@@ -1273,6 +1274,47 @@ func _who_took_it() -> void:
 	if not mark.taken or not mark.news:
 		_fail("P2 should have the credit for one of P4's two swords while P4 still holds the other")
 	loser.other = null
+	for armed: bool in [true, false]:
+		# A fist or a pair of boots knocks it out of their hand as well, if there's one in it.
+		for means: StringName in [&"punch", &"stomp"]:
+			loser.sword.home()
+			if not armed:
+				loser.sword.fly(loser.center(), Vector2.RIGHT)
+			loser.protection = 0.0
+			loser._steady = 0.0
+			mark.taken = 0.0
+			mark.thief = -1
+			bout.knock_down(loser, thief, Vector2.RIGHT, means)
+			marks.tick(1.0 / 60)
+			if (mark.taken > 0.0 and mark.thief == thief.id) != armed or loser.sword.in_hand():
+				_fail("P2 should have the credit for a %s only if that costs P4 their sword (%s in hand)" % [means, armed])
+
+
+# Beside whoever has lost their sword a pair of arrows points at it, until they're near it or have it back.
+func _to_their_sword() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	var body := bout.fighters[1]
+	var mark := marks._marks[body.id]
+	var tint: Color = Main.Ui.Look.CREW[body.id][0]
+	var middle := marks.pin(body.center())
+	body.aim = Vector2.RIGHT
+	for far: Vector2 in [Vector2(-330, -60), Vector2(30, -320), Vector2(0, -130)]:
+		body.sword.fly(body.center() + far, Vector2.RIGHT)
+		body.sword.pos = body.center() + far
+		marks.tick(1.0 / 60)
+		var way := marks.pin(body.sword.pos) - middle
+		if absf((mark.dart - middle).angle_to(way)) > 0.05:
+			_fail("P2's arrows should be on the way to their sword at %s and not at %s" % [way, mark.dart - middle])
+		var drawn := _painted(await _picture(), Rect2i(Rect2(mark.dart, Vector2.ZERO).grow(12)), tint)
+		if (drawn > 25) != (way.length() > 200.0):
+			_fail("P2's arrows cover %d pixels with their sword %d px away" % [drawn, way.length()])
+	body.sword.home()
+	marks.tick(1.0 / 60)
+	if absf((mark.dart - middle).angle()) > 0.05:
+		_fail("With their sword back in their hand, P2's arrow should show where they aim")
 
 
 # The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that
@@ -2682,6 +2724,9 @@ func _blade_light() -> void:
 	near.protection = 0.0
 	bout.cut(hunter.sword, near, &"slash")
 	_ticks(9)
+	if bout.freeze > 0.0001 or mark.whole:
+		_fail("First there's only the cut and then the blood, and nothing lies over them yet")
+	_ticks(11)
 	var room := Rect2i(mark.box()).grow(2) # For its soft edge.
 	var shown := await _picture()
 	mark.whole = 0.0

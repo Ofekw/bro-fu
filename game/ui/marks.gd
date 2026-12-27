@@ -22,6 +22,7 @@ const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
 const Series = preload("res://game/series.gd")
 const Spread = preload("res://game/ui/spread.gd")
+const Sword = preload("res://game/sword.gd")
 const Traces = preload("res://game/view/traces.gd")
 const Type = preload("res://game/ui/type.gd")
 
@@ -131,6 +132,9 @@ const BLINK := 0.06
 # did it, it's even bigger and stays that way, because whoever threw that is far away.
 const APART := 3.0 / 60.0
 const FRESH := 0.6
+# With swords everything stands still for the cut, then the blood comes, and this long after that the skull. So first you see
+# what happened and then who did it.
+const SPLASH := 6.0 / 60.0
 const NEWS := 1.5
 const RICH := 1.75
 # What goes beside their skull if whoever or whatever did it may not be there to see.
@@ -141,6 +145,11 @@ const ARM := 24.0
 const REACH := 30.0
 const AROUND := 9.0
 const RECOIL := 10.0
+# Without a sword it points at theirs instead: a pair of arrows with a light that runs along them. How big they are and how
+# far apart. A sword nearby shines brightly enough on its own, so they go out this close to it and come back this far away.
+const LEADS := 1.35
+const FOLLOWS := 13.5
+const THERE := Vector2(110.0, 170.0)
 # How long a sign says what somebody has just picked up, until its icon lands beside their stone: see game/ui/herald.gd.
 const FLIGHT := 1.28
 # How far the ring around someone who can catch a hopping head is from their middle, in world pixels.
@@ -456,9 +465,10 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_hits.append(Hit.new(target, at, HUSH_SHIELD))
 		&"disarm":
 			_marks[target].robbed = ROBBED
-			_marks[target].thief = actor
-			_marks[target].taken = TAKEN
-			_marks[target].news = TAKEN
+			_take(_marks[target], actor)
+		&"knock", &"boop" when actor >= 0 and _body(target).sword and _body(target).sword.in_hand():
+			# Whoever gets knocked down lets go of it as well.
+			_take(_marks[target], actor)
 		&"fizzle":
 			_fall(_marks[actor], at)
 		&"point":
@@ -514,15 +524,22 @@ func _enter(body: Fighter, big: float) -> void:
 	_marks[body.id] = mark
 
 
+# Says who has just made them lose their sword.
+func _take(mark: Mark, by: int) -> void:
+	mark.thief = by
+	mark.taken = TAKEN
+	mark.news = TAKEN
+
+
 # Keeps the marker of whoever is out away for the blow itself. Then it says who did that, if anyone did, for as long as a
 # skull stays.
 func _hold_back(mark: Mark, by: int) -> void:
-	mark.late = APART
+	mark.late = SPLASH if series.rules.swords else APART
 	mark.whole = 0.0
 	mark.by = by
 	mark.cause = CAUSES.get(series.how, "")
-	mark.told = APART + DOWN
-	mark.news = APART + (DOWN if mark.cause == Icon.GOLD else FRESH)
+	mark.told = mark.late + DOWN
+	mark.news = mark.late + (DOWN if mark.cause == Icon.GOLD else FRESH)
 
 
 # Whoever goes down leaves their marker behind for a moment, with a skull in place of their shots.
@@ -918,12 +935,15 @@ func tick(dt: float) -> void:
 	for hit: Hit in _hits:
 		hit.age += dt
 	_hits = _hits.filter(func(hit: Hit) -> bool: return hit.age < hit.lasts)
+	# What series.gd leaves of a freeze can be next to nothing, and that's over.
+	var frozen := series.rules.swords and series.freeze > 0.0001
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
-		mark.tick(dt, still)
 		var waits := mark.late > 0.0
-		mark.late = maxf(0.0, mark.late - dt)
-		mark.news = maxf(0.0, mark.news - dt)
+		var passed := 0.0 if waits and frozen else dt
+		mark.tick(passed, still)
+		mark.late = maxf(0.0, mark.late - passed)
+		mark.news = maxf(0.0, mark.news - passed)
 		mark.fresh *= exp(-dt * 22.0)
 		if waits and not mark.late:
 			if not _in_play(body):
@@ -1420,10 +1440,23 @@ static func _reserve(row: Spread.Row, space: Rect2, share: float) -> Spread.Row:
 	return row
 
 
+# The way across the screen from somebody to their own sword while nobody holds it, to the nearer one of two.
+func _to_sword(body: Fighter) -> Vector2:
+	var way := Vector2.ZERO
+	if body.hp > 0 and body.sword and not body.sword.in_hand():
+		for sword: Sword in [body.sword, body.other]:
+			if sword and not sword.in_hand() and not sword.golden:
+				var gap := pin(Fall.seen(sword)) - pin(_middle(body))
+				if not way or gap.length_squared() < way.length_squared():
+					way = gap
+	return way
+
+
 # Where the dart is. It slides out as the gun recovers, and around the marker when they aim over it.
 func _aim(body: Fighter, mark: Mark, dt: float) -> Vector2:
 	var middle := pin(_middle(body))
-	var way := arena.view.basis_xform(_way(body))
+	var lost := _to_sword(body)
+	var way := lost.normalized() * arena.view.get_scale().x if lost else arena.view.basis_xform(_way(body))
 	var away := way.length() * ARM + REACH
 	way = way.normalized()
 	var past := 0.0
@@ -1675,9 +1708,21 @@ func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
 	return Vector2(at.x, maxf(at.y, PLUS.y))
 
 
-# Which way the next shot goes. White at its heart means the gun is ready.
+# Which way the next shot goes. White at its heart means the gun is ready. Whoever has lost their sword sees where that is.
 func _dart(body: Fighter, mark: Mark) -> void:
-	if series.phase > Series.Phase.PLAY or _waiting() or (series.carrying(body) and not body.laden) or _bracing(body):
+	if series.phase > Series.Phase.PLAY or _waiting():
+		return
+	var lost := _to_sword(body)
+	if lost:
+		var left := lost.length() - mark.dart.distance_to(pin(_middle(body)))
+		var strong := mark.dart_seen * _hush(Rect2(mark.dart, Vector2.ZERO)) * clampf(inverse_lerp(THERE.x, THERE.y, left), 0.0, 1.0)
+		for i: int in 2 if strong > 0.0 else 0:
+			var lit := strong * (1.0 if still else 0.72 + 0.28 * sin(time * 7.0 - i * 1.6))
+			var place := Transform2D(lost.angle(), Vector2.ONE * LEADS, 0, mark.dart + lost.normalized() * FOLLOWS * i)
+			draw_mesh(_darts[body.id], null, place, Color(1, 1, 1, lit))
+			draw_mesh(_dart_core, null, place, Color(1, 1, 1, lit))
+		return
+	if (series.carrying(body) and not body.laden) or _bracing(body):
 		return
 	var ready := _can_go(body, mark)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
