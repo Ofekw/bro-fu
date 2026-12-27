@@ -103,6 +103,7 @@ func _initialize() -> void:
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
 		_strike(which, problems)
+		_cross(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
@@ -774,6 +775,57 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 		if worst * Model.UNIT > (2.0 * MISS if Perk.DOUBLE in kit or Perk.TWIN in kit else MISS):
 			problems.append("%s with %s: the light misses whoever it has hit by %.0f px, %s" % [name, kit, worst * Model.UNIT, where])
 	print("%s: with one sword, a double, a giant, two of them, a bent one, two huge bent ones and on the canyon's back the light is at most %s px off the belly it hits" % [name, ", ".join(said)])
+	rival.free()
+	model.free()
+
+
+# Somebody can still slash back in the moment in which a slash has got to them. Then blade is on blade, and the one that was already
+# across their belly has to stop there, no matter what his power-ups make of it. It doesn't cut through them after all.
+func _cross(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	var model: Node3D = Model.build(1, 0, which)
+	var rival: Node3D = Model.build(2, 0, 0)
+	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.TWIN]]:
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.kit = kit
+		perks._fit(body.sword, kit)
+		if Perk.TWIN in kit:
+			body.other = Sword.new(1, arena)
+			perks._fit(body.other, kit)
+		model.equip(kit, body.other != null)
+		for angle: int in range(0, 360, 60):
+			var way := Vector2.from_angle(deg_to_rad(angle))
+			var other := Fighter.new(2, 0, body.pos + way.rotated(0.9) * 40.0, arena)
+			body.entry = 0.0
+			other.entry = 0.0
+			body.facing = signf(way.x) if absf(way.x) > 0.1 else 1.0
+			body.aim = way
+			body.swing = way
+			for tick: int in 12:
+				rival.pose(other, STEP)
+				model.pose(body, STEP)
+			body.sword.slash()
+			for tick: int in 4:
+				body.sword.age = tick * STEP
+				if tick == 3:
+					body.sword.mark(2)
+				model.pose(body, STEP)
+			var hit: float = model.swipe
+			body.lock_blades(-way)
+			while body.lock > 0.0:
+				model.pose(body, STEP)
+				if model.swipe < 0.15 or model.swipe > 0.36:
+					problems.append("%s with %s: his blade is at %.2f of a slash while it's locked with the one that has stopped it at %.2f" % [name, kit, model.swipe, hit])
+				body.lock -= STEP
+			body.lock = 0.0
+			body.reel = 0.0
+			model.pose(body, STEP)
+			if model.swipe >= 0.0:
+				problems.append("%s with %s: his slash goes on at %.2f after their blades were locked" % [name, kit, model.swipe])
 	rival.free()
 	model.free()
 

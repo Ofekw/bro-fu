@@ -1049,13 +1049,14 @@ static func _astray(body: Fighter) -> Sword:
 
 # How old his slash is, and less than nothing without one. The cut that ends a map makes the rules put every sword away in that very
 # moment, which is the one that everybody gets to look at the longest. So here the slash goes on to its end, and it also does that
-# when the blade is still behind the rules because it has shown a late hit.
+# when the blade is still behind the rules because it has shown a late hit. But whoever it hit can still slash back, and then it stops
+# at their blade.
 func _slash_age(body: Fighter, dt: float) -> float:
 	var age := -1.0
 	if body.slashing():
 		age = body.sword.age
 		_goes_on = false
-	elif _slashes and body.sword.in_hand() and body.dash <= 0.0 and body.daze <= 0.0:
+	elif _slashes and body.sword.in_hand() and body.dash <= 0.0 and body.daze <= 0.0 and body.lock <= 0.0:
 		if not _goes_on:
 			_goes_on = _slip != 0.0 or _crowd.keys().any(func(rival: Fighter) -> bool: return _strikes(body, rival))
 		if _goes_on:
