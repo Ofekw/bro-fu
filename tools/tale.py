@@ -1,0 +1,138 @@
+"""Tells a match of the sword game in plain words, a line for everything that happens, for testers who can't watch it.
+
+    godot --headless --path . --script tests/drive.gd -- --seed=301 --seats=person,cpu --rules=swords:true --detail > LOG
+    python tools/tale.py LOG [ROUND ...]
+"""
+import json
+import sys
+
+# How many ticks after a slash what comes of it is told instead of the slash.
+SOON = 12
+# What did it, for the end of a sentence about whoever did it.
+MEANS = {"slash": "with a slash", "sword": "with a thrown sword", "blast": "with an explosion"}
+WORLDS = {"SWING WORLD": "the canyon swings round to its other side", "ROLL WORLD": "the canyon tips onto its side",
+          "TILT WORLD": "the canyon falls onto its back"}
+# With partners, the first and the third play against the second and the fourth.
+TEAMS = {"MOON": "P1 and P3", "SUN": "P2 and P4", "-": "nobody"}
+
+
+def rows(path):
+    # "utf-8-sig" reads files with and without a byte order mark.
+    with open(path, encoding="utf-8-sig") as file:
+        for line in file:
+            if line.startswith("{"):
+                yield json.loads(line)
+
+
+def rounds(path):
+    """One list of events per round, each starting with its GO."""
+    found = []
+    for row in rows(path):
+        if row["event"] == "go":
+            found.append([])
+        if found:
+            found[-1].append(row)
+    return found
+
+
+def name(seat):
+    return f"P{seat}" if seat else "nobody"
+
+
+def side(winner):
+    names = TEAMS.get(winner, winner)
+    return names + (" win" if " and " in names else " wins")
+
+
+def came_of_it(events, i):
+    """Whether a slash led to something that gets its own line."""
+    row = events[i]
+    who, until = row["player"], row["frame"] + SOON
+    for other in events[max(0, i - 3):]:
+        if other["frame"] > until:
+            return False
+        if other["frame"] >= row["frame"] and other["event"] in ("disarm", "ko", "clash", "parry") and who in (
+                other.get("player"), other.get("target")):
+            return True
+    return False
+
+
+def tell(events):
+    """The story of one round."""
+    lines = []
+    over, turned = False, ""
+    for i, row in enumerate(events):
+        kind, who, whom = row["event"], row.get("player"), row.get("target")
+        means = MEANS.get(row.get("how"), "")
+        text = ""
+        if over and kind != "done":
+            continue
+        if kind == "go":
+            text = "GO" + (", and the canyon lies on its back" if row.get("lies") else "")
+        elif kind == "slash":
+            if not came_of_it(events, i):
+                text = f"{name(who)} slashes and hits nothing"
+        elif kind == "disarm":
+            text = f"{name(who)} knocks the sword out of {name(whom)}'s hand" + (" " + means if means != MEANS["slash"] else "")
+        elif kind == "throw":
+            text = f"{name(who)} throws their sword"
+        elif kind == "stick":
+            text = f"{name(who)}'s sword sticks in the rock"
+        elif kind == "fetch":
+            text = f"{name(who)} has their sword again"
+        elif kind == "clash":
+            what = {"punch": "fists", "sword": "flying swords"}.get(row.get("how"), "swords")
+            text = f"the {what} of {name(who)} and {name(whom)} clash"
+        elif kind == "parry":
+            text = f"{name(who)} sends {name(whom)}'s flying sword back"
+        elif kind == "punch":
+            # A punch that hits has a "knock" a few ticks later.
+            if not any(other["event"] == "knock" and other["frame"] - row["frame"] <= 6 for other in events[i + 1:i + 6]):
+                text = f"{name(who)} punches and hits nobody"
+        elif kind == "knock":
+            text = f"{name(who)} knocks {name(whom)} down with a punch" if who else f"falling rock knocks {name(whom)} down"
+        elif kind == "boop":
+            text = f"{name(who)} jumps on {name(whom)}'s head"
+        elif kind == "ko":
+            if not who:
+                text = f"the closing walls knock {name(whom)} out"
+            elif who == whom:
+                text = f"{name(who)} knocks themselves out {means}"
+            else:
+                text = f"{name(who)} knocks {name(whom)} out {means}"
+        elif kind == "prize":
+            text = f"a power-up is up for grabs: {row['perk']}"
+        elif kind == "perk":
+            text = f"{name(who)} gets the power-up {row['perk']}"
+        elif kind == "recall":
+            text = f"{name(who)}'s sword turns round in the air"
+        elif kind == "ricochet":
+            text = f"{name(who)}'s sword bounces off"
+        elif kind == "boom":
+            text = f"{name(who)}'s sword blows up"
+        elif kind == "world":
+            if row["world"] in WORLDS:
+                turned = row["world"]
+                text = WORLDS[turned]
+            else:
+                text = "the canyon stands up again" if turned != "SWING WORLD" else "the canyon swings back"
+        elif kind == "warning":
+            text = "the walls on both sides are about to close in"
+        elif kind == "result":
+            over = True
+            points = ", ".join(f"{TEAMS.get(who, who)} {score}" for who, score in row["score"].items())
+            text = f"{side(row['winner'])} the round. Points: {points}"
+        elif kind == "done":
+            text = f"{side(row['winner'])} the match"
+        if text:
+            lines.append(f"{row.get('in_map', 0) / 60:5.1f} s  {text}")
+    return lines
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    wanted = [int(number) for number in sys.argv[2:]]
+    for number, events in enumerate(rounds(sys.argv[1]), 1):
+        if not wanted or number in wanted:
+            print(f"Round {number}", *tell(events), "", sep="\n")

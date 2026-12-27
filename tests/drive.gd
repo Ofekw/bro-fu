@@ -1156,6 +1156,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		report.seed = match_now.arena.map_seed
 		var offer := match_now.arena.special()
 		report.opening = _offer(offer)
+		if match_now.arena.get(&"lies"):
+			report.lies = true
 	elif kind in [&"result", &"done"]:
 		report.winner = _side(actor)
 		report.score = _scores()
@@ -1182,6 +1184,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.count = data
 		if kind in [&"split", &"loose", &"crash"]:
 			report.cells = data
+		if kind in [&"prize", &"perk", &"unperk"]:
+			report.perk = Perks.NAMES[data]
+		if kind == &"disarm":
+			report.how = [&"slash", &"sword", &"blast"][data]
+		if kind == &"clash":
+			report.how = [&"punch", &"slash", &"sword"][data]
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
 				&"volley", &"comeback", &"burst", &"bounce"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
