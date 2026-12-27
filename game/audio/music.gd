@@ -3,9 +3,10 @@ extends Node
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
 # back buries the band, and they play on under the rock. In a sword fight they all fall silent while a clock counts down to
-# sudden death, and its bell brings them back. The golden sword is like a cork: as long as nobody has it, they sound as if
-# they were stuck in the rock below it, and whoever pulls it out lets them out. Every fight starts a phrase of its song, so
-# "go" is always a downbeat, and so is the end of a match.
+# sudden death, and its bell brings them back. That's something special, so it's only for a match's first sudden death and for
+# any that could settle it, and for the others they just take a step back. The golden sword is like a cork: as long as nobody
+# has it, they sound as if they were stuck in the rock below it, and whoever pulls it out lets them out. Every fight starts a
+# phrase of its song, so "go" is always a downbeat, and so is the end of a match.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -88,6 +89,8 @@ var _hush := 0.0
 var _rest := 0.0
 # How long it is until everybody is back, in seconds.
 var _stop := 0.0
+# Whether the bell for sudden death has struck in this match yet.
+var _struck := false
 # When the last tick was.
 var _then := 0
 var _hidden: JavaScriptObject
@@ -140,10 +143,10 @@ func go(makes_way := false) -> void:
 		_dip = 60.0 / TEMPOS[_song]
 
 
-## Makes room for a kill.
-func dip() -> void:
+## Makes room for a kill, or for something that lasts this many seconds.
+func dip(seconds := DIP_TIME) -> void:
 	if _song:
-		_dip = maxf(_dip, _until_beat(DIP_TIME))
+		_dip = maxf(_dip, _until_beat(seconds))
 
 
 ## Makes a little room for a warning, for this many seconds.
@@ -156,9 +159,20 @@ func rest(seconds: float) -> void:
 	_rest = maxf(_rest, seconds)
 
 
-## Everybody stops, and this many seconds later they're all back at once, at the start of a phrase.
-func stop(seconds: float) -> void:
-	_stop = seconds
+## Whether the band stops to wait for the next sudden death.
+func waits() -> bool:
+	return not _struck or deciding(_series)
+
+
+## The bell strikes for sudden death. If they've stopped for it, they're all back at once this many seconds later, at the start
+## of a phrase, and otherwise on a beat.
+func toll(seconds: float) -> void:
+	if waits():
+		_stop = seconds
+	else:
+		dip(seconds)
+		_dug = DIG
+	_struck = true
 
 
 func tick(dt: float, series: Series, paused: bool) -> void:
@@ -180,6 +194,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_series = series
 		_map = 0
 		_next.clear()
+		_struck = false
 	if series and series.map != _map:
 		_open()
 	var over := not series or series.phase == Series.Phase.DONE
@@ -258,17 +273,19 @@ func _open() -> void:
 	_start(song, _next.get(song, 0) * PHRASE - lead_in * TEMPOS[song] / 60.0)
 
 
-# The last seconds on the clock, or without one the last two standing and the wait for sudden death.
+# The last seconds on the clock, or without one the last two standing, sudden death with swords and the wait for it with guns.
 func _closing() -> bool:
 	if _series.timed:
 		return _series.elapsed >= _series.rules.seconds - LAST_SECONDS
 	var standing := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0).size()
-	return _series.elapsed >= _series.countdown or (standing == 2 and _series.fighters.size() > 2)
+	var from := _series.sudden if _series.rules.swords else _series.countdown
+	return _series.elapsed >= from or (standing == 2 and _series.fighters.size() > 2)
 
 
 # Whether there's nothing to hear but the clock that counts down to sudden death.
 func _holds() -> bool:
-	return _series.rules.swords and not _series.timed and _series.elapsed >= _series.countdown and _series.elapsed < _series.sudden
+	var counts := _series.elapsed >= _series.countdown and _series.elapsed < _series.sudden
+	return counts and _series.rules.swords and not _series.timed and waits()
 
 
 # How much of the song has gone by since the last tick, in seconds.

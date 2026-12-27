@@ -1203,7 +1203,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"sudden":
 			_warn(&"toll", NEWS)
 			_awe = AWE
-			_music.stop(NOON)
+			_music.toll(NOON)
 		&"boing" when value == 1: _soon(&"rope", at)
 		&"hum":
 			var fuses := _series.perks.fuses
@@ -1969,7 +1969,8 @@ func _play_due(dt: float) -> void:
 
 
 # Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
-# before sudden death in a sword fight, and with guns the horn goes again for it.
+# before sudden death in a sword fight, or only the very last one if the band doesn't stop for it. With guns the horn goes
+# again.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -1980,10 +1981,13 @@ func _count() -> void:
 					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
 		Series.Phase.PLAY when _series.timed or _series.rules.swords:
 			var left := _seconds_left(_series.elapsed)
-			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
+			var waits := _series.timed or _music.waits()
+			if left < _seconds_left(_elapsed) and left in ([1, 2, 3] if waits else [1]):
 				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high")
 				if second:
 					_safe[second] = INF
+				if not waits:
+					_music.dip(1.0 + NOON)
 		Series.Phase.PLAY:
 			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:
 				play(&"warning", CENTRE, 0.0, SCALE[2])
