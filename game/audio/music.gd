@@ -2,7 +2,7 @@ extends Node
 # Plays the soundtrack: one song for menus and maps by day, one for maps by night, and one for any map that
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
-# back buries the band, and they play on under the rock. In a sword fight they all fall silent while a clock counts down to
+# back buries the band, and they play on under the rock. They all fall silent while a clock counts down to
 # sudden death, and its bell brings them back. That's something special, so it's only for a match's first sudden death and for
 # any that could settle it, and for the others they just take a step back. The golden sword is like a cork: as long as nobody
 # has it, they sound as if they were stuck in the rock below it, and whoever pulls it out lets them out. Every fight starts a
@@ -273,19 +273,18 @@ func _open() -> void:
 	_start(song, _next.get(song, 0) * PHRASE - lead_in * TEMPOS[song] / 60.0)
 
 
-# The last seconds on the clock, or without one the last two standing, sudden death with swords and the wait for it with guns.
+# The last seconds on the clock, or without one the last two standing and sudden death.
 func _closing() -> bool:
 	if _series.timed:
 		return _series.elapsed >= _series.rules.seconds - LAST_SECONDS
 	var standing := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0).size()
-	var from := _series.sudden if _series.rules.swords else _series.countdown
-	return _series.elapsed >= from or (standing == 2 and _series.fighters.size() > 2)
+	return _series.elapsed >= _series.sudden or (standing == 2 and _series.fighters.size() > 2)
 
 
 # Whether there's nothing to hear but the clock that counts down to sudden death.
 func _holds() -> bool:
 	var counts := _series.elapsed >= _series.countdown and _series.elapsed < _series.sudden
-	return counts and _series.rules.swords and not _series.timed and waits()
+	return counts and not _series.timed and waits()
 
 
 # How much of the song has gone by since the last tick, in seconds.

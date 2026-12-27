@@ -1,11 +1,13 @@
 // How a round starts and ends. Wooden blocks close in on "go", the way they do before a kabuki play or a
 // sumo bout, and one great drum answers them.
 //
-// Every side has an animal. Moon howls, because coyotes do that at the moon. Sun crows. Without teams there
-// can be two more sides, a donkey and a goat. The winner's animal says who won before anyone has read it.
-import { RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, pair, ring, rise, scale, seeded, shape, sum, swing, turning } from "../dsp.mjs";
+// When nobody has won a match, every side has an animal that cheers anyway. Moon howls, because coyotes do that at the moon. Sun
+// crows. Without teams there can be two more sides, a donkey and a goat.
+import {
+  RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, pair, ring, rise, scale, seeded, shape, sum, swing, turning,
+} from "../dsp.mjs";
 import { crack, outdoors, slap, takes } from "../parts.mjs";
-import { COCK, along, crow, howl, squawk, throat } from "../voices.mjs";
+import { along, crow, howl, throat } from "../voices.mjs";
 import { grid, line, pick } from "../music/score.mjs";
 import { amp, bass, drummer, guitar, kit, lead, pad } from "../music/band.mjs";
 import { both, hall, pan, send } from "../music/desk.mjs";
@@ -75,18 +77,6 @@ function coyote(random) {
   return shape(far, t => rise(all - t, 0.08));
 }
 
-/** "Yi-yip!" For when a prize was close. */
-function yip(random) {
-  const out = blank(0.34);
-  for (const [at, long, up, loud] of [[0, 0.1, 1, 0.85], [0.12, 0.2, 1.05, 1]]) {
-    const top = 1170 * up, peak = 0.3 * long;
-    add(out, drive(muzzle(random, long, along([[0, 0.75 * top], [peak, top], [0.55 * long, 0.62 * top], [long, 0.68 * top]]), 0.75, [[669, 3.4, 1], [1430, 4.7, 0.8], [2860, 5, 0.4]], {
-      open: along([[0, 0.13], [peak, 0.21], [long, 0.06]]), waver: 0.02, gain: t => rise(t, 0.005) * rise(long - t, 0.5 * long), breath: 0.28, rough: () => 0.32, width: 0.12, jitter: 0.02,
-    }), 2.6, 0.15), at, loud);
-  }
-  return out;
-}
-
 const HEE = [[533, 3, 0.7], [1720, 5, 1.2], [2408, 5, 0.9]], HAW = [[653, 4.9, 1.2], [1150, 6.4, 1], [3160, 7.8, 0.6]];
 
 /** Hee is breathing in and haw is breathing out, and neither goes well. It goes on for as long as there's time. */
@@ -113,13 +103,6 @@ function bleat(random, long, up = 1) {
   return drive(throat(random, long, t => up * mix(245, 405, rise(t, 0.08)) * (1 - 0.2 * rise(t - 0.6 * long, 0.4 * long)) * (1 + 0.056 * shiver(t)), MEH, {
     gain: t => rise(t, 0.012) * rise(long - t, 0.3 * long) * (0.56 + 0.44 * shiver(t)), rough: () => 0.22, width: 0.037, jitter: 0.005, breath: 0.31,
   }), 1.36, 0.2);
-}
-
-/** The end of a crow, from a rooster in a hurry. */
-function doo(random, i) {
-  const out = blank(0.36), base = 452 * (1 + 0.1 * i);
-  add(out, squawk(random, COCK, 0.075, along([[0, 0.8 * base], [0.02, 1.36 * base], [0.075, 1.25 * base]]), { off: 0.45 }), 0, 0.85);
-  return add(out, squawk(random, COCK, 0.26, along([[0, 0.95 * base], [0.05, 1.55 * base], [0.16, 1.5 * base], [0.26, 1.25 * base]]), { rough: t => 0.08 + 0.4 * rise(t - 0.1, 0.1), off: 0.35 }), 0.09);
 }
 
 // --- How it ended ---
@@ -179,8 +162,5 @@ export default [
   ...best("win_coyote", coyote, "win_coyote_1 1"), ...best("win_rooster", random => crow(random, 0.7), "win_rooster_1 7"),
   ...best("win_donkey", random => bray(random, 1.1), "win_donkey_1 16"), ...best("win_goat", random => bleat(random, 0.78), "win_goat_1 4"),
   one("win_none", balloon), ...takes("five", 2, five),
-  ...best("call_coyote", yip, "call_coyote_1 15", "call_coyote_1 18"), ...best("call_rooster", doo, "call_rooster_1 8", "call_rooster_2 3"),
-  ...best("call_donkey", (random, i) => bray(random, 0.41 - 0.02 * i, 1 + 0.07 * i), "call_donkey_1 10", "call_donkey_2 13"),
-  ...best("call_goat", (random, i) => bleat(random, 0.27 + 0.03 * i, 1.12 - 0.07 * i), "call_goat_1 4", "call_goat_2 3"),
   one("done", fanfare),
 ];

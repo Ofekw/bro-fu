@@ -5,16 +5,13 @@ extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
-const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
-const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
-const Powers = preload("res://game/powers.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
@@ -111,6 +108,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var errors := Errors.new()
 	OS.add_logger(errors)
+	Bindings.swords = true # So it's bros who sit there.
 	_clips()
 	_crowds()
 	_landings()
@@ -121,15 +119,13 @@ func _run() -> void:
 	_roofs()
 	_dives()
 	_dashes()
-	_arms()
-	_bro_fu()
-	_fists()
 	_clash()
 	_blade()
 	_calls()
 	_cuts()
 	_boops()
 	_pits()
+	_under_a_bang()
 	_calm()
 	_words()
 	_noon()
@@ -138,18 +134,6 @@ func _run() -> void:
 	_golden()
 	_corked()
 	_parachutes()
-	_tennis()
-	_grunts()
-	_dynamite()
-	_zombies()
-	_moles()
-	_gold()
-	_rollers()
-	_torches()
-	_switch()
-	_bets()
-	_balloon()
-	_patterns()
 	_menus()
 	_guide()
 	_stones()
@@ -159,19 +143,15 @@ func _run() -> void:
 	_soundtrack()
 	_slow()
 	_rumbles()
-	for mode: Series.Mode in Series.Mode.values():
+	for mode: Series.Mode in Rules.modes(true):
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
-	Bindings.swords = true # So it's bros who fight.
-	for mode: Series.Mode in Rules.modes(true):
-		if _match(mode, true, true) != _match(mode, false, true):
-			_fail("%s came out differently with swords and the sound on" % Series.MODE_NAMES[mode])
 	Bindings.swords = false
 	if errors.last:
 		_fail(errors.last)
 	OS.remove_logger(errors)
 	if not failures:
-		print("Every suit, world and match has its sounds")
+		print("Every sword, world and match has its sounds")
 	quit(failures)
 
 
@@ -184,28 +164,14 @@ func _sound() -> Sound:
 func _clips() -> void:
 	var sound := _sound()
 	var wanted: Array[String] = []
-	for family: int in Powers.Family.values():
-		for kind: String in ["shot", "how", "suit"] if family else ["shot", "how"]:
-			wanted.append("%s_%s" % [kind, Powers.Family.find_key(family)])
-	for effect: String in Powers.Effect:
-		wanted.append("tag_" + effect)
-	for world: int in Rules.World.values():
-		if world:
-			for kind: String in ["omen", "world"]:
-				wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
-	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt", "tock_high", "tock_low"])
-	for mode: int in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
-		wanted.append("point_%s" % Series.Mode.find_key(mode))
+	for world: Rules.World in [Rules.World.FLOAT, Rules.World.HEAVY, Rules.World.FLIP, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+		for kind: String in ["omen", "world"]:
+			wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
+	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt", "tock_high", "tock_low", "crash_small"])
 	for animal: String in Sound.ANIMALS:
-		wanted.append_array(["win_" + animal, "call_" + animal])
-	for side: int in 2:
-		for kind: String in ["offer", "answer", "snub"]:
-			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-		for kind: String in ["rise", "rear", "pounce", "fling"]:
-			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold", "roll"]:
+		wanted.append("win_" + animal)
+	for how: String in ["spikes", "walls", "blast"]:
 		wanted.append("how_" + how)
-	wanted.append_array(["crash_small", "pop_lost"])
 	for perk: String in Perks.Perk:
 		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
@@ -232,7 +198,7 @@ func _clips() -> void:
 	var game := Series.new(inputs, 5, Series.Mode.SLAYER)
 	game.how = &"boredom"
 	sound.tick(STEP, game)
-	sound.event(&"ko", 0, 1, Vector2(640, 400), 0)
+	sound.event(&"ko", -1, 1, Vector2(640, 400), 0)
 	for i: int in 60:
 		sound.tick(STEP, game)
 	if not _heard(sound, &"kill") or _heard(sound, &"how"):
@@ -240,23 +206,16 @@ func _clips() -> void:
 	sound.free()
 
 
-# Four identical impacts on a tick are one sound, or they'd pile up and clip. They make room if someone dies.
+# Four identical impacts on a tick are one sound, or they'd pile up and clip.
 func _crowds() -> void:
-	var levels: Array[float] = []
-	for dead: bool in [false, true]:
-		var sound := _sound()
-		for i: int in 4:
-			sound.event(&"absorb", i, 0, Vector2(300 + 200 * i, 400), 0)
-		if dead:
-			sound.event(&"ko", 0, 1, Vector2(640, 400), 0)
-		sound.tick(STEP, null)
-		var busy: Array = sound.get(&"_groups")[&"guard"].filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing)
-		if busy.size() != 1 or not is_equal_approx(busy[0].position.x, 600):
-			_fail("Four blocks at once must share one voice in the middle of them, not %d" % busy.size())
-		levels.append(busy[0].volume_db)
-		sound.free()
-	if not is_equal_approx(levels[1] - levels[0], Sound.STEP_BACK_DB):
-		_fail("Blocks at %s dB don't step back for a kill, they're at %s" % levels)
+	var blocks := _sound()
+	for i: int in 4:
+		blocks.event(&"absorb", i, 0, Vector2(300 + 200 * i, 400), 0)
+	blocks.tick(STEP, null)
+	var busy: Array = blocks.get(&"_groups")[&"guard"].filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing)
+	if busy.size() != 1 or not is_equal_approx(busy[0].position.x, 600):
+		_fail("Four blocks at once must share one voice in the middle of them, not %d" % busy.size())
+	blocks.free()
 	# So are two people who die a few ticks apart, and each still bursts.
 	for apart: int in [0, 1, 5, 6]:
 		var sound := _sound()
@@ -273,32 +232,28 @@ func _crowds() -> void:
 	var full := _sound()
 	var voices: Array = full.get(&"_groups")[&"how"]
 	for i: int in voices.size() + 1:
-		full.play(&"how_temp", Vector2(i, 0))
+		full.play(&"how_blast", Vector2(i, 0))
 	if voices[0].position.x != 1:
 		_fail("The newest sound is cut off for the next one, and the oldest goes on")
 	full.free()
-	# These have to stop one by one, so two on a tick are two sounds. The same clip twice would peak twice as high.
-	for kind: StringName in [&"windup", &"dive", &"coil"]:
-		var sound := _sound()
-		for i: int in 2:
-			sound.event(kind, i, -1, Vector2(640, 400), 0)
-		var pair: Array = sound.get(&"_groups")[Sound.MIX[kind][0]].slice(-2)
-		if pair[0].stream == pair[1].stream:
-			_fail("Two of %s on one tick play the same clip" % kind)
-		sound.free()
-	# A punch and a stomp that land together are as loud as either of them alone.
-	levels.clear()
-	for blows: Array in [[&"stomp"], [&"stomp", &"punch"]]:
+	# Everyone who dives has to stop one by one, so two on a tick are two sounds. The same clip twice would peak twice as high.
+	var dives := _sound()
+	if dives.play(&"dive").stream == dives.play(&"dive").stream:
+		_fail("Two people who dive on one tick play the same clip")
+	dives.free()
+	# A punch and a pair of boots that land together are as loud as either of them alone.
+	var levels: Array[float] = []
+	for blows: Array in [[&"thud"], [&"thud", &"punch"]]:
 		var sound := _sound()
 		for i: int in blows.size():
-			sound.event(blows[i], i, -1, Vector2(300 + 600 * i, 400), 0)
+			sound.act(blows[i], i, Vector2(300 + 600 * i, 400), 0)
 		sound.tick(STEP, null)
 		for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fist"]:
 			if voice.playing and is_equal_approx(voice.position.x, 300):
 				levels.append(voice.volume_db)
 		sound.free()
 	if levels.size() != 2 or not is_equal_approx(levels[0] - levels[1], Sound.MAKE_ROOM[&"fist"]):
-		_fail("A stomp doesn't make room for a punch, it plays at %s" % [levels])
+		_fail("A pair of boots doesn't make room for a punch, it plays at %s" % [levels])
 	# A big rock that breaks up right after another one makes room for it. One that comes later has it all to itself.
 	var rocks := _sound()
 	levels.clear()
@@ -564,9 +519,7 @@ func _roofs() -> void:
 # longest dive.
 func _dives() -> void:
 	var sound := _sound()
-	sound.event(&"dive", 0, -1, Vector2(640, 400), 0)
-	var whistle: AudioStreamPlayer2D = sound.get(&"_groups")[&"whistle"][-1]
-	var heard := whistle.stream.get_length()
+	var heard := sound.play(&"dive").stream.get_length()
 	if absf(heard - Fighter.CURL_TIME - Fighter.DIVE_TIME) > 2 * STEP:
 		_fail("The whistle lasts %f s and a dive %f s" % [heard, Fighter.CURL_TIME + Fighter.DIVE_TIME])
 	sound.free()
@@ -609,135 +562,6 @@ func _dashes() -> void:
 				if heard != wanted:
 					_fail("A dash to %s that's pointed there after %d ticks, in world %d, sounds like %s, not %s" % [way, late, world, heard, wanted])
 				sound.free()
-
-
-# An arm that's held back creaks higher and higher without ever letting up, until it's let go. With the gold in it, it
-# whistles.
-func _arms() -> void:
-	for arm: StringName in [&"windup", &"heave"]:
-		var game := Series.new(Controls.new(), 5, Series.Mode.PAY)
-		var body := Fighter.new(0, 0, Vector2(640, Stage.FLOOR), Stage.clear(game.arena))
-		game.fighters = [body]
-		game.phase = Series.Phase.PLAY
-		body.set(arm, 0.5)
-		var sound := _sound()
-		sound.tick(STEP, game)
-		sound.event(arm, 0, -1, body.center(), 0)
-		if _heard(sound, &"arm") != [String(arm)]:
-			_fail("An arm goes back with %s, not %s" % [_heard(sound, &"arm"), arm])
-		body.set(arm, 1.0)
-		var held := "strain" if arm == &"windup" else "boil"
-		var top := 1.0
-		var climbs: Array[float] = []
-		for third: int in 3:
-			for i: int in roundi(Sound.STRAIN_TIME / 3 / STEP):
-				sound.tick(STEP, game)
-			var heard := _heard(sound, &"arm")
-			if held not in heard or heard.any(func(cue: String) -> bool: return cue not in [held, String(arm)]):
-				_fail("An arm that's held back sounds like %s, not %s" % [heard, held])
-			var pitches: Array = sound.get(&"_groups")[&"arm"].map(func(voice: AudioStreamPlayer2D) -> float: return voice.pitch_scale)
-			climbs.append(pitches.max() / top)
-			top = pitches.max()
-		if climbs.min() < pow(Sound.STRAIN_PITCH[held], 0.2):
-			_fail("%s climbs by %s while the arm's held back" % [held, climbs])
-		body.set(arm, 0.0)
-		for i: int in 10:
-			sound.tick(STEP, game)
-		if _heard(sound, &"arm"):
-			_fail("%s goes on after the arm is let go" % [_heard(sound, &"arm")])
-		sound.free()
-
-
-# Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
-# all the holes a beam makes are one crumble, with whatever it cracks on its way. If the other two do it as well, a tick
-# later, that's still one beam.
-func _bro_fu() -> void:
-	for beams: int in 3:
-		var inputs := Controls.new()
-		for i: int in 4:
-			inputs.seats[i].assign(i)
-		var rules := Rules.new()
-		rules.bro_fu = true
-		var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
-		var arena := Stage.room(game.arena)
-		Stage.rock(arena, Vector2(600, Stage.FLOOR - 64), Vector2(640, Stage.FLOOR), Stage.Ground.DIRT)
-		for i: int in 4:
-			game.fighters[i] = Fighter.new(i, i % 2, Vector2([540, 690, 760, 1220][i], Stage.FLOOR), arena)
-		game.phase = Series.Phase.PLAY
-		var sound := _sound()
-		game.event.connect(sound.event)
-		var play := func(ticks: int) -> void:
-			for i: int in ticks:
-				game.step(STEP)
-				inputs.end_tick()
-				sound.tick(STEP, game)
-		play.call(1)
-		for id: int in maxi(beams, 1):
-			inputs.seats[id].button(Controls.BRO, true)
-		play.call(5)
-		for id: int in maxi(beams, 1):
-			inputs.seats[id + 2].button(Controls.BRO, true)
-			play.call(1)
-		play.call(11)
-		var groups: Dictionary = sound.get(&"_groups")
-		var answer: AudioStreamPlayer2D = groups[&"bro"][-1]
-		if not _plays(answer, "answer") or answer.volume_db < Sound.MIX[&"answer"][1]:
-			_fail("P3 has answered, and the last thing heard of it is %s" % answer.stream)
-		if not beams:
-			inputs.seats[0].button(Controls.BRO, false)
-			play.call(8)
-			if answer.playing:
-				_fail("P1 has let go, but the two of them are still at it")
-		else:
-			play.call(24)
-			sound.event(&"split", 0, -1, Stage.MIDDLE, 150)
-			play.call(36)
-			var fired := game.bros.filter(func(pair: Series.BroFu) -> bool: return pair.spent).size()
-			var blasts := _heard(sound, &"blast")
-			var crumbles := _playing(groups[&"rock"], "beam_rock") + _playing(groups[&"hazard"], "split")
-			if game.fighters[1].hp > 0 or fired != beams or blasts != ["beam", "bump"] or crumbles != 1:
-				_fail("%d of %d beams leave P2 with %d hp and sound like %s and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
-			# It's as loud as ever while it gets someone, and makes room for whoever dies while it's still ringing.
-			var blast: AudioStreamPlayer2D = groups[&"blast"][-2]
-			var before := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
-			game.how = &"stomp"
-			sound.event(&"ko", 2, 3, Stage.MIDDLE, 0)
-			sound.tick(STEP, game)
-			var after := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
-			if not is_zero_approx(before) or not is_equal_approx(after, Sound.STEP_BACK_DB):
-				_fail("A beam steps back %s dB for whoever it gets, and %s for the next knockout" % [before, after])
-		sound.free()
-
-
-# The two fists of a beam are heard on the tick they meet. When the canyon turns first, the beam goes out and they never do.
-func _fists() -> void:
-	for turns: bool in [false, true]:
-		var inputs := Controls.new()
-		for i: int in 4:
-			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 57, Series.Mode.LAST, Rules.new())
-		game.phase = Series.Phase.PLAY
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		var pair: Series.BroFu = game.bros[0]
-		pair.caller = pair.ids[0]
-		pair._fire(game.fighters)
-		var met := false
-		for i: int in 24:
-			if turns and i == 6:
-				game._change_world(Rules.World.SWING, game.fighters[0])
-			sound.tick(STEP, game)
-			var heard := _playing(sound.get(&"_groups")[&"blast"], "bump")
-			if heard != int(met):
-				_fail("%d ticks after a beam its fists have%s met, but %d of them can be heard" % [i, "" if met else "n't", heard])
-				break
-			game.step(STEP)
-			inputs.end_tick()
-			met = met or pair.front >= 1.0
-		if met == turns:
-			_fail("A beam's fists %s, although the canyon %s" % ["met" if met else "never met", "turned" if turns else "stood still"])
-		sound.free()
 
 
 # Two blades lock, everything else holds its breath, and the bang comes as they fly apart. It has the room to itself.
@@ -1030,41 +854,37 @@ func _pits() -> void:
 	ears.free()
 
 
-# In a sword fight whatever matters most wins. Something small isn't heard under a bang, whatever starts pushes back what's
-# still ringing, and for what blades do to each other everything else steps back. A body is worth a few splats, a dive is a
+# Whatever matters most wins. Something small isn't heard under a bang, and a body is worth a few splats.
+func _under_a_bang() -> void:
+	var duel := Duel.new(root, 600)
+	var ears := duel.ears
+	var wait := func(ticks: int) -> void:
+		for i: int in ticks:
+			ears.tick(STEP, duel.game)
+	ears.play(&"clash_bang")
+	var drowned := not ears.play(&"land")
+	wait.call(60)
+	if not drowned or not ears.play(&"land"):
+		_fail("Somebody who lands %s heard" % ["isn't" if drowned else "during a bang is"])
+	for i: int in 2:
+		ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+		for piece: int in 5:
+			wait.call(20)
+			ears.slap(Stage.MIDDLE, 900.0, false)
+		ears.slap(Stage.MIDDLE, 900.0, true)
+	if ears.when(&"ko_chunk").size() != 2 * Sound.PIECES or ears.when(&"ko_head").size() != 2:
+		_fail("Two bodies come down with %s" % ears.told)
+	ears.free()
+
+
+# Whatever starts pushes back what's still ringing, and for what blades do to each other everything else steps back. A dive is a
 # warning for whoever is under it, and there's less to hear of what only computers do.
 func _calm() -> void:
-	for swords: bool in [true, false]:
+	# What starts how many ticks after something else, and whether that has to step back for it. It doesn't if they belong
+	# together, for something quiet or for rock. A sword that's on its way never does.
+	for start: Array in [[&"slash_glass", 10, true], [&"slash_glass", 3, false], [&"sling", 10, false], [&"dig_big", 10, false]]:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
-		var wait := func(ticks: int) -> void:
-			for i: int in ticks:
-				ears.tick(STEP, duel.game)
-		duel.game.rules.swords = swords
-		ears.play(&"clash_bang")
-		var drowned := not ears.play(&"land")
-		wait.call(60)
-		if drowned != swords or not ears.play(&"land"):
-			_fail("Somebody who lands during a bang %s heard %s swords" % ["isn't" if drowned else "is", "with" if swords else "without"])
-		for i: int in 2:
-			ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
-			for piece: int in 5:
-				wait.call(20)
-				ears.slap(Stage.MIDDLE, 900.0, false)
-			ears.slap(Stage.MIDDLE, 900.0, true)
-		if ears.when(&"ko_chunk").size() != 2 * (Sound.PIECES if swords else 5) or ears.when(&"ko_head").size() != 2:
-			_fail("Two bodies come down %s swords with %s" % ["with" if swords else "without", ears.told])
-		ears.free()
-
-	# What starts how many ticks after something else, whether with swords, and whether that has to step back for it. It
-	# doesn't if they belong together, for something quiet or for rock. A sword that's on its way never does.
-	for start: Array in [
-		[&"slash_glass", 10, true, true], [&"slash_glass", 3, true, false], [&"sling", 10, true, false], [&"dig_big", 10, true, false],
-		[&"slash_glass", 10, false, false],
-	]:
-		var duel := Duel.new(root, 600)
-		var ears := duel.ears
-		duel.game.rules.swords = start[2]
 		var old := ears.play(&"fetch_deep")
 		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
 		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
@@ -1072,7 +892,7 @@ func _calm() -> void:
 		for i: int in start[1]:
 			ears.tick(STEP, duel.game)
 		var newer := ears.play(start[0])
-		if start[3]:
+		if start[2]:
 			level.x = newer.volume_db - Sound.NEWER
 		if not Vector2(old.volume_db, flying.volume_db).is_equal_approx(level):
 			_fail("%s leaves what was there at %s dB, not %s" % [start, Vector2(old.volume_db, flying.volume_db), level])
@@ -1180,17 +1000,15 @@ func _calm() -> void:
 	# The canyon turns there and back. When it only swings, just the warning is as loud as ever, and nobody hears that it's
 	# back the way it was.
 	for turn: Array in [
-		[Rules.World.SWING, true, {&"omen_swing": [0.0, 0.0], &"world_swing": [Sound.TURN_DB, Sound.TURN_DB], &"turned_swing": [Sound.TURN_DB]}],
-		[Rules.World.SWING, false, {&"omen_swing": [0.0, 0.0], &"world_swing": [0.0, 0.0], &"turned_swing": [0.0, 0.0]}],
-		[Rules.World.TILT, true, {&"omen_tilt": [0.0, 0.0], &"world_tilt": [0.0], &"stand_tilt": [0.0]}],
+		[Rules.World.SWING, {&"omen_swing": [0.0, 0.0], &"world_swing": [Sound.TURN_DB, Sound.TURN_DB], &"turned_swing": [Sound.TURN_DB]}],
+		[Rules.World.TILT, {&"omen_tilt": [0.0, 0.0], &"world_tilt": [0.0], &"stand_tilt": [0.0]}],
 	]:
 		duel = Duel.new(root, 600)
-		duel.game.rules.swords = turn[1]
 		for value: int in [turn[0], 0]:
 			for kind: StringName in [&"omen", &"world", &"turned"]:
 				duel.ears.event(kind, -1, -1, Vector2.ZERO, value)
-		if duel.ears.lifts != turn[2]:
-			_fail("The canyon turns there and back %s swords, this much louder: %s" % ["with" if turn[1] else "without", duel.ears.lifts])
+		if duel.ears.lifts != turn[1]:
+			_fail("The canyon turns there and back, this much louder: %s" % duel.ears.lifts)
 		duel.ears.free()
 
 
@@ -1410,47 +1228,41 @@ func _words() -> void:
 			_fail("Somebody who's talking %s, and their voice goes from %.1f to %.1f dB" % ["is knocked out" if gone else "hears a bang", level, voice.volume_db])
 		duel.ears.free()
 
-	# They say hello as well. With guns that's still their animal.
-	for swords: bool in [true, false]:
-		Bindings.swords = swords
-		var ears := Ears.new()
-		root.add_child(ears)
-		Model.cast.assign([bro, bro] if swords else [])
-		ears.greet(1, 1)
-		ears.tick(STEP, null)
-		var hello := StringName(line + "ko" if swords else "call_" + Sound.ANIMALS[1])
-		if ears.pitches.get(hello) != [Sound.SECOND_BRO if swords else 1.0] or ears.told.size() != 1:
-			_fail("Somebody sits down with %s in their hands and says %s" % ["a sword" if swords else "a gun", ears.pitches])
-		ears.free()
+	# They say hello as well.
+	var ears := Ears.new()
+	root.add_child(ears)
+	Model.cast.assign([bro, bro])
+	ears.greet(1)
+	ears.tick(STEP, null)
+	if ears.pitches != {StringName(line + "ko"): [Sound.SECOND_BRO]}:
+		_fail("The second one to sit down as the same bro says %s" % ears.pitches)
+	ears.free()
+	Model.cast.clear()
 
 
-# Before the first sudden death of a sword fight the music stops, and a clock ticks away the last three seconds. With guns the
-# horn goes again instead, and a map with a time limit ends on wooden blocks.
+# Before the first sudden death the music stops, and a clock ticks away the last three seconds. A map with a time limit ends on
+# wooden blocks.
 func _noon() -> void:
 	var duel: Duel
 	var ears: Ears
 	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
-		for swords: bool in [true, false]:
-			duel = Duel.new(root, 600, [], mode)
-			ears = duel.ears
-			var game := duel.game
-			var music: Node = ears.get(&"_music")
-			game.rules.swords = swords
-			game.rules.respawn = 2 # So a deathmatch has a time limit, here just after sudden death would have come.
-			game.rules.seconds = 24
-			var end := float(game.rules.seconds) if game.timed else game.sudden
-			var songs := []
-			for i: int in 250:
-				ears.now = i
-				game.elapsed = end - 4.0 + (i + 0.5) * STEP
-				ears.tick(STEP, game)
-				if i in [55, 170]:
-					songs.append(_layers(music) != Vector4.ZERO)
-			var due := {&"clack": [60, 120, 180]} if game.timed else {&"tock_high": [60, 180], &"tock_low": [120]} if swords else {&"warning": [240]}
-			if ears.told != due or songs != [true, game.timed or not swords]:
-				_fail("The last seconds with %s and %s sound like %s, and the music plays: %s" % [
-					"swords" if swords else "guns", "a time limit" if game.timed else "none", ears.told, songs])
-			ears.free()
+		duel = Duel.new(root, 600, [], mode)
+		ears = duel.ears
+		var game := duel.game
+		var music: Node = ears.get(&"_music")
+		game.rules.respawn = 2 # So a deathmatch has a time limit, here just after sudden death would have come.
+		game.rules.seconds = 24
+		var end := float(game.rules.seconds) if game.timed else game.sudden
+		var songs := []
+		for i: int in 250:
+			ears.now = i
+			game.elapsed = end - 4.0 + (i + 0.5) * STEP
+			ears.tick(STEP, game)
+			if i in [55, 170]:
+				songs.append(_layers(music) != Vector4.ZERO)
+		if ears.told != ({&"clack": [60, 120, 180]} if game.timed else {&"tock_high": [60, 180], &"tock_low": [120]}) or songs != [true, game.timed]:
+			_fail("The last seconds with %s sound like %s, and the music plays: %s" % ["a time limit" if game.timed else "none", ears.told, songs])
+		ears.free()
 
 	# Then its bell strikes, and every sword that's lying about flies home as one. No bang hides the clock.
 	duel = Duel.new(root, 600)
@@ -1467,11 +1279,10 @@ func _noon() -> void:
 	duel.run(200)
 	if ears.when(&"toll").size() != 1 or ears.when(&"home") != ears.when(&"toll") or ears.when(&"warning"):
 		_fail("Sudden death starts with %s" % ears.told)
-	for value: int in 2:
-		ears.event(&"boing", 0, -1, Stage.MIDDLE, value)
-		duel.run(1)
-	if ears.when(&"boing") != [ears.now - 1] or ears.when(&"rope") != [ears.now]:
-		_fail("A stone and then the ropes throw somebody back with %s" % ears.told)
+	ears.event(&"boing", 0, -1, Stage.MIDDLE, 1)
+	duel.run(1)
+	if ears.when(&"rope") != [ears.now]:
+		_fail("The ropes throw somebody back with %s" % ears.told)
 	ears.free()
 
 	# Only what matters more comes close to either. Everything else steps back at once, even if nothing else could make it, and
@@ -2019,656 +1830,6 @@ func _parachutes() -> void:
 		sound.free()
 
 
-# Someone catches a shot and sends it back. However long it hangs there, they swing and push so that both end as it leaves,
-# and nobody has blocked anything, however perfect it was. Each side has its own way of doing that. Once it has gone back
-# and forth, the crowd holds its breath until it gets somebody, or until it's gone and they're all sorry.
-func _tennis() -> void:
-	const AT := Vector2(640, 400)
-	var inputs := Controls.new()
-	for i: int in 2:
-		inputs.seats[i].assign(i)
-	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
-	game.phase = Series.Phase.PLAY
-	for rally: Array in [[0, 1, "cry_low", true], [1, 2, "huff_low", false], [0, 3, "cry_mid", true], [1, 8, "huff_top", false]]:
-		var side: int = rally[0]
-		var returns: int = rally[1]
-		var watched := returns >= Sound.WATCHED
-		var gear: Array = [["swing_strings", "rally_hit", "rally"], ["swing_pan", "rally_pan", "rally_fry"]][side]
-		var wanted: Array = gear + [rally[2]] + (["breath"] if watched else [])
-		wanted.sort()
-		var sound := _sound()
-		sound.tick(STEP, game)
-		var voices: Array = sound.get(&"_groups")[&"rally"]
-		if watched: # The same breath goes on from one return to the next.
-			_send_back(game, sound, 1 - side, returns - 1)
-			sound.tick(STEP, game)
-			for voice: AudioStreamPlayer2D in voices:
-				if not _plays(voice, "breath"):
-					voice.stop()
-			sound.get(&"_queue").clear()
-		var ball := _send_back(game, sound, side, returns)
-		var hangs := -ball.age
-		var swung := INF # When the swing is over, and the push.
-		var pushed := INF
-		var hit := INF
-		for i: int in 30:
-			sound.tick(STEP, game)
-			for voice: AudioStreamPlayer2D in voices:
-				if is_inf(swung) and _plays(voice, gear[0]):
-					swung = i * STEP + voice.stream.get_length() / voice.pitch_scale
-				if is_inf(pushed) and _plays(voice, rally[2]):
-					pushed = i * STEP + Sound.LEADS[rally[2].get_slice("_", 1)] / voice.pitch_scale
-				if is_inf(hit) and _plays(voice, gear[1]):
-					hit = i * STEP
-		if absf(hit - hangs) > STEP or absf(swung - hangs) > 2 * STEP or absf(pushed - hangs) > 2 * STEP or _heard(sound, &"guard"):
-			_fail("The ball leaves after %f s, the swing ends after %f s, the push after %f s and the hit comes after %f s, with %s" % [hangs, swung, pushed, hit, _heard(sound, &"guard")])
-		var heard := _heard(sound, &"rally")
-		heard.sort()
-		if heard != wanted:
-			_fail("P%d sends a ball back for the %dth time with %s, not %s" % [side + 1, returns, heard, wanted])
-		if _heard(sound, &"ammo") != (["ammo_shell"] if returns == 1 else []):
-			_fail("Return %d puts %s in the gun of whoever caught it" % [returns, _heard(sound, &"ammo")])
-		if rally[3]:
-			game.how = &"rally"
-			sound.event(&"ko", side, 1 - side, AT, 0)
-			game.how = &""
-		game.pulses.clear()
-		game.cause = null
-		for i: int in 30:
-			sound.tick(STEP, game)
-		if rally[3] and _heard(sound, &"how") != ["how_match" if returns >= Sound.MATCH_POINT else "how_rally"]:
-			_fail("A knockout by a ball that was sent back %d times sounds like %s" % [returns, _heard(sound, &"how")])
-		if _playing(voices, "breath") or _playing(voices, "pity") != int(watched and not rally[3]):
-			_fail("After %d returns the crowd goes on with %s. The ball got somebody: %s" % [returns, _heard(sound, &"rally"), rally[3]])
-		sound.free()
-
-
-# Whoever hit it last is still grunting as the next one catches it. That's over at once then, but the crowd goes on.
-func _grunts() -> void:
-	var inputs := Controls.new()
-	for i: int in 2:
-		inputs.seats[i].assign(i)
-	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
-	game.phase = Series.Phase.PLAY
-	var sound := _sound()
-	sound.tick(STEP, game)
-	var voices: Array = sound.get(&"_groups")[&"rally"]
-	for returns: int in range(Sound.WATCHED, Sound.LONGEST):
-		var side := returns % 2
-		var grunt: String = Sound.GEAR[side][3]
-		_send_back(game, sound, side, returns)
-		for i: int in 20:
-			sound.tick(STEP, game)
-		var loud := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, grunt)).map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
-		_send_back(game, sound, 1 - side, returns + 1)
-		for i: int in 3:
-			sound.tick(STEP, game)
-		var left := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, grunt)).map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
-		if loud.size() != 1 or left.size() != 1 or absf(loud[0] - left[0] - 3 * Sound.FADE_DB) > 0.01 or not _playing(voices, "breath"):
-			_fail("%s number %d is at %s dB, and at %s dB once the next one has caught the ball, with %s" % [grunt, returns, loud, left, _heard(sound, &"rally")])
-		for voice: AudioStreamPlayer2D in voices:
-			if not _plays(voice, "breath"):
-				voice.stop()
-		sound.get(&"_queue").clear()
-	sound.free()
-
-
-# Someone catches a whole fan at once, perfectly, and it's on its way back.
-func _send_back(game: Series, sound: Sound, side: int, returns: int) -> Series.Rally:
-	const AT := Vector2(640, 400)
-	var ball := Series.Rally.new(game.fighters[side], game.fighters[1 - side], returns)
-	game.pulses.clear()
-	game.pulses.append(ball)
-	game.cause = ball
-	game.fighters[side].refill_flash = 0.22 if returns == 1 else 0.0
-	for i: int in 3:
-		sound.event(&"absorb", side, 1 - side, AT, 0)
-	sound.event(&"perfect", side, 1 - side, AT, 0)
-	sound.event(&"rally", side, 1 - side, AT, returns)
-	return ball
-
-
-# Dynamite draws breath for exactly as long as it burns, in slow motion and after the round too, and goes off once, hole
-# and all. If the canyon turns it goes out. Whoever is close to it feels it burn, and everyone feels it go off, P2 the
-# most: it blows them away, and they yodel until they land.
-func _dynamite() -> void:
-	for then: StringName in [&"", &"slow", &"over", &"turn"]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 91, Series.Mode.SLAYER)
-		var arena := Stage.clear(game.arena)
-		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
-		Stage.rock(arena, Vector2(640, 440), Vector2(736, Stage.FLOOR), Stage.Ground.DIRT)
-		arena.ground.settle()
-		var cell := arena.ground.cell_at(Vector2(644, 604))
-		var charge := Stage.Arena.Charge.new(arena.ground, cell.x, cell.y, Vector2i.LEFT)
-		game.fighters = [Fighter.new(0, 0, Vector2(600, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(500, Stage.FLOOR), arena)]
-		game.phase = Series.Phase.PLAY
-		if then == &"slow":
-			arena.set_world(Rules.World.SLOW)
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		var rumble := Rumble.new(inputs)
-		var felt := {}
-		rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt[pad] = maxf(heavy, felt.get(pad, 0.0))
-		rumble.series = game
-		game.event.connect(rumble.event)
-		arena.set_off(charge, 1)
-		var burns := INF # How long the fuse goes on, going by its clip and by when it goes off.
-		var bang := INF
-		var near := []
-		var flies := 0
-		var sings := 0
-		var astray := 0
-		for i: int in 170 if then == &"slow" else 95: # The next map would come after that.
-			if i == 10 and then == &"over":
-				game.phase = Series.Phase.RESULT
-				game.clock = 0.0
-			if i == 10 and then == &"turn":
-				game.pulses.clear()
-			game.step(STEP)
-			sound.tick(STEP, game)
-			rumble.tick(STEP)
-			flies += int(game.fighters[1].flung)
-			sings += int("fling_rooster" in _heard(sound, &"fuse"))
-			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
-				if game.fighters[1].flung and _plays(voice, "fling_rooster") and voice.position != sound.call(&"_spot", game.fighters[1].center()):
-					astray += 1
-			if not i:
-				near = felt.keys()
-				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
-					if voice.playing:
-						burns = voice.stream.get_length() / voice.pitch_scale
-			if is_inf(bang) and _heard(sound, &"blast"):
-				bang = i * STEP
-				if _heard(sound, &"rock"):
-					_fail("Dynamite goes off with %s" % [_heard(sound, &"rock")])
-			if then == &"turn" and i == 20 and _heard(sound, &"fuse"):
-				_fail("Dynamite goes on burning in a canyon that turns")
-		if near != [0]:
-			_fail("Dynamite burns next to P1, and pads %s shake" % [near])
-		var wanted := [[], []] if then == &"turn" else [["blast"], [] if then == &"over" else ["how_blast"]]
-		if [_heard(sound, &"blast"), _heard(sound, &"how")] != wanted or _heard(sound, &"fuse"):
-			_fail("Dynamite (%s) ends with %s, %s and %s" % [then, _heard(sound, &"blast"), _heard(sound, &"how"), _heard(sound, &"fuse")])
-		if then != &"turn" and (absf(burns - bang) > 2 * STEP or felt.size() != 2):
-			_fail("Dynamite (%s) burns for %f s and goes off after %f s, and pads %s feel it" % [then, burns, bang, felt.keys()])
-		# The voice takes a few ticks to die away.
-		if then != &"turn" and (flies < 10 or sings < flies or sings > flies + 5 or astray or felt.get(1) != Rumble.KICK[0][0]):
-			_fail("Dynamite (%s) sends P2 flying for %d ticks. They yodel for %d, are elsewhere for %d and feel %s" % [then, flies, sings, astray, felt])
-		sound.free()
-
-
-# Whoever dies at night drums their fingers on the ground until they leap out. A bite has a last word of its own, and so
-# has the zombie that gets shot. If the walls get there first, the lid goes on. The third side has no voice of its own.
-func _zombies() -> void:
-	for then: StringName in [&"shot", &"bite", &"walls"]:
-		var inputs := Controls.new()
-		for i: int in 3:
-			inputs.seats[i].assign(i)
-		var rules := Rules.new()
-		rules.zombies = true
-		var game := Series.new(inputs, 107, Series.Mode.LAST, rules)
-		var arena := Stage.clear(game.arena)
-		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
-		arena.night = true
-		for i: int in 3:
-			game.fighters[i] = Fighter.new(i, i, Vector2([700, 600, 100][i], Stage.FLOOR), arena)
-		game.phase = Series.Phase.PLAY
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		var play := func(ticks: int) -> void:
-			for i: int in ticks:
-				game.step(STEP)
-				sound.tick(STEP, game)
-		var shoot := func(at: Vector2) -> void:
-			game.pulses.append(Series.Cast.Pulse.new(game.fighters[0], at, Vector2.RIGHT))
-		shoot.call(game.fighters[2].center())
-		play.call(70)
-		if _heard(sound, &"grave") != ["hand"]:
-			_fail("P3 has a hand out of the ground, and it sounds like %s" % [_heard(sound, &"grave")])
-		if then == &"walls":
-			game.elapsed = (Series.SHRINK + Series.BLACKOUT) / 2
-			play.call(10)
-			if _heard(sound, &"grave") != ["lid"]:
-				_fail("The walls go over P3's grave with %s" % [_heard(sound, &"grave")])
-			sound.free()
-			continue
-		play.call(60)
-		if _heard(sound, &"grave") != ["rise_coyote"]:
-			_fail("P3 is out of the ground, and that sounds like %s" % [_heard(sound, &"grave")])
-		var ghoul := game.fighters[2]
-		if then == &"shot":
-			shoot.call(ghoul.center())
-		else:
-			game.fighters[1] = Fighter.new(1, 1, ghoul.pos + ghoul.velocity * STEP, arena)
-		play.call(40)
-		var word: String = _heard(sound, &"how")[-1]
-		if word != ("how_undead" if then == &"shot" else "how_bite") or ("bite" in _heard(sound, &"grave")) != (then == &"bite"):
-			_fail("A %s ends with %s and %s" % [then, word, _heard(sound, &"grave")])
-		sound.free()
-	# A head that's lost for good doesn't come out of its box like one that somebody can bring home.
-	for lost: int in 2:
-		var sound := _sound()
-		sound.event(&"pop", 0, 1, Sound.CENTRE, lost)
-		for i: int in 10:
-			sound.tick(STEP, null)
-		if _heard(sound, &"head") != ["pop_lost" if lost else "pop"]:
-			_fail("A head comes off%s with %s" % [" for good" if lost else "", _heard(sound, &"head")])
-		sound.free()
-
-
-# Whoever digs along under the floor scratches busily when they're quick and now and then when they lie still, and not once
-# more after their hand has come up. Even the quickest hand has two scratches before it.
-func _moles() -> void:
-	var counts: Array[int] = []
-	for speed: float in [0.0, Sound.FULL_SPEED]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 107, Series.Mode.LAST)
-		game.phase = Series.Phase.PLAY
-		var sound := _sound()
-		sound.tick(STEP, game)
-		var grave := Fighter.Grave.new(Vector2(400, Stage.FLOOR - Fighter.HALF_HEIGHT), Vector2.UP, 1)
-		game.fighters[1].grave = grave
-		sound.event(&"burrow", game.fighters[1].id, -1, grave.pos, 0)
-		var voices: Array = sound.get(&"_groups")[&"grave"]
-		var last: AudioStreamPlayer2D = voices[-1]
-		var count := 0
-		for i: int in 42:
-			grave.pos.x += speed * STEP
-			sound.tick(STEP, game)
-			if voices[-1] != last:
-				last = voices[-1]
-				count += 1
-				if not _plays(last, "burrow") or absf(last.position.x - game.arena.on_screen(grave.pos).x) > 1:
-					_fail("Someone digs along at %s, and that's %s at %s" % [grave.pos, last.stream.resource_path, last.position])
-			if i == 11 and count < 2:
-				_fail("A hand can come up by now, and there's been %d scratch" % count)
-		counts.append(count)
-		grave.out = STEP
-		for i: int in 6:
-			sound.tick(STEP, game)
-		if _heard(sound, &"grave") or voices[-1] != last:
-			_fail("Their hand is up, but they still dig with %s" % [_heard(sound, &"grave")])
-		sound.free()
-	if counts[0] < 2 or counts[1] < 2 * counts[0]:
-		_fail("Someone under the floor scratches %d times lying still and %d times on the move" % counts)
-
-
-# Whoever takes the gold back whistles like a kettle until they let fly. It turns over in the air, all the way across the
-# speakers, until it meets a head, somebody catches it or it runs into a wall. Off a head it flies on, and lands harder.
-func _gold() -> void:
-	for then: String in ["how_gold", "carry_catch", "carry_snatch", "drop"]:
-		var inputs := Controls.new()
-		for i: int in 3:
-			inputs.seats[i].assign(i)
-		var rules := Rules.new()
-		rules.throw_gold = true
-		var game := Series.new(inputs, 5, Series.Mode.PAY, rules)
-		var arena := Stage.room(game.arena)
-		Stage.rock(arena, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
-		if then == "drop":
-			Stage.rock(arena, Vector2(800, Stage.FLOOR - 64), Vector2(808, Stage.FLOOR))
-		arena.circuit.assign([arena.platforms[0]])
-		game.job = Series.Objective.new(arena, game.mode)
-		game.fighters = [
-			Fighter.new(0, 0, Vector2(640, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(900, Stage.FLOOR), arena),
-			Fighter.new(2, 0, Vector2({"carry_catch": 780, "how_gold": 560}.get(then, 1200), Stage.FLOOR), arena),
-		]
-		game.phase = Series.Phase.PLAY
-		game.job.carrier = game.fighters[0]
-		game.job.gold = null
-		game.job.held = 1.0
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		inputs.seats[0].aim = Vector2.RIGHT
-		inputs.seats[1].aim = Vector2.LEFT
-		var said: Array[String] = []
-		var path: Array[float] = []
-		var flies := 0
-		var since := 0
-		var landed := 0
-		var ends := [then, "drop"] if then == "how_gold" else [then]
-		for i: int in 130 if then == "how_gold" else 75:
-			inputs.seats[0].button(Controls.ATTACK, i < 25)
-			for key: int in [Controls.LEFT, Controls.DODGE]:
-				inputs.seats[1].button(key, then == "carry_snatch" and i in range(33, 43))
-			game.step(STEP)
-			inputs.end_tick()
-			sound.tick(STEP, game)
-			flies += int(game.job.gold and game.job.gold.hot)
-			since += int(not game.fighters[1].hp)
-			for cue: String in _heard(sound, &"arm") + _heard(sound, &"job") + _heard(sound, &"how"):
-				if cue not in said and cue != "point_pay":
-					said.append(cue)
-			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"job"]:
-				if _plays(voice, "hurl"):
-					path.append(voice.position.x)
-				elif _plays(voice, "drop") and voice.pitch_scale < 0.95 and not landed:
-					landed = since
-		if said != ["heave", "boil", "hurl"] + ends:
-			_fail("The gold flies, and that's %s, which should end in %s" % [said, ends])
-		if then == "how_gold" and landed not in range(45, 70):
-			_fail("Gold that came off a head lands %d ticks later" % landed)
-		# The voice takes a few ticks to die away.
-		if flies < 5 or path.size() < flies or path.size() > flies + 8 or path[-1] - path[0] < 10 * (flies - 1):
-			_fail("The gold (%s) flies for %d ticks. It's heard for %d, from %s to %s" % [then, flies, path.size(), path[0], path[-1]])
-		sound.free()
-
-
-# A stone head has only one mouth, and it's wherever the stone is by now. What comes out of it depends on what it runs
-# into and over. If somebody hits it again on the same side right away it has nothing to add. After the round that's all only
-# a joke. Once it has burst, nothing here holds on to it.
-func _rollers() -> void:
-	const LIES := Vector2(644, Stage.FLOOR - 36)
-	const LEDGE := Vector2(100, 488)
-	for way: Array in [
-		# What comes next, what's in its way, when it's hit again and which way that sends it, and everything that makes it say.
-		["nothing", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa", "smash"]],
-		["dirt", Stage.Ground.DIRT, {}, ["rev", "roll", "ram", "roller_gargle", "roller_trundle", "roller_whoa", "smash"]],
-		["bedrock", Stage.Ground.BEDROCK, {}, ["rev", "roll", "ram_hard", "roller_trundle", "roller_whoa", "smash"]],
-		["P2", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa", "how_roll", "roller_sorry"]],
-		["another shot", 0, {12: 1, 60: 1}, ["rev", "roll", "roller_trundle", "roller_whoa", "roll_again", "smash"]],
-		["a shot from the other side", 0, {12: -1}, ["rev", "roll_again", "roll", "roller_trundle", "roller_whoa", "smash"]],
-		["a shot from the front", 0, {48: -1}, ["rev", "roll", "roller_trundle", "roller_whoa", "roll_again", "smash"]],
-		["the end of the round", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa"]],
-	]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 91, Series.Mode.SLAYER)
-		var arena := Stage.clear(game.arena)
-		arena._sides.erase(Rules.World.ROLL) # Nothing here is on the back of anything.
-		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
-		Stage.rock(arena, Vector2(40, LEDGE.y), Vector2(264, LEDGE.y + 8))
-		if way[1]:
-			Stage.rock(arena, Vector2(760, 440), Vector2(960, Stage.FLOOR), way[1])
-		arena.ground.settle()
-		arena.ground.lay_stone(LIES)
-		arena.stones = [LIES]
-		arena.spawns.assign([LEDGE, LEDGE + Vector2(100, 0)])
-		arena.reserve_spawns.assign(arena.spawns)
-		game.fighters = [Fighter.new(0, 0, LEDGE, arena), Fighter.new(1, 1, Vector2(800, Stage.FLOOR) if way[0] == "P2" else arena.spawns[1], arena)]
-		game.phase = Series.Phase.PLAY
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		arena.dig(LIES - Vector2(44, 0), 21, Stage.Ground.YIELD, 0)
-		var gone: WeakRef = weakref(arena.rollers[0])
-		var voices: Array = sound.get(&"_groups")[&"roller"]
-		var held: Dictionary = sound.get(&"_held")
-		var said: Array[String] = []
-		var astray := 0
-		var late: bool = way[0] == "the end of the round"
-		var level: float = Sound.MIX[&"roller"][1] + Sound.PLACED_DB + (Sound.JOKE_DB if late else 0.0)
-		for i: int in 90 if late else 420:
-			if i == 10 and late:
-				game.phase = Series.Phase.RESULT
-				game.clock = 0.0
-			if i in way[2]:
-				arena.dig(arena.rollers[0].pos - Vector2(44 * way[2][i], 0), 21, Stage.Ground.YIELD, 0)
-			game.step(STEP)
-			inputs.end_tick()
-			sound.tick(STEP, game)
-			for cue: String in _heard(sound, &"roller") + _heard(sound, &"how"):
-				if cue not in said:
-					said.append(cue)
-			var goes := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return voice in held and held[voice].call())
-			var talks := goes.filter(func(voice: AudioStreamPlayer2D) -> bool: return not _plays(voice, "roller_trundle"))
-			if talks.size() < goes.size() and arena.rollers[0].rev:
-				_fail("On its way to %s a stone head rumbles while it spins on the spot" % way[0])
-				break
-			if talks.size() > 1:
-				_fail("On its way to %s a stone head says %d things at once" % [way[0], talks.size()])
-				break
-			for voice: AudioStreamPlayer2D in talks:
-				astray += int(voice.position != sound.call(&"_spot", arena.rollers[0].pos))
-				if _plays(voice, "roller_whoa") and not is_equal_approx(voice.volume_db, level) and way[0] != "P2":
-					_fail("On its way to %s a stone head screams at %.1f dB" % [way[0], voice.volume_db])
-		if said != way[3]:
-			_fail("On its way to %s a stone head is heard like this: %s" % [way[0], said])
-		if astray:
-			_fail("On its way to %s a stone head is somewhere else for %d ticks" % [way[0], astray])
-		if not late and gone.get_ref():
-			_fail("A stone head that has burst on its way to %s is still there" % way[0])
-		sound.free()
-
-
-# In Gate Run the bell for one gate has rung before the torch on the next one catches. If nobody scored, it catches at once.
-func _torches() -> void:
-	for scored: bool in [true, false]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 5, Series.Mode.RUN)
-		var sound := _sound()
-		sound.tick(STEP, game)
-		if scored:
-			sound.event(&"point", 0, -1, Sound.CENTRE, 1)
-		sound.event(&"move", 0, -1, Sound.CENTRE, 0)
-		sound.tick(STEP, game)
-		var first := _heard(sound, &"job")
-		for i: int in 20:
-			sound.tick(STEP, game)
-		var then := _heard(sound, &"job")
-		if first != (["point_run"] if scored else ["move"]) or then != (["point_run", "move"] if scored else ["move"]):
-			_fail("The torch moves on and that's %s, then %s" % [first, then])
-		sound.free()
-
-
-# Whoever is out first hears and feels the switch arrive, and each gun has a taunt on its own side. Somebody who won't leave
-# it alone is out of breath by the third time, and it only clacks until they stop. Then it says how that ended.
-func _switch() -> void:
-	var inputs := Controls.new()
-	for i: int in 4:
-		inputs.seats[i].assign(i)
-	var rules := Rules.new()
-	rules.poison = true
-	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
-	var arena := Stage.clear(game.arena)
-	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
-	for i: int in 4:
-		game.fighters[i] = Fighter.new(i, game.side_of(i), Vector2([540, 1100, 60, 1220][i], Stage.FLOOR), arena)
-	game.phase = Series.Phase.PLAY
-	var sound := _sound()
-	sound.tick(STEP, game)
-	game.event.connect(sound.event)
-	var rumble := Rumble.new(inputs)
-	var felt := {}
-	rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt.get_or_add(pad, []).append(heavy)
-	rumble.series = game
-	game.event.connect(rumble.event)
-	var play := func(ticks: int, press := false) -> void:
-		for i: int in ticks:
-			inputs.seats[0].button(Controls.DODGE, press and not i)
-			game.step(STEP)
-			inputs.end_tick()
-			sound.tick(STEP, game)
-			rumble.tick(STEP)
-	game.pulses.append(Series.Cast.Pulse.new(game.fighters[1], game.fighters[0].center(), Vector2.RIGHT))
-	play.call(3)
-	if _heard(sound, &"remote") != ["remote"]:
-		_fail("P1 is out first, and the switch sounds like %s" % [_heard(sound, &"remote")])
-	felt.clear()
-	play.call(roundi(Choice.FLY / STEP))
-	if _heard(sound, &"remote") != ["remote", "pick_left"] or felt.keys() != [0] or felt[0][-1] != Rumble.TAP[0][0]:
-		_fail("The switch is up with the first gun lit, but P1 hears %s and feels %s" % [_heard(sound, &"remote"), felt])
-	var voices: Array = sound.get(&"_groups")[&"remote"]
-	var says := func(wanted: String, right: bool, when: String) -> void:
-		var last: AudioStreamPlayer2D = voices[-1]
-		if not _plays(last, wanted) or (last.position.x > Sound.CENTRE.x) != right:
-			_fail("%s the switch plays %s at %s, not %s" % [when, last.stream.resource_path, last.position, wanted])
-	var flicks := ["pick_right", "pick_left", "pick_wheeze", "pick_clack", "pick_clack"]
-	for i: int in flicks.size():
-		play.call(8)
-		play.call(2, true)
-		says.call(flicks[i], i % 2 == 0, "On flick %d" % (i + 1))
-	play.call(roundi(Sound.PAUSE / STEP))
-	says.call("pick_right", true, "After all that")
-	play.call(2, true)
-	says.call("pick_left", false, "On one more flick")
-	sound.free()
-
-
-# A bet says where the one they back is standing, and whose animal that is. Everyone who was right hears a shell for it,
-# after the chips and before the winner's animal.
-func _bets() -> void:
-	var inputs := Controls.new()
-	for i: int in 4:
-		inputs.seats[i].assign(i)
-	var rules := Rules.new()
-	rules.solo = true
-	rules.bets = true
-	rules.poison = false
-	rules.zombies = false
-	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
-	var arena := Stage.clear(game.arena)
-	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
-	for i: int in 4:
-		game.fighters[i] = Fighter.new(i, i, Vector2([300, 1000, 560, 760][i], Stage.FLOOR), arena)
-	game.phase = Series.Phase.PLAY
-	var sound := _sound()
-	sound.tick(STEP, game)
-	game.event.connect(sound.event)
-	var play := func(ticks: int) -> void:
-		for i: int in ticks:
-			game.step(STEP)
-			inputs.end_tick()
-			sound.tick(STEP, game)
-	for id: int in 2:
-		game.pulses.append(Series.Cast.Pulse.new(game.fighters[2], game.fighters[id].center(), Vector2.RIGHT))
-	play.call(60)
-	for id: int in 2:
-		inputs.seats[id].button(Controls.RIGHT, true)
-	play.call(20)
-	var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"remote"][-1]
-	if _heard(sound, &"remote") != ["bet_right"] or voice.pitch_scale < 1.1:
-		_fail("Two people back whoever is on the right, which sounds like %s at %.2f" % [_heard(sound, &"remote"), voice.pitch_scale])
-	if _heard(sound, &"call") != ["call_goat"]:
-		_fail("They back P4, and that's the call of %s" % [_heard(sound, &"call")])
-	game.pulses.append(Series.Cast.Pulse.new(game.fighters[3], game.fighters[2].center(), Vector2.RIGHT))
-	for i: int in 60:
-		if game.phase == Series.Phase.PLAY:
-			play.call(1)
-	play.call(roundi(Sound.WIN_WAIT / STEP) - 2)
-	if _heard(sound, &"remote") != ["bet_right", "paid"]:
-		_fail("Two bets pay, which sounds like %s" % [_heard(sound, &"remote")])
-	# The shots they won drop into their guns on the next map, but one of them is out again by then.
-	while game.phase != Series.Phase.READY:
-		play.call(1)
-	var shells := _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell")
-	play.call(roundi(Sound.PAID_SHELL / STEP) - 2)
-	var early := _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell")
-	game.fighters[0].hp = 0
-	play.call(1 + ceili(Sound.SHELL_GAP / STEP))
-	if early > shells or _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell") != shells + 1:
-		_fail("Of two shots that were won, one drops into a gun, which clicks %d times early and %d times in all" % [early - shells, _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell") - shells])
-	sound.free()
-
-
-# The drum counts down the seconds that pay double, and then a point rings twice. While it's level after that, somebody blows
-# up a balloon, faster and faster. The next point bursts it. If there isn't one, it runs out of air like any other draw.
-func _balloon() -> void:
-	for wins: bool in [true, false]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var rules := Rules.new()
-		rules.photo_finish = true
-		var game := Series.new(inputs, 5, Series.Mode.RUN, rules)
-		var arena := Stage.room(game.arena)
-		arena.circuit.assign([arena.platforms[0]])
-		game.job = Series.Objective.new(arena, game.mode)
-		game.fighters[0] = Fighter.new(0, 0, Vector2(60, Stage.FLOOR), arena)
-		# P2 is in the gate or well away from it.
-		var stand := func(x: float) -> void: game.fighters[1] = Fighter.new(1, 1, Vector2(x, Stage.FLOOR), arena)
-		stand.call(1220)
-		game.phase = Series.Phase.PLAY
-		game.elapsed = rules.seconds - Series.PHOTO - 0.5 - 2 * STEP
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		# What starts in a group within this long.
-		var play := func(seconds: float, group: StringName) -> Array:
-			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[group]:
-				voice.stop()
-			for i: int in roundi(seconds / STEP):
-				game.step(STEP)
-				inputs.end_tick()
-				sound.tick(STEP, game)
-			return _heard(sound, group)
-		# P2 runs through the gate, but the map stays level.
-		var rings := func(times: int) -> void:
-			stand.call(640)
-			var bells: Array = play.call(0.25, &"job")
-			stand.call(1220)
-			play.call(0.25, &"job")
-			game.job.points.fill(0)
-			if bells.count("point_run") != times or bells.size() != times:
-				_fail("A point that's worth %d sounds like %s" % [times, bells])
-		rings.call(1)
-		for left: int in [5, 4, 3, 2, 1]:
-			var second: Array = play.call(0.5, &"round")
-			if second[0] != ["double_one", "double_two", "double_three", "double_four", "double_five"][left - 1]:
-				_fail("With %d left it sounds like %s" % [left, second])
-			rings.call(2)
-		var start: Array = play.call(2.1, &"round")
-		play.call(10.6, &"round")
-		var end: Array = play.call(2.1, &"round")
-		var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"round"][-1]
-		if start != ["overtime", "overtime_puff", "overtime_puff"] or end.count("overtime_puff") < 4 or voice.pitch_scale < 1.7:
-			_fail("Somebody blows up a balloon, first with %s and then with %s at %.2f" % [start, end, voice.pitch_scale])
-		if wins:
-			stand.call(640)
-		var over: Array = play.call(1, &"round").filter(func(cue: String) -> bool: return cue != "overtime_puff")
-		if over != (["overtime_bang", "win_rooster"] if wins else ["clack", "clack", "win_none"]):
-			_fail("Overtime is over, and it sounds like %s" % [over])
-		sound.free()
-
-
-# A gun that fires three at once strums them, and one that also fires behind itself says its word backwards too. What it does
-# to people comes after the last bang. What a pattern holds back can be told by ear from what another one does: the same note
-# again, one that climbs, or one that answers. Everyone counts their own.
-func _patterns() -> void:
-	for shots: Array in [
-		[Powers.Pattern.HEAVY, {"shot_spin": [0], "shot_heavy": [0], "tag_push": [5]}],
-		[Powers.Pattern.FAN, {"shot_spin": [0, 3, 6], "tag_push": [11]}],
-		[Powers.Pattern.BACK, {"shot_spin": [0], "back_spin": [0], "tag_push": [5]}],
-	]:
-		var gun := _sound()
-		gun.event(&"cast", 0, -1, Vector2(640, 400), Powers.Family.SPIN + 8 * shots[0])
-		var when := {}
-		for tick: int in 15:
-			for cue: Sound.Cue in gun.get(&"_queue"):
-				if cue.wait < 0.001:
-					when.get_or_add(String(cue.name), []).append(tick)
-			gun.tick(STEP, null)
-		if when != shots[1]:
-			_fail("A gun that fires %s sounds like %s" % [Powers.Pattern.find_key(shots[0]), when])
-		gun.free()
-
-	var sound := _sound()
-	for pattern: Array in [[Powers.Pattern.ECHO, [1.0]], [Powers.Pattern.STACK, [Sound.FOURTH, Sound.FOURTH * Sound.FOURTH]], [Powers.Pattern.PINCER, [Sound.FIFTH]]]:
-		var power: int = Powers.Family.SPIN + 8 * pattern[0]
-		if Powers.pattern(power) != pattern[0]:
-			_fail("%d isn't pattern %d" % [power, pattern[0]])
-		for again: int in 2:
-			for actor: int in 2:
-				sound.event(&"cast", actor, -1, Vector2(640, 400), power)
-			for late: float in pattern[1]:
-				for actor: int in 2:
-					sound.event(&"volley", actor, -1, Vector2(640, 400), power)
-					var next: Sound.Cue = sound.get(&"_queue")[-1]
-					if next.name != &"shot_spin" or not is_equal_approx(next.pitch, late):
-						_fail("P%d's %s holds back %s at %f, not at %f" % [actor + 1, Powers.Pattern.find_key(pattern[0]), next.name, next.pitch, late])
-	sound.free()
-
-
 func _plays(voice: AudioStreamPlayer2D, cue: String) -> bool:
 	return voice.playing and voice.stream.resource_path.get_file().begins_with(cue)
 
@@ -2683,30 +1844,26 @@ func _menus() -> void:
 	for press: Controls.Cue in Controls.Cue.values():
 		sound.menu(press)
 		sound.tick(STEP, null)
-	for side: int in Sound.ANIMALS.size():
-		sound.greet(side, side)
+	for id: int in 4:
+		sound.greet(id)
 	sound.tick(STEP, null)
 	sound.free()
 
 
 # Whatever somebody tries on the page with the controls sounds as it does in a match, without there being one. They whistle
-# until they land, and hold an arm back until they punch.
+# until they land.
 func _guide() -> void:
 	for id: int in 4:
-		var side := id % 2
 		var sound := _sound()
 		var voices := []
 		for group: Array in sound.get(&"_groups").values():
 			voices += group
 		for one: Array in [
 			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
-			[&"dive", 0, "dive"], [&"thud", 0, "thud"],
-			[&"cast", 1, "shot_temp"], [&"dig", 28, "dig_small"], [&"dig", 38, "dig_usual"], [&"dig", 52, "dig_big"], [&"cast", 0, "shot_last shot_temp"], [&"throw", 0, "throw"],
-			[&"windup", 0, "windup"], [&"punch", 0, "punch"],
-			[&"dash", -1, "dash rush_up"], [&"pickup", Moves.Gift.SUIT, "suit_buzz"], [&"dash", 1, "dash rush_down"],
-			[&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
-			[&"rally", 0, ["cry_low rally rally_hit swing_strings", "huff_low rally_fry rally_pan swing_pan"][side]],
-			[&"offer", 0, "offer_" + Sound.ANIMALS[side]], [&"answer", 0, "answer_" + Sound.ANIMALS[side]], [&"beam", 0, "beam bump"],
+			[&"dive", 0, "dive"], [&"thud", 0, "thud"], [&"punch", 0, "punch"], [&"sock", 0, "sock"], [&"boop", 0, "boop"],
+			[&"dash", -1, "dash rush_up"], [&"dash", 1, "dash rush_down"], [&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
+			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"],
+			[&"sling", 0, "sling"], [&"stick", 0, "stick_" + Sound.BLADES[id]], [&"fetch", 0, "fetch_" + Sound.BLADES[id]],
 		]:
 			sound.act(one[0], id, Vector2(640, 400), one[1])
 			for i: int in 26:
@@ -2741,7 +1898,7 @@ func _stones() -> void:
 
 
 # The results page is timed in game/ui/podium.gd. The stone grinds for as long as the columns rise, and the word lands
-# on the fanfare's big chord, or takes the air out of a draw.
+# on the fanfare's big chord, or takes the air out of a draw. The winner has his say once the fanfare is through.
 func _results() -> void:
 	const NEAR := 2.5 * STEP
 	var lands := Podium.STANDS + Podium.DROPS * 0.37 # It drops in, goes too far and comes back.
@@ -2759,15 +1916,17 @@ func _results() -> void:
 			sound.event(&"done", winner, -1, Vector2.ZERO, 0)
 			for i: int in 120:
 				sound.tick(STEP, game)
-				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"round"]:
+				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"round"] + sound.get(&"_groups")[&"says"]:
 					if voice.playing:
 						var clip := voice.stream.resource_path.get_file().get_basename().rsplit("_", true, 1)[0]
+						clip = "says" if clip.begins_with("says_") else clip
 						if not began.has(clip):
 							began[clip] = i * STEP
 							lasts[clip] = voice.stream.get_length()
-			var word: String = "win_none" if winner < 0 else "win_" + Sound.ANIMALS[winner]
-			if absf(began.get(word, INF) - lands) > NEAR:
-				_fail("%s comes at %s s, and the word lands at %f s" % [word, began.get(word), lands])
+			var word := "win_none" if winner < 0 else "says"
+			var due := lands if winner < 0 else lands + Sound.PROUD_WAIT
+			if absf(began.get(word, INF) - due) > NEAR:
+				_fail("%s comes at %s s instead of %f s, and the word lands at %f s" % [word, began.get(word), due, lands])
 			if began.has("columns") == still:
 				_fail("The columns %s" % ("make a sound, but they don't move" if still else "rise without a sound"))
 			elif not still and (absf(began.columns - Podium.WAIT) > NEAR or absf(lasts.columns - (Podium.STANDS - Podium.WAIT) - 0.15) > 0.1):
@@ -2808,9 +1967,9 @@ func _soundtrack() -> void:
 		[Series.Mode.LAST, Rules.Light.NIGHT, 5, Series.TO_WIN - 1, Music.DECIDER],
 		[Series.Mode.SLAYER, Rules.Light.DAY, 5, Series.TO_WIN - 1, Music.BY_DAY],
 		[Series.Mode.SLAYER, Rules.Light.DAY, Series.MAPS, 0, Music.DECIDER],
-		[Series.Mode.RUN, Rules.Light.DAY, 2, 0, Music.BY_DAY],
-		[Series.Mode.RUN, Rules.Light.DAY, 2, 1, Music.DECIDER],
-		[Series.Mode.RUN, Rules.Light.DAY, 3, 0, Music.DECIDER],
+		[Series.Mode.PAY, Rules.Light.DAY, 2, 0, Music.BY_DAY],
+		[Series.Mode.PAY, Rules.Light.DAY, 2, 1, Music.DECIDER],
+		[Series.Mode.PAY, Rules.Light.DAY, 3, 0, Music.DECIDER],
 	]:
 		var rules := Rules.new()
 		rules.photo_finish = true
@@ -3023,8 +2182,8 @@ func _rumbles() -> void:
 		_fail("Rumble is off, but %s" % felt)
 
 
-# Four CPUs play until somebody wins, by every rule there is. Returns everything that happened.
-func _match(mode: Series.Mode, heard: bool, swords := false) -> Array:
+# Four CPUs play until somebody wins. Returns everything that happened.
+func _match(mode: Series.Mode, heard: bool) -> Array:
 	var inputs := Controls.new()
 	var brains: Array[Cpu] = []
 	for i: int in 4:
@@ -3032,17 +2191,7 @@ func _match(mode: Series.Mode, heard: bool, swords := false) -> Array:
 		brains.append(Cpu.new(108, i))
 	var rules := Rules.new()
 	rules.seconds = 15
-	rules.heads_up = true
-	rules.shield = true
-	rules.fists = true
-	rules.boots = true
-	rules.hop_home = true
-	rules.pinata = true
-	rules.bro_fu = true
-	rules.rally = true
-	rules.charges = true
-	rules.zombies = true
-	rules.swords = swords
+	rules.swords = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))
@@ -3053,7 +2202,7 @@ func _match(mode: Series.Mode, heard: bool, swords := false) -> Array:
 	for tick: int in LONGEST:
 		if game.phase == Series.Phase.PLAY:
 			for body: Fighter in game.fighters:
-				if body.hp > 0 or body.head or body.grave:
+				if body.hp > 0:
 					brains[body.id].drive(STEP, game, body, inputs.seats[body.id])
 		game.step(STEP)
 		inputs.end_tick()
@@ -3064,10 +2213,6 @@ func _match(mode: Series.Mode, heard: bool, swords := false) -> Array:
 	if sound:
 		for i: int in 180:
 			sound.tick(STEP, game)
-		var groups: Dictionary = sound.get(&"_groups")
-		for group: StringName in [&"shot", &"tag", &"ammo", &"arm", &"job"] if swords else [&"sword", &"flight", &"duel", &"silly"]:
-			if groups[group].any(func(voice: AudioStreamPlayer2D) -> bool: return voice.stream != null):
-				_fail("%s can be heard in a %s" % [group, "sword fight" if swords else "gunfight"])
 		sound.free()
 	return story
 

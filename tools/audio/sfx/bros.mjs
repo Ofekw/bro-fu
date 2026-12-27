@@ -1,12 +1,15 @@
 // The bros' voices. Each of them only ever says one word, "bro", in his own way, so everybody knows by ear who it was.
 // Major Broblem overdoes it. The Chosen Bro stays calm whatever happens, and time waits for him. Officer Brotocol says it
 // over the police radio, and his joints click and whir. The Bro-800 says it in exactly the same way every single time.
-import { Filter, RATE, add, blank, drive, fall, filter, make, mix, peak, rise, scale, seeded, shape, sum, tape, turning } from "../dsp.mjs";
+import {
+  Filter, RATE, TAU, add, blank, drive, fall, filter, make, mix, peak, rise, scale, seeded, shape, sum, tape, turning,
+} from "../dsp.mjs";
 import { clunk, lump, takes, thump } from "../parts.mjs";
 import { along, throat } from "../voices.mjs";
-import { bro } from "./brofu.mjs";
 
-// Their mouths. A search found the numbers, as it did for the Bro-Fu's (see brofu.mjs, which says what they mean).
+// Their mouths. A search found the numbers: it tried a few thousand mouths until a speech recogniser read the right word.
+// `r`, `o` and `shut` are the resonances of the r, of the o and of lips that close again, in hertz; `q` is how narrow they are
+// and `bright` how loud the upper ones are.
 // Major Broblem shouts, so his jaw hangs open and his voice is all edge. `cry` is how much lower his sobs begin.
 export const MOUTHS = {
   chosen: {
@@ -26,6 +29,24 @@ export const MOUTHS = {
     r: [462, 1340, 1560, 0.797], o: [660, 1200, 2720], shut: [300, 755], q: [4.23, 9.99, 14.8], bright: [1.43, 1.4, 0.159], width: 0.0596, breath: 0.4, jitter: 0,
   },
 };
+
+/** Moves a mouth through rows of [seconds, first resonance, second, third, how loud] at the pitch `hz`. */
+function speak(random, { q, bright, width, breath, jitter, push, rough }, long, hz, gain, rows) {
+  const line = k => along(rows.map(row => [row[0], row[k]])), level = line(4);
+  const mouth = [[line(1), q[0], 1.1], [line(2), q[1], bright[0]], [line(3), q[2], bright[1]], [3450, 10, bright[2]], [4300, 8, 0.6 * bright[2]]];
+  return drive(throat(random, long, hz, mouth, { gain: t => level(t) * gain(t), width, breath, jitter, rough }), push, 0.18);
+}
+
+/** "Bro": lips shut, lips open, a tongue curled back for the r, and an oh that closes on its way out. */
+function bro(random, who, long, hz, gain) {
+  const { lips, hum, curl, glide, pop, r, o, shut } = who, open = lips + 0.014, back = open + curl, oh = back + glide;
+  const said = speak(random, who, long, hz, gain, [
+    [0, 230, 650, 1900, 0], [0.006, 230, 650, 1890, hum], [lips, 240, 680, 1800, hum], [open, 0.9 * r[0], 0.88 * r[1], 1.02 * r[2], r[3]], [back, ...r],
+    [oh, ...o, 1], [mix(oh, long, 0.35), o[0], 0.97 * o[1], 0.993 * o[2], 1], [long, ...shut, 0.98 * o[2], 1],
+  ]);
+  const burst = add(make(0.03, t => Math.sin(TAU * (190 - 1500 * t) * t) * fall(t, 0.006) * rise(t, 0.001)), filter(make(0.012, t => random.noise() * fall(t, 0.002)), "band", 850, 0.9), 0, 1.2);
+  return add(said, burst, lips - 0.002, pop);
+}
 
 const even = (sound, to = 0.7) => scale(sound, to / Math.max(1e-9, peak(sound)));
 

@@ -3,16 +3,12 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
-const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Marks = preload("res://game/ui/marks.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
-const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
-const Powers = preload("res://game/powers.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -28,19 +24,10 @@ const MIX := {
 	&"ko_chunk": [&"chunk", -9.0, 0.12],
 	&"ko_scrap": [&"chunk", -9.0, 0.12],
 	&"ko_head": [&"chunk", -5.0, 0.06],
-	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
+	# How they died, named after Series.how, when there's something to say about it.
 	&"how": [&"how", -9.0, 0.0],
-	&"how_rock": [&"how", -7.0, 0.0],
 	&"how_blast": [&"how", -7.0, 0.0],
-	&"how_gold": [&"how", -6.0, 0.0],
-	&"how_bite": [&"how", -7.0, 0.0],
-	&"how_undead": [&"how", -7.0, 0.0],
-	&"how_beam": [&"how", -6.0, 0.0],
-	&"how_match": [&"how", -6.0, 0.0],
-	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
-	&"suit": [&"prize", -3.0, 0.0],
-	&"suit_cash": [&"prize", 0.0, 0.0],
-	&"shield": [&"prize", -3.0, 0.0],
+	# The gong swells while it charges and rings when it's ready.
 	&"swell": [&"prize", -8.0, 0.0],
 	&"gong": [&"prize", -2.0, 0.0],
 	# In a piñata it has to be knocked out of there first, and then its parachute has to open.
@@ -56,44 +43,14 @@ const MIX := {
 	&"stand": [&"world", -6.0, 0.0],
 	&"stood": [&"world", -4.0, 0.0],
 	&"end": [&"world", -9.0, 0.0],
-	&"ammo": [&"ammo", -11.0, 0.0],
-	&"ammo_shell": [&"ammo", -5.0, 0.0],
-	&"ammo_full": [&"ammo", -5.5, 0.0],
-	# A gun, named after Powers.Family, the same backwards for one that fires behind itself too, and what it does to people,
-	# named after Powers.Effect.
-	&"shot": [&"shot", -10.0, 0.012],
-	&"back": [&"shot", -12.0, 0.012],
-	&"shot_temp": [&"shot", -8.5, 0.012],
-	&"shot_heavy": [&"tag", -11.0, 0.03],
-	&"shot_last": [&"tag", -11.0, 0.0],
-	&"shot_empty": [&"tag", -7.0, 0.04],
-	&"tag": [&"tag", -10.0, 0.03],
-	# What its shots do on their way.
-	&"comeback": [&"burst", -9.0, 0.0],
-	&"burst": [&"burst", -7.0, 0.03],
-	&"bounce": [&"burst", -13.0, 0.05],
-	&"catch": [&"burst", -6.0, 0.04],
-	# And what they meet.
 	&"guard": [&"guard", -3.0, 0.04],
 	&"perfect": [&"guard", -2.0, 0.0],
-	&"break": [&"guard", -3.0, 0.03],
 	&"dodge": [&"guard", -5.5, 0.08],
-	&"knock": [&"rock", -8.5, 0.08],
 	&"dig": [&"rock", -7.5, 0.06],
 	&"dig_big": [&"rock", -6.5, 0.06],
-	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
-	# a gun that's thrown lands on a head or in the dirt.
-	&"windup": [&"arm", -2.5, 0.02],
-	&"strain": [&"arm", -6.0, 0.01],
-	&"heave": [&"arm", -4.0, 0.02],
-	&"boil": [&"arm", -7.0, 0.005],
 	&"punch": [&"fist", -7.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
-	&"throw": [&"fist", -4.0, 0.04],
-	&"clonk": [&"fist", -1.0, 0.04],
-	&"clatter": [&"rock", -4.0, 0.05],
-	&"loot": [&"ammo", -11.0, 0.0],
-	# A sword fight. Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
+	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up. Having it back is worth a little fanfare.
 	&"slash": [&"sword", -10.0, 0.008],
 	&"draw": [&"sword", -18.0, 0.04],
@@ -150,7 +107,6 @@ const MIX := {
 	&"bulb": [&"blast", -8.0, 0.03],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],
-	&"stomp": [&"fist", -5.0, 0.04],
 	&"thud": [&"fist", -7.0, 0.04],
 	&"plop": [&"fist", -8.0, 0.04],
 	# A pit in a canyon that's lying down is one huge clay pot. It answers whoever comes down in it, and a new one is only
@@ -158,56 +114,6 @@ const MIX := {
 	&"tumble": [&"duel", -5.0, 0.03],
 	&"kip": [&"duel", -7.0, 0.03],
 	&"pit": [&"blast", -10.0, 0.03],
-	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
-	# just, and coming home is the best news there is.
-	&"pop": [&"head", -5.0, 0.03],
-	&"hop": [&"head", -17.0, 0.06],
-	&"coil": [&"head", -4.5, 0.0],
-	&"leap": [&"head", -4.5, 0.03],
-	&"punt": [&"head", -6.0, 0.03],
-	&"butt": [&"head", -4.0, 0.03],
-	&"rescue": [&"head", -3.0, 0.0],
-	&"fizzle": [&"head", -7.0, 0.0],
-	# The Bro-Fu. Two teammates say the name of the game between them, each side in a voice of its own named after
-	# ANIMALS. The first half climbs for as long as they hold it, because that's all the warning anyone gets.
-	&"offer": [&"bro", -6.0, 0.02],
-	&"answer": [&"bro", -3.0, 0.0],
-	&"waver": [&"bro", -8.0, 0.0],
-	&"snub": [&"bro", -6.0, 0.0],
-	&"beam": [&"blast", -2.0, 0.0],
-	&"bump": [&"blast", -2.0, 0.0],
-	&"beam_rock": [&"rock", -4.0, 0.0],
-	# Rock with dynamite in it is about to sneeze. Whoever that blows away yodels until they land, each side in a voice of
-	# its own named after ANIMALS.
-	&"fuse": [&"fuse", -1.0, 0.0],
-	&"blast": [&"blast", 0.0, 0.02],
-	&"fling": [&"fuse", -5.0, 0.0],
-	# A shot that's sent back and forth. One side has a racket and the other a frying pan, and whoever swings has to put
-	# their back into it. The crowd holds its breath until somebody misses, and a shot that gets in its way is a fly.
-	&"rally": [&"rally", -4.0, 0.0],
-	&"rally_pan": [&"rally", -2.0, 0.0],
-	&"swing": [&"rally", -11.0, 0.0],
-	&"cry": [&"rally", -3.0, 0.03],
-	&"huff": [&"rally", -3.0, 0.03],
-	&"breath": [&"rally", -9.0, 0.0],
-	&"pity": [&"rally", -7.0, 0.0],
-	&"swat": [&"rally", -1.0, 0.04],
-	# Whoever dies at night can come back for a bite, once they've scratched their way along under the floor. What's left of
-	# their hands is a xylophone, and all they have to say is "bro". The lid is for someone who has to stay down there.
-	&"burrow": [&"grave", -9.0, 0.05],
-	&"hand": [&"grave", -3.0, 0.0],
-	&"rise": [&"grave", -4.0, 0.02],
-	&"rear": [&"grave", -6.0, 0.02],
-	&"pounce": [&"grave", -6.0, 0.02],
-	&"bite": [&"grave", -3.0, 0.02],
-	&"lid": [&"grave", -4.0, 0.0],
-	# Whoever is out first chooses the next gun with a switch, and it only knows taunts: a tongue stuck out for the left
-	# gun and "nee" on a kazoo for the right one.
-	&"remote": [&"remote", -6.0, 0.0],
-	&"pick": [&"remote", -6.0, 0.0],
-	# Whoever is out can put a few chips on one of the others, and gets more back if they were right.
-	&"bet": [&"remote", -5.0, 0.03],
-	&"paid": [&"remote", -4.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -228,48 +134,21 @@ const MIX := {
 	&"glass": [&"hazard", -6.0, 0.03],
 	&"teeth": [&"hazard", -5.0, 0.0],
 	&"spikes": [&"hazard", -5.0, 0.02],
-	&"warning": [&"hazard", -4.0, 0.0],
-	# A point, named after Rules.Mode, then the gold and wherever the job has moved to. A bar that's thrown can be caught by
-	# a bro or snatched by a rival.
-	&"point": [&"job", -6.0, 0.0],
-	&"carry": [&"job", -6.0, 0.02],
-	&"carry_snatch": [&"job", -4.0, 0.02],
-	&"hurl": [&"job", -4.0, 0.02],
-	&"drop": [&"job", -6.0, 0.02],
-	&"move": [&"job", -6.0, 0.02],
-	# A side's animal, named after ANIMALS: a short call for taking a seat or a prize, a long one for a win.
-	&"call": [&"call", -11.0, 0.03],
-	# Half of a bleat is gaps, so it takes a louder goat to be heard as well as the others.
-	&"call_goat": [&"call", -8.0, 0.03],
 	&"win": [&"round", -7.0, 0.0],
-	# What the bros have to say in a sword fight instead.
+	# What the bros have to say.
 	&"says": [&"says", -6.0, 0.02],
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
-	# In a sword fight it's the clock on the town hall that counts down to sudden death, and then its bell strikes.
+	# The clock on the town hall counts down to sudden death, and then its bell strikes.
 	&"tock": [&"round", -8.0, 0.0],
 	&"toll": [&"round", -7.0, 0.0],
-	# Where the last seconds pay double, there are twice as many drums in each as in the one before. If it's level after
-	# that, somebody blows up a balloon until a point bursts it.
-	&"double": [&"round", -4.0, 0.0],
-	&"overtime": [&"round", -5.0, 0.0],
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
 	&"done": [&"round", -5.0, 0.0],
 	&"columns": [&"round", -7.5, 0.0],
-	# A giant stone head that's rolling through the canyon: what it runs into, and what it has to say about all of it.
-	&"roller": [&"roller", -5.0, 0.02],
-	&"roller_trundle": [&"roller", -12.0, 0.04],
-	&"rev": [&"roller", -2.0, 0.02],
-	&"roll": [&"roller", -2.0, 0.02],
-	&"ram": [&"roller", -4.0, 0.02],
-	&"ram_hard": [&"roller", -2.0, 0.02],
-	&"slam": [&"roller", -3.0, 0.02],
-	&"smash": [&"roller", -3.0, 0.02],
-	&"boing": [&"roller", -3.0, 0.03],
-	# The ropes around the last ring throw people back too.
-	&"rope": [&"roller", -6.0, 0.02],
+	# The ropes around the last ring throw people back.
+	&"rope": [&"rope", -6.0, 0.02],
 	# People hear these while they're reading. A page is a dozen stones, one after the other.
 	&"menu": [&"menu", -11.0, 0.02],
 	&"menu_tap": [&"menu", -10.0, 0.04],
@@ -277,12 +156,11 @@ const MIX := {
 }
 # Every group has voices of its own, so a busy fight can't cut a kill short.
 const VOICES := {
-	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
-	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 7, &"silly": 4, &"says": 1,
+	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4,
+	&"whistle": 4, &"fist": 5, &"blast": 4, &"fuse": 7, &"rope": 4, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8,
+	&"duel": 7, &"silly": 4, &"says": 1,
 }
-# Who each side is. Teams are the first two, Moon and Sun.
+# Which animal cheers for each side when nobody has won a match. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
 # What everyone's sword is made of, in the order they sit.
 const BLADES := ["deep", "glass", "steel", "hot"]
@@ -292,9 +170,9 @@ const PRESSES := {
 	Controls.Cue.BACK: &"menu_back", Controls.Cue.LEAVE: &"menu_back", Controls.Cue.TOGGLE: &"menu_flip", Controls.Cue.JOIN: &"menu_join",
 	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
 }
-# Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. Four
-# people firing at once would clip, and so would a punch and a stomp that both knock someone out.
-const MAKE_ROOM := {&"shot": 1.5, &"fist": 3.0}
+# Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. A punch and a dive
+# that land together would clip.
+const MAKE_ROOM := {&"fist": 3.0}
 # A placed voice is half as loud on each side as one in the middle of the mix. This makes up for some of that: the
 # rest, and Music.LEVEL, keep the busiest fights from clipping.
 const PLACED_DB := 2.2
@@ -302,29 +180,15 @@ const PLACED_DB := 2.2
 const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
 const TURN_BACK := 0.94
-# The gong swells for this long before a world prize. For a suit it's a fifth higher, and quicker.
+# The gong swells for this long before a prize.
 const SWELL := 1.2
-# Shells go in this quickly, and the pump is on its way back before the last one has stopped ringing.
-const SHELL_GAP := 0.055
-const PUMP_EARLY := 0.015
-# A shot out of the piñata goes in once the sweets have stopped rattling.
-const SWEET_WAIT := 0.16
 # Someone waiting on the spot takes the prize sooner than this, and then only the prize sounds.
 const GONG_WAIT := 0.06
-# A shield that comes with a suit lets the suit say its name first.
-const SHIELD_WAIT := 0.3
-# The bell for one gate rings twice before the torch on the next one is lit.
-const TORCH_WAIT := 0.32
-# With a rival this close, whoever got the prize says so once the prize has said its name.
-const CONTESTED := 90.0
-const CALL_WAIT := 0.28
-const CALL_DB := 4.0
-# What people do all the time steps back this far when someone dies, so a busy fight can't hide it. So does whoever is
-# already out and plays with the switch.
-const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote", &"roller",
-	&"sword", &"silly"]
+# What people do all the time, which makes room for whatever matters more.
+const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly"]
+# A bang that's still ringing steps back this far for a kill.
 const STEP_BACK_DB := -6.0
-# In a sword fight how loud something is says how much it matters. Whatever starts leaves everything before it this much
+# How loud something is says how much it matters. Whatever starts leaves everything before it this much
 # quieter than itself, so the busier it gets, the shorter things ring. What began up to this long ago belongs with it, and
 # what's quieter than this pushes nothing.
 const NEWER := 9.0
@@ -378,7 +242,7 @@ const NOON := 1.0
 const CLOCK: Array[StringName] = [&"clack", &"tock_low", &"tock_high", &"toll"]
 const BIG: Array[StringName] = [&"kill", &"says", &"prize", &"world", &"flight"]
 # What goes on when a round is over.
-const LASTING: Array[StringName] = [&"fuse", &"roller", &"flight"]
+const LASTING: Array[StringName] = [&"fuse", &"flight"]
 const CLEAR := 0.2
 const CLEAR_DB := -6.0
 const LONE_DB := 3.0
@@ -429,100 +293,26 @@ const COMES_LAST := 8.0
 const PIECE_WAIT := 0.11
 const PIECE_GAP := 0.08
 const PIECE_SPLAT := 480.0
-# In a sword fight this many are enough.
+# This many are enough.
 const PIECES := 3
 # It steps back a little, and so does the music, while something is about to happen to the whole arena: until the
 # spikes are out, or the world has changed.
 const HUSH := 1.3
 # How long after the blow whatever did it gets the last word.
 const LAST_WORD := 0.14
-# A head comes off just after the blow, and then the last word waits for it.
-const POP_WAIT := 0.08
-const POP_WORD := 0.5
-# Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, the
-# Bro-Fu has more to say than anyone, a zombie has to swallow, and a skull only twangs once the splatter is off it.
-const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.42, &"how_gold": 0.3}
-# A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
-# its fists have met and opened.
+# Something that has blown up has to stop ringing first, before anyone can cough.
+const COUGHS := 0.8
+# It has shaken the room by the time it gets someone.
 const BANG_KO_DB := -2.0
-const RUBBLE_WAIT := 0.45
-# What a side catches the ball with, what it swings at it, how that sounds as it hits, and what comes out of whoever does
-# it. The more often the ball has been sent back, the more that takes out of them. The third and fourth side share all
-# of it with the first two, in a voice of their own.
-const GEAR: Array[Array] = [[&"rally", &"swing_strings", &"rally_hit", "cry"], [&"rally_fry", &"swing_pan", &"rally_pan", "huff"]]
-const EFFORTS := ["low", "low", "mid", "mid", "top"]
-const LUNGS := [1.05, 1.0, 0.78, 1.33]
-# How long before the hit a swing starts, a little quicker each time, and how long before it whoever swings starts to
-# push. That way nearly all of a return is over before the ball gets to the next one.
-const SWING := 0.12
-const QUICKER := 0.06
-const LEADS := {"low": 0.11, "mid": 0.16, "top": 0.21}
-# From the third time on everybody watches, a little more out of breath each time, and by the eighth nothing can climb
-# any further. A knockout after this many was worth standing up for.
-const WATCHED := 3
-const LONGEST := 8
-const MATCH_POINT := 4
-const SEMITONE := 1.0595
-const BREATH_DB := 1.0
-# The ball is faster every time, so it's hit harder, until they're giving it all they have.
-const HARDER_DB := 0.8
-# How long it stays quiet for the ball once it has left. The next one to catch it asks for more.
-const QUIET := 0.9
-# Four sides of zombies, or of people flying through the air, share two voices: a big one and a small one, and then one
-# bigger and one smaller than those. They're a fourth away, so whoever yodels stays in tune.
-const GHOULS := [1.0, 1.0, 0.749, 1.335]
-# How many times a second someone under the floor scratches, lying still and at this many pixels a second. Lying still is
-# also this much quieter.
-const SCRATCHES := Vector2(4, 10)
-const FULL_SPEED := Fighter.Grave.CRAWL
-const LURK_DB := -3.0
-# Somebody backs a fighter with one chip if that's the left one, two if it's the middle one and three if it's the right one.
-# They go down this far apart. Then the fighter's animal says who it is, but not as loudly as when it takes a prize.
-# The winnings are counted out after the round is over. On the next map everyone who was right gets their shell, as it drops
-# into their gun on screen.
-const CHIPS: Array[StringName] = [&"bet_left", &"bet_middle", &"bet_right"]
-const CHIP_GAP := 0.09
-const BACKED_WAIT := 0.075
-const BACKED_DB := -2.0
-const PAID_WAIT := 0.05
-const PAID_SHELL := Marks.HANGS + Marks.DROPS
-# The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
-# won't leave it alone for this long gets a mumble the second time, runs out of breath by the third, and from then on all
-# it does is clack.
-const ASIDE := 480.0
-const LEFT_PITCH := 0.841
-const PAUSE := 0.5
-const WINDED := 3
-const MUMBLE_DB := -3.0
-const CLACK_DB := -8.0
-# The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
+# Whatever cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
 # A dash at least this steep sounds like one that goes straight up or down.
 const LEAN := 0.3
-# A stone head that has been hit is numb on that side for this long, and its mouth stays full for this long after its last
-# bite of rock. When it has run somebody over it's lost for words for this long, and then it's sorry.
-const NUMB := 0.4
-const MOUTHFUL := 0.15
-const SPEECHLESS := 0.6
-# It screams a semitone higher every so many seconds, up to this many. Once the round is over that's only a joke.
-const PANIC := 1.5
-const FRANTIC := 4.0
-const JOKE_DB := -6.0
-# The winner of a fist fight goes through the loser's pockets once the bell has rung.
-const LOOT_WAIT := 0.5
-const LOOT_GAP := 0.13
-# An arm that's held back creaks this often at first, and with the gold in it that's a kettle's lid. For this long it gets
-# steadily louder and climbs this far, and the higher it is the less time there is between creaks. Then it can't go back
-# any further.
-const STRAIN_GAP := 10.0 / 60
-const STRAIN_TIME := 1.25
-const STRAIN_DB := { &"strain": 6.0, &"boil": 3.0 }
-const STRAIN_PITCH := { &"strain": 2.1, &"boil": 1.4 }
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
 const SILENT_DB := -50.0
-# Big rocks that break up and dynamite that goes off this close together have to share the room.
+# Big rocks that break up this close together have to share the room, and so do swords that blow up.
 const CRASH_TIME := 0.3
 const CRASH_DB := -3.0
 # The rock slides into a new pit once the bang that has torn it open is almost over.
@@ -532,34 +322,16 @@ const TOGETHER := 0.5
 const CLAP_WAIT := 0.34
 # The blocks start this long before the queue opens, and close on "go".
 const COUNT_IN := 0.5
-# A point that pays double rings twice, this far apart.
-const TWICE := 0.1
-const LAST_SECONDS := ["one", "two", "three", "four", "five"]
-# Nobody blows up a balloon without a deep breath. The puffs come this far apart at first and by the time it can't get any
-# bigger, and then they're this much higher and louder.
-const BREATHE_IN := 0.62
-const PUFF_GAP := Vector2(0.95, 0.45)
-const FULL_PITCH := 1.9
-const FULL_DB := 2.0
-# The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
+# Whoever has won speaks up as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
 # The fanfare lands on the third beat of a bar of the music, and that's when the word on the results page
 # drops into place: see STANDS and DROPS in game/ui/podium.gd.
 const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
-# A gun that's only being shown off is quieter than one that's fired in earnest.
-const DEMO_DB := -2.0
-# So is whatever somebody tries on the page with the controls, where there's no fight to be heard over.
+# Whatever somebody tries on the page with the controls is a little quieter, because there's no fight to be heard over.
 const GUIDE_DB := -2.0
-# Moving a gun up or down by a fourth or a whole tone keeps it in key with the music.
+# Moving a sword up or down by a fourth keeps it in key with the music, and so do these steps.
 const FOURTH := 1.335
-const FIFTH := 1.498
-const TONE := 1.122
-# A fan's shots are strummed this far apart. What a gun does to people is heard this long after it has fired.
-const STRUM := 3.0 / 60
-const TAG_WAIT := 0.08
-# The notes the music always has room for. Each side's points climb them from a step of its own.
 const SCALE := [1.0, 1.122, 1.26, 1.498, 1.682]
-const FIRST_STEP := [0, 3, -3, 5]
 const TICK := 1.0 / 60
 
 # A fist sends somebody flying until they sit on their backside, and boots leave them flat.
@@ -580,21 +352,6 @@ class Cue:
 		lift = louder
 		pitch = higher
 		wait = seconds
-
-
-# A stone head that's rolling. Its face goes round with the rest of it.
-class Head:
-	# How far round it was a tick ago, and whether it has been upside down since it last opened its mouth.
-	var spin := 0.0
-	var over := false
-	# How old it is when it'll feel being sent this way or that again.
-	var numb: Dictionary[float, float] = {}
-	# How much longer its mouth is full, and how long until it's sorry, or INF if it isn't.
-	var full := 0.0
-	var sorry := INF
-	# How often it had run into bedrock, and how many things it has said. It can't say two at once.
-	var knocks := 0
-	var words := 0
 
 
 var _rng := RandomNumberGenerator.new()
@@ -627,7 +384,7 @@ var _down: Dictionary[int, Down] = {}
 # Which sword each player was last caught on.
 var _lines: Dictionary[int, Sword] = {}
 var _answered: Dictionary[int, float] = {}
-# How much longer the next big rock or stick of dynamite shares the room with the last one, and the next sword that blows up.
+# How much longer the next big rock shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
 var _boom := 0.0
 # Where one of the small bangs beside a sword was last.
@@ -635,21 +392,8 @@ var _bulb := Vector2.INF
 # Whether everyone's last slash was with their second sword, and when they last growled through rock.
 var _second: Dictionary[int, bool] = {}
 var _bored: Dictionary[int, float] = {}
-# How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
-var _late: Dictionary[int, int] = {}
 # Who has just dashed, and may still change their mind about the way.
 var _dashes: Array[int] = []
-# Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
-var _moles: Dictionary[int, Vector2] = {}
-# Who has a shot coming that they won, and how long until it's in their gun.
-var _won: Dictionary[int, float] = {}
-# The stone heads that are on the go, and what each of them is up to.
-var _heads: Dictionary[Series.Arena.Roller, Head] = {}
-# How long until somebody blows into the balloon again, or 0 if there isn't one.
-var _puff := 0.0
-# The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
-var _thrown: Series.Objective.Gold
-var _speed := Vector2.ZERO
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -659,10 +403,6 @@ var _queue: Array[Cue] = []
 var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
 # What some of these come from, which gets about while they last.
 var _follows: Dictionary[AudioStreamPlayer2D, Callable] = {}
-# How long until the next creak, whose turn it is, and how long each arm has been all the way back.
-var _creak := 0.0
-var _turn := 0
-var _tense: Dictionary[Fighter, float] = {}
 # What everyone who's trying moves on the page with the controls has done last.
 var _tries: Dictionary[int, StringName] = {}
 # When each side last knocked someone out.
@@ -697,16 +437,8 @@ var _prize_left := 0.0
 var _music := Music.new()
 # How much longer a warning needs room.
 var _hush := 0.0
-# Whether a beam is about to cut into its first rock.
-var _cutting := false
 # What has burst out of the piñata and can't be caught yet.
 var _popped: Series.Pinata
-# The ball the whole crowd is holding its breath for, and the voice that does it.
-var _watched: Series.Rally
-var _breath: AudioStreamPlayer2D
-# How often somebody has flicked the switch without a pause, and how much longer that pause has to be.
-var _flicks := 0
-var _restless := 0.0
 
 
 func _ready() -> void:
@@ -785,7 +517,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 		return null
 	var plan := _plan(cue)
 	var loud := _level(plan, lift)
-	if _series and _series.rules.swords:
+	if _series:
 		var strikes := cue in CLOCK and lift >= 0.0
 		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue != &"cut":
 			loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)
@@ -829,7 +561,7 @@ func _level(plan: Array, lift: float) -> float:
 		loud += Music.HUSH_DB
 	if _awe > 0.0 and plan[0] in EVERYDAY:
 		loud += AWE_DB
-	if plan[0] == &"move" and _series and _series.rules.swords:
+	if plan[0] == &"move" and _series:
 		loud += FEET_DB
 	return loud
 
@@ -840,13 +572,9 @@ func menu(cue: Controls.Cue) -> void:
 		_pressed = PRESSES.get(cue, &"menu_tap")
 
 
-## Someone sat down, and their bro says hello, or their side's animal.
-func greet(id: int, side: int) -> void:
-	var hello := _line(id, "ko")
-	if hello:
-		_hellos[hello] = _tone(id)
-	else:
-		_hellos[_animal("call", side)] = 1.0
+## Someone sat down, and their bro says hello.
+func greet(id: int) -> void:
+	_hellos[_line(id, "ko")] = _tone(id)
 
 
 ## Part of the wall behind the menus moves or locks, or somebody lands on it, at a point on the screen. The wider
@@ -858,29 +586,18 @@ func stone(at: Vector2, wide: float) -> void:
 
 
 ## Somebody tries a move on the page with the controls, at a point on the screen, and it sounds as it does in a match. The
-## value of a cast is how many shots are left, of a dash where it goes (-1 is up, 1 down) and of a pickup the suit.
+## value of a dash is where it goes: -1 is up, 1 down.
 func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 	_tries[id] = kind
 	match kind:
-		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"throw", &"dodge": _soon(kind, at, GUIDE_DB)
-		&"beam":
-			_soon(kind, at, GUIDE_DB)
-			_soon(&"bump", at, GUIDE_DB, 1.0, Series.BroFu.BURN_TIME)
-		# These last until that player does the next thing.
-		&"windup", &"dive": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB)
+		# This lasts until that player does the next thing.
+		&"dive": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB)
 		&"dash":
 			_soon(kind, at, GUIDE_DB)
 			_soon([&"rush_up", &"rush_level", &"rush_down"][value + 1], at, GUIDE_DB, 1.0, Fighter.LATE_WAY)
-		&"cast":
-			_soon(&"shot_temp", at, GUIDE_DB)
-			if not value:
-				_soon(&"shot_last", at, GUIDE_DB)
-		&"dig": _dig(at, value, GUIDE_DB)
-		&"rally": _send_back(id % 2, 1, at, Moves.SENDS - Moves.CAUGHT, GUIDE_DB)
-		&"pickup": _soon(_named("suit", Powers.Family, value), at, GUIDE_DB)
-		&"offer", &"answer": _soon(_animal(kind, id % 2), at, GUIDE_DB)
 		&"slash", &"stick", &"fetch", &"lost": _soon(StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]]), at, GUIDE_DB)
-		&"sling", &"disarm", &"cut", &"sock", &"boop": _soon(kind, at, GUIDE_DB)
+		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"sock", &"boop":
+			_soon(kind, at, GUIDE_DB)
 
 
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
@@ -902,7 +619,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 
 # Whether this is only between computers, while somebody who's playing is busy elsewhere.
 func _among_computers(actor: int, target: int, at: Vector2) -> bool:
-	if not _series or not _series.rules.swords or actor < 0:
+	if not _series or actor < 0:
 		return false
 	var people := _series.controls.humans()
 	if actor in people or target in people:
@@ -912,55 +629,19 @@ func _among_computers(actor: int, target: int, at: Vector2) -> bool:
 
 
 func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
-	if _thrown and _series.how == &"gold":
-		_speed = _thrown.velocity
-	if _series and _series.rules.swords and _duel(kind, actor, target, at, value):
+	if _series and _duel(kind, actor, target, at, value):
 		return
 	match kind:
 		&"land" when _aloft > 0.0: _soon(&"plop", at, 0.0, PLOPS[actor % PLOPS.size()], actor * PLOP_GAP)
-		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass":
-			_soon(kind, at)
-		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
-			_soon(kind, at)
+		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"return", &"crack", &"glass", &"clash": _soon(kind, at)
 		&"dash":
 			_soon(kind, at)
 			_dashes.append(actor)
-		&"windup", &"heave": _hold(kind, at, func() -> bool: return _back(_fighter(actor)) > 0)
-		&"dive": _hold(kind, at, func() -> bool: return _fighter(actor).diving)
-		&"pop":
-			var word := _newest("how")
-			if word:
-				word.wait = maxf(word.wait, POP_WORD)
-			_soon(&"pop_lost" if value else kind, at, 0.0, 1.0, POP_WAIT) # Nobody can bring this one home, so it's out for blood.
-		&"hop", &"leap", &"punt", &"butt": _soon(kind, at)
-		# A head that ran out of time, or on a night with zombies a grave the walls went over. After that it's a head again.
-		&"fizzle": _soon(&"lid" if _series and _series.rules.zombies and _series.arena.night and not (_series.timed or _fighter(actor).rescued) else kind, at)
-		&"coil": _hold(kind, at, func() -> bool: return _fighter(actor).head and _fighter(actor).head.windup > 0)
-		&"rescue": _soon(&"rescue_air" if value else kind, at)
-		&"return":
-			# Someone whose head was carried home has had their welcome.
-			if not (_series and _fighter(actor).rescued):
-				_soon(kind, at)
-		&"loot":
-			for i: int in value:
-				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
-		&"point":
-			var bell := _named("point", Rules.Mode, _series.mode)
-			var side := _series.side_of(actor)
-			for i: int in _series.pay:
-				_soon(bell, at, 0.0, _note(side, value + 1 - _series.pay + i), i * TWICE)
-		# The gold turns over and over until it gets somewhere.
-		&"hurl":
-			_thrown = _series.job.gold
-			_speed = Vector2.ZERO
-			_hold(kind, at, func() -> bool: return _thrown and _thrown.hot, 0.0, 1.0, func() -> Vector2: return _thrown.pos)
-		&"carry", &"drop", &"move":
-			_soon([kind, &"carry_catch", &"carry_snatch"][value], at, 0.0, 1.0, TORCH_WAIT if _newest("point_run") else 0.0)
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
-		&"spikes", &"warning": play(kind)
+		&"spikes": play(kind)
 		# The more there is of a roof, the lower it cracks. A piece that comes loose from it is in more of a hurry.
-		&"split" when not _newest("loose") and not _burning(): _soon(kind, at, 0.0, clampf(pow(150.0 / value, 0.2), 0.7, 1.2), SPLIT_WAIT)
+		&"split" when not _newest("loose") and _boom <= 0.0: _soon(kind, at, 0.0, clampf(pow(150.0 / value, 0.2), 0.7, 1.2), SPLIT_WAIT)
 		&"loose":
 			# It stops as the rock lets go. A big one holds on for longer, so it's lower too.
 			var holds := _series.boulder.warning
@@ -970,43 +651,13 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"crash":
 			_soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0) + (CRASH_DB if _crash > 0 else 0.0), maxf(pow(40.0 / value, 0.25), 0.6))
 			_crash = CRASH_TIME
-		# It draws a breath for every beat of its ring, at half the speed in slow motion. If the canyon turns, it goes out.
-		&"fuse":
-			var stick := _series.cause as Series.Blast
-			_hold(kind, at, func() -> bool: return stick in _series.pulses and not stick.burst, 0.0, 0.5 if _series.arena.world == Rules.World.SLOW else 1.0)
-		&"blast":
-			_step_back(STEP_BACK_DB)
-			_music.dip()
-			_soon(kind, at, CRASH_DB if _crash > 0 else 0.0)
-			_crash = CRASH_TIME
-		&"rev", &"roll", &"ram", &"slam", &"plough", &"smash": _knock(kind, _series.roller)
-		&"boing": _soon(kind, at)
-		&"fling":
-			var body := _fighter(target)
-			var side := _series.side_of(target)
-			_hold(_animal(kind, side % 2), at, func() -> bool: return body.flung and body.hp > 0, 0.0, GHOULS[side], body.center)
-		&"pickup":
-			_drop("gong")
-			# The number is what the winner holds now. The prize itself is still on show until this is over.
-			var prize := _series.arena.special()
-			if prize.power:
-				_soon(_named("suit", Powers.Family, Powers.family(prize.power)), at)
-			if prize.shield:
-				_soon(&"shield", at, 0.0, 1.0, SHIELD_WAIT if prize.power else 0.0)
-			var taker := _fighter(actor)
-			var rival := _series.nearest_rival(taker)
-			if rival and _series.arena.delta(taker.pos, rival.pos).length() < CONTESTED:
-				_soon(_animal("call", taker.side), at, CALL_DB, 1.0, CALL_WAIT)
-		&"gong": _soon(&"gong_world" if value else &"gong_suit", at, 0.0, 1.0, GONG_WAIT)
-		&"ammo": _reload(_fighter(actor), at, value)
+		&"pickup": _drop("gong")
+		&"gong": _soon(&"gong_world", at, 0.0, 1.0, GONG_WAIT)
 		&"whack":
 			# Each hit is a step up from the last, and none are left when it bursts.
 			_soon(kind if value else &"whack_burst", at, 0.0, SCALE[1] if value == 1 else 1.0)
 			if _series and not value:
 				_popped = _series.pinata
-			var hitter := _fighter(actor)
-			if hitter and hitter.refill_flash > 0: # It gives nothing to a full gun.
-				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (hitter.ammo - 1), SWEET_WAIT)
 		&"omen":
 			_drop("gong")
 			# One that's ending winds itself back, unless the canyon has to turn again for it.
@@ -1014,8 +665,6 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_warn(_of_world("omen", value if value else _world))
 		&"world":
 			_drop("gong")
-			if _series and _series.arena.turn:
-				_drop("bump") # That puts a beam out before its fists can meet.
 			if value:
 				_world = value as Rules.World
 				play(_of_world("world", value), CENTRE, _turn_db())
@@ -1033,164 +682,36 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_aloft = DROP_TIME if value else 0.0
 		# When it has only swung, nobody has to hear that it's back the way it was.
 		&"turned" when value or not _turn_db(): play(_named("turned", Rules.World, _world), CENTRE, _turn_db())
-		&"cast", &"demo":
-			_late.erase(actor)
-			_shoot(value, at)
-			var body := _fighter(actor)
-			if kind == &"cast" and body and not body.ammo:
-				_soon(&"shot_last", at)
-		&"volley":
-			# An echo says the same again. A stack climbs, and what comes flying back from the far side is the answer.
-			_late[actor] = _late.get(actor, 0) + 1
-			var step: float = {Powers.Pattern.STACK: pow(FOURTH, _late[actor]), Powers.Pattern.PINCER: FIFTH}.get(Powers.pattern(value), 1.0)
-			_shot(_named("shot", Powers.Family, Powers.family(value)), value, at, 0.0, step)
-		# Only some suits' shots do these, and each of those has a clip of its own.
-		&"comeback", &"burst", &"bounce", &"catch": _shot(_named(kind, Powers.Family, Powers.family(value)), value, at)
-		&"empty": _soon(&"shot_empty", at)
-
 		&"absorb": _soon(&"guard", at)
 		&"perfect":
 			_drop("guard")
 			_soon(&"perfect", at)
-		&"dodge": _soon(&"dodge", at)
-		&"cover":
-			var gun := _series and _series.cause and _series.cause.empty_gun
-			_soon(&"clatter" if gun else &"knock", at)
-		&"dig" when _series and _series.how == &"beam":
-			# It cuts up to four holes a tick, and all of them are one long crumble.
-			if _cutting:
-				_cutting = false
-				_later(&"beam_rock", RUBBLE_WAIT)
-		&"dig" when _series and _series.cause is Series.Blast: pass # The bang has that in it.
-		&"dig":
-			# The same shot has just knocked on the rock it's about to go through.
-			_drop("knock")
-			_dig(at, value)
-
-		&"hit": _soon(&"break", at)
+		&"dig": _dig(at, value)
 		&"ko":
 			_kills.append(at)
-			if _series and _series.how == &"rally":
-				_watched = null # Nobody's sorry about that.
-			for stone: Series.Arena.Roller in _heads:
-				if _series.how == &"roll" and stone.struck & (1 << target):
-					_heads[stone].words += 1
-					_heads[stone].sorry = SPEECHLESS
 			_cut_short(target)
 			if not _gloat(actor, target, at):
-				var word := _killer(target)
-				_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
+				var word := _last_word()
+				_soon(word, at, 0.0, 1.0, COUGHS if word == &"how_blast" else LAST_WORD)
 			_clap(actor, target)
-
-		&"offer": _hold(_animal(kind, _series.side_of(actor)), at, func() -> bool: return _fighter(actor).arm > 0)
-		&"answer":
-			var pair := _series.bro(actor)
-			var voice := _warn(_animal(kind, _series.side_of(actor)), Series.BroFu.HUM_TIME)
-			if voice:
-				_held[voice] = func() -> bool: return pair.hum > 0
-		&"waver": _soon(kind, at)
-		&"snub": _soon(_animal(kind, _series.side_of(actor)), at)
-		&"beam":
-			_cutting = true
-			_step_back(STEP_BACK_DB)
-			_music.dip()
-			# Both pairs can fire at once, and two beams a flutter apart are one to the ear.
-			var fresh := _series.bros.filter(func(pair: Series.BroFu) -> bool: return pair.beam > Series.BroFu.BEAM_TIME - BLOW_TIME)
-			if fresh.size() < 2:
-				_later(kind, 0.0)
-				_soon(&"bump", at, 0.0, 1.0, Series.BroFu.BURN_TIME) # Its two fists meet halfway.
-
-		# A press brings the hand up almost at once, so they begin with two scratches in a row.
-		&"burrow": _moles[actor] = Vector2(at.x, 1.5)
-		# The fingers drum on the ground until whoever they belong to leaps out after them. Rearing up and pouncing are one
-		# long "Brrrr-OOOH!"
-		&"hand": _hold(kind, at, func() -> bool: return _fighter(actor).grave and _fighter(actor).grave.out > 0)
-		&"rise", &"rear", &"pounce":
-			var side := _series.side_of(actor)
-			_soon(_animal(kind, side % 2), at, 0.0, GHOULS[side])
-		&"bite": _soon(kind, at)
-
-		# It slides up to the score from where they went down, and says which gun is lit as it gets there. A picture that stands
-		# still has it there at once.
-		&"remote":
-			var flies := 0.0 if _series.rules.still else Choice.FLY
-			var body := _fighter(actor)
-			_drop("pick")
-			_restless = 0.0
-			if flies:
-				_soon(kind, body.head.pos if body.head else body.center())
-			_lean(value, flies)
-		&"pick": _flick(value)
-		&"bet":
-			_soon(CHIPS[value + 1], at, 0.0, pow(LEFT_PITCH, -value))
-			_soon(_animal("call", _series.side_of(target)), at, BACKED_DB, 1.0, BACKED_WAIT + (value + 1) * CHIP_GAP)
-		&"paid":
-			_later(kind, PAID_WAIT)
-			_won[actor] = INF
-
-		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
-		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
-		&"rally":
-			for block: String in ["guard", "perfect"]:
-				while _newest(block):
-					_drop(block)
-			var ball := _series.cause as Series.Rally
-			var hangs := -ball.age
-			var nth := mini(value, LONGEST)
-			if nth > 1:
-				# Whoever hit it last is still grunting. Now it's somebody else's turn.
-				for voice: AudioStreamPlayer2D in _groups[&"rally"]:
-					if voice.playing and voice != _breath:
-						_held[voice] = func() -> bool: return false
-			_send_back(_series.side_of(actor), nth, at, hangs)
-			if nth >= WATCHED:
-				# Quiet, please.
-				_warn(&"", hangs + QUIET)
-				_gasp(ball, nth - WATCHED)
-			var catcher := _fighter(actor)
-			if catcher.refill_flash > 0:
-				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (catcher.ammo - 1), hangs + SWEET_WAIT)
-		&"swat": _soon(kind, at)
-
-		&"map":
-			_forget()
-			var wait := PAID_SHELL
-			for id: int in _won:
-				_won[id] = wait
-				wait += SHELL_GAP
+		&"map": _forget()
 		&"go":
 			play(&"go")
 			_music.go()
-		&"double":
-			_warn(StringName("double_" + LAST_SECONDS[value - 1]), 1.0)
-		# It's level, so the next point wins.
-		&"overtime":
-			_warn(kind, BREATHE_IN)
-			_puff = BREATHE_IN
 		&"result":
-			if _puff > 0.0 and actor >= 0:
-				play(&"overtime_bang")
-			elif _series and _series.timed: # Time's up.
+			if _series and _series.timed: # Time's up.
 				play(&"clack")
 				_later(&"clack", 0.16)
-			_puff = 0.0
 			if actor < 0:
 				_later(&"win_none", WIN_WAIT)
 				return
-			var hero := _hero(actor)
-			if _line(hero, "ko"):
-				# Whatever anybody was about to say, this is what counts now. What he has to say to the match can wait until the
-				# results are up.
-				_hold_back()
-				_wins[actor] = _wins.get(actor, 0) + 1
-				var over: bool = _series.scores.max() >= _series.to_win if _series.to_win else _series.map >= _series.map_limit
-				if not over:
-					_quip(hero, WINS.get(_wins[actor], "ko"), WIN_WAIT)
-				return
-			_later(_animal("win", actor), WIN_WAIT)
-			if _queue.any(func(next: Cue) -> bool: return next.name == &"five"):
-				# They did that together, so they both have something to say.
-				_later(_animal("win", actor), WIN_WAIT + 0.13, SCALE[2])
+			# Whatever anybody was about to say, this is what counts now. What he has to say to the match can wait until the
+			# results are up.
+			_hold_back()
+			_wins[actor] = _wins.get(actor, 0) + 1
+			var over: bool = _series.scores.max() >= _series.to_win if _series.to_win else _series.map >= _series.map_limit
+			if not over:
+				_quip(_hero(actor), WINS.get(_wins[actor], "ko"), WIN_WAIT)
 		&"done":
 			_forget()
 			if not (_series and _series.rules.still): # Then they're up at once.
@@ -1198,7 +719,7 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if actor < 0:
 				# They all say they won, and then the air goes out of it.
 				for i: int in _series.sides.size():
-					_later(_animal("win", _series.sides[i]), i * 0.15)
+					_later(StringName("win_" + ANIMALS[_series.sides[i]]), i * 0.15)
 				_later(&"win_none", LANDING)
 				return
 			play(&"done")
@@ -1207,12 +728,9 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				var rival := _series.side_of(_beaten) if _beaten >= 0 else actor
 				if rival != actor and _wins.get(rival, 0) + 1 >= _wins.get(actor, 0):
 					_quip(_beaten, "robbed", LANDING + PROUD_WAIT + ANSWER_WAIT)
-				return
-			for i: int in 3:
-				_later(_animal("win", actor), LANDING + [0.0, 0.18, 0.33][i], [1.0, SCALE[2], 0.84][i])
 
 
-# What happens in a sword fight. Says whether that's all there is to hear of it.
+# What swords, fists and boots do, and everything about the prizes. Says whether that's all there is to hear of it.
 func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> bool:
 	match kind:
 		&"slash":
@@ -1231,8 +749,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"whirl", at)
 			if not _soft and _has(actor, Perks.Perk.SPLIT):
 				_soon(&"fan", at)
-		# Everybody wants to know who has the golden sword, when nobody has it any more and where it is then. Nobody has to hear
-		# what it earns twice a second.
+		# Everybody wants to know who has the golden sword, when nobody has it any more and where it is then. What it earns twice a
+		# second is nothing to be heard.
 		&"fetch" when value == 1:
 			_warn(&"take_gold", NEWS, _spot(at))
 			_music.dip(POPS) # Then the band is out, on a beat.
@@ -1240,7 +758,6 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.
 				_soon(&"lost_gold", at, -_soft, 1.0, TICK)
 		&"move": _soon(&"here_gold", at)
-		&"carry", &"point": pass
 		# Of two, it's the second one that makes it complete.
 		&"fetch":
 			var cue := _blade("palm", _fighter(actor).sword) if value == 2 else _blade(kind, _fighter(actor).own)
@@ -1296,7 +813,6 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if _lines.get(target) == _fighter(actor).sword:
 				_come(_fighter(actor).sword)
 		# The clock has been saying so for three seconds: see _count.
-		&"warning": pass
 		&"sudden":
 			_warn(&"toll", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)
 			_awe = AWE
@@ -1339,7 +855,6 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var complains := (_sulk <= 0.0 or _itches(target)) and _silent_for(QUIET_FOR)
 			if complains and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
 				_sulk = SULKS
-		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"dive":
 			if _looms(_fighter(actor)):
@@ -1615,46 +1130,14 @@ func _of_world(kind: String, world: int) -> StringName:
 	return cue if cue else StringName(kind + "_flip")
 
 
-func _animal(kind: String, side: int) -> StringName:
-	return StringName("%s_%s" % [kind, ANIMALS[side]])
-
-
 # Whether a world turns the canyon round. Only those need a sound for locking into place.
 func _turns(world: int) -> bool:
 	return _named("turned", Rules.World, world) != &""
 
 
-# In a sword fight it swings or rolls by itself in every round, so that's nothing to shout about.
+# It swings or rolls by itself in every round, so that's nothing to shout about.
 func _turn_db() -> float:
-	return TURN_DB if _series and _series.rules.swords and _world != Rules.World.TILT else 0.0
-
-
-# The pitch of a side's next point. It climbs four notes and starts again.
-func _note(side: int, points: int) -> float:
-	return _step(FIRST_STEP[side] + points % 4)
-
-
-# Somebody flicks the switch over, whatever it was still going to say. After too much of that it has to catch its breath
-# before it can tell which gun they ended up with.
-func _flick(gun: int) -> void:
-	_drop("pick")
-	_flicks = _flicks + 1 if _restless > 0 else 1
-	_restless = PAUSE
-	if _flicks < WINDED:
-		_lean(gun, 0.0, MUMBLE_DB if _flicks > 1 else 0.0)
-		return
-	var tired := _flicks == WINDED
-	_queue.append(Cue.new(&"pick_wheeze" if tired else &"pick_clack", _aside(gun), MUMBLE_DB if tired else CLACK_DB, 1.0 if gun else LEFT_PITCH, 0.0))
-	_lean(gun, PAUSE)
-
-
-# The switch says which of the two guns is lit.
-func _lean(gun: int, wait := 0.0, lift := 0.0) -> void:
-	_queue.append(Cue.new(&"pick_right" if gun else &"pick_left", _aside(gun), lift, 1.0, wait))
-
-
-func _aside(gun: int) -> Vector2:
-	return CENTRE + Vector2(ASIDE if gun else -ASIDE, 0)
+	return TURN_DB if _series and _world != Rules.World.TILT else 0.0
 
 
 # The pitch this many steps up the scale, which goes on in the next octave.
@@ -1687,13 +1170,8 @@ func _forget() -> void:
 	_queue.clear()
 	_struck.clear()
 	_dashes.clear()
-	_moles.clear()
-	_heads.clear()
 	_tries.clear()
 	_popped = null
-	_watched = null
-	_thrown = null
-	_puff = 0.0
 	_lock = 0.0
 	_awe = 0.0
 	_quiet = false
@@ -1728,74 +1206,15 @@ func _drop(kind: String) -> void:
 	_queue.erase(_newest(kind))
 
 
-# A gun going off: its suit's voice, in its pattern's rhythm, under a tag for what it does to people. The
-# shots a pattern holds back sound as they leave.
-func _shoot(power: int, at: Vector2) -> void:
-	var voice := _named("shot", Powers.Family, Powers.family(power))
-	var last := 0.0
-	if not power:
-		_shot(voice, power, at)
-		return
-	match Powers.pattern(power):
-		Powers.Pattern.HEAVY:
-			_shot(voice, power, at, 2.0, 1 / TONE)
-			_shot(&"shot_heavy", power, at)
-		Powers.Pattern.FAN:
-			for i: int in 3:
-				_shot(voice, power, at, -2.0, pow(FOURTH, i - 1), i * STRUM)
-			last = 2 * STRUM
-		Powers.Pattern.BACK:
-			_shot(voice, power, at)
-			_shot(_named("back", Powers.Family, Powers.family(power)), power, at)
-		_:
-			_shot(voice, power, at, 1.5)
-	_shot(_named("tag", Powers.Effect, Powers.effect(power)), power, at, 0.0, 1.0, last + TAG_WAIT)
-
-
-# Whatever a shot does sounds slower and lower, or faster and higher, just as it flies.
-func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, wait := 0.0) -> void:
-	pitch *= pow(FOURTH, signf(Powers.tempo(power) - 1))
-	if _series:
-		if _series.arena.world == Rules.World.SLOW:
-			pitch *= 0.5
-		if _series.phase == Series.Phase.READY:
-			lift += DEMO_DB
-	_soon(cue, at, lift, pitch, wait)
-
-
 # A hole in soft rock. The wider it is, the louder, and the more comes down after it.
 func _dig(at: Vector2, wide: int, lift := 0.0) -> void:
 	var cue := &"dig_small" if wide < 31 else &"dig_big" if wide > 45 else &"dig_usual"
 	_soon(cue, at, lift + log(wide / 28.0) / log(2), minf(58.0 / wide, 1.0))
 
 
-# A side catches the ball for the nth time, and hits it back once it has hung there for this long.
-func _send_back(side: int, nth: int, at: Vector2, hangs: float, lift := 0.0) -> void:
-	var higher := _step(nth - 1)
-	var gear := GEAR[side % GEAR.size()]
-	var harder := lift + HARDER_DB * (mini(nth, EFFORTS.size()) - 1)
-	_soon(gear[0], at, harder, higher)
-	var quick := 1.0 + QUICKER * (nth - 1)
-	_soon(gear[1], at, lift, quick, hangs - SWING / quick)
-	_soon(gear[2], at, harder, higher, hangs)
-	var effort: String = EFFORTS[mini(nth, EFFORTS.size()) - 1]
-	var lungs: float = LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0))
-	_soon(StringName("%s_%s" % [gear[3], effort]), at, harder, lungs, hangs - LEADS[effort] / lungs)
-
-
-# The last word on whoever just died. Whatever gets a zombie, all that's left is a heap of bones.
-func _killer(id: int) -> StringName:
-	if not _series:
-		return &""
-	if _fighter(id).undead:
-		return &"how_undead"
-	if _series.how == &"rally" and (_series.cause as Series.Rally).count >= MATCH_POINT:
-		return &"how_match"
-	# A shot is known by its suit. These are known for what they are.
-	if _series.cause and _series.how not in [&"rally", &"blast", &"gold"]:
-		return _named("how", Powers.Family, _series.cause.family)
-	# A house rule can find a new way to die before it has a sound.
-	var word := StringName("how_%s" % _series.how)
+# The last word on whoever just died. There may be a new way to do that before it has a sound.
+func _last_word() -> StringName:
+	var word := StringName("how_%s" % _series.how) if _series else &""
 	return word if _takes.has(word) else &""
 
 
@@ -1822,125 +1241,8 @@ func _rush(dt: float) -> void:
 			play(&"rush_up" if climb > LEAN else &"rush_down" if climb < -LEAN else &"rush_level", _spot(body.center()))
 
 
-# Whoever is under the floor scratches their way along until a hand comes up, and the faster they go the busier it gets.
-func _scratch(dt: float) -> void:
-	for id: int in _moles.keys():
-		var grave := _fighter(id).grave
-		if not grave or grave.out > 0 or _series.phase != Series.Phase.PLAY:
-			_moles.erase(id)
-			continue
-		var speed := minf(absf(grave.pos.x - _moles[id].x) / dt / FULL_SPEED, 1.0)
-		var over := _moles[id].y + dt * lerpf(SCRATCHES.x, SCRATCHES.y, speed)
-		if over >= 1:
-			over -= 1
-			_hold(&"burrow", grave.pos, func() -> bool: return grave.out <= 0, lerpf(LURK_DB, 0.0, speed))
-		_moles[id] = Vector2(grave.pos.x, over)
-
-
-# Somebody or something has hit a stone head, or it has hit something.
-func _knock(kind: StringName, stone: Series.Arena.Roller) -> void:
-	if _series.phase == Series.Phase.DONE:
-		return
-	var head: Head = _heads.get_or_add(stone, Head.new())
-	match kind:
-		&"roll" when stone.away:
-			head.over = false
-			_say(kind, stone)
-		&"rev", &"roll" when stone.age >= head.numb.get(stone.way, 0.0):
-			head.numb[stone.way] = stone.age + NUMB
-			_say(&"roll_again" if stone.age > 0 else kind, stone)
-		&"ram":
-			_say(&"ram_hard" if stone.knocks > head.knocks else kind, stone)
-			head.knocks = stone.knocks
-		&"slam": _say(kind, stone)
-		&"plough": head.full = MOUTHFUL
-		&"smash": _soon(kind, stone.pos)
-
-
-# Whatever a stone head says next puts an end to what it was saying.
-func _say(cue: StringName, stone: Series.Arena.Roller, pitch := 1.0) -> void:
-	var head := _heads[stone]
-	head.words += 1
-	var word := head.words
-	_ride(cue, stone, func() -> bool: return head.words == word, pitch)
-
-
-# Plays something that goes along with a stone head until it bursts.
-func _ride(cue: StringName, stone: Series.Arena.Roller, still: Callable, pitch := 1.0) -> void:
-	_hold(cue, stone.pos, func() -> bool: return stone in _series.arena.rollers and still.call(),
-		JOKE_DB if _series.phase == Series.Phase.RESULT else 0.0, pitch, func() -> Vector2: return stone.pos)
-
-
-# It screams as it goes, and then once a turn, as its mouth comes up out of the dirt. If that's still full of it, it gargles.
-func _tumble(dt: float) -> void:
-	for stone: Series.Arena.Roller in _heads.keys():
-		if stone not in _series.arena.rollers:
-			_heads.erase(stone)
-			continue
-		var head := _heads[stone]
-		head.full -= dt
-		head.sorry -= dt
-		var upright := absf(stone.spin) < PI / 2 and signf(stone.spin) != signf(head.spin)
-		head.spin = stone.spin
-		head.over = head.over or absf(stone.spin) > PI / 2
-		if stone.rev > 0 or not (head.over and upright):
-			continue
-		head.over = false
-		var panic := pow(SEMITONE, minf(stone.age / PANIC, FRANTIC))
-		if stone.grounded and head.full <= 0:
-			_ride(&"roller_trundle", stone, func() -> bool: return not stone.rev)
-		if head.sorry <= 0:
-			head.sorry = INF
-			_say(&"roller_sorry", stone)
-		elif head.sorry == INF:
-			_say(&"roller_gargle" if head.full > 0 else &"roller_whoa", stone, panic)
-
-
-# How far back an arm is, with nothing but a fist or with the gold in it.
-func _back(body: Fighter) -> float:
-	return maxf(body.windup, body.heave)
-
-
-# An arm goes on creaking for as long as it's held back, or whistling if it's the gold, and several of them take turns. It
-# starts as the one sound of the arm going back dies away. With swords nobody holds a punch back.
-func _strain(dt: float) -> void:
-	var fighting := _series.phase == Series.Phase.PLAY and not _series.rules.swords
-	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and _back(body) >= 1)
-	for body: Fighter in _tense.keys():
-		if body not in arms:
-			_tense.erase(body)
-	for body: Fighter in arms:
-		_tense[body] = _tense.get(body, 0.0) + dt
-	_creak = _creak - dt if arms else 2 * TICK
-	if _creak < 0.001 and arms:
-		_turn += 1
-		var body: Fighter = arms[_turn % arms.size()]
-		var cue := &"strain" if body.windup > 0 else &"boil"
-		var tight := minf(_tense[body] / STRAIN_TIME, 1.0)
-		var higher := pow(STRAIN_PITCH[cue], tight)
-		_creak = STRAIN_GAP / higher
-		_hold(cue, body.center(), func() -> bool: return _back(body) > 0, STRAIN_DB[cue] * tight, higher)
-
-
-# Gold that was thrown and ran into rock is anybody's again, just as if it had been dropped. Off a head it goes on in a high
-# arc, and comes down harder.
-func _clank() -> void:
-	if not _thrown:
-		return
-	var loose := _series.job.gold == _thrown
-	var falls := _speed != Vector2.ZERO
-	if loose and (_thrown.hot or falls and not _thrown.grounded and _thrown.velocity.distance_to(_speed) < _thrown.HARD):
-		if falls:
-			_speed = _thrown.velocity
-		return
-	if loose:
-		play(&"drop", _spot(_thrown.pos), 2.0 if falls else 0.0, 1 / TONE if falls else 1.0)
-	_thrown = null
-
-
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
-# round is over, but dynamite that's lit still goes off, whoever it throws has to come down, a stone head rolls on, and the
-# winner can still call their sword.
+# round is over, but a sword that hums still blows up, and the winner can still call theirs.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
 		var lasts := LASTING.any(func(group: StringName) -> bool: return voice in _groups[group])
@@ -1963,14 +1265,6 @@ func _clap(actor: int, target: int) -> void:
 	if _series.elapsed - _struck.get(side, -INF) <= TOGETHER:
 		_later(&"five", CLAP_WAIT)
 	_struck[side] = _series.elapsed
-
-
-# One shell for each shot that goes in, higher as the gun fills up, then the pump when it's full.
-func _reload(body: Fighter, at: Vector2, shots: int) -> void:
-	for i: int in shots:
-		_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (body.ammo - shots + i), i * SHELL_GAP)
-	if body.ammo >= body.capacity:
-		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP - PUMP_EARLY)
 
 
 # Everyone has to hear this, so everything else makes room for it. The place is one on screen.
@@ -2008,25 +1302,15 @@ func _sink(voice: AudioStreamPlayer2D, by: float) -> void:
 		voice.volume_db += by
 
 
-# Whether a beam is cutting through things right now, or dynamite or a sword is going off.
-func _burning() -> bool:
-	return _boom > 0 or _series and (_series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
-		or _series.pulses.any(func(one: Series.Cast.Pulse) -> bool: return one is Series.Blast and one.burst))
-
-
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
 func _kill() -> void:
-	if _series and _series.rules.swords:
-		_awe = AWE
-	else:
-		_step_back(STEP_BACK_DB)
+	_awe = AWE
 	var struck := _blow > 0
 	var crowd := log(_kills.size() + int(struck)) / log(2)
-	var burning := _burning()
-	var room := BANG_KO_DB if burning else 0.0
-	if not burning:
-		# A beam that has burnt out is still ringing, and so are dynamite and the last return of a rally.
-		_step_back(STEP_BACK_DB, [&"blast", &"rally"])
+	var room := BANG_KO_DB if _boom > 0.0 else 0.0
+	if _boom <= 0.0:
+		# One that blew up a while ago may still be ringing.
+		_step_back(STEP_BACK_DB, [&"blast"])
 	if not struck:
 		play(&"ko_blow", CENTRE, room + crowd)
 		_blow = BLOW_TIME
@@ -2040,8 +1324,7 @@ func _kill() -> void:
 
 # A torn-off piece slaps down where the view shows it land. How hard is how fast it came down, in pixels a second.
 func slap(at: Vector2, hard: float, head: bool) -> void:
-	var enough := _series and _series.rules.swords and _pieces <= 0
-	if _kills or not head and (_landed > 0 or enough):
+	if _kills or not head and (_landed > 0 or _pieces <= 0):
 		return
 	_landed = PIECE_GAP
 	if not head:
@@ -2075,7 +1358,6 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		if series != _series:
 			_series = series
 			_forget()
-			_won.clear()
 			_wins.clear()
 			_beaten = -1
 			_heard.clear()
@@ -2083,25 +1365,17 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_play_due(moved)
 		if series:
 			_count()
-			_inflate(dt)
-			_pay_out(dt)
 			_wind_back()
 			_swell()
 			_unfold()
-			_watch()
 			_rush(dt)
 			_get_up()
-			_scratch(dt)
-			_tumble(dt)
-			_strain(dt)
-			_clank()
 		if series or _tries:
 			_let_go()
 		_landed -= dt
 		_blow -= dt
 		_crash -= dt
 		_boom -= dt
-		_restless -= dt
 		_lock -= moved
 		_aloft -= moved
 		_awe -= dt
@@ -2114,7 +1388,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:
 			_kill()
-		elif (_kills or &"cut" in _touched) and not _burning():
+		elif (_kills or &"cut" in _touched) and _boom <= 0.0:
 			if not _quiet:
 				_quiet = true
 				_silence(series.freeze)
@@ -2148,8 +1422,7 @@ func _play_due(dt: float) -> void:
 
 
 # Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
-# before sudden death in a sword fight. If the band doesn't stop for it, it only taps along until the very last one. With guns
-# the horn goes again.
+# before sudden death. If the band doesn't stop for it, it only taps along until the very last one.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -2158,7 +1431,7 @@ func _count() -> void:
 				var blocks := play(&"count_last" if Music.deciding(_series) else &"count")
 				if blocks:
 					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
-		Series.Phase.PLAY when _series.timed or _series.rules.swords:
+		Series.Phase.PLAY:
 			var left := _seconds_left(_series.elapsed)
 			var waits := _series.timed or _music.waits()
 			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
@@ -2168,34 +1441,8 @@ func _count() -> void:
 					_safe[second] = INF
 				if not waits and left == 1:
 					_music.dip(1.0 + NOON)
-		Series.Phase.PLAY:
-			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:
-				play(&"warning", CENTRE, 0.0, SCALE[2])
 	_clock = _series.clock
 	_elapsed = _series.elapsed
-
-
-# The tighter the balloon gets, the faster and higher they puff.
-func _inflate(dt: float) -> void:
-	if _puff <= 0.0:
-		return
-	_puff -= dt
-	if _puff <= 0.0:
-		var full := pow(clampf((_series.elapsed - _series.rules.seconds) / Series.OVERTIME, 0.0, 1.0), 0.75)
-		_puff = lerpf(PUFF_GAP.x, PUFF_GAP.y, full)
-		_warn(&"")
-		play(&"overtime_puff", CENTRE, FULL_DB * full, lerpf(1.0, FULL_PITCH, full))
-
-
-# The shot somebody won with a bet drops into their gun, unless they're out again by then.
-func _pay_out(dt: float) -> void:
-	for id: int in _won.keys():
-		_won[id] -= dt
-		if _won[id] <= 0.0:
-			_won.erase(id)
-			var body := _fighter(id)
-			if body.hp > 0:
-				play(&"ammo_shell", _spot(body.center()), 0.0, 1.0 + 0.07 * (body.ammo - 1))
 
 
 # As the board shows it: until the map is over, or until sudden death.
@@ -2214,10 +1461,8 @@ func _wind_back() -> void:
 # The gong swells up to the moment its prize is ready, so nobody has to watch it to be there in time.
 func _swell() -> void:
 	var prize := _series.arena.special()
-	if prize:
-		var pitch := 1.0 if prize.world else FIFTH
-		if prize.cooldown <= SWELL / pitch and _prize_left > SWELL / pitch:
-			play(&"swell", _spot(prize.pos), 0.0, pitch)
+	if prize and prize.cooldown <= SWELL and _prize_left > SWELL:
+		play(&"swell", _spot(prize.pos))
 	_prize_left = prize.cooldown if prize else 0.0
 
 
@@ -2228,23 +1473,3 @@ func _unfold() -> void:
 		if _popped == _series.pinata:
 			play(&"whack_chute", _spot(_popped.pos))
 		_popped = null
-
-
-# The crowd holds its breath for as long as the ball is in the air, a little higher each time somebody gets to it.
-func _gasp(ball: Series.Rally, more: int) -> void:
-	_watched = ball
-	if _held.has(_breath) and _breath.playing:
-		_breath.pitch_scale *= SEMITONE
-		_breath.volume_db += BREATH_DB
-		return
-	_breath = play(&"breath", CENTRE, more * BREATH_DB, pow(SEMITONE, more))
-	if _breath:
-		_held[_breath] = func() -> bool: return _watched != null
-
-
-# When nobody can get to it any more, they all breathe out.
-func _watch() -> void:
-	if _watched and _watched not in _series.pulses:
-		_watched = null
-		if _series.phase == Series.Phase.PLAY:
-			play(&"pity")

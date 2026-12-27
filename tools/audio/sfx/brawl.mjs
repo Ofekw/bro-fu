@@ -1,43 +1,8 @@
-// Out of shots, so it's fists and boots. All of it is slapstick: an arm winds up like old elastic, a gun
-// bounces off a hollow head, and jumping on somebody sounds like a slide whistle and a jaw harp. None of it
-// is wet. The knockout that follows sees to that.
-import { TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
-import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
-import { along, bell, throat } from "../voices.mjs";
+// Whoever has lost their sword still has fists and boots. All of it is slapstick, and none of it is wet.
+import { TAU, add, blank, clamp, fall, filter, Filter, make, ring, rise, turning } from "../dsp.mjs";
+import { crack, slap, snaps, takes, thump } from "../parts.mjs";
 
 // --- Fists ---
-
-const WINDUP = 0.28; // Fighter.WINDUP_TIME
-const CREAK = 1 / 6, JOIN = 0.06; // STRAIN_GAP in sound.gd, and how long one creak takes to hand over to the next
-
-/** Old elastic. It sticks and slips instead of stretching, and nobody would mistake that for a good sign. */
-const elastic = (random, seconds, hz, tight, options) => drive(throat(random, seconds, hz, [
-  [t => mix(620, 1250, tight(t)), 3, 1], [t => mix(1500, 2700, tight(t)), 5, 1.8], [t => mix(3100, 4600, tight(t)), 5, 1.5],
-], { width: 0.045, jitter: 0.05, breath: 0.5, ...options }), 1.8, 0.2);
-
-/** Knuckles crack and an arm goes back, further than arms go. The punch can't come before the top note does. */
-function windup(random, i) {
-  const long = WINDUP + 0.12, tight = t => rise(t, WINDUP), up = 1 + 0.05 * i;
-  const out = elastic(random, long, t => 135 * up * 3.7 ** tight(t) ** 1.1, tight, {
-    gain: t => rise(t, 0.012) * mix(0.9, 1, tight(t)) * rise(long - t, 0.09), rough: t => 0.5 * (1 - tight(t)),
-  });
-  // Everyone knows what somebody cracking their knuckles is about to do.
-  for (const [k, at] of [0, 0.019, 0.031, 0.056].entries()) {
-    add(out, snaps(random, { count: 3, spread: 0.002, low: 1250 + 130 * k, high: 2300, dry: 0.0055 }), at, [1.6, 1, 1.3, 0.8][k]);
-  }
-  return out;
-}
-
-/**
- * It's still back there, shaking. Each of these fades into the next, so it never lets up. The game plays them higher and
- * higher, so they start out slack and end up right where ears are sharpest.
- */
-function strain(random, i) {
-  const long = CREAK + JOIN, up = [1, 1.02, 0.98][i];
-  return elastic(random, long, along([[0, 382 * up], [0.08, 442 * up], [long, 387 * up]]), () => 0, {
-    gain: t => (rise(t, JOIN) * rise(long - t, JOIN)) ** 0.5 * (0.8 + 0.2 * Math.sin(TAU * 24 * t)), rough: () => 0.3,
-  });
-}
 
 /** It lets go. The sleeve cracks at the end of the arm, the way they do in old kung-fu films. */
 function punch(random, i) {
@@ -49,50 +14,6 @@ function punch(random, i) {
   return add(out, slap(random, { low: 600, high: 5200, tau: 0.007 }), arm, 0.8);
 }
 
-/** An empty gun leaves, end over end, with something loose inside it. */
-function toss(random, i) {
-  const out = blank(0.46), gap = 0.088 - 0.006 * i;
-  add(out, slap(random, { low: 900, high: 5200, tau: 0.005 }), 0, 0.35);
-  for (let k = 0; k < 5; k++) {
-    const air = new Filter(), gone = 0.7 ** k;
-    add(out, make(0.085, t => air.step(random.noise(), 1150 - 90 * k + 500 * Math.sin(Math.PI * t / 0.085), 1.6).band * Math.sin(Math.PI * t / 0.085) ** 2), k * gap, 1.5 * gone);
-    add(out, clunk(random, 1750 * random.between(0.95, 1.05), { tau: 0.005, bright: 0.8 }), k * gap + 0.05, 0.3 * gone);
-  }
-  return out;
-}
-
-/** The gun lands like a dropped spanner: every hop is shorter and higher than the last, until it buzzes and lies still. */
-function clatter(random, i) {
-  const out = blank(0.42);
-  for (let k = 0, at = 0, wait = 0.098 + 0.008 * i, gain = 1; k < 9; k++, at += wait, wait *= 0.66, gain *= 0.84) {
-    const hz = 1950 * 1.07 ** k * random.between(0.97, 1.03), tau = mix(0.02, 0.007, k / 8);
-    add(out, crack(random, { low: 1900, high: 5200, tau: 0.0042, click: 0.35 }), at, 1.3 * gain);
-    add(out, ring(0.14, [[hz, tau, 1], [hz * 1.37, tau * 0.8, 0.9, 1], [hz * 1.83, tau * 0.6, 0.7, 2], [hz * 0.43, tau * 0.6, 0.5, 3]]), at, 0.5 * gain);
-    if (k < 2) add(out, clunk(random, 820, { tau: 0.009, bright: 0.6 }), at, 0.55 * gain);
-  }
-  return out;
-}
-
-/** One bird. It says tweet. */
-function tweet(up) {
-  const long = 0.07, turn = turning(), hz = along([[0, 2700 * up], [0.022, 4100 * up], [long, 3000 * up]]);
-  return make(long, t => Math.sin(turn(hz(t))) * Math.sin(Math.PI * t / long) ** 0.8);
-}
-
-/** The gun meets a head. The head is hollow, the gun falls off it, and three birds start going round. */
-function clonk(random, i) {
-  const out = blank(0.82), skull = turning(), bone = turning(), hz = [540, 590, 500][i];
-  add(out, drive(make(0.3, t => {
-    const f = hz * (1 + 0.4 * fall(t, 0.011));
-    return (Math.sin(skull(f)) + 0.4 * Math.sin(bone(f * 2.71)) * fall(t, 0.02)) * rise(t, 0.0007) * fall(t, 0.055);
-  }), 1.8, 0.25));
-  add(out, lump(random, { low: 1300, high: 6500, count: 16, tau: 0.03, slope: 0.4 }), 0, 0.16);
-  add(out, clatter(random, i), 0.21, 0.4);
-  // They fly in a circle, so they come closer and go away again.
-  for (let k = 0; k < 6; k++) add(out, tweet([1, 0.84, 1.12][k % 3]), 0.13 + 0.1 * k, 0.6 * (0.75 + 0.25 * Math.cos(TAU * k / 3)) * (1 - 0.11 * k));
-  return out;
-}
-
 /** Fist meets fist and neither gives. It comes back off one wall, and then the other. */
 function clash(random, i) {
   const hit = blank(0.22), hz = 262 - 16 * i;
@@ -102,27 +23,6 @@ function clash(random, i) {
   add(hit, thump(0.18, { floor: 78, drop: 190, sag: 30, hold: 0.007, tau: 0.035 }), 0, 0.4);
   const out = add(blank(0.62), hit);
   for (const [k, at] of [0.115, 0.235, 0.36].entries()) add(out, filter(hit, "low", 2600 / (k + 1) ** 0.5), at, 0.42 * 0.55 ** k);
-  return out;
-}
-
-/** They won't be needing what's in their pockets. */
-function loot(random, i) {
-  const long = 0.15, out = blank(0.2);
-  for (let at = 0, k = 0; at < long; k++) {
-    const s = at / long, hz = mix(2100, 4300, s) * (1 + 0.06 * i) * random.between(0.95, 1.05);
-    add(out, ring(0.012, [[hz, 0.0016, 1, k], [hz * 1.62, 0.001, 0.8, 2 * k]]), at, mix(0.5, 1, s) * random.between(0.8, 1.1));
-    at += 1 / mix(120, 290, s);
-  }
-  return add(out, clunk(random, 1500, { tau: 0.004, bright: 0.8 }), long, 0.9);
-}
-
-/** Ringside, for a knockout: ding-ding-ding. */
-function bout(random) {
-  const out = blank(0.8);
-  for (let k = 0; k < 3; k++) {
-    add(out, bell(random, 0.6, 987.77, { long: 0.2, hard: 1.5 }), k * 0.105, 0.8);
-    add(out, clunk(random, 1900, { tau: 0.003, bright: 0.9 }), k * 0.105, 0.5);
-  }
   return out;
 }
 
@@ -154,17 +54,6 @@ function spurs(random, count = 5) {
   return out;
 }
 
-/** Two heels go through somebody's hat, and what was in it breaks like a walnut. */
-function stomp(random, i) {
-  const out = blank(0.38);
-  add(out, thump(0.2, { floor: 74, drop: 170, sag: 30, hold: 0.006, tau: 0.032 }), 0, 0.65);
-  add(out, slap(random, { low: 300, high: 4200, tau: 0.009 }), 0, 0.8);
-  // It cracks as they land, and again as their weight comes down on it.
-  add(out, snaps(random, { count: 24, spread: 0.05, low: 620 - 40 * i, high: 3400, dry: 0.005 }), 0, 0.9);
-  add(out, snaps(random, { count: 26, spread: 0.11, low: 900, high: 4400, dry: 0.0035 }), 0.05, 0.8);
-  return add(out, spurs(random), 0.06, 0.22);
-}
-
 /** Nobody there. So it's the floor that breaks, like a thick tile, and the pieces come down again and bounce. */
 function thud(random, i) {
   const out = blank(0.75), dirt = new Filter();
@@ -192,20 +81,8 @@ function thud(random, i) {
   return add(out, spurs(random), 0.05, 0.2);
 }
 
-/** A jaw harp. They've just bounced off somebody's head, and that is the noise it makes. */
-function boing(random) {
-  const long = 0.66, says = along([[0, 460], [0.05, 1750], [0.14, 640], [0.22, 1850], [0.31, 680], [0.4, 1600], [0.5, 620], [long, 520]]);
-  const reed = throat(random, long, t => 110 * (1 + 0.09 * fall(t, 0.03)), [[says, 8, 2.2], [t => says(t) * 2.3, 7, 1.1], [240, 1.6, 0.8], [3900, 4, 0.35]], {
-    gain: t => rise(t, 0.003) * fall(t, 0.24) * rise(long - t, 0.12), width: 0.028, jitter: 0.002, breath: 0.08,
-  });
-  return add(reed, clunk(random, 820, { tau: 0.005, bright: 0.5 }), 0, 0.12);
-}
-
 const dull = true;
 
 export default [
-  ...takes("windup", 2, windup, { dull }), ...takes("strain", 3, strain, { dull }), ...takes("punch", 3, punch, { dull }),
-  ...takes("throw", 2, toss, { dull }), ...takes("clatter", 2, clatter, { dull }), ...takes("clonk", 3, clonk, { dull }), ...takes("clash", 2, clash, { dull }), ...takes("loot", 2, loot, { dull }),
-  ...takes("dive", 2, dive, { dull }), ...takes("stomp", 2, stomp, { dull }), ...takes("thud", 2, thud, { dull }),
-  ...takes("how_punch", 1, bout, { dull }), ...takes("how_stomp", 1, boing, { dull }),
+  ...takes("punch", 3, punch, { dull }), ...takes("clash", 2, clash, { dull }), ...takes("dive", 2, dive, { dull }), ...takes("thud", 2, thud, { dull }),
 ];

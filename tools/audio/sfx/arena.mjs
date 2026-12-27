@@ -281,17 +281,6 @@ function crunch(random, i) {
   return out;
 }
 
-/** A siren cranked by hand, dying away as the arm gets tired. The walls are about to move. */
-function warning(random) {
-  const long = 1.7, horn = new Filter(), high = turning(), low = turning();
-  return make(long, t => {
-    const speed = (1 - fall(t, 0.28)) * (1 - 0.35 * rise(t - 1.05, 0.65)) * (1 + 0.012 * Math.sin(TAU * 3.1 * t));
-    // Two rows of holes chop the air into a fourth.
-    const one = Math.tanh(2.2 * Math.sin(high(440 * speed))), two = Math.tanh(2.2 * Math.sin(low(329.63 * speed))), air = 1 + 0.35 * random.noise();
-    return (horn.step((one + 0.8 * two) * air, 1150, 0.8).band + 0.3 * (one + two)) * speed ** 1.5 * rise(t, 0.03) * rise(long - t, 0.5);
-  });
-}
-
 const dull = true;
 
 export default [
@@ -299,5 +288,5 @@ export default [
   ...takes("dash", 3, dash, { dull }),
   ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
   ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, revive, { dull }),
-  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch),
 ];

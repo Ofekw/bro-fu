@@ -1,13 +1,12 @@
-// The prizes that change the whole arena. Each is something from around here: a harp, an iron weight, a toy
-// cow, running feet, a rattlesnake, a barn door and a millstone. Each comes in parts that belong together,
+// What changes the whole arena. Each is something from around here: a harp, an iron weight, a toy
+// cow, a barn door and a millstone. Each comes in parts that belong together,
 // so players learn one sound and not three: a warning that runs for exactly the second before it happens,
 // the change itself, and the way it ends.
 import {
   RATE, TAU, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, seeded, shape, sum, swing, tape,
-  turning,
 } from "../dsp.mjs";
-import { clunk, crack, lump, outdoors, slap, snaps, thump } from "../parts.mjs";
-import { along, shake, throat } from "../voices.mjs";
+import { clunk, crack, lump, outdoors, snaps, thump } from "../parts.mjs";
+import { along, throat } from "../voices.mjs";
 
 export const WARNING = 1; // Series.HEADS_UP
 const TURN = 0.7; // Arena.TURN_TIME
@@ -148,75 +147,6 @@ function flipComing(random) {
   return out;
 }
 
-// --- Tailwind: running feet ---
-
-/** One bare foot on hard ground, `heavy` times as long. */
-function foot(random, hz, heavy = 1) {
-  const skin = ring(0.1 * heavy, [[hz, 0.03 * heavy, 1], [hz * 1.59, 0.017 * heavy, 0.65, 1], [hz * 2.3, 0.01 * heavy, 0.4, 2]]);
-  return add(skin, slap(random, { low: 700, high: 5200, tau: 0.004 }), 0, 0.75);
-}
-
-const STEPS = [262, 330, 294, 392];
-
-/** Somebody's running up behind you, faster and faster. The scramble goes on from the note they end on. */
-function rushComing(random) {
-  const out = pair(WARNING + 0.08);
-  for (let at = 0, i = 0; at < WARNING - 0.02; at += 1 / mix(7, 16, at / WARNING), i++) {
-    const near = at / WARNING;
-    place(out, foot(random, STEPS[i % 4] * mix(0.67, 1, near), 2), at, mix(0.8, 0.9, near), (i % 2 ? 0.4 : -0.4) - 0.5 * (1 - near));
-  }
-  return out;
-}
-
-/** Cartoon feet scramble for grip, then they're gone and only the wind is left. */
-function rush(random) {
-  const off = 0.45, out = pair(1.3);
-  for (let at = 0, i = 0; at < off; i++) {
-    const s = at / off;
-    place(out, foot(random, STEPS[i % 4] * (1 + 0.45 * s)), at, 0.55 + 0.45 * s, i % 2 ? 0.4 : -0.4);
-    at += 1 / mix(15, 31, s);
-  }
-  const gust = 0.72, low = new Filter(), high = new Filter(), air = pink(random), reed = turning();
-  const wind = make(gust, t => {
-    const s = t / gust, near = Math.sin(Math.PI * s ** 0.55) ** 1.5, x = air() * 1.4 + random.noise() * 0.5;
-    const f = 480 * 2 ** (2.5 * Math.sin(Math.PI * s ** 0.6));
-    return (low.step(x, f, 1.8).band * 1.6 + high.step(x, f * 2.7, 2.6).band * 1.1 + 0.1 * Math.sin(reed(f))) * near;
-  });
-  blend(out, swing(wind, t => mix(-1, 1, rise(t, gust * 0.9))), off - 0.07, 1.5);
-  return out;
-}
-
-// --- Heat haze: a rattlesnake ---
-
-/** Its tail. `melt` goes from 0, as fast as a snake can, to 1, almost stopped. */
-function rattle(random, long, melt, level) {
-  const first = 72, last = 4, out = pair(long);
-  for (const [hz, pan, gain, part] of [[4300, -0.75, 1, 1], [5300, 0.75, 0.9, 1.11], [6600, 0, 0.7, 0.93]]) {
-    const one = new Filter(), two = new Filter(), swell = shake(random, 5);
-    let phase = random();
-    const rings = make(long, t => {
-      const much = melt(t), rate = first * part * (last / first) ** much;
-      phase += rate / RATE;
-      const knock = fall(phase % 1 / rate, 0.0024 * (1 + 2.5 * much)), f = hz * 2 ** (-0.2 * much), x = random.noise();
-      return (one.step(x, f, 9).band * 2.4 + two.step(x, f * 1.19, 12).band * 1.7) * knock * (1 + 0.25 * swell()) * level(t);
-    });
-    place(out, rings, 0, gain, pan);
-  }
-  return out;
-}
-
-/** It rattles, and rattles again, sooner each time. */
-function slowComing(random) {
-  const bursts = closer(8, 0.78);
-  return rattle(random, WARNING, () => 0, t => {
-    const [at, gap, near] = bursts.findLast(burst => burst[0] <= t);
-    return mix(0.8, 1, near) * rise(t - at, 0.004) * rise(at + gap * 0.8 - t, 0.006);
-  });
-}
-
-/** It gives its warning, and the heat melts it into slow motion. */
-const slow = random => rattle(random, 1.25, t => rise(t - 0.34, 0.86) ** 0.6, t => rise(t, 0.06) * rise(1.25 - t, 0.06));
-
 // --- The canyon turns ---
 // Everyone hangs in the air until it's done, so these come in two halves: the turn, then the rock locking.
 
@@ -325,8 +255,6 @@ export default [
   clip("omen_float", floatComing, { dull }), clip("world_float", float, { dull }), clip("end_float", rewind("world_float_1", float, [1.5, 2.8]), { dull }),
   clip("omen_heavy", heavyComing, { dull }), clip("world_heavy", heavy, { dull }), clip("end_heavy", rewind("world_heavy_1", heavy, [1.2, 2]), { dull }),
   clip("omen_flip", flipComing, { dull }), clip("world_flip", flip, { dull }), clip("end_flip", rewind("world_flip_1", flip, [1.2, 1.8]), { dull }),
-  clip("omen_rush", rushComing, { dull }), clip("world_rush", rush), clip("end_rush", rewind("world_rush_1", rush, [1.3, 1.9]), { dull }),
-  clip("omen_slow", slowComing), clip("world_slow", slow), clip("end_slow", rewind("world_slow_1", slow, [2, 0.9]), { dull }),
   clip("omen_swing", swingComing, { dull }), clip("world_swing", swingRound, { dull }), clip("turned_swing", swingShut, { dull }),
   clip("omen_roll", rollComing, { dull }), clip("world_roll", rollRound, { dull }), clip("turned_roll", rollHome, { dull }),
 ];
