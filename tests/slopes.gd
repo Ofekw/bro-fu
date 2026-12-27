@@ -311,8 +311,7 @@ func _check_slide() -> void:
 # It drops away under them, they come down on it, and it lifts them all off before it stands again.
 func _check_fall() -> void:
 	for key: int in 4:
-		var rules := Rules.new()
-		rules.swords = true
+		var rules := _rules()
 		rules.wide = key % 2 == 0
 		_open(key, 4, rules)
 		var arena := _game.arena
@@ -386,9 +385,8 @@ func _think(brains: Array[Cpu]) -> void:
 # Computers fight whole rounds there. Nobody gets under the ground or stays in one place.
 func _check_matches() -> void:
 	for key: int in 6:
-		var rules := Rules.new()
-		rules.swords = true
-		rules.tilt = true
+		var rules := _rules()
+		rules.tilt = Rules.Tilt.ALWAYS
 		rules.wide = key % 2 == 0
 		_open(key, 4, rules)
 		var brains := _brains(key)
@@ -412,10 +410,8 @@ func _check_matches() -> void:
 
 # Two people at these places, as seen from the middle of a map of our own. The round is on and nothing else happens.
 func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Callable(), lies := true) -> void:
-	var rules := Rules.new()
-	rules.swords = true
+	var rules := _rules()
 	rules.disarms = false
-	rules.worlds = 0
 	_open(57, 2, rules)
 	var arena := Stage.clear(_game.arena)
 	for rock: Rect2 in rocks:
@@ -437,6 +433,15 @@ func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Calla
 		body.find_footing()
 		_game.fighters[id] = body
 		_game.swords.append(body.sword)
+
+
+# A sword fight in which the canyon does nothing by itself.
+func _rules() -> Rules:
+	var rules := Rules.new()
+	rules.swords = true
+	rules.restless = false
+	rules.tilt = Rules.Tilt.NEVER
+	return rules
 
 
 func _open(key: int, people: int, rules: Rules) -> void:

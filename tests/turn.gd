@@ -20,6 +20,7 @@ const Series = preload("res://game/series.gd")
 const STEP := 1.0 / 60
 const SWING := Rules.World.SWING
 const ROLL := Rules.World.ROLL
+const TILT := Rules.World.TILT
 const NORMAL := Rules.World.NORMAL
 # In ticks: how long a turn takes, how soon after a map opens somebody can take its first prize, and how long people
 # wait at the least before a map starts.
@@ -53,6 +54,8 @@ func _initialize() -> void:
 	_check_along()
 	_check_switched_off()
 	_check_cut_short()
+	_check_plans()
+	_check_falls()
 	_check_cpus(NORMAL)
 	quit(int(_failed))
 
@@ -686,6 +689,8 @@ func _heard(game: Series, until: float) -> Array:
 	while game.arena == here and game.elapsed < until and game.phase != Series.Phase.DONE:
 		now[0] = game.elapsed
 		now[1] = here._sides.keys()
+		if here.relief and here.relief.done:
+			now[1].append(TILT)
 		_tick(game)
 	game.event.disconnect(listen)
 	return told
@@ -850,11 +855,97 @@ func _check_cut_short() -> void:
 		_fail("Warned of %d as the round ended, then %s, and the next map turns in %.2f s" % [said, told, due])
 
 
+# In a sword fight it falls onto its back on one of the first two maps, and lies there from the start on one of the next
+# two, and so on. Guns and jobs never have that, and the setting can rule it out or have nothing else.
+func _check_plans() -> void:
+	var stand := Series.Plan.STAND
+	var fall := Series.Plan.FALL
+	var lie := Series.Plan.LIE
+	var firsts := {}
+	for key: int in 12:
+		var game := _match(key, _tilting(), 2)
+		var plans: Array[int] = [game._plan]
+		while plans.size() < 8:
+			game._plan = stand # It has done what it had to do here
+			plans.append(game._next_plan())
+		for start: int in [0, 4]:
+			var early := plans.slice(start, start + 2)
+			var late := plans.slice(start + 2, start + 4)
+			if early.count(fall) != 1 or late.count(lie) != 1 or early.count(stand) + late.count(stand) != 2:
+				_fail("Match %d: over eight maps the canyon does %s" % [key, plans])
+		firsts[plans.find(fall)] = true
+	if firsts.size() != 2:
+		_fail("The canyon always falls over on the same map of a match")
+	for case: Array in [[Rules.Tilt.NEVER, true, Series.Mode.LAST, stand], [Rules.Tilt.SOMETIMES, false, Series.Mode.LAST, stand],
+			[Rules.Tilt.SOMETIMES, true, Series.Mode.DESK, stand], [Rules.Tilt.ALWAYS, true, Series.Mode.LAST, lie]]:
+		for key: int in 4:
+			var rules := _tilting()
+			rules.tilt = case[0]
+			rules.swords = case[1]
+			var game := _match(key, rules, 3, case[2])
+			if game._plan != case[3] or game.arena.lies != (case[3] == lie):
+				_fail("With tilt %d, swords %s and mode %d the first map is a %d" % [case[0], case[1], case[2], game._plan])
+
+
+# It warns of a fall a few seconds in, or right after the first one goes down, once it knows how high everything will be.
+# Before the walls come it stands again. If the round is over sooner, it falls on the next map.
+func _check_falls() -> void:
+	var out := 0.5
+	var seen := 0
+	for key: int in 24:
+		var game := _match(key, _tilting(key % 4 < 2), 4)
+		if game._plan != Series.Plan.FALL:
+			continue
+		seen += 1
+		var window := Arena.FIRST_FALL
+		if seen % 2:
+			_ticks(game, roundi(out / STEP))
+			game.fighters[3].hp = 0
+			window = Vector2.ONE * (out + Arena.AFTERSHOCK)
+		var told := _heard(game, Series.WARNING)
+		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
+		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT], [&"omen", -1, NORMAL], [&"world", -1, NORMAL], [&"turned", -1, NORMAL]]:
+			_fail("Seed %d: it should fall over and get up again, but %s" % [key, told])
+			continue
+		if game._plan != Series.Plan.STAND:
+			_fail("Seed %d: it has fallen over, and is still going to" % key)
+		if told[0][0] < window.x - 2 * STEP or told[0][0] > window.y + 2 * STEP or not told[0][5]:
+			_fail("Seed %d: warned of the fall after %.2f s, not %s, with the heights done: %s" % [key, told[0][0], window, told[0][5]])
+		if absf(told[1][0] - told[0][0] - Series.HEADS_UP) > 2 * STEP:
+			_fail("Seed %d: it falls %.2f s after the warning" % [key, told[1][0] - told[0][0]])
+	if seen < 6:
+		_fail("Only %d of 24 matches begin with a map it falls over on" % seen)
+	for warned: bool in [false, true]:
+		var key := 0
+		var game := _match(key, _tilting(), 2)
+		while game._plan != Series.Plan.FALL:
+			key += 1
+			game = _match(key, _tilting(), 2)
+		if warned:
+			game.arena._stir_in = 0.0
+		_ticks(game, 30)
+		var said := game.coming
+		game.fighters[1].hp = 0
+		var told := _heard(game, INF)
+		if (said == TILT) != warned or told or game.map != 2 or game._plan != Series.Plan.FALL or game.arena._stir != TILT or game.coming:
+			_fail("Warned of %d as the round ended, then %s, and on map %d the plan is %d" % [said, told, game.map, game._plan])
+
+
+# A sword fight in which the canyon falls over now and then, as it comes.
+func _tilting(wide := false) -> Rules:
+	var rules := _rules(wide)
+	rules.swords = true
+	rules.restless = true
+	rules.tilt = Rules.Tilt.SOMETIMES
+	return rules
+
+
 # With an effect, that's the only one there is, and the first prize brings it.
 func _rules(wide: bool, effect := NORMAL) -> Rules:
 	var rules := Rules.new()
 	rules.wide = wide
 	rules.restless = false
+	rules.tilt = Rules.Tilt.NEVER
 	if effect:
 		rules.worlds = 1 << (effect - 1)
 		rules.first = Rules.First.WORLD

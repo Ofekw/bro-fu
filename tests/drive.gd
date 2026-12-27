@@ -949,7 +949,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		if target >= 0:
 			report.target = target + 1
 		if kind in [&"world", &"omen"]:
-			report.world = Main.Rules.WORLD_NAMES[data]
+			report.world = Main.Rules.world_name(data)
 		if kind == &"point":
 			report.score = _scores()
 		if kind == &"rescue":

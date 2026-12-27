@@ -576,6 +576,7 @@ func _pair(apart: float) -> void:
 	rules.swords = true
 	rules.disarms = _disarms
 	rules.worlds = 0
+	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0
 	_game = Series.new(inputs, 57, Series.Mode.LAST, rules)
 	var stage := Stage.room(_game.arena)

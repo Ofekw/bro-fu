@@ -539,6 +539,7 @@ func _match(key: int, people: int) -> void:
 	rules.swords = true
 	rules.disarms = _disarms
 	rules.worlds = 0
+	rules.tilt = Rules.Tilt.NEVER
 	rules.solo = true
 	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
 	_said.clear()
