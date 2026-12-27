@@ -34,6 +34,9 @@ const FASTEST := 1.3
 const RANGE := 0.55
 # How far one that skips over the ground gets each time, as a share of the time before.
 const SKIP := 0.65
+# A sword never comes to rest over a pit, nor this close to it. It slides on to the edge, and no slower than this.
+const LIP := 6.0
+const SLIDE := 300.0
 # Feet this close to the ground are on it.
 const TOUCH := 2.0
 ## How much of getting up has passed when everyone has lifted off.
@@ -47,6 +50,18 @@ const ABREAST := 96.0
 const OVERHEAD := 160.0
 const UNDERFOOT := 56.0
 const BESIDE := 44.0
+## Feet no further than this below the edge of a pit get over it in their stride. Below that they're in it.
+const STEP := 14.0
+## Seconds on one knee at the bottom of a pit, once they can do anything at all. Only then they get out again.
+const FOOTING := 0.35
+# The deeper down, the closer to the middle they are. At the bottom it's this much at most, or the edge would hide them.
+const BED := 16.0
+# How fast a throw that takes somebody over a pit wears off there. They stop in the air and drop, for so long at least.
+const HOLD := 9000.0
+const CAUGHT := 0.3
+# How far past its edge a jump out of a pit goes up, and how fast a dash takes them up its side.
+const OVER := 10.0
+const CLIMB := 1400.0
 
 
 ## One tick of somebody's running, hopping and dashing. Whatever runs out has been counted down already.
@@ -61,6 +76,8 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 		return Fighter.Move.NONE
 	var motion := Fighter.Move.NONE
 	var steer := Vector2.ZERO if floored else seat.lean()
+	var relief := body.stage.relief
+	var pit := relief.pit_at(body.center())
 	if (dodge or body._queued_dash > 0.0) and body.recharge <= 0.0 and not floored and not body.undead:
 		_stop(body)
 		body.lunge = 0.0
@@ -83,6 +100,8 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 		# Level over a hollow, and up whatever rises in the way.
 		body.rising = 0.0
 		body.ground = null
+		if pit:
+			body.height = maxf(body.height, minf(body.height + CLIMB * dt, relief.at(body.center())))
 		carry(body, body.velocity * dt)
 		stand(body)
 		return motion
@@ -94,13 +113,19 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	if body.lunge > 0.0:
 		body.velocity = body.swing * Fighter.LUNGE_SPEED
 	else:
+		# Whoever is on the way up out of a pit doesn't have to say where to.
+		if pit and not steer and not floored and body.rising > 0.0:
+			steer = body.heading
 		_pace(body, dt, steer)
-		if body._queued_jump > 0.0 and not floored and (body.ground or body._ledge_grace > 0.0):
+		var down := body.ground and sunk(body)
+		if not floored and ((down and steer) or (body._queued_jump > 0.0 and (body.ground or body._ledge_grace > 0.0))):
 			body._queued_jump = 0.0
 			body._ledge_grace = 0.0
 			body.ground = null
-			body.rising = HOP
+			body.rising = _way_up(body, pit) if down else HOP
 			motion = Fighter.Move.JUMP
+	if pit:
+		_catch(body, dt)
 	carry(body, (body.velocity + Vector2(body._shove, 0) + body._cast_step) * dt)
 	if body.ground:
 		return motion
@@ -136,6 +161,22 @@ static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
 			body.velocity = body.dash_way * glide
 
 
+# A pit catches whoever is thrown over it, wherever they'd have come down.
+static func _catch(body: Fighter, dt: float) -> void:
+	if (body.reel > 0.0 or body.daze > 0.0) and not body.ground:
+		body.daze = maxf(body.daze, CAUGHT if body._cast_step else 0.0)
+	body._cast_step = body._cast_step.move_toward(Vector2.ZERO, HOLD * dt)
+	body._shove = move_toward(body._shove, 0.0, HOLD * dt)
+
+
+# Off the floor of a pit the way they're heading. Returns how fast they have to go up to get out on that side.
+static func _way_up(body: Fighter, pit: Relief.Pit) -> float:
+	var relief := body.stage.relief
+	body.velocity = body.heading * Fighter.SPEED
+	var edge := maxf(relief.at(body.center()), relief.at(pit.at + body.heading * (pit.radius + GIRTH)))
+	return sqrt(2.0 * Fighter.GRAVITY * (edge + OVER - body.height))
+
+
 static func _stop(body: Fighter) -> void:
 	body.velocity = Vector2.ZERO
 	body._shove = 0.0
@@ -158,16 +199,31 @@ static func _dash_to(body: Fighter, way: Vector2) -> void:
 	body.velocity = way * (Fighter.DASH_SPEED if body.stage.rules.flow else 756.0)
 
 
-## Move them over the ground by this much. Their feet follow it, and in the air they only stay above it.
+## Move them over the ground by this much. Their feet follow it, and in the air they only stay above it. At the edge of a
+## pit it ends, and whoever is down in one doesn't get past its sides.
 static func carry(body: Fighter, travel: Vector2) -> void:
+	var relief := body.stage.relief
+	var pit := relief.pit_at(body.center())
 	body.center_on(body.center() + travel)
-	var under := body.stage.relief.at(body.center())
+	if pit and sunk(body):
+		var spot := body.center()
+		var off := relief.off(pit, spot)
+		var share := (relief.at(spot) - body.height - STEP) / (Relief.DEEP - STEP)
+		body.center_on(spot - off + off.limit_length(lerpf(pit.radius, BED, clampf(share, 0.0, 1.0))))
+	var under := relief.under(body.center())
+	if body.ground and under < body.height - STEP:
+		body.ground = null
 	if body.ground:
 		body.height = under
 		body._ledge_grace = 0.095
 		body._perch.pos = body.pos
 	else:
 		body.height = maxf(body.height, under)
+
+
+## Whether they're down in a pit. From there nobody gets at anyone, and whoever is up at its edge gets at them.
+static func sunk(body: Fighter) -> bool:
+	return body.height < body.stage.relief.at(body.center()) - STEP
 
 
 ## Whether a sword in the air is too high for them.
@@ -177,7 +233,7 @@ static func overhead(sword: Sword, body: Fighter) -> bool:
 
 ## Put their feet on the ground once they've come down to it.
 static func stand(body: Fighter) -> void:
-	var under := body.stage.relief.at(body.center())
+	var under := body.stage.relief.under(body.center())
 	if body.height > under + (0.0 if body.rising > 0.0 else TOUCH):
 		body.ground = null
 		return
@@ -187,6 +243,8 @@ static func stand(body: Fighter) -> void:
 	body._ledge_grace = 0.095
 	body._perch.pos = body.pos
 	body.ground = body._perch
+	if sunk(body):
+		body.knee = maxf(body.daze, body.reel) + FOOTING
 
 
 ## The canyon falls over or gets up, so they let go of the ground. When it falls it drops away under them.
@@ -224,7 +282,7 @@ static func scatter(bodies: Array[Fighter]) -> Array[Vector2]:
 					to[j] -= push
 		for i: int in bodies.size():
 			if bodies[i].hp > 0:
-				to[i] += into_sight(stage, to[i])
+				to[i] = stage.relief.beside(to[i] + into_sight(stage, to[i]), GIRTH)
 		if to == before:
 			break
 	var ways: Array[Vector2] = []
@@ -268,9 +326,11 @@ static func lift(body: Fighter, share: float) -> void:
 	body.height = minf(under + DROP, maxf(body.height, under) + DROP * share / LIFT_OFF)
 
 
-## Which way somebody is as it looks on the screen. That's how swords fly, so it's how to aim as well.
+## Which way somebody is as it looks on the screen. That's how swords fly, so it's how to aim as well. They go straight over
+## a pit, and still hit whoever is in it.
 static func towards(body: Fighter, rival: Fighter) -> Vector2:
-	return body.stage.delta(body.center(), rival.center()) - Vector2(0, Relief.RISE * (rival.height - body.height))
+	var high := maxf(rival.height, body.stage.relief.at(rival.center())) - body.height
+	return body.stage.delta(body.center(), rival.center()) - Vector2(0, Relief.RISE * high)
 
 
 ## Whether a sword would get to somebody if they threw it from here, or a cliff would stop it.
@@ -301,12 +361,12 @@ static func face(body: Fighter, travel: Vector2) -> Vector2:
 ## Whether they've come down on the head of somebody who stands here.
 static func tramples(body: Fighter, at: Vector2) -> bool:
 	return body.stage.delta(body.center(), at).length() <= TREAD \
-		and absf(body.height - body.stage.relief.at(at) - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
+		and absf(body.height - body.stage.relief.under(at) - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
 
 
 static func perch(body: Fighter, at: Vector2) -> void:
 	body.center_on(at)
-	body.height = body.stage.relief.at(at) + 2.0 * Fighter.HALF_HEIGHT
+	body.height = body.stage.relief.under(at) + 2.0 * Fighter.HALF_HEIGHT
 	body.rising = 0.0
 	body.ground = null
 
@@ -346,6 +406,14 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	sword.pos = _along(stage, sword.pos, travel)
 	if sinks and sword.over <= 0.0:
 		sword.over = 0.0
+		var pit := stage.relief.pit_at(sword.pos, LIP)
+		if pit:
+			# It slides on over the pit until it's past the edge.
+			var off := stage.relief.off(pit, sword.pos)
+			sword.rising = 0.0
+			if sword.velocity.length() < SLIDE:
+				sword.velocity = (off.normalized() if off else Vector2.DOWN) * SLIDE
+			return Vector2.INF
 		# The way out of the ground is up, and that's none of the ways on the map.
 		sword.normal = Vector2.ZERO
 		return sword.point()

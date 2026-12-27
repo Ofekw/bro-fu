@@ -138,9 +138,15 @@ func under(point: Vector2) -> float:
 ## The pit at a place, or within this much of its edge, or null.
 func pit_at(point: Vector2, room := 0.0) -> Pit:
 	for pit: Pit in pits:
-		if _off(pit, point).length() < pit.radius + room:
+		if off(pit, point).length() < pit.radius + room:
 			return pit
 	return null
+
+
+## Which way and how far a place is from the middle of a pit, whichever way round the map is shorter.
+func off(pit: Pit, point: Vector2) -> Vector2:
+	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
+	return (point - pit.at + size * 0.5).posmodv(size) - size * 0.5
 
 
 ## The nearest place to this one that's at least so far from the edge of a pit.
@@ -148,8 +154,8 @@ func beside(point: Vector2, room := 0.0) -> Vector2:
 	var pit := pit_at(point, room)
 	if not pit:
 		return point
-	var off := _off(pit, point)
-	return point - off + (off.normalized() if off else Vector2.DOWN) * (pit.radius + room + 1.0)
+	var way := off(pit, point)
+	return point - way + (way.normalized() if way else Vector2.DOWN) * (pit.radius + room + 1.0)
 
 
 ## A blast has torn the ground open here. Returns the pit that leaves, or null if there's no room for one.
@@ -246,11 +252,6 @@ func _go_in() -> void:
 		within = further
 
 
-# Which way and how far a place is from the middle of a pit, whichever way round the map is shorter.
-func _off(pit: Pit, point: Vector2) -> Vector2:
-	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
-	return (point - pit.at + size * 0.5).posmodv(size) - size * 0.5
-
 
 # How deep a pit goes. It's cut out of whatever is round it, so none on high ground is a shaft down to the lowest.
 func _plumb(pit: Pit) -> void:
@@ -313,7 +314,7 @@ func _sink_near(point: Vector2) -> void:
 # Whether there's no rock within this much of a place, and no pit whose middle is within that much.
 func _has_room(point: Vector2, foot: float, apart: float) -> bool:
 	for pit: Pit in pits:
-		if _off(pit, point).length() < apart:
+		if off(pit, point).length() < apart:
 			return false
 	var spot := (point - ground.origin) / Ground.CELL
 	for i: int in 25:
@@ -361,8 +362,8 @@ func _is_open(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 func _is_dug(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 	var side := float(_BLOCK * Ground.CELL)
 	for pit: Pit in pits:
-		var off := _off(pit, ground.origin + (Vector2(middle) + Vector2.ONE * 0.5) * side) / side
-		if (off.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + 24.0) / side)).length() < 1.0:
+		var way := off(pit, ground.origin + (Vector2(middle) + Vector2.ONE * 0.5) * side) / side
+		if (way.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + 24.0) / side)).length() < 1.0:
 			return true
 	return false
 
