@@ -101,7 +101,7 @@ function giant(random) {
   return out;
 }
 
-const LANDS = 0.075 / 0.55; // Sword.LANDS at Perks.GIANT_PACE
+const LANDS = 0.045 / 0.55; // Sword.LANDS at Perks.GIANT_PACE
 
 /** Something that size doesn't swish. It needs a run-up. */
 function heft(random, i) {
