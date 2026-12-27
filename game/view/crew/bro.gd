@@ -214,8 +214,8 @@ func _bare_leg(kit: Facet, bone: int, skin: Array, burly := 1.0) -> void:
 
 
 # A fist: four fingers one above the other, the first one and the thumb towards +X.
-func _grasp(kit: Facet, bone: int, skin: Array, size := 1.0) -> void:
-	kit.paint(skin)
+func _grasp(kit: Facet, bone: int, skin: Array, size := 1.0, light := 0.0) -> void:
+	kit.paint(skin, light)
 	var big := Vector3.ONE * size
 	kit.on(bone, Vector3(-0.002, 0.012, 0) * size, Vector3.ZERO, big)
 	kit.box(Vector3(0.050, 0.040, 0.040), Vector2(1.15, 1.1))

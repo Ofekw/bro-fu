@@ -10,6 +10,7 @@ const INKS: Array[Color] = [Color("4dfaa2"), Color("ff2f58"), Color("2290ff"), C
 
 const LIST := [
 	{name = "The Chosen Bro", body = preload("res://game/view/crew/bros/chosen.gd"), hilt = Hilts.LACQUER},
+	{name = "Officer Brotocol", body = preload("res://game/view/crew/bros/brotocol.gd"), hilt = Hilts.PATROL},
 ]
 # Who the players are as long as nobody chooses. -1 is a fighter from the game with guns, until there are enough bros.
-const SEATS: Array[int] = [0, -1, -1, -1]
+const SEATS: Array[int] = [0, 0, 1, 1]
