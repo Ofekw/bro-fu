@@ -6,6 +6,7 @@ const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
@@ -1099,7 +1100,12 @@ func tick(dt: float) -> void:
 				var seat := controls.seats[body.id]
 				if series.picks(body.id) and seat.source == Controls.CPU:
 					_brains[body.id].flick(dt, series, body, seat)
+		# The mouse points at what shows on the screen, and before the canyon turns that leans.
+		var pointed := controls.pointer
+		controls.pointer = Lean.under(pointed)
+		controls.click = Lean.under(controls.click)
 		series.step(dt)
+		controls.pointer = pointed
 		if held and not series.holds() and series.freeze > 0.0001:
 			# The slash that everything stood still for has killed them. Everybody has to see that before it moves on.
 			frozen = false

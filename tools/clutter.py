@@ -76,7 +76,7 @@ WEIGHT = collections.defaultdict(lambda: 1.0, {
 CHANGES = {
     "rock": "a piece of rock cracked loose, shook or came down",
     "turn": "the whole canyon turned round or tipped over",
-    "rule": "a new rule began for everyone, such as low gravity (its name hangs in the canyon in big letters)",
+    "rule": "a new rule began for everyone, such as low gravity",
     "glass": "a glass bridge broke",
 }
 EVENTS = {"loose": "rock", "fall": "rock", "crash": "rock", "turned": "turn", "glass": "glass"}

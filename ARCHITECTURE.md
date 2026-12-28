@@ -99,6 +99,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `lamps.gd`: the light that live fists and boots, fresh holes, blocked blows and knockouts throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
 - `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, and sparks and dust. All of it is coloured, and none of it is white-hot.
 - `overlay.gd`: what is still drawn flat, such as rubble, the ropes at the end and the rings where people will come down. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
+- `lean.gd`: how the picture leans in the second before the canyon turns. The camera goes round the middle of the picture for it, and whatever is drawn flat over the fight asks `Lean.spot()` where it has to be. The other way round, `Lean.under()` turns the mouse's place on the screen into one on a level picture.
 - `air.gd`: what everything that hangs in the air before the rock has in common: bars and shapes a little nearer than the fight, over the very pixels where they are in the fight. `beacons.gd`, `verdict.gd`, `ui/herald.gd` and the next two are built on it.
 - `traces.gd`: splinters, where two fists or blades meet and where boots hit the floor.
 - `prize.gd`: the prize on its rope, the bird that brings it and the heart that comes down for whoever catches it.

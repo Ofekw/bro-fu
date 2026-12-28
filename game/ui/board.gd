@@ -595,7 +595,7 @@ func _share() -> float:
 
 
 # One that stays until the round is over has nothing to count down, so its ring goes as soon as it has hit. In the sword game that's
-# all of them, so there the big word is enough.
+# all of them, so there the arrow is enough.
 func _world_shown() -> Rules.World:
 	if series.rules.swords:
 		return Rules.World.NORMAL

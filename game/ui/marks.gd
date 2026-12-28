@@ -14,6 +14,7 @@ const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Marker = preload("res://game/ui/marker.gd")
 const Objective = preload("res://game/objective.gd")
@@ -698,7 +699,7 @@ static func _sprout(body: Fighter) -> float:
 
 # Where a point in the arena is on screen.
 func pin(point: Vector2) -> Vector2:
-	return arena.on_screen(point)
+	return Lean.spot(arena.on_screen(point))
 
 
 # The middle of them, or of their head if that's all there is, or of whoever is about to stand where a hand comes up.

@@ -1,6 +1,6 @@
 extends Node2D
 ## The HUD over a 3D match: marks pinned to the fight, the score, which also does the talking, and right under that
-## the choice of the next gun. The biggest news hangs in the world itself.
+## the choice of the next gun. The most important signs hang in the world itself.
 
 const Arena = preload("res://game/arena.gd")
 const Board = preload("res://game/ui/board.gd")
@@ -13,7 +13,7 @@ var series: Series
 var marks := Marks.new()
 var board := Board.new()
 var choice := Choice.new()
-# The big words, once there's a world for them.
+# The signs in there, once there's a world for them.
 var herald: Herald
 var _flat: Herald.Overlay
 var _camera: Camera3D
@@ -28,7 +28,6 @@ func _init() -> void:
 
 func enter(world: Node3D, flat: Herald.Overlay, camera: Camera3D) -> void:
 	herald = Herald.new()
-	herald.slot = marks.slot
 	herald.tag = marks.tag
 	herald.skulls = marks.skulls
 	world.add_child(herald)
@@ -85,7 +84,6 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	choice.covering = marks.anyone_in(choice.area().grow(14.0 if choice.covering else 5.0))
 	choice.tick(dt, series, board, marks.busy)
 	if herald:
-		herald.panel = marks.panel
 		herald.tick(dt, _camera.position)
 	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
 	move_child(marks, int(board.focus == 0.0))

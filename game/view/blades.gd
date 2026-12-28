@@ -8,6 +8,7 @@ const Blade = preload("res://game/view/blade.gd")
 const Card = preload("res://game/view/card.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
 const Series = preload("res://game/series.gd")
@@ -169,7 +170,7 @@ func _draw() -> void:
 		draw_arc(middle, size, 0, TAU, 48, Color(1, 1, 1, fade), (0.8 + 5.0 * fade) * zoom, true)
 	for spark: Vector3 in _sparks:
 		var at := Vector2(spark.x, spark.y)
-		var place := _show(stage, at, stage.relief.under(at) + Slopes.HAND) if stage.tilt > 0.0 else stage.on_screen(at)
+		var place := _show(stage, at, stage.relief.under(at) + Slopes.HAND if stage.tilt > 0.0 else 0.0)
 		draw_circle(place, (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
 	for ring: Vector4 in _rings:
 		# Hollow and small, because nobody is hurt.
@@ -179,12 +180,12 @@ func _draw() -> void:
 
 # Where this place on the map shows. A canyon on its back lifts whatever is this many pixels above its lowest ground.
 func _show(stage: Arena, at: Vector2, height: float) -> Vector2:
-	return stage.on_screen(at) + stage.rise * height * stage.leant
+	return Lean.spot(stage.on_screen(at) + stage.rise * height * stage.leant)
 
 
 # The same for something on the ground there. A pit doesn't count: a blast stays where it was when it tears one open.
 func _put(stage: Arena, at: Vector2) -> Vector2:
-	return _show(stage, at, stage.relief.at(at)) if stage.tilt > 0.0 else stage.on_screen(at)
+	return _show(stage, at, stage.relief.at(at) if stage.tilt > 0.0 else 0.0)
 
 
 # A prize is the sign for what it does to your sword, on a dark plate that sways a little. One for the canyon is a card.
@@ -258,7 +259,7 @@ func _show_way(stage: Arena, body: Fighter) -> void:
 	var tint := (GOLDEN if body.sword.golden else _color(body.id)).lerp(Color.WHITE, 0.25)
 	for i: int in range(DOT_FIRST, way.size()):
 		var at := Vector2(way[i].x, way[i].y)
-		var spot := _show(stage, at, stage.relief.at(at) + way[i].z) if stage.lies else stage.on_screen(at)
+		var spot := _show(stage, at, stage.relief.at(at) + way[i].z if stage.lies else 0.0)
 		var size := lerpf(DOTS.x, DOTS.y, float(i) / steps) * zoom
 		draw_circle(spot, size + DOT_EDGE * zoom, Look.INK, true, -1.0, true)
 		draw_circle(spot, size, tint, true, -1.0, true)

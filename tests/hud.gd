@@ -80,10 +80,8 @@ func _run() -> void:
 		_announcer(seats)
 	_match_point()
 	_comes_in_front()
-	_big_words()
+	_turn_signs()
 	_brought_along()
-	_falls_over()
-	_gets_up()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -722,70 +720,90 @@ func _comes_in_front() -> void:
 			_fail("P2 should only stand in front of P4 while they come in (%s)" % comes)
 
 
-# Whichever way the big letters go once the world has changed, they stay between the rock and everyone who fights. They fit under the
-# score, and they're gone before turning rock gets to them. With motion off, nothing of them moves.
-func _big_words() -> void:
-	const WORDS: Dictionary[int, String] = {
-		Rules.World.FLOAT: "LOW GRAVITY", Rules.World.HEAVY: "HIGH GRAVITY", Rules.World.FLIP: "FLIP", Rules.World.SWING: "SWING",
-		Rules.World.ROLL: "ROLL", Rules.World.TILT: "TILT",
-	}
+# Before the canyon turns, there's an arrow with the number of whoever did it, and only the arrow if nobody did. It hangs between the
+# rock and everyone who fights, moves the way it points and is gone before turning rock gets to it. With motion off it stays where it
+# is. All of its pieces have been cut before it comes, so nothing ever stops for it.
+func _turn_signs() -> void:
 	const STEP := 1.0 / 60
 	_open_air()
 	var bout := game.series
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var eye: Vector3 = game.stage.camera.position
-	var from := Vector2(640, 500)
+	for i: int in 240:
+		herald.tick(STEP, eye)
+	var cut := herald._shapes.size()
+	var arrows := {}
 	for still: bool in [false, true]:
 		game.stage.overlay.still = still
-		for effect: int in WORDS:
-			bout.coming = effect as Rules.World
-			bout.coming_in = Series.HEADS_UP
-			herald.hear(&"omen", 1, from, effect)
-			var says := herald.word
-			var box := Rect2()
-			var reach := Vector2(INF, -INF)
-			var spots: Array[Transform3D] = []
-			var moved := false
-			var ticks := 0
-			while herald.word and ticks < 180:
-				if ticks == 60:
-					bout.coming = Rules.World.NORMAL
-					herald.hear(&"world", 1, from, effect)
-				bout.coming_in = maxf(0.0, bout.coming_in - STEP)
-				herald.tick(STEP, eye)
-				if not ticks:
-					box = herald.box()
-				ticks += 1
-				var now: Array[Transform3D] = []
-				for part: MultiMeshInstance3D in herald._parts:
-					for i: int in part.multimesh.visible_instance_count:
-						var spot := part.multimesh.get_instance_transform(i)
-						var room := spot * part.multimesh.mesh.get_aabb()
-						reach = Vector2(minf(reach.x, room.position.z), maxf(reach.y, room.end.z))
-						now.append(spot)
-				moved = moved or (spots and now and now != spots)
-				spots = now
-			var after := ticks - 60
-			var most := 26 if still else 15
-			if says != WORDS[effect] or after < 1 or after > most:
-				_fail("%s should stay until the world has changed and %d ticks at most after that, not %d (\"%s\")" \
-					% [WORDS[effect], most, after, says])
-			if reach.x < 0.3 or reach.y > 0.8:
-				_fail("%s should hang between the rock and the fighters the whole time, not from %.2f to %.2f" % [says, reach.x, reach.y])
-			if not box.has_area() or box.intersects(marks.SCORE) or not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(box):
-				_fail("%s should fit under the score: %s" % [says, box])
-			if moved == still:
-				_fail("%s should %s" % [says, "stay where it is with motion off" if still else "move"])
-	herald.clear()
-	herald.hear(&"omen", -1, Vector2.ZERO, Rules.World.TILT)
-	if herald.word != "TILT":
-		_fail("What nobody brought should be named as well, not \"%s\"" % herald.word)
+		for kind: Rules.World in [Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+			for way: int in [-1, 1]:
+				# A canyon that lies on its back only gets up.
+				var back := kind == Rules.World.TILT and way < 0
+				var who := 1 if way > 0 else -1
+				bout.arena.way = way
+				bout.arena.world = kind if back else Rules.World.NORMAL
+				bout.arena.world_left = Series.HEADS_UP
+				bout.coming = Rules.World.NORMAL if back else kind
+				bout.coming_in = Series.HEADS_UP
+				herald.hear(&"omen", who, Vector2(640, 500), bout.coming)
+				var says := herald.arrow
+				arrows[says] = true
+				var reach := Vector2(INF, -INF)
+				var spots: Array[Vector2] = []
+				var turns: Array[float] = []
+				var ticks := 0
+				while herald.arrow and ticks < 180:
+					if ticks == 60:
+						herald.hear(&"world", who, Vector2.ZERO, bout.coming)
+					bout.arena.world_left = maxf(0.0, bout.arena.world_left - STEP)
+					bout.coming_in = maxf(0.0, bout.coming_in - STEP)
+					herald.tick(STEP, eye)
+					ticks += 1
+					var many := 0
+					for part: MultiMeshInstance3D in herald._parts:
+						many += part.multimesh.visible_instance_count
+						for i: int in part.multimesh.visible_instance_count:
+							var room := part.multimesh.get_instance_transform(i) * part.multimesh.mesh.get_aabb()
+							reach = Vector2(minf(reach.x, room.position.z), maxf(reach.y, room.end.z))
+					if many != (2 if who >= 0 else 1) and herald.arrow:
+						_fail("Before a turn there should be the arrow and P2's number, or only the arrow, not %d pieces" % many)
+						return
+					if ticks in [20, 58]:
+						var form := herald._shapes[says].multimesh.get_instance_transform(0)
+						spots.append(Vector2(form.origin.x, -form.origin.y))
+						turns.append(form.basis.x.angle_to(Vector3.RIGHT))
+				var after := ticks - 60
+				if after < 1 or after > (26 if still else 13):
+					_fail("The arrow for a turn should go right after that has begun, not after %d ticks" % after)
+				if reach.x < 0.3 or reach.y > 0.8:
+					_fail("The arrow should hang between the rock and the fighters the whole time, not from %.2f to %.2f" % [reach.x, reach.y])
+				var moved := spots[1] - spots[0]
+				var goes := Vector2(way, 0) if kind == Rules.World.SWING else Vector2(0, -way) if kind == Rules.World.TILT else Vector2.ZERO
+				if still:
+					if moved.length() > 0.001 or turns[0] != turns[1]:
+						_fail("With motion off, the arrow should stay as it is, not move by %s" % moved)
+				elif (turns[1] > turns[0] - 0.3) if kind == Rules.World.ROLL else (moved.normalized().dot(goes) < 0.95):
+					_fail("The arrow should move the way it points (%s, %d): %s, %s" % [Rules.world_name(kind), way, moved, turns])
+	if arrows.size() != 6:
+		_fail("Every way the canyon can turn should have an arrow of its own: %s" % [arrows.keys()])
+	if herald._shapes.size() != cut:
+		_fail("Every arrow should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
+	# A round that ends in the middle of the warning: the arrow goes, and the picture swings back instead of jumping.
+	bout.coming = Rules.World.SWING
+	bout.coming_in = 0.1
+	herald.hear(&"omen", -1, Vector2.ZERO, Rules.World.SWING)
+	game.stage.tick(STEP)
+	var leant := _leaning(Rules.World.SWING, bout.arena.way)
 	bout.phase = Series.Phase.RESULT
+	var most := 0.0
 	for i: int in 26:
 		herald.tick(STEP, eye)
-	if herald.word:
-		_fail("Once a round is decided, the big letters should go")
+		game.stage.tick(STEP)
+		var now := _leaning(Rules.World.SWING, bout.arena.way)
+		most = maxf(most, leant - now)
+		leant = now
+	if herald.arrow or leant > 0.001 or most > 1.0:
+		_fail("Once a round is decided, the arrow should go and the picture should swing back: %.1f degrees left, %.1f in one tick" % [leant, most])
 
 
 # Before a duel goes on, everything the two of them carry stands in a row beside their number with its name, on the screen and clear of
@@ -830,118 +848,7 @@ func _brought_along() -> void:
 			_fail("Once the fight is on, nothing of that should be left")
 
 
-# TILT falls onto its back like the canyon is about to. It gets flatter, its top edge gets narrower, because that goes away from the
-# viewer, and more and more of the side it stands on comes into view. It has no sign. By the time it comes, all of its letters have
-# been cut. With motion off, it only leans.
-func _falls_over() -> void:
-	_open_air()
-	var bout := game.series
-	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	for i: int in 240:
-		herald.tick(1.0 / 60, game.stage.camera.position)
-	var cut := herald._shapes.size()
-	bout.coming = Rules.World.TILT
-	for still: bool in [false, true]:
-		game.stage.overlay.still = still
-		bout.coming_in = Series.HEADS_UP
-		herald.clear()
-		herald.hear(&"omen", -1, Vector2.ZERO, Rules.World.TILT)
-		for i: int in 20:
-			herald.tick(1.0 / 60, game.stage.camera.position)
-		# How tall its face is, how far its top edge and its foot go to either side, and how much shows below its foot.
-		var talls: Array[float] = []
-		var tops: Array[float] = []
-		var feet: Array[float] = []
-		var sides: Array[float] = []
-		for left: float in [1.0, 0.75, 0.5, 0.25, 0.0]:
-			bout.coming_in = Series.HEADS_UP * left
-			herald.tick(1.0 / 60, game.stage.camera.position)
-			var face := PackedVector2Array()
-			var lowest := 0.0
-			var many := 0
-			for part: MultiMeshInstance3D in herald._parts:
-				var shape := part.multimesh
-				many += shape.visible_instance_count
-				for k: int in shape.visible_instance_count:
-					var form := part.global_transform * shape.get_instance_transform(k)
-					for corner: Vector3 in shape.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-						var spot := game.stage.camera.unproject_position(form * corner)
-						lowest = maxf(lowest, spot.y)
-						# A letter's face is its nearest part.
-						if corner.z > shape.mesh.get_aabb().end.z - 0.001:
-							face.append(spot)
-			if many != 4:
-				_fail("TILT should be four letters and nothing else, not %d pieces" % many)
-				return
-			var top := INF
-			var foot := -INF
-			for spot: Vector2 in face:
-				top = minf(top, spot.y)
-				foot = maxf(foot, spot.y)
-			var wide := Vector2.ZERO
-			for spot: Vector2 in face:
-				if spot.y < top + 1.5:
-					wide.x = maxf(wide.x, absf(spot.x - herald._place.x))
-				if spot.y > foot - 1.5:
-					wide.y = maxf(wide.y, absf(spot.x - herald._place.x))
-			talls.append(snappedf(foot - top, 0.1))
-			tops.append(snappedf(wide.x, 0.1))
-			feet.append(snappedf(wide.y, 0.1))
-			sides.append(snappedf(lowest - foot, 0.1))
-		if still:
-			if talls[0] != talls[-1] or tops[0] != tops[-1] or sides[0] != sides[-1]:
-				_fail("With motion off, TILT should only lean: %s, %s, %s" % [talls, tops, sides])
-		else:
-			for i: int in range(1, talls.size()):
-				if talls[i] > talls[i - 1] or tops[i] > tops[i - 1]:
-					_fail("TILT should fall all the time, away from the viewer: %s, %s" % [talls, tops])
-			if talls[2] - talls[4] < (talls[0] - talls[2]) * 2.0 or talls[0] - talls[4] < 25.0:
-				_fail("TILT should fall slowly at first and then faster and faster, like the rock: %s" % [talls])
-			if sides[-1] < sides[0] + 5.0:
-				_fail("More and more of the side TILT stands on should come into view: %s" % [sides])
-			if absf(feet[0] - feet[-1]) > 2.0:
-				_fail("TILT should fall over its foot, so that stays as wide as it is: %s" % [feet])
-		if tops[-1] > feet[-1] * 0.97:
-			_fail("The top edge of TILT should be further away than its foot (%.1f and %.1f)" % [tops[-1], feet[-1]])
-	if herald._shapes.size() != cut:
-		_fail("Every letter of TILT should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
-
-
-# When the canyon is about to stand again it says TILT UP, next to the stone of whoever did it. That gets up from its back like the
-# canyon will, and with motion off it stands from the start. All of its letters have been cut by then as well.
-func _gets_up() -> void:
-	_open_air()
-	var bout := game.series
-	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	for i: int in 240:
-		herald.tick(1.0 / 60, game.stage.camera.position)
-	var cut := herald._shapes.size()
-	bout.arena.world = Rules.World.TILT
-	for still: bool in [false, true]:
-		game.stage.overlay.still = still
-		bout.arena.world_left = Series.HEADS_UP
-		herald.clear()
-		herald.hear(&"omen", 1, bout.fighters[1].center(), Rules.World.NORMAL)
-		for i: int in 40:
-			herald.tick(1.0 / 60, game.stage.camera.position)
-		var pieces := herald._cuts.map(func(piece: Herald.Cut) -> String: return piece.what)
-		if herald.word != "TILT UP" or pieces != [herald._stone_of(1), "T", "I", "L", "T", "U", "P"]:
-			_fail("It should say TILT UP next to the stone of P2, not \"%s\" %s" % [herald.word, pieces])
-			break
-		var talls: Array[float] = []
-		for left: float in [1.0, 0.75, 0.5, 0.25, 0.0]:
-			bout.arena.world_left = Series.HEADS_UP * left
-			herald.tick(1.0 / 60, game.stage.camera.position)
-			talls.append(snappedf(herald._boxes()[1].size.y, 0.1))
-		for i: int in range(1, talls.size()):
-			if (talls[i] != talls[0]) if still else (talls[i] <= talls[i - 1]):
-				_fail("TILT UP should %s: %s" % ["stand all the time with motion off" if still else "keep getting up", talls])
-				break
-	if herald._shapes.size() != cut:
-		_fail("Every letter of TILT UP should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
-
-
-# The part of the screen the big words take up right now.
+# The part of the screen these signs take up right now.
 func _taken(herald: Main.Ui.MatchHud.Herald) -> Rect2:
 	var from := Vector2.INF
 	var to := -Vector2.INF
@@ -1003,7 +910,7 @@ func _beside_their_number() -> void:
 				_fail("What P2 has picked up should be gone after about a second and not after %d ticks" % ticks)
 
 
-# The word about the map comes up at the bottom edge, where people rarely are, in the middle below the crowd. If somebody runs in
+# The arrow for a turn comes up at the bottom edge, where people rarely are, in the middle below the crowd. If somebody runs in
 # front of it, it makes way and then stays there. With motion off, it does that at once.
 func _makes_way() -> void:
 	_open_air()
@@ -1024,19 +931,18 @@ func _makes_way() -> void:
 			var stands: Array[Rect2] = []
 			for i: int in 40:
 				if i == 20:
-					runs.pos = under * Vector2(560, 700)
+					runs.pos = under * Vector2(herald._place.x, 700)
 				bout.coming_in -= 1.0 / 60
 				herald.tick(1.0 / 60, game.stage.camera.position)
 				if i in [0, 18, 20, 32, 39]:
 					stands.append(_taken(herald))
 				if i == 18 and absf(herald._place.x - 640.0) > 1.0:
-					_fail("With everyone in the middle, %s should be there too, not at %s (%s)" % [herald.word, herald._place, herald._others()])
-			var says := herald.word
+					_fail("With everyone in the middle, the arrow for %s should be there too, not at %s (%s)" % [Rules.world_name(kind), herald._place, herald._others()])
+			var says := "The arrow for " + Rules.world_name(kind)
 			var figure: Rect2 = game.hud._match.marks._figure(runs)
 			var comes: Rect2 = stands.pop_front()
 			if absf(comes.size.x - stands[0].size.x) > 40.0 or (comes.position.y < stands[0].position.y + 60.0) != still:
 				_fail("%s should %s: %s, then %s" % [says, "be there at once" if still else "come from below in its full size", comes, stands[0]])
-			# The sign is the tallest part of it, and it gets a little taller while it turns.
 			if stands[0].position.y < 525.0 or stands[0].end.y > 720.0:
 				_fail("With nobody there, %s should be at the bottom edge: %s" % [says, stands[0]])
 			if stands[2].intersects(figure) or stands[3].intersects(figure):
@@ -1048,9 +954,10 @@ func _makes_way() -> void:
 				_fail("Once it has made way, %s should stay there: %s and %s" % [says, stands[2], stands[3]])
 
 
-# SWING turns like a door and ROLL tips over, the way the rock is about to, there and back. An arrow is at the end the rock goes
-# to, and the lights run there. And that has to be the way the rock then goes. All of it is at the bottom edge, out of the fight, and
-# the score stays where it is until the rock turns.
+# The arrow points where the rock then goes, there and back, and it's at the end it points to. Until then the picture leans that way,
+# together with everything that's drawn flat over it, and once the rock has turned it's level again. Whoever plays with the mouse still
+# aims right at what they point at. The sky goes over with the canyon and never jumps. The arrow is at the bottom edge, out of the
+# fight, and the score stays where it is.
 func _which_way() -> void:
 	_fresh_3d()
 	game.rules.tilt = Rules.Tilt.NEVER
@@ -1058,7 +965,8 @@ func _which_way() -> void:
 	game.next_seed = 108
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
-	for id: int in 4:
+	_key(KEY_F)
+	for id: int in range(1, 4):
 		_pad(id, JOY_BUTTON_A)
 	_play()
 	_ticks(90)
@@ -1071,69 +979,77 @@ func _which_way() -> void:
 		arena._stir = kind
 		arena._stir_in = 0.0
 		for back: bool in [false, true]:
-			var trip := Herald.words_for(kind, back)
+			var trip := "The arrow for %s%s" % [Rules.world_name(kind), " back" if back else ""]
 			if back:
-				# Only somebody who takes a prize turns it back. Their number is at the front of the word.
+				# Only somebody who takes a prize turns it back.
 				bout.turn_over(bout.fighters[0], kind)
 			for i: int in 30:
-				if herald.word:
+				if herald.arrow:
 					break
 				_ticks(1)
 			_ticks(20)
 			var way := herald._way
-			if herald.word != trip or absi(way) != 1:
-				_fail("%s should be on its way with an arrow that says where to, not \"%s\" (%d)" % [trip, herald.word, way])
+			if herald.arrow != Herald.Icon.world(kind, way) or absi(way) != 1:
+				_fail("%s should be on its way, not \"%s\" (%d)" % [trip, herald.arrow, way])
 				break
-			if herald.box().end.y < 650.0 or board.away:
+			if herald.box().end.y < 640.0 or board.away:
 				_fail("%s should be at the bottom edge, and the score where it was: %s" % [trip, herald.box()])
-			var sign: Herald.Cut = herald._cuts[-1 if way > 0 else int(back)]
-			var letters := herald._cuts.filter(func(cut: Herald.Cut) -> bool: return cut.letter)
-			if sign.what != Herald.Icon.world(kind, way):
-				_fail("The arrow should be at the end of %s it points to (%d)" % [trip, way])
-				break
-			if letters[0 if way > 0 else -1].lit < 0.0 or letters[-1 if way > 0 else 0].lit >= 0.0:
-				_fail("The letters of %s should light up the way it goes (%d)" % [trip, way])
-			var spots: Array[Transform3D] = []
-			for i: int in 2:
-				_ticks(10 if not i else 15)
-				spots.append(herald._shapes[sign.what].multimesh.get_instance_transform(0))
-			# The letters at the two ends of the word. The end that turns away from the viewer gets narrow, and the one that tips over
-			# gets lower.
-			var ends: Array[Transform3D] = []
-			for letter: String in [trip[0], trip[-1]]:
-				var shape := herald._shapes[letter].multimesh
-				ends.append(shape.get_instance_transform(shape.visible_instance_count - 1))
-			if way < 0:
-				ends.reverse()
-			var wide := ends.map(func(form: Transform3D) -> float: return form.basis.x.length() / form.basis.y.length())
-			if (wide[1] > wide[0] * 0.8) if kind == Rules.World.SWING else (ends[1].origin.y > ends[0].origin.y - 0.15):
-				_fail("%s should move like the rock will (%d, %s, %s)" % [trip, way, wide, ends])
-			if spots[1].basis.y.length() < ends[1].basis.y.length() * 1.3:
-				_fail("The arrow beside %s should be a good deal taller than the letters, so that nobody has to look for it" % trip)
-			if kind == Rules.World.SWING and spots[1].basis.x.length() < spots[0].basis.x.length() * 0.98:
-				_fail("The arrow beside %s should stay as big as it is while the word turns away" % trip)
-			var tips := spots[0].basis.x.angle_to(spots[1].basis.x) * signf(spots[0].basis.x.cross(spots[1].basis.x).z)
-			if kind == Rules.World.ROLL and tips * way > -0.3:
-				_fail("The arrow beside %s should go round like the rock will (%d, %.2f)" % [trip, way, tips])
+			var pieces := herald._boxes()
+			if pieces.size() != 1 + int(back) or signf(pieces[-1].get_center().x - pieces[0].get_center().x) != (way if back else 0):
+				_fail("%s should have the number of whoever did it at its other end (%d): %s" % [trip, way, pieces])
 			var low := 0.0
-			for i: int in 30:
+			var leans := 0.0
+			for i: int in 60:
 				if arena.turn:
 					break
 				low = maxf(low, _taken(herald).end.y)
+				leans = maxf(leans, _leaning(kind, way))
+				for body: Main.Fighter in bout.fighters:
+					# What's flat over a fighter has to go with him.
+					var drawn := game.stage.camera.unproject_position(game.stage.place(arena.nearest(body.center())))
+					if drawn.distance_to(game.hud._match.marks.pin(body.center())) > 1.0:
+						_fail("While the picture leans, P%d is at %s and his number thinks %s" % [body.id + 1, drawn, game.hud._match.marks.pin(body.center())])
+						return
+				if _sky_off() > 0.1:
+					_fail("While the picture leans, the sky is %.1f degrees off" % _sky_off())
+					return
+				var rival := bout.fighters[1].center()
+				game.controls.pointer = game.hud._match.marks.pin(rival)
 				_ticks(1)
-			# Right before the rock turns, the end that swings or tips towards the viewer may dip below the edge a little.
+				var way_there := arena.on_screen(rival) - arena.on_screen(bout.fighters[0].center())
+				if not arena.turn and bout.fighters[0].aim.dot(way_there.normalized()) < 0.999:
+					_fail("While the picture leans by %.1f degrees, P1 should aim at P2 under the mouse (%s), not %s" \
+						% [_leaning(kind, way), way_there.normalized(), bout.fighters[0].aim])
+					return
 			if low > 735.0:
 				_fail("%s should be on the screen until the rock turns, not %.1f px below it" % [trip, low - 720.0])
+			if leans < 4.0:
+				_fail("Before %s goes that way (%d), the picture should lean there, not %.1f degrees" % [trip, way, leans])
 			if not arena.turn or arena.turn.way != way:
-				_fail("After %s, the rock should turn the way the arrow says (%d)" % [trip, way])
+				_fail("After %s, the rock should turn the way it says (%d)" % [trip, way])
 				break
+			var off := 0.0
 			for i: int in 90:
 				if not arena.turn:
 					break
 				_ticks(1)
+				off = maxf(off, _sky_off())
+			if off > 0.1:
+				_fail("While the rock turns, the sky is up to %.1f degrees off" % off)
 			_ticks(12)
-			if herald.word or board.away:
-				_fail("Once the rock has turned, %s should be gone and the score back" % trip)
+			if herald.arrow or board.away or game.stage.Lean.turn != Basis.IDENTITY:
+				_fail("Once the rock has turned, %s should be gone, the score back and the picture level" % trip)
+
+
+# How many degrees the sky is off from the canyon in front of it.
+func _sky_off() -> float:
+	return absf(rad_to_deg(angle_difference(game.stage.sky.global_rotation.z, game.stage.world.tilt)))
+
+
+# How many degrees the picture leans the way the rock is about to turn.
+func _leaning(kind: Rules.World, way: int) -> float:
+	var turned: Vector3 = game.stage.Lean.turn.get_euler()
+	return rad_to_deg(turned.y if kind == Rules.World.SWING else -turned.z) * way
 
 
 # A Swing shows both sides of the map while it turns and only the one in play before and after, there and back. The far side

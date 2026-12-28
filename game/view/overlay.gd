@@ -200,7 +200,7 @@ func _draw() -> void:
 	if not series:
 		return
 	_grid()
-	# The word in the air says which way the rock is about to turn, so everybody only needs their own place.
+	# The picture leans the way the rock is about to turn, so everybody only needs their own place.
 	_landing.paint(self, arena, spots, still)
 	debris.paint(self, arena, _shown)
 	# Across the edges of the map, the player on this side is in front of what shows of the others past the far one.

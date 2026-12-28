@@ -16,6 +16,7 @@ const Heat = preload("res://game/view/heat.gd")
 const Heavens = preload("res://game/view/heavens.gd")
 const Jolt = preload("res://game/view/jolt.gd")
 const Lamps = preload("res://game/view/lamps.gd")
+const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
@@ -33,6 +34,8 @@ const FAR := 1200.0
 # little above, and to either side with the action.
 const RAISE := 0.044
 const SWAY := Vector2(0.095, 0.022)
+# How much more of the map to have ready on every side while the picture leans, as a share of its width.
+const WIDER := 0.15
 # How far in front of the fight the flat picture hangs, which keeps it clear of the rock. Fighters
 # stand in front of both.
 const BEFORE := 0.45
@@ -77,6 +80,8 @@ var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
 var _lean := Vector2.ZERO
 var _climb := 0.0
+# Whether the picture leaned a tick ago.
+var _leans := false
 var _time := 0.0
 
 
@@ -179,6 +184,7 @@ func show_match(game: Series) -> void:
 	series = game
 	if series:
 		series.event.connect(_event)
+	Lean.tick(null, 0.0, true)
 	overlay.show_match(series)
 	lamps.show_match(series)
 	traces.show_match(overlay)
@@ -205,6 +211,7 @@ func tick(dt: float, quiet := false) -> void:
 		sky.tick(dt)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
+	Lean.tick(series, dt, quiet)
 	if quiet:
 		jolt.rest()
 	else:
@@ -243,9 +250,14 @@ func _lay_land(dt: float) -> void:
 	land.basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3(-world.whip.x, 0, 1)) * Basis(Vector3.BACK, world.tilt)
 	land.position = middle - land.basis * over
 	backdrop.swing(absf(sin(world.tilt)), over.x - backdrop.position.x)
-	sky.tip(world.tilt)
+	_tip_sky()
 	sky.whip(world.whip.x)
 	RenderingServer.global_shader_parameter_set(&"look_whip", world.whip.y)
+
+
+# The sky rides on the camera. If that tips over because the picture leans, the sky has to go the other way.
+func _tip_sky() -> void:
+	sky.tip(world.tilt + Lean.turn.get_euler().z)
 
 
 # The canyon falls onto its back, and the eye climbs over its lower edge to look down at it. So everything behind
@@ -316,7 +328,9 @@ func _leaning() -> Vector2:
 
 # The part of the map on screen, in pixels.
 func _seen() -> Rect2:
-	return series.arena.view.affine_inverse() * Rect2(Vector2.ZERO, SCREEN) if series else Rect2()
+	var seen := series.arena.view.affine_inverse() * Rect2(Vector2.ZERO, SCREEN) if series else Rect2()
+	# What leans away from us gets smaller, and more of it shows.
+	return seen if Lean.turn == Basis.IDENTITY else seen.grow(seen.size.x * WIDER)
 
 
 # Put the fight exactly where arena.view says, so aiming and the interface still line up.
@@ -328,7 +342,14 @@ func _aim() -> void:
 	var reach := SCREEN.y / (2.0 * UNIT * view.x.x * slope)
 	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
-	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach
+	# If the canyon leans, it's really the camera that goes round the middle of the picture, the other way.
+	var round_it := Lean.turn.inverse()
+	camera.transform = Transform3D(round_it, place(view.affine_inverse() * (SCREEN * 0.5)) + round_it * Vector3(eye.x, eye.y, 1) * reach)
+	Lean.look(Vector3(eye.x, eye.y, 1) * reach, UNIT * view.x.x)
+	if Lean.turn != Basis.IDENTITY or _leans:
+		_leans = Lean.turn != Basis.IDENTITY
+		_pane.material_override.set_shader_parameter(&"lean", Lean.undone())
+		_tip_sky()
 	# A jolt moves the fight on the screen and the canyon behind it less. The mouse still aims as if it hadn't.
 	camera.h_offset = -jolt.shift.x / (UNIT * view.x.x)
 	camera.v_offset = jolt.shift.y / (UNIT * view.x.x)
