@@ -103,16 +103,26 @@ function bite(random, { hz = 410, deep: heavy = 0.6, spit = 0.4 } = {}) {
 // --- What each of them says ---
 
 const FAST = 0.045; // How long the air in front of a blade takes to get sharp.
-const SNAP = 0.012; // A slash is this much quicker, so it's at its fastest when it gets to somebody. See Sword.LANDS.
+const SNAP = 0.008; // And in a slash. If it gets to somebody, the cut comes right after it and has to be the sharper of the two: Sword.LANDS.
 
-/** It snaps out of the hand the moment you ask for it, goes through the air, and rings as it stops. */
-const slash = (blade, { low, high, wind = 1.7, weight = 0.5, loud = 0.8, long = 0.5 }) => (random, i) => {
+/** A blade going past. It's there the moment you ask for it, sharpest after SNAP, and from then on it only falls. */
+function sweep(random, { low, high, after }) {
+  const near = new Filter(), again = new Filter(), edge = new Filter(), over = 0.24;
+  return make(over, t => {
+    const open = t < SNAP ? mix(0.62, 1, (t / SNAP) ** 1.4) : fall(t - SNAP, after), hz = low * (high / low) ** open, x = random.noise();
+    const band = again.step(near.step(x, hz, 1.6).band, hz, 1.6).band;
+    return (1.6 * band + 0.35 * edge.step(x, Math.min(15000, hz * 2.2), 1.2).band * open ** 2) * open ** 0.75 * rise(t, 0.0006) * rise(over - t, 0.05);
+  });
+}
+
+/** It snaps out of the hand, goes past, and rings as it stops. It weighs nothing: whatever is heavy has hit somebody, or it's
+ *  the third in a row. */
+const slash = (blade, { low, high, wind = 1, loud = 1, long = 0.5 }) => (random, i) => {
   const out = blank(0.42);
-  add(out, crack(random, { low: Math.max(900, high * 0.45), high: Math.max(5200, high * 1.5), tau: 0.0022, click: 0.6 }), 0, 0.8);
-  add(out, shape(blade(random, 0.05, { long: 0.12 }), t => fall(t, 0.012)), 0, 0.7);
-  add(out, air(random, { low: low * [1, 1.09, 0.93][i], high: high * [1, 0.93, 1.08][i], fast: FAST - SNAP }), 0, wind);
-  add(out, thump(0.14, { floor: 84, drop: 210, sag: 30, hold: 0.004, tau: 0.026, push: 2.8 }), 0.002, weight);
-  return add(out, blade(random, 0.36, { long }), FAST - SNAP - 0.014, loud);
+  add(out, filter(crack(random, { low: 1600, high: 8000, tau: 0.0024, click: 0 }), "high", 1200), 0, 1.5);
+  add(out, shape(blade(random, 0.06, { long: 0.12 }), t => fall(t, 0.012)), 0, 0.45);
+  add(out, sweep(random, { low: low * [1, 1.25, 0.8][i], high: high * [1, 1.12, 0.9][i], after: [0.055, 0.046, 0.066][i] }), 0, 3.4 * wind);
+  return add(out, shape(blade(random, 0.39, { long }), t => rise(t, 0.012) * rise(0.39 - t, 0.05)), SNAP - 0.004, 0.45 * loud);
 };
 
 /** In up to the handle, and it's still trembling. `shiver` is how many times a second. */
@@ -312,7 +322,7 @@ function third(random, i) {
 
 /** Four notes in one stroke, and every slash goes over them another way: up, down, and from the inside out. */
 const slash_gold = (random, i) => slash((random, seconds, how) => gold(random, seconds, { ...how, up: 2, order: [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]][i], gap: 0.03 }),
-  { low: 900, high: 5000, wind: 1.3, weight: 0.65, loud: 1.1, long: 0.8 })(random, i);
+  { low: 720, high: 4000, loud: 1.2, long: 0.8 })(random, i);
 
 /** Up the four notes, over and over. */
 const fly_gold = random => add(strokes(random, 11, n => tine(random, 0.3, FOUR[n % 4] * (n % 8 < 4 ? 1 : 2), 0.4)), past(random, 1500, 4200), 0, 0.2);
@@ -343,10 +353,10 @@ function take_gold(random) {
 const dull = true;
 
 export default [
-  ...takes("slash_deep", 3, slash(deep, { low: 420, high: 3000, weight: 0.8, loud: 0.95, long: 0.5 }), { dull }),
-  ...takes("slash_glass", 3, slash(glass, { low: 1900, high: 7600, wind: 0.9, weight: 0.3, loud: 1, long: 0.5 })),
-  ...takes("slash_steel", 3, slash(steel, { low: 700, high: 3900, wind: 1.9, weight: 0.6, loud: 0.8, long: 0.4 })),
-  ...takes("slash_hot", 3, slash(hot, { low: 700, high: 4000, weight: 0.6, loud: 0.95, long: 0.8 })),
+  ...takes("slash_deep", 3, slash(deep, { low: 265, high: 2560, loud: 1.1 }), { dull }),
+  ...takes("slash_glass", 3, slash(glass, { low: 1040, high: 6080, wind: 0.8, loud: 0.9 })),
+  ...takes("slash_steel", 3, slash(steel, { low: 480, high: 3840, long: 0.4 })),
+  ...takes("slash_hot", 3, slash(hot, { low: 415, high: 3520, loud: 1.2, long: 0.8 })),
   ...takes("draw", 4, draw, { dull }), ...takes("sling", 4, sling, { dull }), ...takes("whoosh", 2, whoosh, { dull }),
   ...takes("wind_deep", 1, wind(deep, 1), { dull }), ...takes("wind_glass", 1, wind(glass, 0.5), { dull }),
   ...takes("wind_steel", 1, wind(steel, 0.5), { dull }), ...takes("wind_hot", 1, wind(hot, 0.5), { dull }), ...takes("wind_gold", 1, wind_gold, { dull }),
