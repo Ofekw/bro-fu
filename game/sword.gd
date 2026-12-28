@@ -17,6 +17,9 @@ const REST := 0.3
 # is made up for, and how long the beam is out once there's nothing left. After that all of it is back.
 const REFILL := 0.5
 const OUT_TIME := 1.0
+# With rules.early, pressing Slash again costs as much as a slash into nothing if it's more than this long until the next one can
+# start, unless the slash before has hit something. However often they do that, it's only once for each slash.
+const GRACE := 0.1
 ## Somebody this close gets hit whichever way the slash goes, and so does any sword.
 const CLOSE := 16.0
 # How big a bite a slash takes out of the rock.
@@ -90,6 +93,9 @@ var beam: float:
 		return clampf(1.0 - float(spent) / (most - 1), 0.0, 1.0) if most > 1 else 1.0
 ## The battery is empty, so there's no beam until they can slash again.
 var dark := false
+## How long ago they've pressed so early that it costs them something. If that slash still hits anything, it doesn't.
+var jolt: float:
+	get: return INF if met or dug else _jolt
 ## Whether this slash has met anybody or another sword, and whether it has gone into rock. Neither costs anything.
 var met := false
 var dug := false
@@ -154,6 +160,9 @@ var _cut := 0
 var _fresh := false
 # How long they've held still since the last slash into nothing, or since one has been made up for.
 var _still := 0.0
+# Whether they've pressed too early since they last slashed. They get that charge back if the slash still hits something.
+var _early := false
+var _jolt := INF
 # The roof or lift it's stuck in, and where that was a tick ago.
 var _seat: Arena.Platform
 var _seat_at: Vector2
@@ -182,6 +191,7 @@ func go(next: State) -> void:
 
 func tick(dt: float) -> void:
 	age = older(dt) if state == State.SLASH else age + dt
+	_jolt += dt
 	rest = maxf(0.0, rest - dt)
 	away = 0.0 if in_hand() else away + dt
 	if state == State.SLASH:
@@ -200,6 +210,7 @@ func slash() -> void:
 	go(State.SLASH)
 	rest = REST
 	_cut = 0
+	_early = false
 	met = false
 	dug = false
 
@@ -221,9 +232,29 @@ func goes_on() -> float:
 
 ## A slash is over, or something has put an end to it.
 func finish() -> void:
-	if state == State.SLASH and not met and not dug:
-		_miss()
+	if state == State.SLASH:
+		if met or dug:
+			spent -= int(_early)
+		else:
+			_miss()
 	go(State.HAND)
+
+
+## Whether pressing Slash right now is so early that it costs something.
+func hasty() -> bool:
+	return stage and stage.rules.early and stage.rules.battery and not dark and not _early and not met and not dug and rest > GRACE
+
+
+## They've pressed Slash. If that was much too early, the beam gets thinner at once, or even goes out.
+func press() -> void:
+	if not hasty():
+		return
+	_jolt = 0.0
+	_early = true
+	if state == State.SLASH:
+		spent += 1
+	else:
+		_miss()
 
 
 ## The battery is full.

@@ -752,7 +752,7 @@ func _parse() -> bool:
 						# From when that was a choice. It's still in many a command.
 						continue
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save.
-					if setting not in [&"all_turns", &"flip", &"crawl"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"flip", &"crawl", &"early"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:

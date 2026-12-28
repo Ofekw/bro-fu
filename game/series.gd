@@ -1389,9 +1389,11 @@ func _parry(body: Fighter, sword: Sword) -> void:
 	event.emit(&"parry", body.id, sword.owner, sword.pos, sword.returns)
 
 
-# Says whose beam goes out, and whose is back.
+# Says whose beam goes out, whose is back, and whose sputters because they've pressed Slash too early.
 func _beams() -> void:
 	for body: Fighter in fighters:
+		if body.hp > 0 and body.sword.jolt == 0.0:
+			event.emit(&"sputter", body.id, -1, body.center(), 0)
 		var out := body.hp > 0 and body.sword.out > 0.0
 		if out == bool(_doused & 1 << body.id):
 			continue

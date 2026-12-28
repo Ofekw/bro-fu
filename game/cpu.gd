@@ -351,7 +351,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if blade and _sharp:
 		if armed:
 			seat.aim = stage.delta(body.center(), blade.pos).normalized()
-			seat.button(Controls.ATTACK, true)
+			seat.button(Controls.ATTACK, not body.sword.hasty())
 			_habits.tire()
 			return
 		_sharp = false

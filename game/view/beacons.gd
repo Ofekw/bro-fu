@@ -1,7 +1,8 @@
 ## The light of every sword, wide and soft enough to find from the corner of the eye. Whoever holds one stands in it, and that's how
 ## to tell from across the room who's where and who can cut: it's gone as long as the beam is out, or somebody else has knocked it
-## away. Then the sword lies in a pool of that light, along the blade, or it would look like a line through a ball. It breathes,
-## because nothing else in the canyon does. A tall shaft of light over it helped nobody, and a much smaller pool finds only half as many.
+## away, and it goes dark for a moment if they press Slash so early that it costs them something. A sword that's been knocked away
+## lies in a pool of that light, along the blade, or it would look like a line through a ball. It breathes, because nothing else in
+## the canyon does. A tall shaft of light over it helped nobody, and a much smaller pool finds only half as many.
 extends "res://game/view/air.gd"
 
 const Blades = preload("res://game/view/blades.gd")
@@ -78,14 +79,14 @@ func tick(dt: float, eye: Vector3) -> void:
 
 func _light_up(body: Fighter) -> void:
 	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), STANDS):
-		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), STANDS, at), Color(_inks[body.id], SOFT))
+		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), STANDS, at), Color(_inks[body.id], SOFT * Rays.dip(body.sword.jolt)))
 
 
 # Whoever has the golden sword stands in its light, because everybody is after them.
 func _gild(body: Fighter) -> void:
 	var size := GILDS * (1.0 if _flat.still else 1.0 + SWELL * 0.6 * sin(_clock * TAU / BREATH))
 	for at: Vector2 in _flat.spots(body.center() - Vector2(0, 8 * body.down) + Fall.shift(body), size):
-		_glows.put(Hang.at(Basis.IDENTITY, size, at), Color(GOLDEN, 1.0))
+		_glows.put(Hang.at(Basis.IDENTITY, size, at), Color(GOLDEN, Rays.dip(body.sword.jolt)))
 
 
 func _shine(sword: Sword, since: float) -> void:

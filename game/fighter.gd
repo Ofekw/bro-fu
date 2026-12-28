@@ -729,6 +729,8 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 	# A press that comes too early counts as soon as it can.
 	if dry:
 		_fist_buffer = maxf(_fist_buffer, minf(maxf(sword.rest, dash) + dt, 0.3))
+		if dash <= 0.0 and not busy:
+			sword.press()
 	if seat.pressed & Controls.THROW:
 		_throw_buffer = maxf(_throw_buffer, minf(maxf(dash, Sword.SLASH_TIME) + dt, 0.3))
 	if sword.state == Sword.State.SLASH:

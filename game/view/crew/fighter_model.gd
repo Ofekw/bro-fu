@@ -294,9 +294,12 @@ var _booped := false
 var _rising := 0.0
 # The light in his sword hand, the one in his other hand, and the way of his slash.
 var _lights: Array[Node3D] = []
-# How much of the beam has come out of the hilt, and how full its battery is.
+# How much of the beam has come out of the hilt, and how full its battery is. While it flickers, how much of it there is and how much
+# of its light falls on him.
 var _long := 1.0
 var _full := 1.0
+var _burns := 1.0
+var _falls := 1.0
 # What his power-ups have made of his sword: the list, what can be seen of it as one number, and whether he has one in either
 # hand right now.
 var _kit: Array = []
@@ -609,6 +612,8 @@ func pose(body: Fighter, dt: float) -> void:
 	# Once it's out it's gone at once, or it would look as if it could still cut somebody.
 	_long = 0.0 if body.sword.out > 0.0 else move_toward(_long, 1.0, dt / DOUSED)
 	_full = move_toward(_full, body.sword.beam, dt / DOUSED)
+	_burns = Rays.flicker(body.sword.jolt)
+	_falls = Rays.dip(body.sword.jolt)
 	_robbed += dt
 	_seized += dt
 	_spared += dt
@@ -1229,7 +1234,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 func _flag() -> void:
 	var lit := figure.armed > 0.5
 	var long := (1.0 - figure.doused) * _long
-	paint(&"beam_on", minf(1.0, long) * (DIMMED if _is_dull() else 1.0) if lit else 0.0)
+	paint(&"beam_on", minf(1.0, long) * (DIMMED if _is_dull() else 1.0) * _falls if lit else 0.0)
 	var more := Rays.STRETCHED
 	if _solid():
 		# Metal has nowhere to go. All of it gets smaller or bigger.
@@ -1267,6 +1272,7 @@ func _polish(held: Basis) -> void:
 		gleam.z = lerpf(Rays.GLINTS.x, Rays.GLINTS.y, _charge) + Rays.GLINTS.z * _flash
 	elif _is_dull():
 		gleam.z = 0.0
+	var burns := maxf(_burns, Rays.FAINT)
 	var glint := Transform3D(Basis.from_scale(Vector3.ONE * maxf(gleam.z, 0.001)), Vector3(gleam.x, -gleam.y, 0.03) * Rays.REACH)
 	var rays := Transform3D(Basis(Vector3.BACK, _shone * 0.7) * (Rays.HUSHED if _is_dull() else 1.0), _beam_end() * 0.5)
 	var slim := Transform3D(Basis.from_scale(Vector3(1, lerpf(Rays.THIN_GOLD, 1.0, _full), 1)), Vector3.ZERO)
@@ -1276,7 +1282,7 @@ func _polish(held: Basis) -> void:
 		(light.get_child(3) as MeshInstance3D).transform = turn * slim
 		var skin: ShaderMaterial = (light.get_child(3) as MeshInstance3D).material_override
 		skin.set_shader_parameter(&"blank", _flash)
-		skin.set_shader_parameter(&"lit", Rays.DULL_GOLD if _is_dull() else 1.0)
+		skin.set_shader_parameter(&"lit", (Rays.DULL_GOLD if _is_dull() else 1.0) * burns)
 		(light.get_child(4) as MeshInstance3D).transform = turn * glint
 		(light.get_child(5) as MeshInstance3D).transform = turn * rays
 
@@ -1325,10 +1331,11 @@ func _swoosh(dt: float) -> void:
 		_lights[2].transform = _inner.transform.affine_inverse()
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
-	var glows := Vector4(Rays.thick(_kit, _full), HOT if cuts else 0.0 if _is_dull() else 1.0, _charge, _flash)
+	var burns := maxf(_burns, Rays.FAINT) if cuts else _burns
+	var glows := Vector4(Rays.thick(_kit, _full) * burns, HOT if cuts else 0.0 if _is_dull() else 1.0, _charge, _flash)
 	if _solid():
 		# The pale light round whoever is king is always as big. The blade itself isn't.
-		glows.x = 1.0
+		glows.x = burns
 		glows.y = Rays.AURA[1] * (Rays.HUSHED if _is_dull() else 1.0)
 	if glows != _kindled:
 		_kindled = glows

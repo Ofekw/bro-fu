@@ -659,7 +659,7 @@ func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 			return _dashes(body, seat, _coming.orthogonal() * _round) or _dashes(body, seat, _coming.orthogonal() * -_round)
 		Answer.PARRY when _due < 0.1 and threat is Sword and body.sword.in_hand():
 			seat.aim = -_coming
-			seat.button(Controls.ATTACK, true)
+			seat.button(Controls.ATTACK, not body.sword.hasty())
 			_habits.tire()
 			return true
 	return false

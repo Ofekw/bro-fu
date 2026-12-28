@@ -100,6 +100,9 @@ const BARE := {&"spikes": false, &"charges": false, &"stones": false, &"fists": 
 @export var crawl := false
 ## How many slashes into nothing a sword's battery is good for before the beam goes out for a while, or 0 if it never does.
 @export var battery := 3
+## Whether pressing Slash again long before the next slash can start costs as much as a slash into nothing. Only the page's address asks
+## for that, and it's never saved.
+@export var early := false
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.

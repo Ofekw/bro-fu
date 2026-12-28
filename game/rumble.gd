@@ -23,8 +23,9 @@ const PULL := [[0.45, 0.2, 0.06], [0.1, 0.25, 0.12], [0.15, 0.35, 0.12], [0.2, 0
 # their head, they're squashed. Unless that was the end, they feel it again when they pop up.
 const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
 const LOSS := [[0.8, 0.9, 0.08], [0.0, 0.0, 0.04], [0.4, 0.6, 0.06], [0.0, 0.0, 0.04], [0.1, 0.4, 0.06]]
-# If only their beam goes out, that's two small ones. Having it back clicks the way the whole sword does.
+# If only their beam goes out, that's two small ones, and just one if it sputters. Having it back clicks the way the whole sword does.
 const OUT := [[0.3, 0.5, 0.05], [0.0, 0.0, 0.04], [0.1, 0.25, 0.05]]
+const SPUTTER := [[0.3, 0.5, 0.05]]
 const SQUASH := [[0.5, 0.4, 0.12]]
 const POP := [[0.1, 0.6, 0.08]]
 # Whoever springs out of a pit has only just come down in it. It goes still, so that the snap can be felt on its own.
@@ -47,6 +48,7 @@ const FELT := {
 	&"parry": [KNOCK, TAP],
 	&"disarm": [KNOCK, LOSS],
 	&"fetch": [CLICK, NOTHING],
+	&"sputter": [SPUTTER, NOTHING],
 	&"snuff": [OUT, NOTHING],
 	&"relight": [CLICK, NOTHING],
 	&"ping": [NOTHING, TAP],

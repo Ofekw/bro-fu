@@ -71,6 +71,7 @@ func _initialize() -> void:
 		_meet(which, problems)
 		_show_at_once(which, problems)
 		_go_out(which, problems)
+		_sputter(which, problems)
 		_burst(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
@@ -691,6 +692,46 @@ func _go_out(which: int, problems: PackedStringArray) -> void:
 		problems.append("%s has no light, but he holds it %.2f above his head like for a blow" % [name, highest])
 	if after > 0.08:
 		problems.append("%s has his light back, and he's still %.2f from how he waits" % [name, after])
+	model.free()
+
+
+# With ?early=1 his beam flickers when he presses Slash much too early, and it has to do so in the very next pictures. While it cuts it's
+# never so thin that nobody would believe it. Once it has hit somebody the press costs nothing, so it's steady again right then.
+func _sputter(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.early = true
+	var arena := Arena.new(110, 4, rules)
+	var model: Node3D = Model.build(1, which)
+	var body := Fighter.new(1, 0, arena.spawns[1], arena)
+	body.entry = 0.0
+	body.aim = Vector2.RIGHT
+	body.swing = Vector2.RIGHT
+	var colour: ShaderMaterial = (model._lights[0].get_child(1) as MeshInstance3D).material_override
+	for hits: bool in [false, true]:
+		body.sword.light()
+		_pass(model, body, 40)
+		body.sword.slash()
+		_pass(model, body, 1)
+		var whole: float = (colour.get_shader_parameter(&"wide") as Vector3).y
+		body.sword.press()
+		var thinnest := INF
+		var steady := INF
+		for tick: int in 7:
+			_pass(model, body, 1)
+			var share: float = (colour.get_shader_parameter(&"wide") as Vector3).y / whole
+			if hits and tick > 1:
+				steady = minf(steady, share)
+			else:
+				thinnest = minf(thinnest, share)
+			if hits and tick == 1:
+				body.sword.met = true
+			body.sword.tick(STEP)
+		body.sword.finish()
+		if thinnest > 0.5 or thinnest < 0.25:
+			problems.append("%s presses Slash much too early, and while his beam cuts there's never less than %.2f of it" % [name, thinnest])
+		if steady < 0.7:
+			problems.append("%s has pressed Slash too early, but his slash has hit somebody, and there's still only %.2f of his beam" % [name, steady])
 	model.free()
 
 

@@ -95,6 +95,7 @@ func _initialize() -> void:
 	_check_free_again()
 	_check_slash_help()
 	_check_battery()
+	_check_early()
 	_check_throw()
 	_check_draw()
 	_check_leap()
@@ -434,6 +435,84 @@ func _check_battery() -> void:
 	_release(0, Controls.THROW)
 	_ticks(1)
 	_expect("Throw, held until their beam is back", ["relight 0", "throw 0"])
+
+
+# With ?early=1 it costs as much as a slash into nothing to press Slash again long before the next slash can start, and it does so
+# at once, but only once for each slash. In the last tenth of a second before the next one a press is free. So it is during a dash,
+# while there's no beam, and after a slash that hits something, even if they press before it does.
+func _check_early() -> void:
+	for on: bool in [false, true]:
+		for after: int in [1, 8, 11, 13, 17]:
+			_pair(300)
+			_game.rules.early = on
+			var sword := _game.fighters[0].sword
+			_slash_at(0)
+			_ticks(after)
+			var had := sword.spent
+			_slash_at(0)
+			_ticks(1)
+			var costs := on and after < 12
+			if sword.spent - had != int(costs) or (sword.jolt == 0.0) != costs:
+				_fail("Slash again after %d ticks, with early %s, costs %d, and the last one was %.2f s ago" % [after, on, sword.spent - had, sword.jolt])
+
+	for what: String in ["nothing", "dirt", "a slash", "somebody"]:
+		_pair(50.0 if what in ["a slash", "somebody"] else 300.0)
+		_game.rules.early = true
+		var body := _game.fighters[0]
+		if what == "dirt":
+			var at := snappedf(body.pos.x, 8)
+			Stage.rock(_game.arena, Vector2(at + 24, Stage.FLOOR - 64), Vector2(at + 88, Stage.FLOOR), Arena.Ground.DIRT)
+		elif what == "a slash":
+			_slash_at(1)
+		var spent := 0
+		for press: int in 3:
+			_slash_at(0)
+			_ticks(1)
+			spent = maxi(spent, body.sword.spent)
+		for tick: int in 40:
+			if body.sword.state == Sword.State.SLASH:
+				_ticks(1)
+		if spent != 1 or body.sword.spent != (2 if what == "nothing" else 0):
+			_fail("Slash three times in a row at %s costs %d and then %d in all: %s" % [what, spent, body.sword.spent, _said])
+
+	# It can be the last one, and then the beam is out for just as long.
+	_pair(300)
+	_game.rules.early = true
+	var sword := _game.fighters[0].sword
+	_waste(1)
+	for press: int in 2:
+		_slash_at(0)
+		_ticks(10)
+	_expect("A press that uses up what's left of a battery", ["slash 0", "sputter 0", "snuff 0"])
+	var rest := sword.rest
+	_slash_at(0)
+	_ticks(1)
+	if absf(rest - Sword.OUT_TIME + 9 * STEP) > 0.001 or sword.rest >= rest or sword.jolt == 0.0:
+		_fail("Their beam is out for %.2f s after that, and for %.2f s once they've pressed again" % [rest, sword.rest])
+
+	_pair(300)
+	_game.rules.early = true
+	sword = _game.fighters[0].sword
+	_slash_at(0)
+	_ticks(3)
+	_press(0, Controls.DODGE)
+	_ticks(2)
+	_slash_at(0)
+	_ticks(1)
+	if sword.spent != 1 or sword.jolt < 1.0:
+		_fail("A slash into nothing, a dash and Slash again in the middle of it: that costs %d" % sword.spent)
+
+	# However fast they hammer, they get two slashes out of a battery for three, and all of them if it never goes out.
+	for most: int in [0, 3]:
+		_battery = most
+		_pair(300)
+		_game.rules.early = true
+		_hammer(35, 7)
+		var said: Array[String] = ["slash 0", "slash 0"]
+		if most:
+			said.assign(["slash 0", "sputter 0", "slash 0", "sputter 0", "snuff 0"])
+		_expect("Hammering for 35 ticks with a battery for %d" % most, said)
+	_battery = 3
 
 
 # It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
@@ -2506,7 +2585,7 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 	match kind:
 		&"slash":
 			_said.append("slash %d" % actor)
-		&"throw", &"recall", &"snuff", &"relight":
+		&"throw", &"recall", &"snuff", &"relight", &"sputter":
 			_said.append("%s %d" % [kind, actor])
 		&"fetch":
 			_said.append("fetch %d%s" % [actor, " home" if value == 2 else ""])

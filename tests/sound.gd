@@ -192,6 +192,7 @@ func _run() -> void:
 	_misses()
 	_winds()
 	_beams()
+	_sputters()
 	_walls()
 	await _mends()
 	_calls()
@@ -1148,6 +1149,20 @@ func _beams() -> void:
 		if human and (out[0] not in felt or back[0] not in felt):
 			_fail("%s feels something on %s" % [who, felt])
 		ears.free()
+
+
+# With ?early=1, whoever presses Slash again much too early hears a flint and feels it, once for each press. In time, it's silent.
+func _sputters() -> void:
+	var duel := Duel.new(root, 600)
+	duel.game.rules.early = true
+	var felt := duel.pads()[0]
+	for wait: int in [7, 7, 7, 4]:
+		duel.press(0, Controls.ATTACK)
+		duel.run(wait)
+	var struck: Array = duel.ears.when(&"flint")
+	if struck != [8, 22] or not struck.all(func(tick: int) -> bool: return felt.get(tick, 0.0) == Rumble.SPUTTER[0][0]):
+		_fail("Hammering strikes a flint on %s and can be felt on %s" % [struck, felt])
+	duel.ears.free()
 
 
 # Whoever misses hardly makes a noise, whatever they do it with and even if it scratches the rock. What they hit can be heard.

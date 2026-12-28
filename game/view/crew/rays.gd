@@ -66,6 +66,14 @@ const THIN := 0.5
 const FULL := 1.4
 const FULL_GIANT := 1.15
 const THIN_GOLD := 0.5
+# Pressing Slash much too early makes a light flicker, like a neon tube with a loose contact: how much of it there is in every step of
+# that, and how many seconds a step takes. There's always this much of one that cuts, or it would look as if it didn't. What it lights
+# up only gets dark once, down to so much of that light, and is back between these two moments. A big light that flickers hurts.
+const FLICKER: Array[float] = [0.1, 1.0, 0.0, 0.8, 0.2, 1.0]
+const BLINK := 1.0 / 30
+const FAINT := 0.4
+const DIMS := 0.1
+const RETURNS := Vector2(0.06, 0.22)
 # What the golden sword is: a beam like everybody's, solid gold, a beam that makes its holder king, or both. Whoever is king has a
 # crown on their number and rays round the blade. It's both, and the others are only still there for the address. What a slash with
 # solid gold leaves in the air.
@@ -229,6 +237,17 @@ static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: flo
 # How many times what LAYERS say a light is thick with this much left of its battery, 0 to 1.
 static func thick(kit: Array, left: float) -> float:
 	return lerpf(THIN, FULL_GIANT if Blade.Perk.GIANT in kit else FULL, left)
+
+
+# How much of a light there is so long after somebody has pressed too early.
+static func flicker(since: float) -> float:
+	var step := int(minf(since / BLINK + 0.01, FLICKER.size()))
+	return FLICKER[step] if step < FLICKER.size() else 1.0
+
+
+# And how much of what falls on everything round it.
+static func dip(since: float) -> float:
+	return lerpf(DIMS, 1.0, smoothstep(RETURNS.x, RETURNS.y, since))
 
 
 # Makes a light "by" times as thick as LAYERS say, and its glow "hot" times as wide as it usually is, or turns that off if it's 0,

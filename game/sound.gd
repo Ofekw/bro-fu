@@ -51,7 +51,8 @@ const MIX := {
 	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up.
 	&"slash": [&"sword", -20.0, 0.008],
-	# Once slashing into nothing has emptied its battery, every press only strikes a flint until the beam lights up again.
+	# Once slashing into nothing has emptied its battery, every press only strikes a flint until the beam lights up again. So does one
+	# that's so early that it costs something.
 	&"snuff": [&"sword", -14.0, 0.0],
 	&"flint": [&"sword", -23.0, 0.05],
 	&"relight": [&"sword", -18.0, 0.0],
@@ -781,6 +782,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var sword := _fighter(actor).sword
 			if sword.state == Sword.State.HAND:
 				_soon(_blade(kind, sword), at, 0.0, _size(actor))
+		&"sputter": _soon(&"flint", at, 0.0, _size(actor))
 		&"draw": _soon(kind, at)
 		&"throw":
 			var sword := _fighter(actor).sword
