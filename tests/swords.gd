@@ -191,6 +191,28 @@ func _check_slash() -> void:
 	_ticks(12)
 	_expect("A slash at someone who slashes the other way", ["slash 0", "slash 1", "ko 0>1 slash"])
 
+	# It stops a sword only where it goes itself.
+	for off: float in [-1.35, -1.1, 1.1, 1.35]:
+		_pair(50)
+		_game.controls.seats[1].assign(Controls.WASD)
+		_slash_at(0)
+		_slash_beside(1, off)
+		_ticks(12)
+		_expect("A slash at someone who slashes %.2f beside it" % off,
+			["slash 0", "slash 1", "clash 0>1" if absf(off) < 1.2 else "ko 0>1 slash"])
+		var stopped := 0
+		for late: int in 28:
+			_pair(260)
+			_game.controls.seats[1].assign(Controls.WASD)
+			_throw_at(0)
+			for tick: int in 40:
+				if tick == late:
+					_slash_beside(1, off)
+				_ticks(1)
+			stopped += int("parry 1>0" in _said)
+		if (stopped > 4) != (absf(off) < 1.2):
+			_fail("Slashing %.2f beside a flying sword stops it on %d different ticks" % [off, stopped])
+
 	_pair(50)
 	_game.controls.seats[0].aim = Vector2.LEFT
 	_press(0, Controls.ATTACK)

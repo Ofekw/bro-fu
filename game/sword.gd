@@ -29,9 +29,7 @@ const GROWS_AFTER := 0.35
 const USED_UP := 1.0
 # How much of the reach is arm and hilt.
 const HILT := 0.15
-## How far to either side of a slash it still blocks another one or a flying sword, in radians. Right up close it blocks
-## everything.
-const GUARD := 1.75
+## Somebody this close gets hit whichever way the slash goes, and so does any sword.
 const CLOSE := 16.0
 # How big a bite a slash takes out of the rock, and how big the third in a row.
 const BITE := 20.0

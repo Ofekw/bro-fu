@@ -899,7 +899,7 @@ func in_reach(at: Vector2, room := 0.0) -> Vector2:
 
 ## Whether their slash is in the way of someone whose middle is here.
 func fends(at: Vector2) -> bool:
-	return slashing() and _ahead(_nearest_bit(at), maxf(Sword.GUARD, sword.arc))
+	return slashing() and _ahead(_nearest_bit(at), sword.arc)
 
 
 ## Whether they're slashing at whoever is about to come down on their head: upwards, which is also where somebody in a hop
@@ -912,7 +912,7 @@ func wards(other: Fighter) -> bool:
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
 	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
-		and _ahead(stage.delta(center(), other.last), maxf(Sword.GUARD, sword.arc))
+		and _ahead(stage.delta(center(), other.last), sword.arc)
 
 
 ## Where their slash has just gone into rock, once per slash.
