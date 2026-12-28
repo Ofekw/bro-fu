@@ -1050,7 +1050,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	var age := _slash_age(body, dt)
 	if age >= 0.0:
 		swipe = clampf(age / Sword.SLASH_TIME, 0.0, 1.0)
-		_route = Vector3(_route.x, body.sword.arc, body.sword.reach + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
+		_route = Vector3(_route.x, body.sword.arc, body.slash_reach() + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
 		_find_struck(body, age, dt)
 		_facing = body.swing
 		_spent = 1.0 + maxf(0.0, body.sword.rest) / SPENT

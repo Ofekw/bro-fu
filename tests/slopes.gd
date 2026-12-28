@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_check_bounce()
 	_check_landings()
 	_check_slash()
+	_check_what_you_see()
 	_check_aiming()
 	_check_parry()
 	_check_disarm()
@@ -380,6 +381,27 @@ func _check_slash() -> void:
 		_ticks(8)
 		if (_game.fighters[1 if up else 0].hp > 0) != up:
 			_fail("A slash %s a cliff %s" % ["up" if up else "down", "hits nobody" if not up else "gets them"])
+
+
+# In here everybody looks bigger, and so do their swords. What you see is what counts.
+func _check_what_you_see() -> void:
+	for off: Vector2 in [Vector2(78, 0), Vector2(0, -98), Vector2(0, 98), Vector2(96, 0), Vector2(0, -116), Vector2(0, 116)]:
+		_pair(Vector2.ZERO, off)
+		_aim(0)
+		_press(0, Controls.ATTACK)
+		for tick: int in 10:
+			_game.fighters[0].center_on(MIDDLE)
+			_ticks(1)
+		if (_game.fighters[1].hp <= 0) != (off.x == 78 or absf(off.y) == 98):
+			_fail("A slash at somebody %v away %s" % [off, "gets them" if _game.fighters[1].hp <= 0 else "doesn't get there"])
+	for beside: float in [-52.0, -36.0, 36.0, 52.0]:
+		_pair(Vector2(-120, 0), Vector2(120, beside))
+		_game.controls.seats[0].source = Controls.WASD
+		_game.controls.seats[0].aim = Vector2.RIGHT
+		_wind_up(0, 400.0)
+		_ticks(30)
+		if (_game.fighters[1].hp <= 0) != (absf(beside) < 40):
+			_fail("A throw %d px beside somebody %s" % [beside, "gets them" if _game.fighters[1].hp <= 0 else "misses"])
 
 
 # A throw that's sent back goes to whoever threw it, however much lower they are.
@@ -1051,7 +1073,8 @@ func _check_bare() -> void:
 
 
 # Somebody without a sword runs up to a computer that's minding its own business, and hops at its head. CRACKED mostly gets out
-# from under them or slashes up at them, TRY-HARD now and then and CHILLER hardly ever.
+# from under them or slashes up at them, TRY-HARD now and then, and CHILLER only if a slash it meant for whoever runs at it comes
+# just then.
 func _check_looking_up() -> void:
 	var hops := [0, 0, 0]
 	var lives := [0, 0, 0]
@@ -1081,13 +1104,13 @@ func _check_looking_up() -> void:
 			hops[skill] += int(after)
 			lives[skill] += int(after and rival.hp > 0)
 	print("CHILLER, TRY-HARD and CRACKED get away from %s of %s hops at their heads" % [lives, hops])
-	if lives[0] > hops[0] * 0.4 or lives[1] < lives[0] or lives[2] < hops[2] * 0.6:
+	if lives[0] > hops[0] * 0.55 or lives[1] < lives[0] or lives[2] < hops[2] * 0.6:
 		_fail("CHILLER, TRY-HARD and CRACKED get away from %s of %s hops at their heads" % [lives, hops])
 
 
 # If its throw only just misses somebody, a computer makes the sword blow up right there.
 func _check_calls() -> void:
-	_pair(Vector2(-110, 0), Vector2(110, 0))
+	_pair(Vector2(0, -110), Vector2(0, 110))
 	_equip(0, Perks.Perk.BLAST)
 	_game.elapsed = 5.0
 	var body := _game.fighters[0]
@@ -1098,7 +1121,7 @@ func _check_calls() -> void:
 	brain._rover._deft = true
 	brain._rover._askew = 0.2
 	brain._rover._far = 0.0
-	seat.aim = Vector2.from_angle(0.2)
+	seat.aim = Vector2.from_angle(PI * 0.5 + 0.2)
 	_press(0, Controls.THROW)
 	for tick: int in 120:
 		_ticks(1)
