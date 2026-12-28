@@ -7,25 +7,29 @@ const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Perks = preload("res://game/perks.gd")
 const Rules = preload("res://game/rules.gd")
+const Slopes = preload("res://game/slopes.gd")
+const Sword = preload("res://game/sword.gd")
 const Stage = preload("res://tests/stage.gd")
 const Ui = preload("res://game/ui/ui.gd")
 const Arena = Series.Arena
 
 var game: Main
 var failures := 0
+# The checks of the computer players still play with guns. This, and all that asks for it, goes once they don't.
+var _guns := false
 
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _boot(path := "", swords := false) -> void:
+func _boot(path := "") -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
-	game.swords = swords
+	game.swords = not _guns
 	game.settings_path = path
-	game.controls_path = "" if swords else _controls_file(path) # With swords it would be the player's own file.
+	game.controls_path = _controls_file(path)
 	root.add_child(game)
 	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
 	game.set_physics_process(false)
@@ -51,7 +55,7 @@ func _fresh_game(path := "") -> void:
 
 
 func _play(device := Controls.WASD) -> void:
-	for step: int in 2:
+	for step: int in 2 if _guns else 1:
 		if device == Controls.WASD:
 			_key(KEY_ENTER)
 		else:
@@ -61,6 +65,26 @@ func _play(device := Controls.WASD) -> void:
 func _ticks(count: int) -> void:
 	for i: int in count:
 		game.tick(1.0 / 60)
+
+
+# Plays on until the match is over and its results can be left.
+func _play_out() -> void:
+	for tick: int in 20000:
+		if game.series.phase == Series.Phase.DONE:
+			break
+		game.tick(1.0 / 60)
+	_ticks(30)
+
+
+# Before a match: its canyon stays as it is, for checks that measure where somebody is.
+func _calm() -> void:
+	game.rules.restless = false
+	game.rules.tilt = Rules.Tilt.NEVER
+
+
+# Whether they slash, have their arm back for a throw, or have thrown their sword.
+func _swings(body: Main.Fighter) -> bool:
+	return body.drawn > 0.0 or body.sword.state != Sword.State.HAND
 
 
 # Clicks the button on the page in front that this key presses too.
@@ -88,6 +112,11 @@ func _click_choice(i: int) -> void:
 		_click(Ui.Choose.Row.box(i, Ui.Choose._count(game.page), Ui.Choose._layout(game.page)).get_center())
 
 
+# The middle of the tab of one of the settings' pages.
+func _tab(page: Settings.Page) -> Vector2:
+	return Settings.tab_rect(game.settings.pages().find(page)).get_center()
+
+
 # Move the match into the shared room, shown a little smaller so clicks have to go through the view.
 func _room() -> Arena:
 	var arena: Arena = Stage.room(game.series.arena)
@@ -99,12 +128,16 @@ func _room() -> Arena:
 func _stand(feet: Array[Vector2]) -> void:
 	for id: int in feet.size():
 		game.series.fighters[id] = Main.Fighter.new(id, game.series.side_of(id), feet[id], game.series.arena)
+	game.series.swords.clear()
+	for body: Main.Fighter in game.series.fighters:
+		if body.sword:
+			game.series.swords.append(body.sword)
 
 
 func _run() -> void:
 	_setup_pages()
 	_unseated_steering()
-	_modifier_steering()
+	_held_steering()
 	_quick_start()
 	_title_settings()
 	_team_setup()
@@ -114,10 +147,8 @@ func _run() -> void:
 	_mouse_setup()
 	_default_loadout()
 	_dash_releases()
-	_close_fan()
 	_house_rules()
 	_mode_recall()
-	_gold_takes_three()
 	_sword_modes()
 	_swords_for_all()
 	_sword_settings()
@@ -139,7 +170,7 @@ func _run() -> void:
 	_locked_editor_owner()
 	_capture_click_moves()
 	_unbound_and_double_notices()
-	_inverted_match()
+	_fallen_match()
 	_aim_and_fire()
 	await _drawn_view()
 	_fixed_view()
@@ -154,12 +185,17 @@ func _run() -> void:
 	_kept_seats()
 	_kept_bros()
 	_fresh_game()
+	_calm()
 	_key(KEY_F)
 	_pad(9, JOY_BUTTON_A)
 	_opening_input()
 	_opening_chord()
 	_countdown_focus()
-	_key(KEY_TAB)
+	_fresh_game()
+	_key(KEY_F)
+	_pad(9, JOY_BUTTON_A)
+	for press: int in 2:
+		_key(KEY_TAB) # Golden Sword, and round to Slayer
 	game.next_seed = 424242
 	_play()
 	if game.series == null or game.series.mode != Series.Mode.SLAYER:
@@ -169,7 +205,7 @@ func _run() -> void:
 		return
 	_key(KEY_D) # Nobody at the keyboard would lose their fighter to pad 4, which waits for one.
 	var first := game.series
-	for frame: int in 17000:
+	for frame: int in 20000:
 		game.tick(1.0 / 60)
 		if first.phase == Series.Phase.RESULT and first.clock >= 0.47:
 			_key(KEY_ENTER)
@@ -177,6 +213,7 @@ func _run() -> void:
 			if first.phase == Series.Phase.READY:
 				_ticks(12)
 				_pad(4, JOY_BUTTON_START)
+				_pad(9, JOY_BUTTON_START)
 			if game.paused or game.series != first:
 				_fail("A second Start must not pause the next countdown or skip final results")
 				_key(KEY_ENTER)
@@ -202,6 +239,7 @@ func _run() -> void:
 	_analog_drop()
 	_claim_direction()
 	_queued_handoff()
+	_guns = true
 	_cpu_handoff()
 	_cpu_return()
 	_cpu_wall_exit()
@@ -212,8 +250,11 @@ func _run() -> void:
 	_cpu_loose_pay()
 	_cpu_heavy_step()
 	_cpu_dry_contest()
+	_guns = false
 	_pause_guard()
+	_guns = true
 	_fresh_cpus()
+	_guns = false
 	_remove_controls_files()
 	quit(failures)
 
@@ -223,9 +264,15 @@ func _controls_file(path: String) -> String:
 	return "" if path.is_empty() else path.get_basename() + "-controls.cfg"
 
 
+# Where the game then keeps the keys. This goes in front, because with guns other buttons did other things.
+func _keys_file(path: String) -> String:
+	var file := _controls_file(path)
+	return file.get_base_dir().path_join("sword-" + file.get_file())
+
+
 func _remove_controls_files() -> void:
 	for name: String in DirAccess.get_files_at("user://"):
-		if name.begins_with("test-") and (name.ends_with("-controls.cfg") or name.ends_with("-bros.cfg")):
+		if name.trim_prefix("sword-").begins_with("test-") and (name.ends_with("-controls.cfg") or name.ends_with("-bros.cfg")):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
@@ -239,7 +286,8 @@ func _setup_pages() -> void:
 		_fail("Title inputs must not operate the roster or change mode")
 		return
 	_pad(3, JOY_BUTTON_START)
-	_pad(3, JOY_BUTTON_DPAD_LEFT)
+	for press: int in 2:
+		_pad(3, JOY_BUTTON_DPAD_LEFT) # Slayer, and round to Golden Sword
 	_key(KEY_C)
 	_pad(3, JOY_BUTTON_DPAD_UP)
 	if game.mode != Series.Mode.PAY or not game.controls.lineup().is_empty():
@@ -248,37 +296,38 @@ func _setup_pages() -> void:
 	_pad(3, JOY_BUTTON_A)
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_DPAD_UP)
-	_pad(3, JOY_BUTTON_START)
-	_pad(3, JOY_BUTTON_DPAD_RIGHT)
-	_pad(3, JOY_BUTTON_A)
-	_key(KEY_G)
-	_pad(4, JOY_BUTTON_DPAD_UP)
+	_pad(4, JOY_BUTTON_START)
 	_key(KEY_H)
 	_pad(3, JOY_BUTTON_START)
 	_key(KEY_ESCAPE)
 	_key(KEY_O)
 	_key(KEY_ESCAPE)
-	if game.series or game.controls.humans() != [0, 1, 2] or game.controls.seats[1].source != 4 or game.rules.worlds != Main.Rules.ALL_WORLDS - 2:
-		_fail("Modifiers must edit only the chosen pickup, let in a new pad and survive guide and settings")
+	if game.series or game.controls.humans() != [0, 1, 2] or game.controls.seats[1].source != 4:
+		_fail("Start on a new pad must only let it in, and everyone keeps their seat through guide and settings")
 		return
-	_pad(3, JOY_BUTTON_B)
 	_pad(3, JOY_BUTTON_BACK)
+	_pad(3, JOY_BUTTON_B)
+	_key(KEY_ENTER)
 	_key(KEY_ESCAPE)
-	for step: int in 4:
+	if game.page != Controls.Page.TITLE:
+		_fail("Back, B and Esc must each lead back by one page")
+	for step: int in 3:
 		_key(KEY_ENTER)
-	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.worlds != Main.Rules.ALL_WORLDS - 2 \
-			or game.controls.seats[0].source != 3 or game.controls.seats[2].source != Controls.WASD:
-		_fail("Backing through setup must keep mode, teams and selected pickups")
+	if not game.series or game.series.mode != Series.Mode.PAY or game.controls.seats[0].source != 3 \
+			or game.controls.seats[1].source != 4 or game.controls.seats[2].source != Controls.WASD:
+		_fail("Backing through setup must keep mode and teams")
 	_fresh_game()
 	for press: int in 2:
 		_pad(8, JOY_BUTTON_START)
-	_click_on(KEY_ESCAPE) # Back from Modifiers
-	if game.page != Controls.Page.FIGHTERS or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
+	_pad(8, JOY_BUTTON_BACK)
+	_ticks(24)
+	_pad(8, JOY_BUTTON_BACK)
+	if game.series or game.page != Controls.Page.FIGHTERS or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
 		_fail("Back must show the quick duel dealt to the requesting pad")
-	_key(KEY_ENTER)
+	_click_on(KEY_ESCAPE) # Back to the games
 	game._pad_changed(8, false)
-	_key(KEY_ESCAPE)
-	if game.series or game.controls.lineup() != [0, 1] or not game.controls.humans().is_empty():
+	_key(KEY_ENTER)
+	if game.series or game.page != Controls.Page.FIGHTERS or game.controls.lineup() != [0, 1] or not game.controls.humans().is_empty():
 		_fail("A pad lost during setup should leave its CPU cover visible on return")
 
 
@@ -297,7 +346,7 @@ func _unseated_steering() -> void:
 				_press(KEY_D, true)
 			_ticks(3)
 			confirm.call()
-			if game.page != Controls.Page.FIGHTERS or game.mode != Series.Mode.SLAYER or game.controls.cursor != int(pad) or game.controls.lineup() != ([0] if pad else []):
+			if game.page != Controls.Page.FIGHTERS or game.mode != Series.Mode.PAY or game.controls.cursor != int(pad) or game.controls.lineup() != ([0] if pad else []):
 				_fail("Browsing Mode must not advance twice, and only a pad may have a seat on the next page")
 				return
 			if release == "before seating":
@@ -313,7 +362,7 @@ func _unseated_steering() -> void:
 			var held := release == "held"
 			if seat.move_axis() != int(held) or (dx <= 0 if held else dx != 0):
 				_fail("Mode to GO: %s %s moved %.3f" % ["D-pad" if pad else "D", release, dx])
-			if seat.source != device or game.controls.seats[1].source != Controls.CPU or pilot.dash or pilot.volley or not pilot.ground:
+			if seat.source != device or game.controls.seats[1].source != Controls.CPU or pilot.dash or _swings(pilot) or not pilot.ground:
 				_fail("Auto-seating must keep the requesting device and only its steering")
 			if held:
 				let_go.call()
@@ -321,56 +370,58 @@ func _unseated_steering() -> void:
 					_fail("Releasing after GO must end the opening steer")
 
 
-func _modifier_steering() -> void:
-	var last := Main.Rules.WORLD_NAMES.size() - 2
+# A direction that picks a bro and stays down runs that way from the first moment.
+func _held_steering() -> void:
 	for direction: int in [1, -1]:
 		_fresh_game()
+		_calm()
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(7, JOY_BUTTON_A)
-		_key(KEY_ENTER)
-		var cursor := game.controls.cursor
+		var inputs := game.controls
+		var cursor := inputs.cursor
+		var bros: Array[int] = inputs.bros.duplicate()
 		var key := KEY_D if direction > 0 else KEY_A
 		var button := JOY_BUTTON_DPAD_RIGHT if direction > 0 else JOY_BUTTON_DPAD_LEFT
 		_press(key, true)
-		if game.modifier != (1 if direction > 0 else last) or game.controls.cursor != cursor:
-			_fail("A/D must browse one pickup without selecting a seat")
+		bros[0] = posmod(bros[0] + direction, inputs.choices)
+		if inputs.bros[0] != bros[0] or inputs.bros[1] != bros[1] or inputs.cursor != cursor:
+			_fail("A/D must pick the next bro once, and only for its own player")
 		_axis(7, JOY_AXIS_LEFT_X, -direction * 0.58)
 		_pad_press(7, button, true)
 		_ticks(3)
-		if game.modifier != (2 if direction > 0 else last - 1) or game.controls.cursor != cursor:
-			_fail("D-pad must browse one pickup without selecting a seat")
+		bros[1] = posmod(bros[1] + direction, inputs.choices)
+		if inputs.bros[0] != bros[0] or inputs.bros[1] != bros[1] or inputs.cursor != cursor:
+			_fail("D-pad must pick the next bro once, and only for its own player")
 		_key(KEY_SPACE)
 		if direction > 0:
 			_key(KEY_ENTER)
 		else:
 			_pad(7, JOY_BUTTON_START)
 		_ticks(69)
-		if game.series.rules.worlds != Main.Rules.ALL_WORLDS - (1 << (2 if direction > 0 else last - 1)) or game.series.pulses:
-			_fail("Space must toggle only the browsed pickup, not buffer an attack")
 		for id: int in 2:
 			var pilot := game.series.fighters[id]
 			var dx := pilot.pos.x - game.series.arena.spawns[id].x
-			if dx * direction <= 0 or game.controls.seats[id].move_axis() != direction or pilot.dash > 0:
-				_fail("P%d held %d on Modifiers but moved %.3f at GO" % [id + 1, direction, dx])
+			if dx * direction <= 0 or inputs.seats[id].move_axis() != direction or pilot.dash > 0 or _swings(pilot):
+				_fail("P%d held %d while picking a bro but moved %.3f at GO" % [id + 1, direction, dx])
 		_ticks(3)
 		_press(key, false)
 		_pad_press(7, button, false)
-		if game.controls.seats[0].move_axis() != 0 or not is_equal_approx(game.controls.seats[1].move_axis(), -direction * 0.5):
+		if inputs.seats[0].move_axis() != 0 or not is_equal_approx(inputs.seats[1].move_axis(), -direction * 0.5):
 			_fail("Release should stop the keyboard and restore the pad's opposing stick")
 	_fresh_game()
+	_calm()
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
-	_key(KEY_ENTER)
 	_press(KEY_D, true)
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
 	_key(KEY_ESCAPE)
 	_press(KEY_D, false)
+	_key(KEY_ENTER)
 	_key(KEY_H)
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
 	_key(KEY_ESCAPE)
-	_key(KEY_ENTER)
 	_pad_press(9, JOY_BUTTON_DPAD_RIGHT, true)
 	_pad(9, JOY_BUTTON_START)
 	_ticks(69)
@@ -393,8 +444,8 @@ func _quick_start() -> void:
 			continue
 		_ticks(69)
 		var pilot := game.series.fighters[0]
-		if not pilot.ground or pilot.ammo != 5 or game.series.pulses or pilot.velocity.x:
-			_fail("The %s shortcut must not dash or fire on the first tick" % input)
+		if not pilot.ground or _swings(pilot) or pilot.velocity.x:
+			_fail("The %s shortcut must not dash or slash on the first tick" % input)
 	_fresh_game()
 	_pad(8, JOY_BUTTON_A)
 	_key(KEY_ESCAPE)
@@ -406,17 +457,17 @@ func _quick_start() -> void:
 		_fail("Backing up with even one seat must disable every solo shortcut")
 	for pad: bool in [false, true]:
 		_boot()
-		for step: int in 4:
+		for step: int in 3:
 			if pad:
 				_pad(9, JOY_BUTTON_START)
 			else:
 				_key(KEY_ENTER)
 		if not game.series or game.series.players != [0, 1] or game.controls.seats[1].source != Controls.CPU:
-			_fail("Four confirms from the title should deal a duel against the CPU")
+			_fail("Three confirms from the title should deal a duel against the CPU")
 			continue
 		_ticks(69)
 		var human := game.series.fighters[0]
-		if game.controls.seats[0].source != (9 if pad else Controls.WASD) or not human.ground or human.ammo != 5:
+		if game.controls.seats[0].source != (9 if pad else Controls.WASD) or not human.ground or _swings(human) or human.velocity.x:
 			_fail("A quick start must use the requesting device without replaying the join as a move")
 	_fresh_game()
 	_pad(8, JOY_BUTTON_X)
@@ -426,11 +477,11 @@ func _quick_start() -> void:
 	_fresh_game()
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_START)
-	if game.page != Controls.Page.FIGHTERS or game.controls.seat_of(7) != 1:
+	if game.series or game.page != Controls.Page.FIGHTERS or game.controls.seat_of(7) != 1:
 		_fail("The first Start on a pad without a fighter must get it one and do nothing else")
 	_play(7)
 	if not game.series or game.controls.seats[0].source != Controls.WASD or game.controls.seats[1].source != 7:
-		_fail("The next Starts must begin a duel between the two of them")
+		_fail("The next Start must begin a duel between the two of them")
 	_fresh_game()
 	_key(KEY_C)
 	_key(KEY_C)
@@ -547,7 +598,7 @@ func _mix() -> void:
 
 func _spare_join() -> void:
 	_fresh_game()
-	_key(KEY_F)
+	_pad(3, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_DPAD_UP)
 	_key(KEY_A)
@@ -576,7 +627,7 @@ func _spare_join() -> void:
 
 func _sparse_cpu_hint() -> void:
 	_fresh_game()
-	_key(KEY_F)
+	_pad(3, JOY_BUTTON_A)
 	_key(KEY_C)
 	_key(KEY_A)
 	_key(KEY_A)
@@ -591,13 +642,15 @@ func _house_rules() -> void:
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
 	_key(KEY_O)
-	for i: int in 4:
-		_pad(7, JOY_BUTTON_DPAD_LEFT)
-	_key(KEY_DOWN)
-	_key(KEY_RIGHT) # Wraps from Random to the plain shot
+	var rows := game.settings.rows()
+	var disarms := rows.find(&"disarms")
+	for press: int in 2:
+		_pad(7, JOY_BUTTON_DPAD_LEFT) # Wraps from never to every map
+	for row: int in disarms:
+		_key(KEY_DOWN)
 	_key(KEY_RIGHT)
-	_key(KEY_DOWN) # Past Warm Up, to the shield
-	_pad(7, JOY_BUTTON_DPAD_DOWN)
+	for row: int in rows.find(&"climb") - disarms:
+		_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_pad(7, JOY_BUTTON_A)
 	if game.series or game.controls.lineup() != [0, 1] or not FileAccess.file_exists(path):
@@ -610,30 +663,29 @@ func _house_rules() -> void:
 	_key(KEY_F)
 	_pad(2, JOY_BUTTON_A)
 	_play()
-	for fighter: Main.Fighter in game.series.fighters:
-		if fighter.ammo != 1 or not fighter.shielded or Series.Powers.family(fighter.power) != 1:
-			_fail("A restart and cancelled reset must retain one shot, shield and Spin Doc")
+	if not game.series.arena.lies or not game.series.only_disarms() or game.series.rules.climb:
+		_fail("A restart and cancelled reset must retain the canyon on its back, the first cut that disarms and no climbing")
 	_fresh_game(path)
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
 	_pad(2, JOY_BUTTON_A)
 	_fresh_game(path)
-	if game.rules.ammo != 1 or not game.rules.start_shield:
-		_fail("A single pad Join followed by Save must not wipe a custom loadout")
+	if game.rules.tilt != Rules.Tilt.ALWAYS or not game.rules.disarms:
+		_fail("A single pad Join followed by Save must not wipe the rules somebody changed")
 	_key(KEY_O)
 	_key(KEY_R)
 	_key(KEY_TAB)
 	_key(KEY_R)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	if game.rules.ammo != 1:
+	if game.rules.tilt != Rules.Tilt.ALWAYS:
 		_fail("Switching pages must disarm an earlier reset request")
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
 	_pad(2, JOY_BUTTON_X)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	if game.rules.ammo != 5 or game.rules.start_shield or game.rules.start_form != Settings.Rules.RANDOM_FORM:
+	if game.rules.tilt != Rules.Tilt.SOMETIMES or game.rules.disarms or not game.rules.climb:
 		_fail("Confirming the reset must restore defaults on disk")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test house rules")
@@ -696,43 +748,42 @@ func _arrow(row: int, side: int) -> Vector2:
 func _mouse_setup() -> void:
 	_boot()
 	_click_on(KEY_ENTER) # Play
-	_click_choice(Series.Mode.RUN)
+	_click_choice(2) # Golden Sword
 	_click_on(KEY_ENTER) # On to the fighters
 	_click_choice(0)
 	_click_on(KEY_C)
 	_click_on(KEY_O)
-	if not game.settings or game.mode != Series.Mode.RUN or game.controls.lineup() != [0, 1]:
+	if not game.settings or game.mode != Series.Mode.PAY or game.controls.lineup() != [0, 1]:
 		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
 		return
 	_click(_arrow(0, -1))
-	_click(Settings.tab_rect(Settings.Page.WORLDS).get_center())
-	_click(_arrow(0, 1)) # Pool off
+	_click(_tab(Settings.Page.PERKS))
+	_click(_arrow(0, 1)) # All of them off
 	_click(Settings.RESET.get_center()) # Arm reset, do not reset
 	_click(Settings.SAVE.get_center())
-	if game.settings or game.rules.ammo != 4 or game.rules.worlds or game.series:
+	if game.settings or game.rules.tilt != Rules.Tilt.NEVER or game.rules.perks or game.series:
 		_fail("Clicks on tabs, arrows and Save must edit the draft without starting play")
 		return
 	_click_on(KEY_O)
 	_click(_arrow(0, 1))
 	_click(Settings.CANCEL.get_center())
 	_click_on(KEY_ENTER)
-	_click_on(KEY_ENTER)
 	_ticks(69)
-	if not game.series or game.series.mode != Series.Mode.RUN or game.series.fighters[0].ammo != 4 or game.series.pulses:
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.tilt != Rules.Tilt.NEVER or _swings(game.series.fighters[0]):
 		_fail("Cancel must discard the last edit; Start must not leak a click into combat")
 		return
 	_key(KEY_ESCAPE)
 	_click_on(KEY_ENTER)
 	_ticks(1)
-	if game.paused or game.series.fighters[0].ammo != 4:
-		_fail("A mouse resume cannot also fire a shot")
+	if game.paused or _swings(game.series.fighters[0]):
+		_fail("A mouse resume cannot also slash")
 	var first := game.series
-	_ticks(5940)
+	_play_out()
 	_click_on(KEY_ENTER)
-	if game.series == first or game.series.mode != Series.Mode.RUN or game.series.map != 1:
+	if game.series == first or game.series.mode != Series.Mode.PAY or game.series.map != 1:
 		_fail("Clicking Rematch must start a new series with the same selection")
 		return
-	_ticks(5940)
+	_play_out()
 	_click_on(KEY_ESCAPE)
 	if game.series or game.controls.lineup() != [0, 1]:
 		_fail("Clicking Back must return to the fighters who were there")
@@ -740,7 +791,7 @@ func _mouse_setup() -> void:
 
 func _default_loadout() -> void:
 	_fresh_game()
-	game.rules.restless = false
+	_calm()
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_A)
@@ -748,30 +799,44 @@ func _default_loadout() -> void:
 	_play()
 	_ticks(68)
 	var actor := game.series.fighters[0]
-	if actor.ammo != 5 or actor.hp != 1:
-		_fail("Five shots must not mean five lives")
+	if actor.hp != 1 or not actor.sword.in_hand():
+		_fail("Everybody must begin with one life and their sword in hand")
 	var arena := game.series.arena
 	if arena.width <= 768 or arena.height <= 432 or actor.stage != arena:
 		_fail("Wide should have a larger world, not just a smaller sprite")
 	_press(KEY_SPACE, true)
-	_pad(3, JOY_BUTTON_B)
+	_pad(3, JOY_BUTTON_X)
 	_ticks(1)
 	if actor.dash <= 0 or actor.dash != game.series.fighters[1].dash:
-		_fail("Space and pad B should start the same dash without giving up a seat")
+		_fail("Space and pad X should start the same dash without giving up a seat")
 	_press(KEY_SPACE, false)
-	var shot := _screen(actor.center()) + Vector2.UP * 90
-	for remaining: int in [4, 3, 2, 1, 0, 0]:
-		_click(shot)
-		_ticks(60)
-		if actor.ammo != remaining:
-			_fail("Each fresh volley should cost one shot, expected %d got %d" % [remaining, actor.ammo])
+	_ticks(60)
+	_room()
+	_stand([Vector2(540, 648), Vector2(740, 648)])
+	actor = game.series.fighters[0]
+	var slashes: Array[int] = []
+	game.series.event.connect(func(kind: StringName, who: int, _target: int, _at: Vector2, _value: int) -> void:
+		if kind == &"slash":
+			slashes.append(who))
+	var up := _screen(actor.center()) + Vector2.UP * 90
+	for many: int in 3:
+		_click(up)
+		_ticks(30)
+		if slashes.size() != many + 1:
+			_fail("Each fresh click should slash once, expected %d got %d" % [many + 1, slashes.size()])
 			return
+	_click(up, MOUSE_BUTTON_RIGHT)
+	_ticks(12)
+	_click(up)
+	_ticks(12)
+	if actor.sword.in_hand() or slashes.size() != 3:
+		_fail("A right click must throw the sword, and nobody slashes without one")
 
 
 func _mode_recall() -> void:
 	var path := "user://test-mode-%d.cfg" % OS.get_process_id()
 	var previous := ConfigFile.new()
-	previous.set_value("rules", "ammo", 3)
+	previous.set_value("rules", "seconds", 45)
 	if previous.save(path) != OK:
 		_fail("Could not create a previous-edition preset")
 		return
@@ -781,21 +846,13 @@ func _mode_recall() -> void:
 	_key(KEY_TAB)
 	for press: int in 2: # The first one only brings the pad in.
 		_pad(5, JOY_BUTTON_Y)
-	_key(KEY_ENTER)
-	var last := Main.Rules.WORLD_NAMES.size() - 2
-	_click_choice(last)
-	_pad(5, JOY_BUTTON_DPAD_RIGHT) # Wrap to Low Gravity
-	_key(KEY_SPACE)
 	_fresh_game(path)
-	if game.mode != Series.Mode.DESK or game.rules.ammo != 3:
+	if game.mode != Series.Mode.SLAYER or game.rules.seconds != 45:
 		_fail("Changing mode must survive restart without losing older rules")
-	var trimmed := Main.Rules.ALL_WORLDS - 1 - (1 << last)
-	if game.rules.worlds != trimmed:
-		_fail("Only the two toggled pickups should be missing after a restart")
 	_boot(path)
 	_pad(9, JOY_BUTTON_X)
-	if not game.series or game.series.mode != Series.Mode.DESK or game.series.rules.worlds != trimmed or game.series.fighters[0].ammo != 3:
-		_fail("Title shortcut must use the saved mode, pickup pool and loadout")
+	if not game.series or game.series.mode != Series.Mode.SLAYER or game.series.rules.seconds != 45:
+		_fail("Title shortcut must use the saved mode and rules")
 	_fresh_game(path)
 	_key(KEY_O)
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
@@ -808,98 +865,41 @@ func _mode_recall() -> void:
 	_key(KEY_F)
 	_key(KEY_C)
 	_play()
-	if game.series.mode != Series.Mode.DESK or not game.series.timed or not game.rules.still:
-		_fail("The next launch must use the chosen job and still skyline, not revert to elimination")
-	# A pool that was full for its version stays full as effects are added. A trimmed one keeps its gaps.
-	for case: Array in [[31, null, Settings.Rules.ALL_WORLDS], [7, 7, Settings.Rules.ALL_WORLDS], [7, 15, 7], [23, null, 23]]:
-		var pool := ConfigFile.new()
-		pool.set_value("rules", "worlds", case[0])
-		pool.set_value("rules", "known_worlds", case[1])
-		var loaded := Settings.Rules.new()
-		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.worlds != case[2]:
-			_fail("World pool %s of %s must load as %d, got %d" % [case[0], case[1], case[2], loaded.worlds])
+	if game.series.mode != Series.Mode.SLAYER or not game.series.timed or not game.rules.still:
+		_fail("The next launch must use the chosen game and still skyline, not revert to elimination")
 	# Files from before a prize could turn the canyon leave that on, unless nobody wanted prizes at all, or never 2.5D.
-	var all := Settings.Rules.ALL_PERKS
-	var tilts: int = Settings.Rules.CARDS[Settings.Rules.World.TILT]
-	for case: Array in [[null, null, null, all], [254, null, null, all - 1], [0, null, null, 0], [null, null, Settings.Rules.Tilt.NEVER, all - tilts],
-			[all - tilts, all, null, all - tilts], [all - 1, all, Settings.Rules.Tilt.NEVER, all - 1]]:
+	var all := Rules.ALL_PERKS
+	var tilts: int = Rules.CARDS[Rules.World.TILT]
+	for case: Array in [[null, null, null, all], [254, null, null, all - 1], [0, null, null, 0], [null, null, Rules.Tilt.NEVER, all - tilts],
+			[all - tilts, all, null, all - tilts], [all - 1, all, Rules.Tilt.NEVER, all - 1]]:
 		var pool := ConfigFile.new()
 		for i: int in 3:
 			pool.set_value("rules", ["perks", "known_perks", "tilt"][i], case[i])
-		var loaded := Settings.Rules.new()
+		var loaded := Rules.new()
 		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.perks != case[3]:
 			_fail("Power-ups %s of %s with tilt %s must load as %d, got %d" % (case + [loaded.perks]))
-	# Older files spelled out every rule. The old default loadout moves over, anything else was a choice.
-	for case: Array in [[0, true, false, true], [0, true, true, false], [3, true, false, false], [0, false, false, false]]:
-		var saved := ConfigFile.new()
-		for i: int in 3:
-			saved.set_value("rules", ["start_form", "shield", "start_shield"][i], case[i])
-		var loaded := Settings.Rules.new()
-		if saved.save(path) != OK or loaded.read_from(path) != OK or (loaded.start_form == Settings.Rules.RANDOM_FORM and not loaded.shield) != case[3]:
-			_fail("Saved loadout %s loaded as suit %d, prize shield %s" % [case, loaded.start_form, loaded.shield])
-	var chosen := Settings.Rules.new()
-	chosen.start_form = 0
-	chosen.shield = true
-	var kept := Settings.Rules.new()
-	if chosen.save_to(path) != OK or kept.read_from(path) != OK or kept.start_form or not kept.shield:
-		_fail("The old loadout must come back after a restart when somebody picked it")
+	var chosen := Rules.new()
+	chosen.disarms = true
+	chosen.seconds = 45
+	var kept := Rules.new()
+	if chosen.save_to(path) != OK or kept.read_from(path) != OK or not kept.disarms or kept.seconds != 45:
+		_fail("Rules must come back after a restart when somebody picked them")
 	var changes := ConfigFile.new()
-	if changes.load(path) != OK or Array(changes.get_section_keys("rules")) != ["start_form", "shield", "known_worlds", "known_perks"]:
+	if changes.load(path) != OK or Array(changes.get_section_keys("rules")) != ["seconds", "disarms", "known_worlds", "known_perks"]:
 		_fail("A rule left alone must stay out of the file, or it would never get a new default")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
-
-
-# Two could only chase each other for the gold, unless it can be thrown.
-func _gold_takes_three() -> void:
-	_fresh_game()
-	game.rules.throw_gold = false
-	_key(KEY_F)
-	_pad(7, JOY_BUTTON_A)
-	for step: int in Series.Mode.PAY:
-		_key(KEY_TAB)
-	if game.mode != Series.Mode.LAST:
-		_fail("With two seated, the mode button must step over Gold Rush")
-	_key(KEY_ESCAPE)
-	_pad(7, JOY_BUTTON_DPAD_LEFT)
-	_click_choice(Series.Mode.PAY)
-	if game.mode != Series.Mode.RUN or game.notice_time <= 0.0:
-		_fail("With two seated, neither browsing back nor a click may pick Gold Rush")
-	_fresh_game()
-	game.rules.throw_gold = true
-	_key(KEY_F)
-	_pad(7, JOY_BUTTON_A)
-	for step: int in Series.Mode.PAY:
-		_key(KEY_TAB)
-	_play()
-	if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 2:
-		_fail("Two can play Gold Rush when the gold can be thrown")
-	for solo: bool in [false, true]:
-		_boot()
-		game.rules.throw_gold = false
-		_key(KEY_ENTER)
-		_key(KEY_A)
-		if solo:
-			_key(KEY_ESCAPE)
-			_key(KEY_SPACE)
-		else:
-			_key(KEY_ENTER)
-			_key(KEY_F)
-			_pad(7, JOY_BUTTON_A)
-			_play()
-		if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 3 or game.controls.humans() != ([0] if solo else [0, 1]):
-			_fail("Gold Rush picked before anyone sat down must start with CPUs making up three")
 
 
 # With swords there are only three modes to pick from, and two are enough for the Golden Sword.
 func _sword_modes() -> void:
 	var path := "user://test-sword-mode-%d.cfg" % OS.get_process_id()
 	var saved := ConfigFile.new()
-	saved.set_value("rules", "mode", Series.Mode.DESK)
+	saved.set_value("lobby", "mode", Series.Mode.DESK)
 	if saved.save(path) != OK:
 		_fail("Could not create a preset with a mode the sword game hasn't got")
 		return
-	_boot(path, true)
+	_boot(path)
 	if game.mode != Series.Mode.LAST:
 		_fail("With swords, a saved Hot Rock has to start as Last Man Standing, not as %d" % game.mode)
 	_key(KEY_ENTER)
@@ -920,9 +920,6 @@ func _sword_modes() -> void:
 	_play()
 	if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 2 or not game.series.job.sword:
 		_fail("Two have to be able to fight for the Golden Sword")
-	_boot()
-	if Bindings.swords:
-		_fail("Without swords the buttons are the old ones again")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove the preset with a mode the sword game hasn't got")
 
@@ -1252,7 +1249,7 @@ func _custom_controls() -> void:
 	if game.settings != screen or screen.editing:
 		_fail("Esc in edit mode must leave edit mode, not the editor")
 	_key(KEY_ENTER)
-	if game.settings or not FileAccess.file_exists(_controls_file(path)):
+	if game.settings or not FileAccess.file_exists(_keys_file(path)):
 		_fail("Enter after editing must save the new controls")
 		return
 	_fresh_game(path)
@@ -1296,7 +1293,7 @@ func _custom_controls() -> void:
 	_fresh_game(path)
 	_key(KEY_F) # Seated, so the cancel below keeps P1
 	_key(KEY_O)
-	_click(Settings.tab_rect(Settings.Page.CONTROLS).get_center())
+	_click(_tab(Settings.Page.CONTROLS))
 	screen = game.settings
 	_click(Settings.cell_rect(5, 2).get_center()) # Dash, third keyboard slot
 	if not screen or not screen.listening or not screen.editing:
@@ -1306,11 +1303,11 @@ func _custom_controls() -> void:
 	if game.settings != screen or screen.listening or screen.editing or screen.binding(5, 2) != KEY_G:
 		_fail("A left click away from the slot must cancel and return to view mode")
 	if screen.binding(4, 0) != Bindings.MOUSE | MOUSE_BUTTON_LEFT:
-		_fail("Backing out must not move the left button off Shoot")
+		_fail("Backing out must not move the left button off Slash")
 	_click(Settings.cell_rect(5, 2).get_center())
 	_click(Settings.cell_rect(5, 2).get_center())
 	if screen.listening or screen.editing or screen.binding(5, 2) != Bindings.MOUSE | MOUSE_BUTTON_LEFT or screen.binding(4, 0) != Bindings.NONE:
-		_fail("Clicking the slot again must bind the left button, move it off Shoot and leave edit mode")
+		_fail("Clicking the slot again must bind the left button, move it off Slash and leave edit mode")
 	_click(Settings.cell_rect(1, 1).get_center()) # Move Right, second keyboard slot
 	_click(Vector2(640, 500), MOUSE_BUTTON_RIGHT)
 	if screen.listening or screen.binding(1, 1) != Bindings.MOUSE | MOUSE_BUTTON_RIGHT:
@@ -1351,8 +1348,8 @@ func _custom_controls() -> void:
 	if not screen.listening or game.settings != screen:
 		_fail("Start while listening must be refused, not saved or bound")
 	_pad(4, JOY_BUTTON_B)
-	if screen.listening or screen.binding(1, 4) != JOY_BUTTON_B or screen.binding(5, 3) != Bindings.NONE:
-		_fail("Pad B must bind like any other button and move off Dash")
+	if screen.listening or screen.binding(1, 4) != JOY_BUTTON_B or screen.binding(4, 3) != Bindings.NONE:
+		_fail("Pad B must bind like any other button and move off Slash")
 	_pad(4, JOY_BUTTON_START)
 	table = game.controls.seats[1].layout
 	if game.settings or table.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
@@ -1360,7 +1357,7 @@ func _custom_controls() -> void:
 
 	# Reset on another page keeps controls; reset on Controls restores only them.
 	_key(KEY_O)
-	_key(KEY_LEFT) # Four shots
+	_key(KEY_LEFT) # Tilt World never
 	_key(KEY_R)
 	_key(KEY_R)
 	_key(KEY_LEFT)
@@ -1371,7 +1368,7 @@ func _custom_controls() -> void:
 	_key(KEY_R)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	if not game.controls.seats[0].layout.matches(Bindings.new()) or game.rules.ammo != 4:
+	if not game.controls.seats[0].layout.matches(Bindings.new()) or game.rules.tilt != Rules.Tilt.NEVER:
 		_fail("Resetting controls must restore default bindings and keep the house rules")
 	if game.controls.seats[1].layout.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
 		_fail("Resetting P1's controls must leave P2's layout alone")
@@ -1477,7 +1474,7 @@ func _pause_controls() -> void:
 		return
 	_key(KEY_TAB)
 	_key(KEY_Q)
-	_click(Settings.tab_rect(Settings.Page.MATCH).get_center())
+	_click(_tab(Settings.Page.MATCH))
 	if screen.page != Settings.Page.CONTROLS:
 		_fail("House rule tabs must stay locked mid-series")
 	_key(KEY_SPACE)
@@ -1493,7 +1490,7 @@ func _pause_controls() -> void:
 	if game.settings or not game.paused or game.series != bout:
 		_fail("Saving controls must return to the same paused series")
 		return
-	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_controls_file(path)):
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_keys_file(path)):
 		_fail("Controls saved from pause must apply and persist")
 	if FileAccess.file_exists(path):
 		_fail("A save from pause must not write the house rules")
@@ -1514,16 +1511,16 @@ func _pause_controls() -> void:
 	if hero.velocity.y * hero.down >= 0:
 		_fail("A jump key saved mid-series must work on resume")
 	_press(KEY_UP, false)
-	if DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path))) != OK:
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(_keys_file(path))) != OK:
 		_fail("Could not remove test pause controls")
 
 
 func _controls_storage() -> void:
 	var path := "user://test-storage-%d.cfg" % OS.get_process_id()
-	var keys := _controls_file(path)
+	var keys := _keys_file(path)
 	# A rejected house rules file survives a controls save from pause byte for byte.
 	var broken := ConfigFile.new()
-	broken.set_value("rules", "ammo", 99)
+	broken.set_value("rules", "seconds", 99)
 	broken.save(path)
 	var before := FileAccess.get_file_as_bytes(path)
 	_fresh_game(path)
@@ -1554,13 +1551,13 @@ func _controls_storage() -> void:
 
 	# An unreadable controls file falls back to defaults and leaves the house rules alone.
 	var rules := ConfigFile.new()
-	rules.set_value("rules", "ammo", 3)
+	rules.set_value("rules", "seconds", 45)
 	rules.save(path)
 	var garbage := FileAccess.open(keys, FileAccess.WRITE)
 	garbage.store_string("[[[ not a config")
 	garbage.close()
 	_fresh_game(path)
-	if game.rules.ammo != 3 or not game.controls.seats[0].layout.matches(Bindings.new()):
+	if game.rules.seconds != 45 or not game.controls.seats[0].layout.matches(Bindings.new()):
 		_fail("A broken controls file must not cost the house rules or leave odd bindings")
 	if game.notice != "BAD CONTROLS FILE / USING DEFAULTS":
 		_fail("A broken controls file needs its own notice, got '%s'" % game.notice)
@@ -1577,7 +1574,7 @@ func _controls_storage() -> void:
 	var table := game.controls.seats[0].layout
 	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
 		_fail("A bad row must fall back alone and keep the rest of the file")
-	if game.notice != "SOME CONTROLS REPAIRED" or game.rules.ammo != 3:
+	if game.notice != "SOME CONTROLS REPAIRED" or game.rules.seconds != 45:
 		_fail("A repaired controls file must say so and keep the house rules")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -1645,7 +1642,7 @@ func _seat_controls() -> void:
 	_pad(4, JOY_BUTTON_A)
 	for i: int in 3:
 		_key(KEY_C)
-	_pad(4, JOY_BUTTON_DPAD_RIGHT) # A CPU card
+	_key(KEY_A) # Another CPU card
 	var cpu_card := game.controls.cursor
 	_key(KEY_O)
 	if not game.settings or game.controls.seat_of(Controls.WASD) != -1:
@@ -1662,7 +1659,7 @@ func _seat_controls() -> void:
 func _shuffle_controls() -> void:
 	# A team shuffle carries each layout with its player and saves the file at once.
 	var path := "user://test-shuffle-%d.cfg" % OS.get_process_id()
-	var keys := _controls_file(path)
+	var keys := _keys_file(path)
 	_fresh_game(path)
 	_key(KEY_F)
 	for pad: int in [4, 5, 6]:
@@ -1686,7 +1683,7 @@ func _shuffle_controls() -> void:
 	if seat == 2 or game.controls.layout_of(5) != mine:
 		_fail("The shuffle must move pad 5 and its layout together")
 	var saved := Controls.load_layouts(keys)
-	if saved.size() != 4 or not saved[seat].matches(mine) or saved[2].bits(Bindings.Side.PAD, JOY_BUTTON_Y):
+	if saved.size() != 4 or not saved[seat].matches(mine) or saved[2].bits(Bindings.Side.PAD, JOY_BUTTON_Y) == Controls.JUMP:
 		_fail("The shuffle must save each layout under its new seat straight away")
 	_key(KEY_T)
 	_fresh_game(path)
@@ -1923,7 +1920,7 @@ func _bind_warnings() -> void:
 		_key(KEY_RIGHT) # First pad slot
 	_key(KEY_ENTER)
 	_pad(4, JOY_BUTTON_Y)
-	if screen.message != "Y NOW JUMP / ALSO CHANGES MODE IN MENUS":
+	if screen.message != "Y MOVED FROM THROW TO JUMP / ALSO CHANGES MODE IN MENUS":
 		_fail("Binding pad Y must warn that it changes the mode, got '%s'" % screen.message)
 	_key(KEY_ENTER)
 	_pad(4, 40 as JoyButton)
@@ -1954,14 +1951,22 @@ func _keycap_clicks_hold_nothing() -> void:
 	_ticks(68)
 	_key(KEY_ESCAPE)
 	var under := Vector2(Ui.PausePage.places(game.controls)[0], Ui.PausePage.LIP)
-	_click(Ui.PausePage.Seats.leave(0, 0, under, Controls.WASD).box.get_center()) # Hidden during the guard
+	var way_out: Vector2 = Ui.PausePage.Seats.leave(0, 0, under, Controls.WASD).box.get_center()
+	_click(way_out) # Hidden during the guard
 	if game.controls.seats[0].source != Controls.WASD:
 		_fail("A hidden button to leave must not take a click")
 	_ticks(30)
+	_click_on(KEY_D) # Still Move Right
 	_key(KEY_ENTER)
 	_ticks(2)
 	if game.paused or game.controls.seats[0].held:
 		_fail("Resuming after a keycap click must leave nothing held, held=%d" % game.controls.seats[0].held)
+	_ticks(12)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_click(way_out)
+	if game.controls.seats[0].source != Controls.CPU:
+		_fail("The button to leave must take a click as soon as it's there")
 
 
 func _focus_keeps_break_owner() -> void:
@@ -1987,18 +1992,18 @@ func _failed_save_applies_nothing() -> void:
 	_fresh_game(path)
 	game.controls_path = "user://no-such-folder-%d/controls.cfg" % OS.get_process_id()
 	_key(KEY_O)
-	game.settings.draft.ammo = 7
+	game.settings.draft.seconds = 45
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	_key(KEY_ENTER)
-	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or game.rules.ammo == 7 or FileAccess.file_exists(path):
+	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or game.rules.seconds == 45 or FileAccess.file_exists(path):
 		_fail("A failed controls save must not save or apply the house rules")
 	_key(KEY_ESCAPE)
-	if game.settings or game.rules.ammo == 7 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+	if game.settings or game.rules.seconds == 45 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
 		_fail("Cancelling a failed save must leave rules and controls as they were")
 
 	# House rules can't be written: the controls file goes back to what was live.
 	_fresh_game("user://no-such-folder-%d/rules.cfg" % OS.get_process_id())
-	game.controls_path = _controls_file(path)
+	game.controls_path = _keys_file(path)
 	_key(KEY_O)
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	_key(KEY_ENTER)
@@ -2008,7 +2013,7 @@ func _failed_save_applies_nothing() -> void:
 	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
 		_fail("A failed rules save must not apply the new controls")
 	_key(KEY_ESCAPE)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_keys_file(path)))
 
 
 func _keyboard_join_carries_movement() -> void:
@@ -2094,14 +2099,14 @@ func _unbound_and_double_notices() -> void:
 		_fail("A layout left alone must not be warned about again, got '%s'" % game.notice)
 
 	var path := "user://test-double-%d.cfg" % OS.get_process_id()
-	for file: String in [path, _controls_file(path)]:
+	for file: String in [path, _keys_file(path)]:
 		var garbage := FileAccess.open(file, FileAccess.WRITE)
 		garbage.store_string("[[[ not a config")
 		garbage.close()
 	_fresh_game(path)
 	if game.notice != "BAD SETTINGS AND CONTROLS FILES / USING DEFAULTS":
 		_fail("Two bad files need one notice naming both, got '%s'" % game.notice)
-	for file: String in [path, _controls_file(path)]:
+	for file: String in [path, _keys_file(path)]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
@@ -2109,6 +2114,8 @@ func _dash_releases() -> void:
 	var previous := 0.0
 	for release: int in range(11, 24):
 		_fresh_game()
+		_calm()
+		game.rules.perks = 0
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(7, JOY_BUTTON_A)
@@ -2120,7 +2127,7 @@ func _dash_releases() -> void:
 		_press(KEY_D, true)
 		_axis(7, JOY_AXIS_LEFT_X, -1)
 		_key(KEY_SPACE)
-		_pad(7, JOY_BUTTON_B)
+		_pad(7, JOY_BUTTON_X)
 		_ticks(release)
 		_press(KEY_D, false)
 		_axis(7, JOY_AXIS_LEFT_X, 0)
@@ -2129,109 +2136,92 @@ func _dash_releases() -> void:
 		var right := game.series.fighters[1]
 		var distance := left.pos.x - lane.x + 138
 		if absf(left.pos.x + right.pos.x - lane.x * 2) > 0.01 or left.velocity.x or right.velocity.x:
-			_fail("Space and B must both coast to a stop on the same tape")
+			_fail("Space and X must both coast to a stop on the same tape")
 		if distance + 0.01 < previous:
 			_fail("Running a tick longer shortened dash release %d: %.2f to %.2f" % [release, previous, distance])
 		previous = distance
 
 
-func _close_fan(rally := true) -> void:
-	_fresh_game()
-	game.next_seed = 169
-	game.rules.rally = rally
-	game.rules.start_form = 2
-	game.rules.warm_up = false
-	_pad(0, JOY_BUTTON_A)
-	_pad(1, JOY_BUTTON_A)
-	_play()
-	_ticks(68)
-	Stage.rock(_room(), Vector2(240, 648), Vector2(1040, 672))
-	_stand([Vector2(226, 648), Vector2(1054, 648)])
-	for body: Main.Fighter in game.series.fighters:
-		body.power = game.series.gun
-	var blocks := []
-	game.series.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
-		if kind == &"perfect" and id == 1:
-			blocks.append(game.series.fighters[1].ammo)
-	)
-	_axis(1, JOY_AXIS_RIGHT_Y, -1)
-	for tick: int in range(1, 201):
-		if tick in [2, 62, 122]:
-			_axis(1, JOY_AXIS_TRIGGER_RIGHT, 1)
-			_axis(1, JOY_AXIS_TRIGGER_RIGHT, 0)
-		if tick == 125:
-			_axis(0, JOY_AXIS_LEFT_X, 1)
-			_axis(1, JOY_AXIS_LEFT_X, -1)
-		if tick == 195:
-			_axis(1, JOY_AXIS_LEFT_X, 0)
-		if tick == 199:
-			_pad(1, JOY_BUTTON_B)
-		if tick == 200:
-			_axis(0, JOY_AXIS_LEFT_X, 0)
-			_axis(0, JOY_AXIS_TRIGGER_RIGHT, 1)
-		_ticks(1)
-	if blocks != [3, 3, 3]:
-		_fail("A dash should block all three close Fan pulses but earn one charge: " + str(blocks))
-
-
-func _inverted_match() -> void:
+# Two people change the rules together. In the match they get, the canyon falls onto its back, and there W runs up the map.
+func _fallen_match() -> void:
 	_fresh_game()
 	_key(KEY_F) # P1 first: opening Settings seats pad 3 as P2
 	_pad(3, JOY_BUTTON_LEFT_SHOULDER)
-	for page: int in 2:
-		_key(KEY_TAB)
-	for row: int in 4:
-		_key(KEY_DOWN)
-	_key(KEY_LEFT) # World first
-	for page: int in 2:
-		_pad(3, JOY_BUTTON_RIGHT_SHOULDER)
-	_pad(3, JOY_BUTTON_DPAD_RIGHT) # Empty the world pool
-	for row: int in 3:
-		_pad(3, JOY_BUTTON_DPAD_DOWN)
-	_key(KEY_RIGHT)
+	_key(KEY_RIGHT) # Tilt World: it falls in every fight
+	_pad(3, JOY_BUTTON_DPAD_DOWN)
+	_pad(3, JOY_BUTTON_DPAD_LEFT) # No Restless Canyon
 	_key(KEY_ENTER)
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
-	game.rules.pinata = false
+	game.rules.perks = 0
 	game.next_seed = 108
 	_play()
 	var bout := game.series
-	var prize := bout.arena.pickups[0]
-	var arena := _room()
-	arena.platforms.append(Arena.Platform.new(540, 408, 160, Arena.Kind.ROOF))
-	prize.pos = Stage.MIDDLE
-	arena.pickups.append(prize)
-	_stand([Vector2(540, 648), Vector2(740, 648), Vector2(60, 648), prize.pos])
-	_ticks(68 + 85 + 60) # The world only turns over a second after someone takes it.
-	if arena.down > 0 or arena.special() or bout.fighters[3].shielded:
-		_fail("World-first and the selected Flip-only pool must reach the real match")
+	var arena := bout.arena
+	if bout.rules.tilt != Rules.Tilt.FALLS or bout.rules.restless or bout.players.size() != 4:
+		_fail("What both of them have changed must reach the real match")
 		return
-	var before := arena.world_left
+	for tick: int in 500:
+		if arena.turn:
+			break
+		_ticks(1)
+	_ticks(20)
+	if not arena.turn or arena.turn.kind != Rules.World.TILT:
+		_fail("The canyon must fall onto its back in the middle of the fight")
+		return
+	var before := arena.turn.progress
 	_key(KEY_ESCAPE)
 	_ticks(60)
-	if arena.world_left != before:
+	if before <= 0.0 or arena.turn.progress != before:
 		_fail("Pause must freeze the whole effect, not just movement")
 	_key(KEY_ENTER)
-	_ticks(45)
+	_ticks(120)
+	if arena.turn or not arena.lies:
+		_fail("After the pause the canyon should go on falling and then lie there")
+		return
+	# On level ground nobody runs into a cliff.
+	arena.relief.heights.fill(0.0)
+	arena.relief.hills.fill(0.0)
+	arena.relief.pits.clear()
+	_ticks(40)
 	var pilot := bout.fighters[0]
-	if not pilot.ground or pilot.pos.y <= pilot.ground.pos.y:
-		_fail("Gravity should pull pilots onto the underside of the next roof")
-	_key(KEY_W)
-	_click(_screen(pilot.center()) + Vector2(45, -65))
+	var ray := Vector2(45, -65)
+	_click(_screen(pilot.center()) + arena.rise * (pilot.height + Slopes.HAND) + ray)
 	_axis(3, JOY_AXIS_RIGHT_X, 0.4)
 	_axis(3, JOY_AXIS_RIGHT_Y, 0.8)
-	_axis(3, JOY_AXIS_TRIGGER_RIGHT, 0.86)
+	_pad(3, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
-	if pilot.velocity.y <= 0 or not pilot.aim.is_equal_approx(Vector2(45, -65).normalized()) or not bout.fighters[1].aim.is_equal_approx(Vector2(1, 2).normalized()) or pilot.volley != 1 or bout.fighters[1].volley != 1:
-		_fail("Flip reverses Jump, not mouse or stick aim")
+	if not _slashes_at([ray, Vector2(1, 2)]):
+		_fail("The fall changes what W does, not where the mouse or a stick aims")
+	_ticks(20)
+	var from := pilot.center()
+	_press(KEY_W, true)
+	_ticks(20)
+	if arena.delta(from, pilot.center()).y > -60 or not pilot.ground:
+		_fail("W should run up the map while it lies there, and not jump")
+	_key(KEY_SPACE)
+	_ticks(3)
+	if pilot.ground or pilot.dash > 0:
+		_fail("Space should hop while the map lies there, and not dash")
+	_press(KEY_W, false)
 
 
 func _screen(point: Vector2) -> Vector2:
 	return game.series.arena.on_screen(point)
 
 
+# Whether the first fighters are slashing these ways.
+func _slashes_at(ways: Array[Vector2]) -> bool:
+	for id: int in ways.size():
+		var body := game.series.fighters[id]
+		if body.sword.state != Sword.State.SLASH or not body.swing.is_equal_approx(ways[id].normalized()):
+			return false
+	return true
+
+
 func _drawn_view() -> void:
 	_fresh_game()
+	_calm()
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
@@ -2255,12 +2245,9 @@ func _drawn_view() -> void:
 	_press(KEY_D, true)
 	_click(cursor)
 	_axis(7, JOY_AXIS_RIGHT_Y, -1)
-	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+	_pad(7, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
-	if bout.pulses.size() != 2:
-		_fail("Expected simultaneous mouse and pad fire")
-		return
-	if not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
+	if not _slashes_at([ray, Vector2.UP]):
 		_fail("A click uses the displayed pose; a stick remains a direction")
 	_ticks(6)
 	flat.tick(1.0 / 60)
@@ -2273,12 +2260,12 @@ func _drawn_view() -> void:
 		_fail("The view must hold still through play and pause")
 	_press(KEY_D, false)
 	_key(KEY_ENTER)
-	_ticks(54) # Reload
+	_ticks(20)
 	var rival := bout.fighters[1]
-	_click(flat.global_transform * rival.center())
+	_click(flat.global_transform * rival.center(), MOUSE_BUTTON_RIGHT)
 	_ticks(30)
 	if rival.hp > 0:
-		_fail("Clicking a rival where they show on screen must hit them")
+		_fail("A sword thrown at where a rival shows on screen must hit them")
 
 
 func _fixed_view() -> void:
@@ -2287,7 +2274,7 @@ func _fixed_view() -> void:
 	_key(KEY_O)
 	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
 	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Sound
-	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Terrain
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Roofs
 	_key(KEY_UP)
 	_key(KEY_UP) # Past Still Scenery, to the camera
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
@@ -2297,6 +2284,8 @@ func _fixed_view() -> void:
 		_fail("Saving a fixed camera must not change arena size or Still City")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test camera preset")
+	_calm()
+	game.rules.perks = 0
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
@@ -2310,21 +2299,28 @@ func _fixed_view() -> void:
 	var ray := Vector2(102, -57)
 	_click(overview * bout.fighters[0].center() + ray)
 	_axis(7, JOY_AXIS_RIGHT_Y, -1)
-	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+	_pad(7, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
-	if bout.arena.view != overview or bout.pulses.size() != 2 or not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
-		_fail("Fixed Wide must preserve screen clicks and directional stick shots")
-	for tick: int in 2200:
+	if bout.arena.view != overview or not _slashes_at([ray, Vector2.UP]):
+		_fail("Fixed Wide must preserve screen clicks and directional stick slashes")
+	# A camera that follows the fight would set off for somebody this near the edge of the picture.
+	var flyer := bout.fighters[0]
+	flyer.pos = Vector2(24, Arena.TOP + 48)
+	while bout.arena.ground.hits(flyer.box()):
+		flyer.pos.y += 8
+	# Until somebody has won the round, and then on for the first two seconds of the next one.
+	var left := 4000
+	while left > 0 and bout.arena.view == overview:
 		_ticks(1)
-		if bout.arena.view != overview:
-			break
+		left = mini(left - 1, 120) if bout.map == 2 else left - 1
 	if bout.map != 2 or bout.arena.view != overview:
 		_fail("The overview must stay fixed all map and on the next one")
 
 
 func _aim_and_fire() -> void:
 	_fresh_game()
-	game.rules.ammo = 1
+	_calm()
+	game.rules.perks = 0
 	game.next_seed = 108
 	_key(KEY_F)
 	var devices := [7, 2, 11]
@@ -2332,98 +2328,129 @@ func _aim_and_fire() -> void:
 		_pad(device, JOY_BUTTON_A)
 	_play()
 	_ticks(68)
+	_room()
+	_stand([Vector2(540, 648), Vector2(740, 648), Vector2(1220, 648), Vector2(60, 648)])
 	var bout := game.series
-	var directions := [Vector2(4, -3), Vector2(-2, 3), Vector2(-5, -2), Vector2(0, 1)]
-	# Leave room for downward shots to travel a full tick before hitting a roof.
-	for body: Main.Fighter in bout.fighters:
-		body.ground = null
-		body.pos.y -= 40
-	var mouse := InputEventMouseButton.new()
-	mouse.position = _screen(bout.fighters[0].center()) + directions[0] * 41
-	mouse.button_index = MOUSE_BUTTON_LEFT
-	mouse.pressed = true
-	root.push_input(mouse, true)
+	var directions: Array[Vector2] = [Vector2(4, -3), Vector2(-2, 3), Vector2(-5, -2), Vector2(0, 1)]
+	var acts := []
+	var ways: Array[Vector2] = []
+	bout.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind in [&"throw", &"slash"]:
+			acts.append([kind, id])
+			ways.append(bout.fighters[id].sword.way)
+	)
+	var cursor := _screen(bout.fighters[0].center()) + directions[0] * 41
+	_mouse_press(cursor, MOUSE_BUTTON_RIGHT, true)
 	for i: int in devices.size():
-		var aim: Vector2 = directions[i + 1].normalized()
+		var aim := directions[i + 1].normalized()
 		_axis(devices[i], JOY_AXIS_RIGHT_Y, aim.y)
 		_axis(devices[i], JOY_AXIS_RIGHT_X, aim.x)
 		_axis(devices[i], JOY_AXIS_TRIGGER_RIGHT, 0.86)
+	for i: int in 40:
+		_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.54 if i % 2 else 0.60)
+		_ticks(1)
+	if acts or bout.fighters.any(func(body: Main.Fighter) -> bool: return body.drawn < 0.99):
+		_fail("Every arm must stay back for as long as its button is held, however noisy: %s" % [acts])
+	# Leave room for swords thrown downward to fly a full tick before they hit a roof.
+	for id: int in [1, 3]:
+		bout.fighters[id].ground = null
+		bout.fighters[id].pos.y -= 40
+	_mouse_press(cursor, MOUSE_BUTTON_RIGHT, false)
+	for device: int in devices:
+		_axis(device, JOY_AXIS_TRIGGER_RIGHT, 0)
 	_ticks(1)
-	if bout.pulses.size() != 4:
-		_fail("Left click and three simultaneous trigger squeezes must fire four independent shots")
+	if acts != [[&"throw", 0], [&"throw", 1], [&"throw", 2], [&"throw", 3]]:
+		_fail("Letting go of a right click and three triggers at once must throw four swords: %s" % [acts])
 		return
 	for i: int in 4:
-		var shot := bout.pulses[i]
-		if shot.caster.id != i or not shot.velocity.normalized().is_equal_approx(directions[i].normalized()):
-			_fail("P%d's shot steered away from the chosen angle" % (i + 1))
-		if shot.caster.ammo != 0:
-			_fail("Firing must spend the only shot")
-	var extra := []
-	bout.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
-		if kind == &"cast":
-			extra.append(id)
-	)
+		# Its arc begins above the way they aim.
+		var sword := bout.fighters[i].sword
+		var way := sword.launch(directions[i].normalized(), 1.0).normalized()
+		if sword.state != Sword.State.FLYING or not ways[i].is_equal_approx(way):
+			_fail("P%d's sword steered away from the chosen angle" % (i + 1))
 	for i: int in 75:
 		_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.54 if i % 2 else 0.60)
-		_pad(2, JOY_BUTTON_X)
+		_pad(2, JOY_BUTTON_B if i % 2 else JOY_BUTTON_Y)
 		_ticks(1)
-	if not extra.is_empty():
-		_fail("Held, noisy or mashed controls cannot repeat a spent shot: %s" % [extra])
+	# Held that long, the trigger has called P2's sword back.
+	if acts.size() != 4 or not bout.fighters[1].sword.in_hand() or bout.fighters[2].sword.in_hand():
+		_fail("Held, noisy or mashed controls cannot throw or slash again: %s" % [acts])
 
 
 func _off_axis() -> void:
 	for pad: bool in [false, true]:
 		for miss: bool in [true, false]:
 			_fresh_game()
-			game.rules.ammo = 1
+			_calm()
+			game.rules.perks = 0
 			game.next_seed = 108
 			_key(KEY_F)
 			for device: int in [7, 2, 11]:
 				_pad(device, JOY_BUTTON_X)
-			_key(KEY_TAB)
 			_play()
 			_ticks(68)
-			# Fire from a ledge, down an open diagonal to the floor on the far side.
+			# Throw from a ledge at somebody down on the far side of the floor.
 			var stage := _room()
 			Stage.rock(stage, Vector2(400, 648), Vector2(880, 672))
 			Stage.rock(stage, Vector2(240, 544), Vector2(352, 568))
 			Stage.rock(stage, Vector2(928, 544), Vector2(1040, 568))
-			_stand([Vector2(310, 544), Vector2(970, 544), Vector2(420, 648), Vector2(860, 648)])
+			_stand([Vector2(270, 544), Vector2(1010, 544), Vector2(420, 648), Vector2(860, 648)])
 			var crew := game.series.fighters
+			var kills := []
+			game.series.event.connect(func(kind: StringName, id: int, victim: int, _p: Vector2, _v: int) -> void:
+				if kind == &"ko":
+					kills.append([id, victim])
+			)
 			_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
 			_press(KEY_D, true)
 			_ticks(9)
 			_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
 			_press(KEY_D, false)
+			_ticks(20)
 			var source := crew[1 if pad else 0]
 			var target := crew[2 if pad else 3]
-			var at := target.center() + Vector2.DOWN * (94 if miss else 0)
+			# A miss comes down short of them. Only a throw from a gamepad turns to a rival who's nearly in its way.
+			var gap := target.center() - source.center()
+			if miss:
+				gap.x -= signf(gap.x) * (250 if pad else 100)
+			# Aimed so that a sword that's wound up all the way gets there.
+			var sword := source.sword
+			var direction := sword.aim_for(sword.launch_at(gap, sword.power(1.0)), 1.0)
 			if pad:
-				var direction := source.center().direction_to(at)
 				_axis(7, JOY_AXIS_RIGHT_X, direction.x)
 				_axis(7, JOY_AXIS_RIGHT_Y, direction.y)
 				_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+				_ticks(40)
+				_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0)
 			else:
-				_click(_screen(at))
-				var flick := InputEventMouseMotion.new()
-				flick.position = _screen(source.center()) + Vector2.UP * 90
-				root.push_input(flick, true)
+				# A slash goes where the click was, even if the mouse moves on within the same tick.
+				var cursor := _screen(source.center() + direction * 200)
+				_click(cursor)
+				_point_at(_screen(source.center()) + Vector2.UP * 90)
+				_ticks(1)
+				if not _slashes_at([direction]):
+					_fail("A flick right after a click must not turn its slash")
+				_ticks(20)
+				_mouse_press(cursor, MOUSE_BUTTON_RIGHT, true)
+				_ticks(40)
+				_mouse_press(cursor, MOUSE_BUTTON_RIGHT, false)
 			_ticks(60)
-			if source.ammo != 0 or (target.hp > 0) != miss or target.ko_by != (-1 if miss else source.id):
-				_fail("Free aim should hit only on the chosen line, pad=%s miss=%s" % [pad, miss])
+			if sword.in_hand() or kills != ([] if miss else [[source.id, target.id]]):
+				_fail("A throw should hit only where it's aimed, pad=%s miss=%s: %s" % [pad, miss, kills])
 
 
 func _mouse_crossing() -> void:
 	for crossing: String in ["walk", "fall", "dash"]:
 		var falling := crossing == "fall"
 		_fresh_game()
+		_calm()
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(11, JOY_BUTTON_A)
 		_play()
 		_ticks(68)
 		var stage := _room()
-		_stand([Stage.MIDDLE if falling else Vector2(160, Stage.FLOOR), Vector2(1060, Stage.FLOOR)])
+		_stand([Stage.MIDDLE if falling else Vector2(160, Stage.FLOOR), Vector2(740, Stage.FLOOR)])
 		var body := game.series.fighters[0]
 		if falling:
 			_key(KEY_S)
@@ -2434,16 +2461,24 @@ func _mouse_crossing() -> void:
 			if (falling and body.center().y + (body.velocity.y + 35) / 60 >= stage.bottom) or (not falling and body.pos.x <= 5.4):
 				break
 		var aim := Vector2(1, -0.5).normalized() if falling else Vector2.RIGHT
+		var cursor := _screen(body.center()) + aim * 120
 		if crossing == "dash":
 			_key(KEY_G)
-		_click(_screen(body.center()) + aim * 120)
+		_click(cursor)
 		_ticks(1)
 		if (falling and body.center().y > 104) or (not falling and body.pos.x < stage.width - 16):
 			_fail("Expected a real wrap on the click tick, crossing=%s" % crossing)
-		if crossing == "dash":
-			_ticks(11)
-		if game.series.pulses.size() != 1 or not game.series.pulses[0].velocity.normalized().is_equal_approx(aim):
+		if not body.aim.is_equal_approx(aim):
 			_fail("A %s across the seam changed a mouse click, expected %s" % [crossing, aim])
+		if crossing == "dash":
+			# The slash waits for the end of the dash. From there it goes to the pointer, now on the other side of them.
+			for tick: int in 14:
+				if body.sword.state == Sword.State.SLASH:
+					break
+				_ticks(1)
+			aim = _screen(body.center()).direction_to(cursor)
+		if not _slashes_at([aim]):
+			_fail("The slash after a %s across the seam should go %s" % [crossing, aim])
 
 
 func _opening_action(action: int) -> void:
@@ -2460,7 +2495,7 @@ func _opening_input() -> void:
 			_play()
 			var actions := []
 			game.series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
-				if kind in [&"jump", &"dash", &"cast"]:
+				if kind in [&"jump", &"dash", &"slash"]:
 					actions.append(kind)
 			)
 			for frame: int in 69:
@@ -2483,29 +2518,38 @@ func _opening_input() -> void:
 
 
 func _opening_chord() -> void:
-	for first: int in [Controls.ATTACK, Controls.DODGE]:
+	for chord: Array in [[Controls.ATTACK], [Controls.ATTACK, Controls.DODGE], [Controls.DODGE, Controls.ATTACK]]:
 		game.next_seed = 108
 		_play()
-		var heading := _screen(game.series.fighters[0].center()).direction_to(Vector2(628, 242))
+		var player := game.series.fighters[0]
 		var events := []
-		var shots: Array[Vector2] = []
-		var pulses := game.series.pulses
+		var slashes := []
 		game.series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
-			if kind in [&"dash", &"cast"]:
+			if kind in [&"dash", &"slash"]:
 				events.append(kind)
-			if kind == &"cast":
-				shots.append(pulses.back().velocity.normalized())
+			if kind == &"slash":
+				slashes.append([player.swing, _screen(player.center())])
 		)
+		var cursor := Vector2(628, 242)
+		var clicked: Vector2
 		for frame: int in range(1, 92):
-			if frame == 65:
-				_opening_action(first)
-			if frame == 66:
-				_opening_action(Controls.ATTACK if first == Controls.DODGE else Controls.DODGE)
+			if frame in [65, 66] and frame - 65 < chord.size():
+				if chord[frame - 65] == Controls.ATTACK:
+					clicked = _screen(player.center()).direction_to(cursor)
+				_opening_action(chord[frame - 65])
+			if frame == 67:
+				cursor = Vector2(200, 500)
+				_point_at(cursor)
 			game.tick(1.0 / 60)
-		if events != [&"dash", &"cast"]:
-			_fail("Adjacent GO inputs must dash then counter once, got %s" % [events])
-		if shots.size() != 1 or not shots[0].is_equal_approx(heading):
-			_fail("A queued opening counter must keep the clicked angle through the dash")
+		if events != ([&"slash"] if chord.size() == 1 else [&"dash", &"slash"]):
+			_fail("%d adjacent GO inputs must dash first, then slash once, got %s" % [chord.size(), events])
+		else:
+			# Only a slash that had to wait for a dash goes where the pointer is by then.
+			var swing: Vector2 = slashes[0][0]
+			var from: Vector2 = slashes[0][1]
+			var heading := clicked if chord.size() == 1 else from.direction_to(cursor)
+			if not swing.is_equal_approx(heading):
+				_fail("A queued opening slash should go %s, not %s" % [heading, swing])
 		_key(KEY_ESCAPE)
 		_ticks(24)
 		_key(KEY_ESCAPE)
@@ -2516,6 +2560,11 @@ func _countdown_focus() -> void:
 	_play()
 	_room()
 	_stand([Vector2(540, 648), Vector2(740, 648)])
+	var slashes := []
+	game.series.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind == &"slash":
+			slashes.append(id)
+	)
 	_ticks(64)
 	_press(KEY_D, true)
 	_key(KEY_G)
@@ -2529,8 +2578,8 @@ func _countdown_focus() -> void:
 	if game.series.fighters[0].dash <= 0:
 		_fail("Focus pause lost a dash already accepted during the countdown")
 	_ticks(12)
-	if game.series.pulses.is_empty():
-		_fail("Focus pause lost a queued opening counter")
+	if slashes != [0]:
+		_fail("Focus pause lost a queued opening slash")
 	_key(KEY_ESCAPE)
 	_ticks(24)
 	_key(KEY_ESCAPE)
@@ -2564,7 +2613,7 @@ func _all_in(devices: Array) -> bool:
 
 # Brings one gamepad from the title to this place by itself.
 func _bring_to(place: String, device: int) -> void:
-	var steps: int = {"title": 0, "modes": 1, "fighters": 2, "modifiers": 3}.get(place, 4)
+	var steps: int = {"title": 0, "modes": 1, "fighters": 2}.get(place, 3)
 	for step: int in steps:
 		_pad(device, JOY_BUTTON_START)
 	if place in ["fight", "pause", "results"]:
@@ -2581,7 +2630,7 @@ func _bring_to(place: String, device: int) -> void:
 func _second_pad() -> void:
 	for known: bool in [true, false]:
 		for what: String in ["start", "back", "a", "b", "stick", "trigger"]:
-			for place: String in ["title", "modes", "fighters", "modifiers", "countdown", "fight", "pause", "results"]:
+			for place: String in ["title", "modes", "fighters", "countdown", "fight", "pause", "results"]:
 				_boot()
 				game.next_seed = 108
 				if known:
@@ -2646,7 +2695,7 @@ func _menus_by_mouse() -> void:
 		game.next_seed = 108
 		if known:
 			_plug_in([5, 6])
-		for step: int in 4:
+		for step: int in 3:
 			_key(KEY_ENTER)
 		_ticks(69)
 		for device: int in [5, 6]:
@@ -2739,7 +2788,7 @@ func _next_match() -> void:
 # out. A touch while someone reads the guide counts once it closes.
 func _kept_seats() -> void:
 	_fresh_game()
-	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
 	_plug_in([6])
 	if game.controls.lineup() != [0, 1] or game.controls.kept_for(1) != 6:
 		_fail("A gamepad that's plugged in here must have a seat kept for it")
@@ -2769,19 +2818,16 @@ func _kept_seats() -> void:
 		_fail("Once the guide closes, whoever pressed something there must have a fighter")
 
 
-# In the sword game, whoever somebody chose to be is there next time, and only who was chosen. In a match everybody stays who they
-# are, also when somebody new takes over. Guns know no bros, and what a tool has said counts.
+# Whoever somebody chose to be is there next time, and only who was chosen. In a match everybody stays who they are, also when
+# somebody new takes over. The next game begins with the usual four, and what a tool has said counts.
 func _kept_bros() -> void:
-	var path := "user://test-bros-%d-controls.cfg" % OS.get_process_id()
+	var path := "user://test-bros-%d.cfg" % OS.get_process_id()
 	var cast: Array[int] = Main.FighterModel.cast
-	_boot("", true)
-	game.controls_path = path
+	_boot(path)
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_D]:
 		_key(key)
 	_pad(5, JOY_BUTTON_A)
-	_boot("", true)
-	game.controls_path = path
-	game._load_bros()
+	_boot(path)
 	if game.controls.picks() != [3, -1, -1, -1]:
 		_fail("The Bro-800, whom P1 chose, must be remembered, and P2 never chose: %s" % [game.controls.picks()])
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_C]:
@@ -2798,11 +2844,10 @@ func _kept_bros() -> void:
 	if before != [3, 0, 1, 2] or game.controls.humans().size() != 3 or cast != before:
 		_fail("In a match with a third person taking over, the four must stay %s, not %s" % [before, cast])
 	_boot()
-	_ticks(1)
-	if cast:
-		_fail("After the sword game, the fighters with guns must be the robots again, not %s" % [cast])
+	if cast != Main.Roster.SEATS:
+		_fail("Whoever opens the game anew must find the usual four and not those from the last match: %s" % [cast])
 	cast.assign([1, 1, 1, 1])
-	_boot("", true)
+	_boot()
 	_ticks(1)
 	if cast != [1, 1, 1, 1]:
 		_fail("Whom a tool has put on the page must stay there, not %s" % [cast])
@@ -2816,26 +2861,28 @@ func _mixed_seats() -> void:
 	_key(KEY_C)
 	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
 	game.next_seed = 391
-	game.rules.first = Series.Rules.First.SUIT
-	game.rules.shield = true # CPU players always race for a shielded prize
 	_play(4)
 	var match_now := game.series
-	var player := match_now.fighters[1]
 	var observed := {}
 	match_now.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
 		if actor >= 2:
-			observed[kind] = true
+			observed[&"slash" if kind == &"throw" else kind] = true
 	)
 	for tick: int in 2050:
 		game.tick(1.0 / 60)
-		if match_now.phase == Series.Phase.RESULT or (observed.has(&"pickup") and (observed.has(&"hit") or observed.has(&"ko"))):
+		if match_now.phase == Series.Phase.RESULT or observed.has_all([&"jump", &"slash", &"ko"]):
 			break
-	if not observed.has(&"cast") or not observed.has(&"pickup") or not (observed.has(&"hit") or observed.has(&"ko")):
-		_fail("CPU players must navigate, transform and compete using the actual moves")
+	if not observed.has_all([&"jump", &"slash", &"ko"]):
+		_fail("CPU players must navigate and compete using the actual moves: %s" % [observed.keys()])
+	for tick: int in 300:
+		if match_now.fighters[1].hp > 0:
+			break
+		_ticks(1)
+	var player := match_now.fighters[1]
 	var hp := player.hp
 	var score := match_now.scores.duplicate()
 	Input.joy_connection_changed.emit(4, false)
-	if not game.paused or game.controls.seats[1].source != Controls.CPU:
+	if hp <= 0 or not game.paused or game.controls.seats[1].source != Controls.CPU:
 		_fail("Disconnect must pause the game and preserve the occupied slot")
 	_key(KEY_ENTER)
 	game.tick(1.0 / 60)
@@ -2861,8 +2908,11 @@ func _mixed_seats() -> void:
 		_fail("A yielding keyboard must not change teams by moving the selection before reclaim")
 
 
+# On a pad, a jump while pushing straight down drops through. On the keyboard, S does it alone.
 func _opening_drop() -> void:
 	_fresh_game()
+	_calm()
+	game.rules.perks = 0
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_A)
@@ -2874,31 +2924,35 @@ func _opening_drop() -> void:
 	_stand(line)
 	_press(KEY_S, true)
 	_ticks(64)
-	_pad(3, JOY_BUTTON_DPAD_DOWN)
-	_pad(5, JOY_BUTTON_DPAD_DOWN)
-	_axis(7, JOY_AXIS_LEFT_Y, 0.71)
-	_axis(7, JOY_AXIS_LEFT_X, 0.71)
+	_pad_press(3, JOY_BUTTON_DPAD_DOWN, true)
+	_axis(5, JOY_AXIS_LEFT_Y, 0.71)
+	_axis(7, JOY_AXIS_LEFT_Y, 0.71) # P4 pushes down as well, but doesn't jump.
+	_pad(3, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_A)
 	_ticks(4)
 	var crew := game.series.fighters
 	if not crew[1].ground or not crew[2].ground:
 		_fail("A buffered Drop must wait for the first playable tick")
 	_ticks(1)
 	_check_opening_drops()
-	_axis(7, JOY_AXIS_LEFT_X, 0.0)
+	_pad_press(3, JOY_BUTTON_DPAD_DOWN, false)
+	_axis(5, JOY_AXIS_LEFT_Y, 0.0)
 	_axis(7, JOY_AXIS_LEFT_Y, 0.0)
-	for tick: int in 2400:
+	for tick: int in 3000:
 		_ticks(1)
 		if game.series.map == 2:
 			break
 	if game.series.map != 2:
-		_fail("Expected the grid to settle the first map")
+		_fail("Expected the walls to settle the first map")
 		return
 	_room()
 	_stand(line)
-	_ticks(67)
+	_ticks(44)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.9)
-	_pad(5, JOY_BUTTON_DPAD_DOWN)
-	_pad(7, JOY_BUTTON_DPAD_DOWN)
+	_pad_press(5, JOY_BUTTON_DPAD_DOWN, true)
+	_pad_press(7, JOY_BUTTON_DPAD_DOWN, true)
+	for id: int in [3, 5, 7]:
+		_pad(id, JOY_BUTTON_A)
 	_ticks(1)
 	Input.joy_connection_changed.emit(7, false)
 	_pad(7, JOY_BUTTON_A)
@@ -2907,6 +2961,7 @@ func _opening_drop() -> void:
 	if game.paused or game.controls.seats[3].source != 7:
 		_fail("The disconnected pilot must be back in P4 on the first playable tick")
 	_check_opening_drops()
+	_press(KEY_S, false)
 
 
 func _check_opening_drops() -> void:
@@ -2921,6 +2976,8 @@ func _check_opening_drops() -> void:
 
 func _analog_drop() -> void:
 	_fresh_game()
+	_calm()
+	game.rules.perks = 0
 	game.next_seed = 108
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_X)
@@ -2928,7 +2985,8 @@ func _analog_drop() -> void:
 	_ticks(68)
 	var arena := _room()
 	arena.platforms.append(Arena.Platform.new(640, 408, 300, Arena.Kind.ROOF))
-	_stand([Vector2(520, 408), Vector2(600, 408), Vector2(680, 408), Vector2(760, 408)])
+	var line: Array[Vector2] = [Vector2(520, 408), Vector2(600, 408), Vector2(680, 408), Vector2(760, 408)]
+	_stand(line)
 	var crew := game.series.fighters
 	for id: int in 4:
 		var x := -0.71 if id % 2 else 0.71
@@ -2941,12 +2999,19 @@ func _analog_drop() -> void:
 	for id: int in 4:
 		if not crew[id].ground or absf(game.controls.seats[id].move_axis()) < 0.67:
 			_fail("Diagonal run must stay on P%d's roof in either axis order" % (id + 1))
+		_pad(id, JOY_BUTTON_A)
+	_ticks(1)
+	for id: int in 4:
+		if crew[id].pos.y >= 408:
+			_fail("A jump out of a diagonal run must not drop P%d through the roof" % (id + 1))
 		_axis(id, JOY_AXIS_LEFT_Y, 0.0)
 		_axis(id, JOY_AXIS_LEFT_X, 0.0)
+	_stand(line)
 	_ticks(1)
 	_pad(0, JOY_BUTTON_BACK) # The keyboard has no fighter here, so P1 calls the break
 	_axis(0, JOY_AXIS_LEFT_Y, 0.92)
 	_ticks(24)
+	_pad(0, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_B)
 	_axis(8, JOY_AXIS_LEFT_X, -0.58)
 	_axis(8, JOY_AXIS_LEFT_Y, 0.88)
@@ -2954,30 +3019,33 @@ func _analog_drop() -> void:
 	_pad(0, JOY_BUTTON_START)
 	_axis(2, JOY_AXIS_LEFT_Y, 0.66)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.71)
-	_pad(3, JOY_BUTTON_DPAD_DOWN)
+	_pad_press(3, JOY_BUTTON_DPAD_DOWN, true)
 	_axis(3, JOY_AXIS_LEFT_X, -0.71)
+	for id: int in [2, 3]:
+		_pad_press(id, JOY_BUTTON_A, true)
 	_ticks(1)
-	if not crew[0].ground or not crew[1].ground or crew[2].ground or crew[3].ground:
-		_fail("Only fresh straight-down and D-pad commands should drop through at resume")
+	if not crew[0].ground or not crew[1].ground or crew[2].pos.y <= 408 or crew[3].pos.y <= 408:
+		_fail("Only a fresh jump while pushing straight down should drop through at resume")
 	if game.controls.seats[1].source != 8 or not is_equal_approx(game.controls.seats[1].move_axis(), -0.5):
 		_fail("A claiming pad must keep its own held X, with the normal ramp")
+	_pad_press(3, JOY_BUTTON_DPAD_DOWN, false)
 	for frame: int in 55:
 		_ticks(1)
 		if crew[2].ground:
 			break
 	if crew[2].ground != arena.platforms[0]:
-		_fail("Expected a second roof to land on for the analog rearm check")
+		_fail("Expected a second roof to land on with the stick and the jump still held")
 		return
 	for y: float in [0.64, 0.68, 0.52, 0.8]:
 		_axis(2, JOY_AXIS_LEFT_Y, y)
 		_ticks(1)
 	if not crew[2].ground:
-		_fail("Wobble above the rearm threshold dropped through a second roof")
-	_axis(2, JOY_AXIS_LEFT_Y, 0.49)
-	_axis(2, JOY_AXIS_LEFT_Y, 0.8)
+		_fail("Held on, one jump dropped them through a second roof")
+	_pad_press(2, JOY_BUTTON_A, false)
+	_pad_press(2, JOY_BUTTON_A, true)
 	_ticks(1)
-	if crew[2].ground:
-		_fail("Returning the stick past neutral must rearm Drop")
+	if crew[2].pos.y <= Stage.FLOOR:
+		_fail("With the stick still down, the next jump must drop through again")
 	_axis(0, JOY_AXIS_LEFT_Y, 0.0)
 	_axis(0, JOY_AXIS_LEFT_Y, 0.60)
 	_ticks(1)
@@ -2987,14 +3055,16 @@ func _analog_drop() -> void:
 	_axis(0, JOY_AXIS_LEFT_X, 0.02)
 	_pad(0, JOY_BUTTON_START)
 	_axis(0, JOY_AXIS_LEFT_Y, 0.90)
+	_pad(0, JOY_BUTTON_A)
 	_ticks(1)
-	if crew[0].ground:
-		_fail("An X twitch while paused must not swallow a fresh downward push")
+	if crew[0].pos.y <= 408:
+		_fail("An X twitch while paused must not swallow a fresh drop")
 	Input.joy_connection_changed.emit(8, false)
 	_pad(8, JOY_BUTTON_X)
 	if game.controls.seats[1].move_axis() != 0:
 		_fail("Reusing a disconnected device ID must not inherit its stick")
 	_fresh_game()
+	_calm()
 	_key(KEY_F)
 	_pad(5, JOY_BUTTON_A)
 	_play()
@@ -3002,15 +3072,18 @@ func _analog_drop() -> void:
 	_room()
 	_stand([Vector2(540, Stage.FLOOR), Vector2(740, Stage.FLOOR)])
 	_key(KEY_S)
-	_pad(5, JOY_BUTTON_DPAD_DOWN)
+	_pad_press(5, JOY_BUTTON_DPAD_DOWN, true)
+	_pad(5, JOY_BUTTON_A)
 	_ticks(1)
-	if game.series.fighters[0].ground or game.series.fighters[1].ground:
-		_fail("Analog filtering must not cancel keyboard Drop taps")
+	if game.series.fighters[0].pos.y <= Stage.FLOOR or game.series.fighters[1].pos.y <= Stage.FLOOR:
+		_fail("Analog filtering must not cancel keyboard and D-pad drops")
 
 
 func _claim_direction() -> void:
 	for timing: String in ["before", "after", "disconnect", "focus"]:
 		_fresh_game()
+		_calm()
+		game.rules.perks = 0
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(7, JOY_BUTTON_A)
@@ -3040,7 +3113,7 @@ func _claim_direction() -> void:
 		var cleared := timing in ["disconnect", "focus"]
 		if seat.source != 7 or seat.move_axis() != (0.0 if cleared else 1.0):
 			_fail("Only the current pad direction should survive reclaim (%s): axis %.2f" % [timing, seat.move_axis()])
-		if not player.ground or player.dash > 0 or not game.series.pulses.is_empty():
+		if not player.ground or player.dash > 0 or _swings(player):
 			_fail("Reclaim should not replay menu actions")
 		_pad_press(7, JOY_BUTTON_DPAD_RIGHT, false)
 		if not is_equal_approx(seat.move_axis(), 0.0 if cleared else -0.5):
@@ -3050,6 +3123,8 @@ func _claim_direction() -> void:
 func _queued_handoff() -> void:
 	for change: String in ["none", "swap", "reclaim", "disconnect"]:
 		_fresh_game()
+		_calm()
+		game.rules.perks = 0
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(0, JOY_BUTTON_X)
@@ -3057,7 +3132,7 @@ func _queued_handoff() -> void:
 		_ticks(68)
 		var actions := [[], []]
 		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
-			if kind in [&"cast", &"jump", &"flip"]:
+			if kind in [&"slash", &"jump", &"flip"]:
 				actions[actor].append(kind)
 		)
 		_key(KEY_G)
@@ -3086,7 +3161,7 @@ func _queued_handoff() -> void:
 		_key(KEY_ENTER)
 		_ticks(30)
 		# Both pilots queued Jump on the roof, before the dash carried them off it.
-		var kept := [&"jump", &"cast"]
+		var kept := [&"jump", &"slash"]
 		var first := [] if change in ["swap", "reclaim"] else kept
 		var second := [] if change == "disconnect" else kept
 		if actions != [first, second] or game.controls.seats[0].source != (8 if change == "swap" else Controls.WASD) or game.controls.seats[1].source != 0:
@@ -3393,10 +3468,9 @@ func _pause_guard() -> void:
 		_pad(9, JOY_BUTTON_A)
 		_key(KEY_C)
 		_pad(0, JOY_BUTTON_A)
-		_key(KEY_TAB)
 		_play()
 		_press(KEY_D, true)
-		for frame: int in 2600:
+		for frame: int in 6000:
 			game.tick(1.0 / 60)
 			if game.series.map == 2 and game.series.phase == Series.Phase.PLAY:
 				break
@@ -3469,11 +3543,22 @@ func _axis(device: int, axis: JoyAxis, value: float) -> void:
 
 func _click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	for down: bool in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = button
-		click.position = at
-		click.pressed = down
-		root.push_input(click, true)
+		_mouse_press(at, button, down)
+
+
+func _mouse_press(at: Vector2, button: MouseButton, down: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = button
+	click.position = at
+	click.pressed = down
+	root.push_input(click, true)
+
+
+# Moves the mouse there without a click.
+func _point_at(at: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	root.push_input(motion, true)
 
 
 func _pad(device: int, button: JoyButton) -> void:

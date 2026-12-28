@@ -116,7 +116,7 @@ func _ready() -> void:
 	if rules.swords and not controls_path.is_empty():
 		# Other buttons, so they're saved in a file of their own.
 		with_guns = controls_path
-		controls_path = controls_path.get_base_dir().path_join("sword-controls.cfg")
+		controls_path = controls_path.get_base_dir().path_join("sword-" + controls_path.get_file())
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
 		var loaded := Controls.load_layouts(controls_path)
 		if loaded.is_empty():

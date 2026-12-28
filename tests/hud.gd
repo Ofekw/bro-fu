@@ -95,7 +95,7 @@ func _run() -> void:
 
 
 func _fresh_3d() -> void:
-	_boot("", true)
+	_boot()
 
 
 # The links to night and to other hills still do what they say.
@@ -1718,7 +1718,7 @@ func _house_pages() -> void:
 # How loud things are and how hard pads shake can change while a match is paused. The rules of play can't.
 func _volumes() -> void:
 	var path := "user://test-volumes-%d.cfg" % OS.get_process_id()
-	_boot(path, true)
+	_boot(path)
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
 		_key(key)
 	_play()
