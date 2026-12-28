@@ -46,9 +46,12 @@ extends SceneTree
 # --robbed=N,W a blade knocks his sword away N ticks into the pictures, and him that way: -1 is left. With --from, like --slash.
 # --call=N,X,Y he calls his sword N ticks into the pictures, which is X, Y pixels from his middle, with y down. It comes as in a
 #          match and lands in his hand. With --kit=TWIN he has the other one. With --from, like --slash.
+# --empty=N his beam goes out N ticks into the pictures, for as long as it does in a match. With --from, like --slash.
 # --lain=1 is the canyon on its back, seen from above. They run where they aim there, unless --pace says otherwise.
 # --bro=N puts a bro from roster.gd into the player's place, --bros=N,M one into each of theirs, and --unarmed=1 takes his
 # sword away.
+# --swing=beam is the rule against hammering for --shot=press, and --every=N one picture every so many ticks. --shielded=N gives one of
+#          the two a shield, and --follow=N is whom the camera goes along with.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
 #          --kit=GIANT+SPLIT gives him power-ups (see perks.gd). --shot=kits is all of them: one row per act, one column
@@ -103,6 +106,9 @@ const PRESSES := {
 	"clash+dash": [52, [[-12, 1, Controls.ATTACK], [-12, 0, Controls.ATTACK], [0, 0, Controls.DODGE]]],
 	"throw+punch": [240, [[-10, 0, Controls.THROW], [0, 0, Controls.ATTACK]]],
 	"throw+dash": [240, [[-8, 0, Controls.THROW], [0, 0, Controls.DODGE]]],
+	"burst": [52, [[0, 0, Controls.ATTACK]]],
+	"burst+slash": [52, [[-14, 0, Controls.ATTACK], [0, 1, Controls.ATTACK]]],
+	"vain": [240, [[-54, 0, Controls.ATTACK], [-40, 0, Controls.ATTACK], [-26, 0, Controls.ATTACK], [0, 0, Controls.ATTACK]]],
 	"catch+slash": [240, [[-40, 0, Controls.THROW, 36], [["fetch", 3], 0, Controls.ATTACK]]],
 	"catch+throw": [240, [[-40, 0, Controls.THROW, 12], [["fetch", 3], 0, Controls.THROW]]],
 }
@@ -334,6 +340,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			var cut := _numbers("slash", "0,10")
 			_slash(model, _beats - cut[0], cut[1])
 			_beats += 1
+		if "empty" in _args and act != _text("from", "idle"):
+			_put_out(model, (_beats - float(_args["empty"])) * STEP)
+			_beats += 1
 		if "robbed" in _args and act != _text("from", "idle"):
 			var hit := _numbers("robbed", "0,-1")
 			_rob(model, (_beats - hit[0]) * STEP, hit[1])
@@ -357,6 +366,13 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 func _slash(model: Node3D, tick: float, ticks: float) -> void:
 	model.swipe = tick / ticks if tick >= 0.0 and tick <= ticks else -1.0
 	model._spent = maxf(0.0, 1.0 + (Sword.REST - tick * STEP) / Model.SPENT) if tick > ticks else 0.0
+
+
+# "t" is how many seconds ago his beam went out.
+func _put_out(model: Node3D, t: float) -> void:
+	model._outs = maxf(0.0, t)
+	model._left = maxf(0.0, Sword.OUT_TIME - t) if t >= 0.0 else 0.0
+	model._long = 0.0 if model._left > 0.0 else 1.0
 
 
 # "t" is how many seconds ago that was. The sword flies off over whoever did it, about like in a match.
@@ -626,6 +642,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 	rules.worlds = 0
 	rules.perks = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
+	rules.swing = Arena.Rules.Swing[_text("swing", "free").to_upper()]
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
@@ -654,6 +671,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		models.append(_enter(id, 0, bros[id]))
 		loose.append(_sword(Roster.LIST[bros[id]].hilt, Roster.INKS[id]))
 		inputs.seats[id].aim = Vector2(1 - 2 * id, 0)
+		body.shielded = id == int(_text("shielded", "-1"))
 	if apart > 100.0:
 		inputs.seats[0].aim = Vector2.from_angle(-deg_to_rad(float(_text("aim", "0"))))
 	if tape.any(func(press: Array) -> bool: return press[0] is Array):
@@ -663,6 +681,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		sword.thrown = true
 		sword.pos = game.fighters[0].center() + Vector2(170, -30)
 		sword.way = Vector2.RIGHT
+	var follow := int(_text("follow", "-1"))
 	var both := apart < 100.0 and not moving
 	var middle := Vector3((0.0 if both else -apart * 0.5) / Model.UNIT, 0.8, 0) + Vector3(float(_text("over", "0")), 0, 0)
 	_aim_at(cell, float(_text("ppu", "72")), middle)
@@ -670,11 +689,16 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 	_wall.visible = false
 	var heard := {}
 	var now := [-60]
-	game.event.connect(func(kind: StringName, _who: int, _whom: int, _at: Vector2, _value: int) -> void: heard.get_or_add(kind, now[0]))
+	game.event.connect(func(kind: StringName, who: int, whom: int, _at: Vector2, _value: int) -> void:
+		heard.get_or_add(kind, now[0])
+		if kind == &"burst":
+			models[whom].spare()
+			models[who].deny())
 	var left := tape.duplicate()
 	var held := []
 	var pictures: Array[Image] = []
 	var last: Image
+	var since := 0
 	while pictures.size() < count and now[0] < 400:
 		for press: Array in left.duplicate():
 			var due: int = press[0] if press[0] is int else heard.get(StringName(press[0][0]), 999) + press[0][1]
@@ -688,11 +712,16 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 			if now[0] >= press[0]:
 				held.erase(press)
 				inputs.seats[press[1]].button(press[2], false)
+		# Like in a match, nothing on the screen moves while the game stands still.
+		var frozen := game.freeze > 0.0001
 		game.step(STEP)
 		inputs.end_tick()
-		for id: int in 2:
+		for id: int in 0 if frozen else 2:
 			_stand(models[id], loose[id], game.fighters[id], stage.MIDDLE)
-		if left or moving:
+		if follow >= 0:
+			var there: Vector2 = game.fighters[follow].pos - stage.MIDDLE
+			_aim_at(cell, float(_text("ppu", "72")), Vector3(there.x / Model.UNIT, 0.8 - there.y / Model.UNIT, 0))
+		elif left or moving:
 			var from: Vector2 = stage.MIDDLE - Vector2(apart * 0.5, 0)
 			var gone := game.fighters[0].pos - from
 			if both:
@@ -700,7 +729,9 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 			_aim_at(cell, float(_text("ppu", "72")), middle + Vector3(gone.x, -gone.y, 0) / Model.UNIT)
 		last = await _snap()
 		if not left and pictures.size() < count:
-			pictures.append(last)
+			if since % int(_text("every", "1")) == 0:
+				pictures.append(last)
+			since += 1
 		now[0] += 1
 	for id: int in 2:
 		models[id].free()

@@ -1,0 +1,12 @@
+{
+ "on": "arm",
+ "minutes": 25,
+ "commands": [
+  [
+   "python",
+   "lab/revive_gym.py",
+   "OUT/a"
+  ]
+ ],
+ "revs": {}
+}

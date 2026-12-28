@@ -1478,6 +1478,82 @@ func hold_out(way: Vector2, strain: float, jolt: float) -> void:
 	dials[FAR_X + 3] = -0.45 * level
 
 
+# Out of light. He holds it upside down in both fists, as far from himself as he can, and shakes it with his whole back, like a
+# bottle with something stuck in it, and never so high that he'd hide his face. In the air his knees are up, so there he does it
+# above them.
+func _tinker(t: float, footing: Footing) -> void:
+	var stands_up := footing == Footing.STANDING
+	var down := 0.5 + 0.5 * cos(t * TAU / 0.24)
+	if stands_up:
+		hips(lerpf(-0.04, -0.09, down), _by_leg(lerpf(0.62, 0.56, down)), lerpf(-0.10, 0.20, down), 0.45)
+		near_foot(-0.24, 0, 0.10)
+		far_foot(0.24, 0, -0.10)
+		torso(lerpf(-0.10, 0.42, down), -0.10)
+	else:
+		dials[BEND] = lerpf(-0.10, 0.45, down) - dials[LEAN]
+		dials[TWIST] = 0.35 - dials[YAW]
+	head(lerpf(0.05, 0.10, down), 0.50)
+	var fist := Vector3(0.42, 0.09, 0.06).lerp(Vector3(0.44, -0.24 if stands_up else -0.10, 0.06), down)
+	var blade := Vector3(0.3, -1, 0).normalized()
+	gun(_off_chest(fist), Vector3(-0.2, -1, 0.4))
+	off(_off_chest(fist - blade * _width() + Vector3(-0.03, 0, -0.02), -1.0), Vector3(0.2, -1, 0.2))
+	_point(blade)
+	_wants = 1.0
+	_below = _width()
+	mouth = YELL
+	brows = Vector2.ZERO
+	scowl = 1.0
+
+
+# He pulls his head in, throws an arm over it and yells with his eyes shut.
+func _cringe() -> void:
+	hips(-0.06, _by_leg(0.52), 0.30, 0.45)
+	near_foot(-0.22, 0, 0.10)
+	far_foot(0.24, 0, -0.10)
+	torso(0.30, 0.10)
+	head(0.65, 0.50)
+	_keep_at(Vector3(0.22, -0.10, 0.18))
+	_gesture(_off_chest(Vector3(0.10, 0.42, -0.05), -1.0), Vector3(0.4, 0.3, -0.9), 1.0)
+	mouth = YELL
+	drowsy = 1.0
+
+
+# Alive! He drums on his chest like a gorilla, and the whole canyon has to hear it.
+func _marvel(t: float, footing: Footing) -> void:
+	var hit := _knock(t, 0.17)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(lerpf(0.66, 0.63, hit)), lerpf(-0.12, -0.05, hit), 0.45)
+		near_foot(-0.24, 0, 0.10)
+		far_foot(0.24, 0, -0.10)
+		torso(lerpf(-0.20, -0.06, hit))
+	else:
+		dials[BEND] = lerpf(-0.18, -0.04, hit)
+	head(lerpf(-0.55, -0.36, hit), 0.60)
+	_gesture(_off_chest(Vector3(0.48, 0.24, -0.22).lerp(Vector3(0.20, 0.03, 0.02), hit), -1.0), Vector3(0.3, 0.2, -0.9))
+	_flex = Vector2.ONE
+	mouth = YELL
+	scowl = 1.0
+
+
+# Cheated! He stamps his foot and shakes his fist at whoever is to blame, like a small child on its way to bed.
+func _fume(t: float, footing: Footing) -> void:
+	var sway := cos(t * TAU / 0.24)
+	if footing == Footing.STANDING:
+		var at := fposmod(t / 0.40, 1.0)
+		var lifts := smoothstep(0.15, 0.60, at) * (1.0 - smoothstep(0.78, 0.92, at))
+		hips(0.02, _by_leg(lerpf(0.60, 0.65, lifts)), 0.08, 0.45)
+		near_foot(-0.26, 0, 0.10)
+		far_foot(0.26, 0.26 * lifts, -0.10, 0.4 * lifts)
+		torso(0.05)
+	else:
+		dials[BEND] = 0.10
+	head(-0.14 + 0.06 * sway, 0.50)
+	_gesture(_off_chest(Vector3(0.45 + 0.04 * sway, 0.29 + 0.09 * sway, -0.16), -1.0), Vector3(0.3, -1, -0.5))
+	_flex = Vector2(0, 1)
+	mouth = YELL
+	scowl = 1.0
+
+
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
 	_flex = Vector2.ONE * (1.0 - smoothstep(0.15, 0.30, t))

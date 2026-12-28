@@ -748,6 +748,72 @@ func hold_out(_way: Vector2, _strain: float, jolt: float) -> void:
 		dials[OPEN] = 0.0
 
 
+# Out of light, and his program has crashed. He hangs in his own shoulders like a scarecrow, across the picture, with his forearms
+# dangling, and every 0.30 s head and arm click over to where they've got no business.
+func _tinker(t: float, footing: Footing) -> void:
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.60)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0, 0.60)
+	else:
+		dials[BEND] = -dials[LEAN]
+		dials[TWIST] = 1.20 - dials[YAW]
+	var over: float = _program([1.0, 0.0], t + 0.07, 0.30)
+	head(0.05, 0.25, lerpf(-0.35, 0.35, over))
+	var near := 0.40 * sin(t * TAU / 0.60)
+	var far := PI * over
+	gun(Vector3(-0.25 - 0.22 * sin(near), -0.02 - 0.22 * cos(near), 0.04), Vector3(-1, 1, 0))
+	# On its way up it passes in front of him. Stretched out sideways it would be a punch.
+	off(Vector3(0.25 + 0.05 * sin(far), -0.02 - 0.22 * cos(far), -0.04 + 0.21 * sin(far)), Vector3(1, 1 if far < PI * 0.5 else -1, 0))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.1 - sin(near), -cos(near), 0))
+	mouth = FLAT
+
+
+# Section 1: a raised palm stops everything.
+func _cringe() -> void:
+	hips(-0.05, _by_leg(0.655), -0.26, 0.45)
+	near_foot(-0.10, 0, 0.10)
+	far_foot(0.16, 0.10, -0.10, -0.3)
+	torso(-0.05)
+	head(-0.10, 0.40)
+	_keep_at(Vector3(0.18, -0.12, 0.18))
+	_gesture(_off_chest(Vector3(0.42, 0.28, -0.18), -1.0), Vector3(0.2, -1, -0.5), 1.0)
+	shown = 0.9
+	mouth = FLAT
+
+
+# Section 2: check for damage. He looks down, knocks on his armour twice, and reports to whoever is watching.
+func _marvel(t: float, footing: Footing) -> void:
+	var hit := _knock(t, 0.20)
+	var done := _click(t, 0.42, 0.06)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.45)
+		near_foot(-0.09, 0, 0.10)
+		far_foot(0.09, 0, -0.10)
+	torso(lerpf(0.05, 0.0, done), lerpf(0.10, 0.0, done))
+	head(lerpf(0.60, 0.0, done), lerpf(0.50, 1.25, done))
+	_gesture(_off_chest(Vector3(0.44, 0.10, -0.16).lerp(Vector3(0.21, 0.05, 0.02), hit), -1.0).lerp(Vector3(0.06, -0.44, -0.05), done), Vector3(0.3, -0.7, -0.8).lerp(Vector3(0.6, 0, -0.8), done))
+	mouth = FLAT
+
+
+# This isn't in the manual. He folds at the hips in one click, the hand goes to his face, and behind it the head shakes in clicks.
+func _fume(t: float, footing: Footing) -> void:
+	var no: float = _program([-0.24, 0.24], t, 0.15, 0.05) * smoothstep(0.24, 0.30, t)
+	if footing == Footing.STANDING:
+		hips(-0.17, _by_leg(0.650), 0.62, 0.45)
+		near_foot(-0.09, 0, 0.10)
+		far_foot(0.09, 0, -0.10)
+		torso(0.34, 0.10)
+	else:
+		torso(0.20, 0.10)
+	head(0.40, 0.40 + no)
+	_keep_at(Vector3(0.14, -0.20, 0.18))
+	_gesture(_off_chest(Vector3(0.27, 0.20, 0.02), -1.0), Vector3(0.7, -0.6, -0.7), 1.0)
+	mouth = FLAT
+
+
 # It turns him a quarter round, all of a piece, and he turns back.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
