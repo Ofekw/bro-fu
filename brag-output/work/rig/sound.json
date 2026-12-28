@@ -68,8 +68,29 @@
   },
   {
    "from": 7.5,
-   "to": 12,
+   "to": 8,
    "song": 4.5,
+   "layers": {
+    "band": 0,
+    "tune": 0
+   },
+   "joins": true,
+   "goes": true
+  },
+  {
+   "from": 8,
+   "to": 8.5,
+   "song": 5,
+   "layers": {
+    "stutter": 0
+   },
+   "joins": true,
+   "goes": true
+  },
+  {
+   "from": 8.5,
+   "to": 12,
+   "song": 5.5,
    "layers": {
     "band": 0,
     "tune": 0
@@ -110,12 +131,27 @@
   },
   {
    "from": 15.5,
-   "to": 18,
+   "to": 17,
    "song": 12.5,
    "layers": {
     "band": 0,
     "tune": 0
    },
+   "joins": true,
+   "goes": false
+  },
+  {
+   "from": 17,
+   "to": 18,
+   "song": 14,
+   "layers": {
+    "band": 0,
+    "tune": 0
+   },
+   "filter": [
+    380,
+    560
+   ],
    "joins": true,
    "goes": true
   },
@@ -126,7 +162,7 @@
    "layers": {
     "stutter": 0
    },
-   "joins": true,
+   "joins": false,
    "goes": true
   },
   {
@@ -152,29 +188,8 @@
   },
   {
    "from": 23.5,
-   "to": 27.5,
+   "to": 25.5,
    "song": 20.5,
-   "layers": {
-    "band": 0,
-    "tune": 0
-   },
-   "joins": true,
-   "goes": true
-  },
-  {
-   "from": 27.5,
-   "to": 28.0,
-   "song": 24.5,
-   "layers": {
-    "stutter": 0
-   },
-   "joins": true,
-   "goes": true
-  },
-  {
-   "from": 28.0,
-   "to": 30.25,
-   "song": 25.0,
    "layers": {
     "band": 0,
     "tune": 0
@@ -183,14 +198,35 @@
    "goes": false
   },
   {
-   "from": 32,
-   "to": 34,
-   "song": 29,
+   "from": 27,
+   "to": 31.5,
+   "song": 24,
    "layers": {
     "band": 0,
     "tune": 0
    },
    "joins": false,
+   "goes": true
+  },
+  {
+   "from": 31.5,
+   "to": 32.0,
+   "song": 28.5,
+   "layers": {
+    "stutter": 0
+   },
+   "joins": true,
+   "goes": true
+  },
+  {
+   "from": 32.0,
+   "to": 34,
+   "song": 29.0,
+   "layers": {
+    "band": 0,
+    "tune": 0
+   },
+   "joins": true,
    "goes": true
   },
   {
@@ -264,8 +300,30 @@
   },
   {
    "from": 43.5,
-   "to": 49,
+   "to": 48,
    "song": 48.5,
+   "layers": {
+    "band": 0,
+    "tune": 0,
+    "close": -4
+   },
+   "joins": true,
+   "goes": true
+  },
+  {
+   "from": 48,
+   "to": 48.5,
+   "song": 53,
+   "layers": {
+    "stutter": 0
+   },
+   "joins": true,
+   "goes": true
+  },
+  {
+   "from": 48.5,
+   "to": 49,
+   "song": 53.5,
    "layers": {
     "band": 0,
     "tune": 0,
@@ -332,7 +390,27 @@
    "db": -6
   },
   {
-   "at": 12.2381,
+   "at": 4.1429,
+   "clip": "says_broblem_win_1",
+   "db": -8,
+   "long": 1.08,
+   "fade": 0.12
+  },
+  {
+   "at": 8.0952,
+   "clip": "riser",
+   "db": -19,
+   "long": 0.47619047619047616,
+   "low": 120,
+   "high": 2500
+  },
+  {
+   "at": 12.2619,
+   "clip": "says_bro800_robbed_1",
+   "db": -5
+  },
+  {
+   "at": 14.1429,
    "clip": "says_brotocol_ko_1",
    "db": -8
   },
@@ -349,13 +427,6 @@
    "clip": "boom",
    "db": -14,
    "long": 2.2
-  },
-  {
-   "at": 14.4381,
-   "clip": "says_broblem_robbed_1",
-   "db": -4,
-   "long": 0.56,
-   "fade": 0.02
   },
   {
    "at": 23.5238,
@@ -387,7 +458,7 @@
    "long": 1.1
   },
   {
-   "at": 26.8095,
+   "at": 27.1429,
    "clip": "says_bro800_win_1",
    "db": -5
   },
@@ -400,6 +471,11 @@
    "at": 9.8095,
    "clip": "flop_1",
    "db": -15
+  },
+  {
+   "at": 28.4762,
+   "clip": "flop_1",
+   "db": -14
   },
   {
    "at": 29.5238,
@@ -432,18 +508,8 @@
    "db": -15
   },
   {
-   "at": 11.8548,
-   "clip": "slash_steel_1",
-   "db": -14
-  },
-  {
-   "at": 11.8848,
-   "clip": "whoosh_1",
-   "db": -15
-  },
-  {
    "at": 13.7595,
-   "clip": "slash_deep_1",
+   "clip": "slash_steel_1",
    "db": -14
   },
   {
@@ -469,17 +535,17 @@
    "db": -5
   },
   {
-   "at": 2.8695,
+   "at": 2.8596,
    "long": 0.16,
    "db": -5
   },
   {
-   "at": 3.3482,
+   "at": 3.3244,
    "long": 0.16,
    "db": -5
   },
   {
-   "at": 4.3057,
+   "at": 3.8212,
    "long": 0.16,
    "db": -5
   },
@@ -494,7 +560,7 @@
    "db": -5
   },
   {
-   "at": 8.5333,
+   "at": 8.5667,
    "long": 0.16,
    "db": -5
   },
@@ -509,12 +575,12 @@
    "db": -5
   },
   {
-   "at": 13.0833,
+   "at": 12.85,
    "long": 0.16,
    "db": -5
   },
   {
-   "at": 14.9833,
+   "at": 15.0,
    "long": 0.16,
    "db": -5
   },
@@ -524,17 +590,7 @@
    "db": -5
   },
   {
-   "at": 21.6714,
-   "long": 0.16,
-   "db": -5
-  },
-  {
-   "at": 21.8302,
-   "long": 0.16,
-   "db": -5
-  },
-  {
-   "at": 22.846,
+   "at": 22.8667,
    "long": 0.16,
    "db": -5
   },
@@ -622,112 +678,83 @@
    "db": -20
   },
   {
-   "at": 2.2312,
-   "clip": "slash_hot_1",
+   "at": 2.475,
+   "clip": "slash_glass_1",
    "db": -21.0,
-   "pan": 0.06
+   "pan": -0.0
   },
   {
-   "at": 2.4794,
-   "clip": "kick_1",
-   "db": -28.0,
-   "pan": 0.12
-  },
-  {
-   "at": 2.6745,
+   "at": 2.8115,
    "clip": "perk_double_1",
    "db": -9.0,
-   "pan": 0.04
+   "pan": 0.15
   },
   {
-   "at": 2.7809,
-   "clip": "slash_deep_2",
-   "db": -21.0,
-   "pan": 0.04
+   "at": 2.8596,
+   "clip": "stomp_1",
+   "db": -9.0,
+   "pan": 0.15
   },
   {
-   "at": 2.7809,
-   "clip": "slash_glass_3",
-   "db": -21.0,
-   "pan": -0.04
-  },
-  {
-   "at": 2.8695,
-   "clip": "cut_2",
-   "db": -11.0,
-   "pan": 0.03
-  },
-  {
-   "at": 2.8795,
-   "clip": "ko_blow_2",
-   "db": -11.0,
-   "pan": 0.0
-  },
-  {
-   "at": 2.9195,
+   "at": 2.8596,
    "clip": "ko_burst_2",
-   "db": -12.0,
-   "pan": 0.06
+   "db": -15.0,
+   "pan": 0.29
   },
   {
-   "at": 3.2241,
-   "clip": "slash_steel_1",
-   "db": -21.0,
-   "pan": 0.03
+   "at": 2.9796,
+   "clip": "stomp_pop_1",
+   "db": -14.0,
+   "pan": 0.29
   },
   {
-   "at": 3.2596,
-   "clip": "slash_deep_2",
-   "db": -21.0,
+   "at": 3.3244,
+   "clip": "stomp_2",
+   "db": -9.0,
    "pan": 0.09
   },
   {
-   "at": 3.3482,
-   "clip": "cut_3",
-   "db": -11.0,
-   "pan": 0.03
-  },
-  {
-   "at": 3.3582,
-   "clip": "ko_blow_3",
-   "db": -11.0,
-   "pan": 0.0
-  },
-  {
-   "at": 3.3982,
+   "at": 3.3244,
    "clip": "ko_burst_3",
-   "db": -12.0,
-   "pan": 0.07
+   "db": -15.0,
+   "pan": 0.18
   },
   {
-   "at": 3.8801,
-   "clip": "slash_steel_3",
+   "at": 3.4444,
+   "clip": "stomp_pop_2",
+   "db": -14.0,
+   "pan": 0.18
+  },
+  {
+   "at": 3.5327,
+   "clip": "slash_deep_2",
    "db": -21.0,
-   "pan": -0.02
+   "pan": 0.19
   },
   {
-   "at": 4.217,
-   "clip": "slash_deep_1",
-   "db": -21.0,
-   "pan": 0.0
+   "at": 3.8212,
+   "clip": "stomp_3",
+   "db": -9.0,
+   "pan": 0.05
   },
   {
-   "at": 4.3057,
-   "clip": "cut_4",
-   "db": -11.0,
-   "pan": 0.01
-  },
-  {
-   "at": 4.3157,
-   "clip": "ko_blow_4",
-   "db": -11.0,
-   "pan": 0.0
-  },
-  {
-   "at": 4.3557,
+   "at": 3.8212,
    "clip": "ko_burst_4",
-   "db": -12.0,
-   "pan": 0.03
+   "db": -15.0,
+   "pan": 0.1
+  },
+  {
+   "at": 3.9412,
+   "clip": "stomp_pop_3",
+   "db": -14.0,
+   "pan": 0.1
+  },
+  {
+   "at": 4.1429,
+   "clip": "says_broblem_win_1",
+   "db": -8,
+   "long": 1.08,
+   "fade": 0.12
   },
   {
    "at": 5.1881,
@@ -755,13 +782,13 @@
   },
   {
    "at": 5.7167,
-   "clip": "cut_5",
+   "clip": "cut_2",
    "db": -11.0,
    "pan": 0.01
   },
   {
    "at": 5.7267,
-   "clip": "ko_blow_5",
+   "clip": "ko_blow_2",
    "db": -11.0,
    "pan": 0.0
   },
@@ -799,13 +826,13 @@
   },
   {
    "at": 7.1167,
-   "clip": "cut_6",
+   "clip": "cut_3",
    "db": -11.0,
    "pan": -0.01
   },
   {
    "at": 7.1267,
-   "clip": "ko_blow_6",
+   "clip": "ko_blow_3",
    "db": -11.0,
    "pan": 0.0
   },
@@ -822,13 +849,13 @@
    "pan": -0.06
   },
   {
-   "at": 8.0833,
+   "at": 7.8333,
    "clip": "whoosh_1",
    "db": -17.0,
    "pan": -0.11
   },
   {
-   "at": 8.0833,
+   "at": 7.8333,
    "clip": "fly_glass_1",
    "db": -24.0,
    "pan": -0.11,
@@ -836,31 +863,39 @@
    "fade": 0.25
   },
   {
-   "at": 8.3,
-   "clip": "slash_steel_2",
+   "at": 8.0,
+   "clip": "slash_steel_3",
    "db": -21.0,
    "pan": 0.08
   },
   {
-   "at": 8.3833,
+   "at": 8.0833,
    "clip": "parry_1",
    "db": -15.0,
-   "pan": -0.01
+   "pan": -0.0
   },
   {
-   "at": 8.5333,
-   "clip": "cut_1",
+   "at": 8.0952,
+   "clip": "riser",
+   "db": -19,
+   "long": 0.47619047619047616,
+   "low": 120,
+   "high": 2500
+  },
+  {
+   "at": 8.5667,
+   "clip": "cut_4",
    "db": -11.0,
    "pan": -0.05
   },
   {
-   "at": 8.5433,
-   "clip": "ko_blow_1",
+   "at": 8.5767,
+   "clip": "ko_blow_4",
    "db": -11.0,
    "pan": 0.0
   },
   {
-   "at": 8.5833,
+   "at": 8.6167,
    "clip": "ko_burst_1",
    "db": -12.0,
    "pan": -0.11
@@ -905,31 +940,32 @@
   },
   {
    "at": 10.8667,
-   "clip": "slash_hot_3",
+   "clip": "slash_hot_1",
    "db": -21.0,
-   "pan": -0.12
+   "pan": -0.12,
+   "pitch": 0.7845840978967508
   },
   {
    "at": 10.95,
-   "clip": "cut_2",
+   "clip": "cut_5",
    "db": -11.0,
    "pan": -0.03
   },
   {
    "at": 10.95,
-   "clip": "cut_3",
+   "clip": "cut_6",
    "db": -11.0,
    "pan": -0.02
   },
   {
    "at": 10.96,
-   "clip": "ko_blow_2",
+   "clip": "ko_blow_5",
    "db": -11.0,
    "pan": 0.0
   },
   {
    "at": 10.96,
-   "clip": "ko_blow_3",
+   "clip": "ko_blow_6",
    "db": -11.0,
    "pan": 0.0
   },
@@ -946,41 +982,78 @@
    "pan": -0.04
   },
   {
-   "at": 11.8548,
-   "clip": "slash_steel_1",
-   "db": -14
+   "at": 12.0,
+   "clip": "whoosh_2",
+   "db": -17.0,
+   "pan": 0.04,
+   "pitch": 0.7845840978967508
   },
   {
-   "at": 11.8848,
-   "clip": "whoosh_1",
-   "db": -15
+   "at": 12.0,
+   "clip": "fly_steel_1",
+   "db": -24.0,
+   "pan": 0.04,
+   "long": 0.6,
+   "fade": 0.25,
+   "pitch": 0.7845840978967508
   },
   {
-   "at": 12.2381,
-   "clip": "says_brotocol_ko_1",
-   "db": -8
+   "at": 12.15,
+   "clip": "dig_usual_1",
+   "db": -26.0,
+   "pan": -0.09
   },
   {
-   "at": 13.0833,
-   "clip": "stomp_1",
-   "db": -9.0,
-   "pan": -0.03
+   "at": 12.15,
+   "clip": "stick_steel_1",
+   "db": -19.0,
+   "pan": -0.1
   },
   {
-   "at": 13.0833,
+   "at": 12.15,
+   "clip": "hum_1",
+   "db": -7.0,
+   "pan": -0.09,
+   "pitch": 0.6
+  },
+  {
+   "at": 12.2619,
+   "clip": "says_bro800_robbed_1",
+   "db": -5
+  },
+  {
+   "at": 12.85,
+   "clip": "boom_1",
+   "db": -5.0,
+   "pan": -0.04
+  },
+  {
+   "at": 12.85,
+   "clip": "dig_usual_2",
+   "db": -26.0,
+   "pan": -0.09
+  },
+  {
+   "at": 12.87,
+   "clip": "ko_chunk_1",
+   "db": -11.0,
+   "pan": -0.09
+  },
+  {
+   "at": 12.91,
    "clip": "ko_burst_4",
-   "db": -15.0,
-   "pan": -0.07
+   "db": -10.0,
+   "pan": -0.18
   },
   {
-   "at": 13.2033,
-   "clip": "stomp_pop_1",
-   "db": -14.0,
-   "pan": -0.07
+   "at": 13.3167,
+   "clip": "stick_steel_1",
+   "db": -19.0,
+   "pan": -0.08
   },
   {
    "at": 13.7595,
-   "clip": "slash_deep_1",
+   "clip": "slash_steel_1",
    "db": -14
   },
   {
@@ -989,86 +1062,37 @@
    "db": -15
   },
   {
-   "at": 14.1167,
-   "clip": "whoosh_2",
-   "db": -17.0,
-   "pan": 0.28,
-   "pitch": 0.7845840978967508
+   "at": 14.1429,
+   "clip": "says_brotocol_ko_1",
+   "db": -8
   },
   {
-   "at": 14.1167,
-   "clip": "fly_steel_1",
-   "db": -24.0,
-   "pan": 0.28,
-   "long": 0.6,
-   "fade": 0.25,
-   "pitch": 0.7845840978967508
-  },
-  {
-   "at": 14.4167,
-   "clip": "dig_usual_1",
-   "db": -26.0,
-   "pan": -0.02
-  },
-  {
-   "at": 14.4167,
-   "clip": "stick_steel_1",
-   "db": -19.0,
+   "at": 15.0,
+   "clip": "stomp_1",
+   "db": -9.0,
    "pan": -0.03
   },
   {
-   "at": 14.4167,
-   "clip": "hum_1",
-   "db": -7.0,
-   "pan": -0.01,
-   "pitch": 0.6
-  },
-  {
-   "at": 14.4381,
-   "clip": "says_broblem_robbed_1",
-   "db": -4,
-   "long": 0.56,
-   "fade": 0.02
-  },
-  {
-   "at": 14.9833,
-   "clip": "boom_1",
-   "db": -5.0,
-   "pan": -0.01
-  },
-  {
-   "at": 14.9833,
-   "clip": "dig_usual_2",
-   "db": -26.0,
-   "pan": -0.01
-  },
-  {
-   "at": 15.0033,
-   "clip": "ko_chunk_1",
-   "db": -11.0,
-   "pan": -0.03
-  },
-  {
-   "at": 15.0433,
+   "at": 15.0,
    "clip": "ko_burst_5",
-   "db": -10.0,
-   "pan": -0.05
+   "db": -15.0,
+   "pan": -0.07
   },
   {
-   "at": 15.3,
-   "clip": "stick_steel_1",
-   "db": -19.0,
-   "pan": -0.01
+   "at": 15.12,
+   "clip": "stomp_pop_1",
+   "db": -14.0,
+   "pan": -0.07
   },
   {
    "at": 16.1667,
-   "clip": "slash_deep_1",
+   "clip": "slash_deep_2",
    "db": -21.0,
    "pan": 0.08
   },
   {
    "at": 16.1667,
-   "clip": "slash_glass_2",
+   "clip": "slash_glass_3",
    "db": -21.0,
    "pan": 0.02
   },
@@ -1080,13 +1104,13 @@
   },
   {
    "at": 16.6333,
-   "clip": "slash_deep_3",
+   "clip": "slash_deep_1",
    "db": -21.0,
    "pan": 0.09
   },
   {
    "at": 16.6333,
-   "clip": "slash_glass_1",
+   "clip": "slash_glass_2",
    "db": -21.0,
    "pan": 0.01
   },
@@ -1158,13 +1182,13 @@
   },
   {
    "at": 19.95,
-   "clip": "slash_deep_2",
+   "clip": "slash_deep_3",
    "db": -21.0,
    "pan": 0.09
   },
   {
    "at": 19.95,
-   "clip": "slash_glass_3",
+   "clip": "slash_glass_1",
    "db": -21.0,
    "pan": 0.01
   },
@@ -1176,19 +1200,19 @@
   },
   {
    "at": 20.3667,
-   "clip": "slash_glass_1",
+   "clip": "slash_glass_2",
    "db": -21.0,
    "pan": -0.01
   },
   {
    "at": 20.4833,
-   "clip": "cut_4",
+   "clip": "cut_1",
    "db": -11.0,
    "pan": 0.04
   },
   {
    "at": 20.4933,
-   "clip": "ko_blow_4",
+   "clip": "ko_blow_1",
    "db": -11.0,
    "pan": 0.0
   },
@@ -1199,88 +1223,66 @@
    "pan": 0.08
   },
   {
-   "at": 21.5921,
-   "clip": "slash_deep_2",
+   "at": 21.8833,
+   "clip": "slash_steel_3",
    "db": -21.0,
-   "pan": 0.1
+   "pan": -0.03
   },
   {
-   "at": 21.6714,
-   "clip": "cut_5",
-   "db": -11.0,
-   "pan": 0.07
-  },
-  {
-   "at": 21.6814,
-   "clip": "ko_blow_5",
-   "db": -11.0,
-   "pan": 0.0
-  },
-  {
-   "at": 21.7214,
-   "clip": "ko_burst_1",
-   "db": -12.0,
-   "pan": 0.15
-  },
-  {
-   "at": 21.8302,
-   "clip": "cut_6",
-   "db": -11.0,
+   "at": 21.8833,
+   "clip": "slash_hot_1",
+   "db": -21.0,
    "pan": 0.03
   },
   {
-   "at": 21.8402,
-   "clip": "ko_blow_6",
-   "db": -11.0,
+   "at": 21.9167,
+   "clip": "clash_bang_1",
+   "db": -13.0,
    "pan": 0.0
   },
   {
-   "at": 21.8802,
-   "clip": "ko_burst_2",
-   "db": -12.0,
-   "pan": 0.06
-  },
-  {
-   "at": 21.9095,
-   "clip": "dash_1",
-   "db": -25.0,
-   "pan": -0.09
-  },
-  {
-   "at": 22.0206,
+   "at": 22.0167,
    "clip": "world_roll_1",
    "db": -11.0,
    "pan": 0.0
   },
   {
-   "at": 22.6873,
+   "at": 22.5833,
    "clip": "turned_roll_1",
    "db": -11.0,
    "pan": 0.0
   },
   {
-   "at": 22.7667,
-   "clip": "slash_glass_3",
-   "db": -21.0,
-   "pan": 0.06
+   "at": 22.7833,
+   "clip": "whoosh_1",
+   "db": -17.0,
+   "pan": 0.07
   },
   {
-   "at": 22.846,
-   "clip": "cut_1",
+   "at": 22.7833,
+   "clip": "fly_hot_1",
+   "db": -24.0,
+   "pan": 0.07,
+   "long": 0.6,
+   "fade": 0.25
+  },
+  {
+   "at": 22.8667,
+   "clip": "cut_2",
    "db": -11.0,
-   "pan": 0.02
+   "pan": -0.02
   },
   {
-   "at": 22.856,
-   "clip": "ko_blow_1",
+   "at": 22.8767,
+   "clip": "ko_blow_2",
    "db": -11.0,
    "pan": 0.0
   },
   {
-   "at": 22.896,
-   "clip": "ko_burst_3",
+   "at": 22.9167,
+   "clip": "ko_burst_1",
    "db": -12.0,
-   "pan": 0.04
+   "pan": -0.04
   },
   {
    "at": 23.2833,
@@ -1305,7 +1307,7 @@
   },
   {
    "at": 24.7333,
-   "clip": "whoosh_1",
+   "clip": "whoosh_2",
    "db": -17.0,
    "pan": -0.12,
    "pitch": 0.7845840978967508
@@ -1321,13 +1323,13 @@
   },
   {
    "at": 24.75,
-   "clip": "cut_2",
+   "clip": "cut_3",
    "db": -11.0,
    "pan": -0.03
   },
   {
    "at": 24.76,
-   "clip": "ko_blow_2",
+   "clip": "ko_blow_3",
    "db": -11.0,
    "pan": 0.0
   },
@@ -1339,13 +1341,13 @@
   },
   {
    "at": 24.8,
-   "clip": "ko_burst_4",
+   "clip": "ko_burst_2",
    "db": -12.0,
    "pan": -0.07
   },
   {
    "at": 25.2333,
-   "clip": "cut_3",
+   "clip": "cut_4",
    "db": -11.0,
    "pan": -0.01
   },
@@ -1357,25 +1359,25 @@
   },
   {
    "at": 25.2433,
-   "clip": "ko_blow_3",
+   "clip": "ko_blow_4",
    "db": -11.0,
    "pan": 0.0
   },
   {
    "at": 25.2833,
-   "clip": "ko_burst_5",
+   "clip": "ko_burst_3",
    "db": -12.0,
    "pan": -0.02
   },
   {
    "at": 25.7,
-   "clip": "cut_4",
+   "clip": "cut_5",
    "db": -11.0,
    "pan": 0.01
   },
   {
    "at": 25.71,
-   "clip": "ko_blow_4",
+   "clip": "ko_blow_5",
    "db": -11.0,
    "pan": 0.0
   },
@@ -1387,26 +1389,31 @@
   },
   {
    "at": 25.75,
-   "clip": "ko_burst_6",
+   "clip": "ko_burst_4",
    "db": -12.0,
    "pan": 0.02
   },
   {
-   "at": 26.15,
+   "at": 26.4167,
    "clip": "dig_usual_3",
    "db": -26.0,
    "pan": 0.11
   },
   {
-   "at": 26.15,
+   "at": 26.4167,
    "clip": "stick_hot_1",
    "db": -19.0,
    "pan": 0.13
   },
   {
-   "at": 26.8095,
+   "at": 27.1429,
    "clip": "says_bro800_win_1",
    "db": -5
+  },
+  {
+   "at": 28.4762,
+   "clip": "flop_1",
+   "db": -14
   },
   {
    "at": 29.2,

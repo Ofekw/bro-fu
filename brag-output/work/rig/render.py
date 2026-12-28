@@ -2,6 +2,7 @@
 
     python render.py OUT takes TAKES.json [name,name...] [--small] [--sparse]   films takes, then a sheet of pictures for each
     python render.py OUT scout FROM TO [flags...]          plays seeds FROM..TO without drawing and keeps what happened
+python render.py OUT scan SCRIPT.gd FROM TO            goes through the stages of seeds FROM..TO with that script and keeps what it prints
 
 Everything lands in OUT, the folder that bench.py brings back.
 """
@@ -238,6 +239,21 @@ def scout(out, first, last, more):
     print(f"{last - first} matches in {time.time() - began:.0f} s", flush=True)
 
 
+def scan(out, script, first, last):
+    """Goes through stages with one of the scripts here, a few at a time on every core, and keeps what it prints."""
+    step = 10
+    def look(start):
+        done = subprocess.run([GODOT, "--headless", "--path", str(GAME), "--script", str(HERE / script), "--", f"--from={start}", f"--to={min(last, start + step)}"],
+                              capture_output=True, text=True, errors="replace")
+        return done.returncode, [line for line in done.stdout.splitlines() if line.startswith("{")], (done.stdout + done.stderr)[-600:]
+
+    with ThreadPoolExecutor(CORES) as pool, open(out / f"{Path(script).stem}.jsonl", "w") as file:
+        for code, lines, tail in pool.map(look, range(first, last, step)):
+            if code:
+                print("code", code, tail, flush=True)
+            file.writelines(line + "\n" for line in lines)
+
+
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -246,6 +262,8 @@ def main():
         takes(out, sys.argv[3], set(names[0].split(",")) if names else None)
     elif sys.argv[2] == "scout":
         scout(out, int(sys.argv[3]), int(sys.argv[4]), sys.argv[5:])
+    elif sys.argv[2] == "scan":
+        scan(out, sys.argv[3], int(sys.argv[4]), int(sys.argv[5]))
     else:
         sys.exit(__doc__)
 
