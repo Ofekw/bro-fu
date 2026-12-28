@@ -117,8 +117,10 @@ const VAULTS_ARMED := 0.06
 const VAULTS_BARE := 0.3
 const VAULT := Vector2(40, 140)
 const HEADROOM := 96.0
-# How high the feet have to get to be over the head of somebody on the same ground, with a little to spare.
+# How high the feet have to get to be over the head of somebody on the same ground, with a little to spare, and how fast to come
+# down on it. Slower would kill as well, but nobody could see that coming.
 const OVERHEAD := 40.0
+const STOMPS := 420.0
 # How long before we'd land on somebody's head by accident to steer past it, and how far beside them that is.
 const SHY := 0.35
 const SHY_OF := 36.0
@@ -1090,9 +1092,9 @@ func _jumps_at(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter)
 	_led = false
 	_bend = 0.0
 	_pad = -1
-	# Only as high as it takes to come down hard enough, because that's over soonest.
+	# Only as high as it takes to come down that fast, because that's over soonest.
 	var pull := 2.0 * Fighter.GRAVITY
-	var rise := OVERHEAD - minf(0.0, gap.y * body.down) + (Fighter.TREAD * Fighter.TREAD - Fighter.HOP_CUT * Fighter.HOP_CUT) / pull
+	var rise := OVERHEAD - minf(0.0, gap.y * body.down) + (STOMPS * STOMPS - Fighter.HOP_CUT * Fighter.HOP_CUT) / pull
 	_jump_time = (Fighter.JUMP_SPEED - sqrt(maxf(0.0, Fighter.JUMP_SPEED * Fighter.JUMP_SPEED - pull * rise))) / Fighter.GRAVITY
 	seat.button(Controls.JUMP, true)
 	seat.button(Controls.LEFT, gap.x < 0.0)

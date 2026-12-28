@@ -1086,8 +1086,12 @@ func _check_boots() -> void:
 	_press(1, Controls.ATTACK)
 	_ticks(27)
 	_expect("A slash to the side under boots", ["slash 1", "stomp 0>1", "ko 0>1 stomp"])
-	# It takes feet that come down from above.
-	for case: Array in [["past their shoulder", Vector2(20, -130), 0.0], ["into them from the side", Vector2(4, -14), 500.0]]:
+	# A short drop will do.
+	_above(Vector2(0, -52))
+	_ticks(20)
+	_expect("Somebody drops onto a head that's 20 px below their feet", ["stomp 0>1", "ko 0>1 stomp"])
+	# But it takes feet that come down from above.
+	for case: Array in [["past their shoulder", Vector2(20, -130), 0.0], ["into them from the side", Vector2(4, -14), 500.0], ["from a hand's breadth above", Vector2(0, -36), 0.0]]:
 		_above(case[1])
 		_game.fighters[0].velocity.y = case[2]
 		_ticks(20)

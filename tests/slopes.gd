@@ -275,6 +275,10 @@ func _check_heads() -> void:
 		_pair(Vector2(40, 0), Vector2(-145, 0), rocks)
 		if _hop_at(Vector2.LEFT) != high:
 			_fail("From %s a hop %s 185 px away" % ["up on a rock" if high else "level ground", "misses" if high else "gets"])
+	# It gets somebody who stands a little higher, too.
+	_pair(Vector2(-60, 0), Vector2.ZERO, [], func(at: Vector2) -> float: return 8.0 if absf(at.x - MIDDLE.x) < 40.0 else 0.0)
+	if not _hop_at(Vector2.RIGHT):
+		_fail("A hop misses somebody who stands 8 px higher")
 	# They see where they'll come down.
 	_pair(Vector2.ZERO, Vector2(-300, 200))
 	var body := _game.fighters[0]

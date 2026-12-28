@@ -115,12 +115,12 @@ const CALL_TIME := 0.15
 const LEFT_OVER := 0.75
 const RAMS := 4.0
 const SKIMS := 10.0
-# How fast they have to come down on a head to kill. That takes a fall of about 40 px, or a hop while the canyon lies. With
-# swords their middles are at most this far apart then, and the tick before their feet were no further than this below the
-# top of that head, so brushing past somebody or running into them in the air isn't a landing. A slash within this angle of
-# straight up gets whoever comes down.
-const TREAD := 420.0
-const HOP_TREAD := 240.0
+# How fast they have to come down on a head to kill. A drop of 10 px will do, or a hop at somebody who stands up to 10 px higher
+# while the canyon lies. With swords their middles are at most this far apart then, and the tick before their feet were no
+# further than this below the top of that head, so brushing past somebody or running into them in the air isn't a landing. A
+# slash within this angle of straight up gets whoever comes down.
+const TREAD := 200.0
+const HOP_TREAD := 180.0
 # Letting go of Jump slows them down to this on the way up.
 const HOP_CUT := 340.0
 const SOLES := 14.0
