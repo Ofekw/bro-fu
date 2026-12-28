@@ -1764,7 +1764,7 @@ func _check_aiming() -> void:
 		if body.aim.distance_to(case[1].normalized()) > 0.01:
 			_fail("On a wall the other stick aims a throw at %s" % body.aim)
 	# They jump off with the stick still pushed into the wall. Until they turn round in the air, they hit the way they fly.
-	for case: Array in [["right after", 1, right, 180], ["just before they turn round,", 8, right, 180], ["once they've turned round,", 11, right, 0],
+	for case: Array in [["right after", 1, right, 180], ["just before they turn round,", 6, right, 180], ["once they've turned round,", 9, right, 0],
 			["and steer up,", 4, Vector2.UP, -90]]:
 		_hangs()
 		_sticks(right, rest, 6)

@@ -61,7 +61,7 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	elif seat.pressed & Controls.JUMP and dashing <= 0.0 and knee <= 0.0:
 		if _stands and body.stage.station_at(body.pos, body.stage.pods) >= 0:
 			return
-		var kick := body.hold()
+		var kick := body.hold(axis)
 		if not kick and body.wall * axis < 0.0 and (_fall >= 0.0 or body.rebounds()):
 			kick = body.wall
 		if _stands or kick or body.air_jump:

@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_jump_off()
 	_rebound()
 	_nearly()
+	_turn_round()
 	_lost_hold()
 	_bulges()
 	_walled()
@@ -269,26 +270,31 @@ func _rebound() -> void:
 		_fail("Once they've landed, Jump beside a wall should be the second jump again")
 
 
-# People let go and press Jump at nearly the same moment, or press it just before they touch the wall.
+# People press Jump a little after they've turned away from the wall or let go of the stick, or just before they touch it. Turning
+# away counts for longer, and a stick that springs back a bit too far has only been let go.
 func _nearly() -> void:
 	_shaft()
 	for away: int in [1, -1]:
-		for late: int in [1, 4, 8]:
-			_lean(away)
-			_step(6)
-			seat.motion(Vector2(away, 0), false)
-			_step(late)
-			if _jump() != (Fighter.Move.KICK if late < 6 else Fighter.Move.FLIP):
-				_fail("Wrong jump %d ticks after letting go of the wall" % late)
+		for stick: float in [1.0, 0.3, 0.0]:
+			for late: int in [0, 2, 3, 5, 6, 8]:
+				_lean(away)
+				_step(6)
+				seat.motion(Vector2(away * stick, 0), false)
+				_step(late)
+				if _jump() != (Fighter.Move.KICK if late < (6 if stick == 1.0 else 3) else Fighter.Move.FLIP):
+					_fail("Wrong jump %d ticks after the stick has gone to %.1f away from the wall" % [late, stick])
 		for early: int in [1, 3, 4]:
-			_lean(away, Vector2(Fighter.SPEED, 200), early * Fighter.SPEED / 60)
-			var move := _jump()
-			var ticks := 1
-			while move == Fighter.Move.NONE and ticks < 8:
-				move = _step(1)
-				ticks += 1
-			if move != Fighter.Move.KICK or ticks > early + 2 or not body.air_jump:
-				_fail("Jump %d ticks before the wall should be a jump off it: move %d after %d" % [early, move, ticks])
+			for turns: bool in [false, true]:
+				_lean(away, Vector2(Fighter.SPEED, 200), early * Fighter.SPEED / 60)
+				var move := _jump()
+				if turns:
+					seat.motion(Vector2(away, 0), false)
+				var ticks := 1
+				while move == Fighter.Move.NONE and ticks < 8:
+					move = _step(1)
+					ticks += 1
+				if move != Fighter.Move.KICK or ticks > early + 2 or not body.air_jump:
+					_fail("Jump %d ticks before the wall should be a jump off it, turning %s: move %d after %d" % [early, turns, move, ticks])
 	# They fall past its lower end before they touch it, so it's the second jump after all.
 	Stage.rock(arena, Vector2(LEFT_WALL - 48, 384), Vector2(LEFT_WALL, 696), Arena.Ground.AIR)
 	_lean(1, Vector2(Fighter.SPEED, 700), 4 * Fighter.SPEED / 60)
@@ -297,6 +303,43 @@ func _nearly() -> void:
 		moves.append(_step(1))
 	if moves.count(Fighter.Move.FLIP) != 1 or moves.find(Fighter.Move.FLIP) > 4 or moves.has(Fighter.Move.KICK):
 		_fail("A jump at a wall that isn't there any more should be the second jump: %s" % [moves])
+
+
+# Whoever turns round in the moment they get to a wall, or while they're going up along it, jumps off it. Letting go there, or
+# turning any sooner, is no jump off a wall. A stick takes up to two ticks to cross the middle, and Jump waits for where it's going.
+func _turn_round() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		_shaft(world)
+		for away: int in [1, -1]:
+			for left: int in [-1, 0, 1, 2, 3]:
+				for rises: bool in [false, true]:
+					for middle: int in [0, 1, 2]:
+						for press: int in [0, 1, 2, 3]:
+							var way := Vector2(Fighter.SPEED, -500 if rises else 200)
+							var turned := _over(away, way, 4 - left, middle, press)
+							if turned.x != (Fighter.Move.KICK if left < 3 else Fighter.Move.FLIP) or turned.y > maxi(0, middle - press):
+								_fail("Turning round %d ticks before the wall over %d ticks and Jump %d ticks later: move %d after %d, rising %s, world %d" % [
+										left, middle, press, turned.x, turned.y, rises, world])
+					var let := _over(away, Vector2(Fighter.SPEED, -500 if rises else 200), 4 - left, 99, 0)
+					if let.x != (Fighter.Move.KICK if left < 0 and not rises else Fighter.Move.FLIP) or let.y > 2:
+						_fail("Letting go %d ticks before the wall: move %d after %d, rising %s, world %d" % [left, let.x, let.y, rises, world])
+			_lean(away)
+			seat.motion(Vector2(away, 0), false)
+			if _jump() != Fighter.Move.FLIP:
+				_fail("Nobody jumps off a wall they've never pushed against")
+
+
+# Four ticks from a wall they push towards, their stick leaves it after some ticks, spends some more just past the middle and then
+# points away. They press Jump so many ticks after it left. Which move comes of that, and how many ticks later.
+func _over(away: int, way: Vector2, leaves: int, middle: int, press: int) -> Vector2i:
+	_lean(away, way, 4 * Fighter.SPEED / 60)
+	_step(leaves)
+	for tick: int in 12:
+		seat.motion(Vector2(away * (1.0 if tick >= middle else 0.3), 0), false)
+		var move := _jump() if tick == press else _step(1)
+		if move != Fighter.Move.NONE:
+			return Vector2i(move, tick - press)
+	return Vector2i(Fighter.Move.NONE, 99)
 
 
 # The rock under their hands can go, and it goes on across the edge of the map. Without WALL GRIP they only jump off.
@@ -352,7 +395,7 @@ func _bulges() -> void:
 				fastest = maxf(fastest, (body.pos.y - before) * body.down)
 				if ticks > 3 and not body.gripping and not body.ground:
 					lost += 1
-			if lost or fastest > 1.2 or absf((body.pos.y - 400) * body.down - 280) > 0.01:
+			if lost or fastest > Fighter.SLIDE / 60 + 0.05 or absf((body.pos.y - 400) * body.down - 280) > 0.01:
 				_fail("Down a bumpy wall facing %d they should slide to its ledge: lost it for %d ticks, up to %.1f px a tick, ended %.0f px down" % [
 						away, lost, fastest, (body.pos.y - 400) * body.down])
 

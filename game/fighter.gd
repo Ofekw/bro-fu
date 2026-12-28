@@ -46,17 +46,19 @@ const CATCH_REST := 0.3
 const COAST_TIME := 0.18
 # How fast they slide down a wall they hold on to, and how hard it brakes a fall. The stick has to point this far towards it,
 # and a bit less is enough to stay on.
-const SLIDE := 70.0
-const BRAKE := 14000.0
+const SLIDE := 84.0
+const BRAKE := 28000.0
 const PUSH := 0.3
 const LEAN := 0.15
-# How long after letting go they can still jump off, how long before they touch it they can press Jump already, and how long
-# the jump carries them away from it whatever the stick says.
-const GRIP_GRACE := 0.1
+# How long they can still jump off a wall they've turned away from, how long a stick that's only just gone back to the middle
+# still counts as pushed, how long before they touch a wall they can press Jump already, and how long the jump carries them
+# away from it whatever the stick says.
+const GRIP_GRACE := 0.11
+const SLACK := 0.06
+const EARLY := 0.07
+const KICK_LOCK := 0.11
 ## A ledge this far above the next floor or more is only a bulge in the wall to whoever slides down it.
 const BULGE := 24.0
-const EARLY := 0.07
-const KICK_LOCK := 0.14
 const ENTRY_TIME := 0.7
 const SHIELD_FLASH := 0.18
 const IMPULSE_DECAY := 1550.0
@@ -313,6 +315,13 @@ var _attack_buffer := 0.0
 var _jumping := false
 var _wall_grace := 0.0
 var _wall_normal := 0.0
+# Whether that wall was theirs to jump off whatever the stick does. One they're still rising past, or have only just got to,
+# takes turning away from it.
+var _wall_sure := false
+# The last push on their stick, below 0 to the left, for as long as it still counts. And where the stick was when they pressed
+# Jump a moment before the wall, because that's where they go on to.
+var _pushed := 0.0
+var _early := 0.0
 # Whether they've jumped off a wall since they last stood somewhere.
 var _kicked := false
 var _kick_lock := 0.0
@@ -433,6 +442,8 @@ func _drop_hold() -> void:
 	wall = 0
 	outward = 0
 	_wall_grace = 0
+	_pushed = 0
+	_early = 0
 	_kicked = false
 	_ledge_grace = 0
 	_jumping = false
@@ -1390,8 +1401,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			if not stage.lies:
 				velocity.y += _recoil.y * CLASH_PUSH * 0.5
 	flung = flung and not (ground or gripping or dash > 0.0 or _committed)
-	var axis := seat.move_axis() if knee <= 0.0 and daze <= 0.0 else 0.0
-	_last_axis = signf(axis)
+	var axis := (_early if _early else seat.move_axis()) if knee <= 0.0 and daze <= 0.0 else 0.0
+	_early = 0.0
+	_last_axis = axis
 	here += dt
 	entry = maxf(0.0, entry - dt)
 	cooldown = maxf(0.0, cooldown - dt)
@@ -1422,6 +1434,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	catching = maxf(0.0, catching - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
 	_wall_grace = maxf(0.0, _wall_grace - dt)
+	_pushed = move_toward(_pushed, 0.0, dt)
 	# A slash that has only just begun doesn't swing round to the wall by itself.
 	if _kick_lock <= 0.0 and _wall_grace <= 0.0 and not (slashing() and sword.age <= LATE_WAY):
 		outward = 0.0
@@ -1500,13 +1513,21 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	wall = rail_normal(arena, arena.ground.CELL if gripping else 0.0) if not ground else 0.0
 	# Once they're no longer rising, a wall they push against holds them for as long as they do, and they can jump off it.
 	var rises := velocity.y * down < 0.0
-	var ready := not ground and dash <= 0.0 and not _committed and (not rises or rebounds())
-	var leans := ready and -wall * axis > (LEAN if gripping else PUSH)
+	var free := not ground and dash <= 0.0 and not _committed
+	var ready := free and (not rises or rebounds())
+	var pushes := absf(axis) > PUSH
+	var leans := free and -wall * axis > (LEAN if gripping else PUSH)
 	if leans:
-		_wall_grace = GRIP_GRACE
-		_wall_normal = wall
+		_meet(wall, ready)
 		if _kick_lock <= 0.0:
 			outward = 0.0
+	elif free and _pushed and not (pushes and _pushed * axis > 0.0) and _wall_grace <= 0.0 and _kick_lock <= 0.0:
+		# Their stick has left that side just as they get to a wall there.
+		var met := rail_normal(arena, minf(absf(velocity.x) * dt, KICK_REACH) * 2.0, _pushed)
+		if met * _pushed < 0.0 and met * velocity.x <= 0.0:
+			_meet(met, false)
+	if pushes:
+		_pushed = SLACK * signf(axis)
 	if leans and not rises and arena.rules.climb:
 		if not gripping:
 			air_jump = true
@@ -1531,12 +1552,17 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			off = nearby
 		elif off * axis > 0:
 			off = 0.0
-		if ready and not kick and absf(axis) > PUSH and _ledge_grace <= 0.0:
-			# A moment too early for the wall they're about to touch. Don't spend the second jump on that.
-			if nearby * axis < 0:
+		if not kick and _ledge_grace <= 0.0:
+			if not pushes:
+				# The stick may still be on its way from one side to the other.
+				waits = _wall_grace > 0.0 and -_pushed * _wall_normal > dt
+			elif ready and nearby * axis < 0:
 				kick = nearby
-			elif velocity.x * axis > 0:
+			elif ready and velocity.x * axis > 0:
+				# A moment too early for the wall they're about to touch. Don't spend the second jump on that.
 				waits = _queued_jump > dt and rail_normal(arena, absf(velocity.x) * EARLY) * axis < 0
+				if waits:
+					_early = axis
 
 	# Ignore pressure held into the wall at takeoff, not a deliberate new input.
 	if _kick_lock > 0.0 and ((axis and signf(axis) != _kick_axis) or seat.pressed & (Controls.LEFT | Controls.RIGHT)):
@@ -1640,7 +1666,6 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_kick_lock = KICK_LOCK
 			_kick_axis = signf(axis)
 			_kicked = true
-			_wall_grace = 0.0
 			_wall_normal = kick
 			outward = kick
 			gripping = false
@@ -1669,6 +1694,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			ground = null
 			_queued_jump = 0.0
 			_ledge_grace = 0.0
+			_wall_grace = 0.0
 	if _jumping and velocity.y * down < -HOP_CUT and not (seat.held & Controls.JUMP) and _kick_lock <= 0.0:
 		velocity.y = -HOP_CUT * down
 	var fall := velocity.y * down + GRAVITY * arena.gravity * arena.weight * dt
@@ -1747,9 +1773,20 @@ func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:
 	return x >= p.left() - HALF_WIDTH and x <= p.right() + HALF_WIDTH
 
 
-## Which way a jump takes them off the wall they hold on to or have only just let go of. Otherwise 0.
-func hold() -> float:
-	return _wall_normal if _wall_grace > 0.0 else 0.0
+## Which way a jump takes them with the stick here: off the wall they hold on to or have just left, or 0. That lasts longer
+## for whoever turns away from it than for whoever only lets go.
+func hold(axis := _last_axis) -> float:
+	var way := signf(axis) if absf(axis) > PUSH else 0.0
+	if _wall_grace <= (0.0 if way else GRIP_GRACE - SLACK):
+		return 0.0
+	return _wall_normal if _wall_sure or way * _wall_normal > 0.0 else 0.0
+
+
+# They push against the wall beside them, which faces that way.
+func _meet(side: float, sure: bool) -> void:
+	_wall_grace = GRIP_GRACE
+	_wall_normal = side
+	_wall_sure = sure
 
 
 ## Whether a wall they push against is there to jump off even on their way up: once they've come off another one, or have no
@@ -1758,15 +1795,14 @@ func rebounds() -> bool:
 	return _kicked or not air_jump
 
 
-# Which way the wall beside the body faces, or 0.
-func rail_normal(arena: Arena, extra := 0.0) -> float:
+# Which way the wall beside the body faces, or 0. In a narrow shaft that's the one on the side they push towards, or else the one ahead.
+func rail_normal(arena: Arena, extra := 0.0, side := _last_axis) -> float:
 	var reach := Vector2(extra + TOUCH, CHEST.y - CHEST.x)
 	var top := minf(pos.y - CHEST.x * down, pos.y - CHEST.y * down)
 	var left := arena.ground.hits(Rect2(Vector2(pos.x - HALF_WIDTH - reach.x, top), reach))
 	var right := arena.ground.hits(Rect2(Vector2(pos.x + HALF_WIDTH, top), reach))
 	if left and right:
-		# In a narrow shaft, use the wall being pushed against or the one ahead.
-		return -_last_axis if _last_axis else -facing
+		return -signf(side) if side else -facing
 	return 1.0 if left else -1.0 if right else 0.0
 
 
