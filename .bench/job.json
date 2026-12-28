@@ -1,0 +1,15 @@
+{
+ "on": "arm",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "tools/landings.py",
+   "gate",
+   "OUT",
+   "--rules=tilt:3",
+   "--moments=16"
+  ]
+ ],
+ "revs": {}
+}
