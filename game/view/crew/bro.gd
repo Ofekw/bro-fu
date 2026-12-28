@@ -1425,6 +1425,70 @@ func recoil(t: float) -> void:
 		mouth = YELL
 
 
+# His beam is out. "t" is how many seconds ago that was, or since he last pressed the button in vain, and "left" how many it still
+# takes. Until then he can neither cut nor throw, and that's an invitation, so the whole canyon has to see it: everybody has a shape of
+# his own for it that he never has otherwise, with both hands low and well away from himself, while his legs go on with what they were
+# doing. A hand above the head looks like a blow to come, and any light in the hilt like a blade.
+func fiddle(t: float, left: float, footing: Footing) -> void:
+	var by := smoothstep(0.0, 0.12, left) * _has
+	if by <= 0.0 or footing in [Footing.BUSY, Footing.FLYING]:
+		return
+	var was := dials.duplicate()
+	var both := _wants
+	_wants = 0.0
+	if footing == Footing.WALLED:
+		_rattle(t)
+	else:
+		dials[HOLD] = 0.0
+		if _pair:
+			_clap(t)
+		else:
+			_tinker(t, footing)
+	for i: int in DIALS:
+		dials[i] = lerpf(was[i], dials[i], by)
+	_wants = lerpf(both, _wants, by)
+
+
+func _tinker(_t: float, _footing: Footing) -> void:
+	pass
+
+
+# With one hand on the rock there's only the other one to shake it, out where everybody can see it.
+func _rattle(t: float) -> void:
+	var out := -1.0 if grip > 0.0 else 1.0
+	gun(_off_chest(Vector3(0.32 * out, -0.06 + 0.14 * cos(t * TAU / 0.18), 0.20)), Vector3(-0.3 * out, -1, 0.4))
+	_point(Vector3(0.3 * out, -1, 0.1))
+
+
+# Of two he bangs one on the other.
+func _clap(t: float) -> void:
+	var hit := _knock(t, 0.24)
+	dials[NOD] = 0.15
+	gun(_off_chest(Vector3(0.26, 0.24, 0.10).lerp(Vector3(0.32, 0.02, 0.02), hit)), Vector3(-0.5, -0.6, 0.6))
+	off(_off_chest(Vector3(0.32, -0.26, -0.04).lerp(Vector3(0.32, -0.06, -0.02), hit), -1.0), Vector3(-0.3, -1, -0.5))
+	dials[OPEN] = 0.0
+	_point(Vector3(1, 0.6, 0.1).lerp(Vector3(1, 0.1, 0), hit))
+	_point(Vector3(1, 0.25, -0.1), 1.0, TWIN_X)
+	mouth = FLAT
+	scowl = 0.6
+
+
+# One blow after the other, "each" seconds apart: 1 while it lands, which is right away, and 0 while he reaches back for the next one.
+static func _knock(t: float, each: float) -> float:
+	var at := fposmod(t / each, 1.0)
+	return 1.0 - smoothstep(0.16, 0.50, at) + smoothstep(0.78, 1.0, at)
+
+
+# How far a hand has to be from its shoulder to get to a spot in the picture, however he bends and turns: one that's so far from the
+# middle of his chest, or from where his head begins.
+func _off_chest(at: Vector3, side := 1.0) -> Vector3:
+	return at - _bend(1.0) * (shoulder * Vector3(1, 1, side))
+
+
+func _off_neck(at: Vector3, side := 1.0) -> Vector3:
+	return at + _bend(1.0) * (neck - shoulder * Vector3(1, 1, side))
+
+
 # A blade has torn the sword out of his hand. "t" is in seconds, "push" says which way that knocks him, 1 is ahead, and "to" is
 # where the sword has got to from there. It's at its worst right away, because the game stands still for that moment: thrown
 # back with a leg in the air, the arm torn up over his head and the hand wide open. As soon as he has his feet under him again

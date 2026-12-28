@@ -108,6 +108,7 @@ func _initialize() -> void:
 		_cross(which, problems)
 		_meet(which, problems)
 		_show_at_once(which, problems)
+		_go_out(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
@@ -983,6 +984,61 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 			late = minf(late, 0.15)
 		lines.append("%s %.2f" % [press, late])
 	print("%s: how far the first picture is from what it should be when he %s" % [name, ", ".join(lines)])
+	model.free()
+
+
+# His beam goes out because he has slashed into nothing too often. Everybody on the couch has to see that he can't do anything now: the very next
+# picture shows it, his hands never rest until there's light again, and then he's as ready as before. Nobody takes a hand above the
+# head for a dead sword, or a light in the hilt.
+func _go_out(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var model: Node3D = Model.build(1, 0, which)
+	var body := Fighter.new(1, 0, arena.spawns[1], arena)
+	body.entry = 0.0
+	body.aim = Vector2.RIGHT
+	_pass(model, body, 60)
+	var ready := _limbs(model)
+	body.sword.dark = true
+	body.sword.rest = Sword.OUT_TIME
+	_pass(model, body, 1)
+	var first := _farthest(ready, _limbs(model))
+	var calmest := INF
+	var highest := -INF
+	var burns := 0.0
+	var ways: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
+	while body.sword.rest > 0.0:
+		body.sword.rest = maxf(0.0, body.sword.rest - STEP)
+		_pass(model, body, 1)
+		var light: Node3D = model._lights[0]
+		if body.sword.rest < Sword.OUT_TIME - 0.12 and body.sword.rest > 0.12:
+			burns = maxf(burns, light.transform.basis.x.length() if light.visible else 0.0)
+			highest = maxf(highest, _limbs(model)[0].y - _limbs(model)[2].y)
+		var spread := 0.0
+		for hand: int in 2:
+			ways[hand].append(_limbs(model)[hand])
+			if ways[hand].size() > 18:
+				ways[hand].remove_at(0)
+			for spot: Vector2 in ways[hand]:
+				spread = maxf(spread, spot.distance_to(ways[hand][0]))
+		if ways[0].size() == 18 and body.sword.rest > 0.12:
+			calmest = minf(calmest, spread)
+	body.sword.dark = false
+	_pass(model, body, 2)
+	var after := _farthest(ready, _limbs(model))
+	print("%s without his light: the next picture is %.2f off, one hand always goes %.2f to and fro, his fist stays %.2f below his head, and with light he's %.2f off" % [name, first, calmest, -highest, after])
+	if first < 0.25:
+		problems.append("%s has no light any more, and in the next picture nothing has moved more than %.2f" % [name, first])
+	if calmest < 0.10:
+		problems.append("%s has no light, and his hands move only %.2f in a third of a second" % [name, calmest])
+	if burns > 0.0:
+		problems.append("%s has no light, but there's %.2f of a beam in his hand" % [name, burns])
+	if highest > 0.0:
+		problems.append("%s has no light, but he holds it %.2f above his head like for a blow" % [name, highest])
+	if after > 0.08:
+		problems.append("%s has his light back, and he's still %.2f from how he waits" % [name, after])
 	model.free()
 
 

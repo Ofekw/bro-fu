@@ -1478,6 +1478,33 @@ func hold_out(way: Vector2, strain: float, jolt: float) -> void:
 	dials[FAR_X + 3] = -0.45 * level
 
 
+# Out of light. He holds it upside down in both fists, as far from himself as he can, and shakes it with his whole back, like a
+# bottle with something stuck in it, and never so high that he'd hide his face. In the air his knees are up, so there he does it
+# above them.
+func _tinker(t: float, footing: Footing) -> void:
+	var stands_up := footing == Footing.STANDING
+	var down := 0.5 + 0.5 * cos(t * TAU / 0.24)
+	if stands_up:
+		hips(lerpf(-0.04, -0.09, down), _by_leg(lerpf(0.62, 0.56, down)), lerpf(-0.10, 0.20, down), 0.45)
+		near_foot(-0.24, 0, 0.10)
+		far_foot(0.24, 0, -0.10)
+		torso(lerpf(-0.10, 0.42, down), -0.10)
+	else:
+		dials[BEND] = lerpf(-0.10, 0.45, down) - dials[LEAN]
+		dials[TWIST] = 0.35 - dials[YAW]
+	head(lerpf(0.05, 0.10, down), 0.50)
+	var fist := Vector3(0.42, 0.09, 0.06).lerp(Vector3(0.44, -0.24 if stands_up else -0.10, 0.06), down)
+	var blade := Vector3(0.3, -1, 0).normalized()
+	gun(_off_chest(fist), Vector3(-0.2, -1, 0.4))
+	off(_off_chest(fist - blade * _width() + Vector3(-0.03, 0, -0.02), -1.0), Vector3(0.2, -1, 0.2))
+	_point(blade)
+	_wants = 1.0
+	_below = _width()
+	mouth = YELL
+	brows = Vector2.ZERO
+	scowl = 1.0
+
+
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
 	_flex = Vector2.ONE * (1.0 - smoothstep(0.15, 0.30, t))

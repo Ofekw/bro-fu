@@ -671,6 +671,25 @@ func hold_out(way: Vector2, _strain: float, jolt: float) -> void:
 		dials[OPEN] = 0.0
 
 
+# Out of light, so all he can do now is not be there. He bends back as far as only he can, and rows with both arms.
+func _tinker(t: float, footing: Footing) -> void:
+	var row := Vector3(cos(t * TAU / 0.40), sin(t * TAU / 0.40), 0) * 0.06
+	if footing == Footing.STANDING:
+		hips(0.12, _by_leg(0.57), -0.36, 0.55)
+		near_foot(-0.18, 0, 0.07)
+		far_foot(0.24, 0, -0.07)
+		torso(-0.52)
+	else:
+		dials[BEND] = -0.75 - dials[LEAN]
+	head(-0.70, 0.40)
+	gun(Vector3(-0.29, -0.06, 0.14) + row, Vector3(0, -1, 0.4))
+	off(Vector3(0.29, 0.03, -0.16) - row, Vector3(0, -1, -0.3))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.5, -1, 0))
+	mouth = FLAT
+	scowl = 0.0
+
+
 # He isn't even looking at it any more.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)

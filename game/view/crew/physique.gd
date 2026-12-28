@@ -1650,6 +1650,11 @@ func recoil(_t: float) -> void:
 	pass
 
 
+# What he does while his beam is out.
+func fiddle(_t: float, _left: float, _footing: Footing) -> void:
+	pass
+
+
 func regain(_t: float) -> void:
 	pass
 

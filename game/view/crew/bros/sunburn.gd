@@ -1342,6 +1342,27 @@ func hold_out(_way: Vector2, _strain: float, _jolt: float) -> void:
 		palm = 0.0
 
 
+# Out of light. Why, he doesn't know. He says so with both arms, over and over, and nothing in his face moves.
+func _tinker(t: float, footing: Footing) -> void:
+	var up := _knock(t, 0.36)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.65)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0)
+	else:
+		dials[BEND] = -dials[LEAN]
+		dials[TWIST] = 0.65 - dials[YAW]
+	head(0.05, 0.50, 0.40 if fposmod(t / 0.72, 1.0) < 0.5 else -0.40)
+	gun(Vector3(-0.34, -0.12, 0.06).lerp(Vector3(-0.38, 0.05, 0.06), up), Vector3(-0.1, -1, 0.2))
+	off(Vector3(0.34, -0.12, -0.06).lerp(Vector3(0.38, 0.05, -0.06), up), Vector3(0.1, -1, -0.2))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.4, -1, 0))
+	mouth = FLAT
+	brows = Vector2.ZERO
+	scowl = 0.0
+
+
 # The steel hand catches it, and its arm gives as far as the shoulder. He doesn't. Then it hands the sword over to the other one, in
 # front of his chest.
 func seize(t: float, to: Vector2, footing: Footing) -> void:

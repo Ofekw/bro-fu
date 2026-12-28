@@ -48,6 +48,8 @@ const THROW := 0.18
 # met throw the hands up, and how long a sword is held up high once it's back.
 const HURL := 0.36
 const SPENT := 0.12
+# How long he stays down there after the slash that has cost him his light, before he starts to do something about it.
+const HELD := 0.06
 # Between when and when the arm goes from the way the sword flies back to where he aims, and how far he can have turned round by then.
 # If it's more than that, he lets it go.
 const FOLLOWS := Vector2(0.10, 0.36)
@@ -294,6 +296,9 @@ var _wielded: Sword
 var swipe := -1.0
 # What's left of one afterwards, from 1 to 0, and how long ago two blades met and a lost sword came back.
 var _spent := 0.0
+# How long his beam has been out, or how long ago he last pressed in vain, and how long until it's back.
+var _outs := 0.0
+var _left := 0.0
 # Which of all the things he can do with a sword he's doing, to tell when it's a new one.
 var _does := 0
 # Whoever this slash has only just hit, where their feet are from here and how much higher up one of the two is, everybody it has
@@ -692,6 +697,7 @@ func _rob(body: Fighter) -> void:
 	_throw_time = 1.0
 	_raised = 0.0
 	_spent = 0.0
+	_left = 0.0
 	_parted = PARTED
 	_regained = REGAINED
 
@@ -759,6 +765,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_sent = 1.0
 		_held = 0.0
 		_spent = 0.0
+		_left = 0.0
 		_parted = PARTED
 		_robbed = ROBBED
 		_seized = SEIZED
@@ -1072,6 +1079,7 @@ func _floor(body: Fighter) -> Act:
 # What he does with his sword on top of everything else. After a slash he stays down there until he can slash again, so everybody
 # can see that he can't, and then the arm comes back in a moment. Unless he turns round.
 func _fence(body: Fighter, act: Act, dt: float) -> void:
+	var cut := swipe >= 0.0
 	swipe = -1.0
 	_parted += dt
 	_regained += dt
@@ -1106,6 +1114,14 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_regained = REGAINED
 	if swipe >= 0.0 or windup > 0.0 or act in [Act.LUNGE, Act.DASH]:
 		_throw_time = maxf(_throw_time, HURL)
+	var left := body.sword.out if bro >= 0 and body.sword and body.sword.in_hand() else 0.0
+	if left > _left:
+		# It has just gone out, and mostly that's the end of a slash.
+		_outs = 0.0
+		_spent = minf(_spent, 1.0 + HELD / SPENT) if cut else 0.0
+	else:
+		_outs += dt
+	_left = left
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
 	if bro >= 0:
@@ -1415,7 +1431,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
 	# With swords the first picture of everything is all of it.
-	var does := 0 if bro < 0 else 1 if _parted <= 0.0 else 2 if swipe >= 0.0 else 3 if windup > 0.0 else 4 if _throw_time < HURL else 5 if _parted < PARTED else 0
+	var does := 0 if bro < 0 else 1 if _parted <= 0.0 else 2 if swipe >= 0.0 else 3 if windup > 0.0 else 4 if _throw_time < HURL else 5 if _parted < PARTED else 6 if _fiddles(act) else 0
 	if does and does != _does:
 		_carry_left = 0.0
 	_does = does
@@ -1908,6 +1924,8 @@ func _play(act: Act) -> void:
 		# Where a sword always flies the same way, that's a throw and not all he has.
 		var fenced := bro >= 0 and figure.armed > 0.5
 		figure.cock(_raised, windup * (0.5 if fenced else 1.0) if strain < 0.0 else strain, _footing(act))
+	if _fiddles(act):
+		figure.fiddle(_outs, _left, _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()
@@ -1958,6 +1976,11 @@ func _spare(act: Act) -> float:
 	for left: float in [_parted / PARTED, _seized / SEIZED, _regained / REGAINED]:
 		free *= smoothstep(0.5, 1.0, left)
 	return free
+
+
+# Whether his beam is out and he has his hands free to do something about it.
+func _fiddles(act: Act) -> bool:
+	return _left > 0.0 and _spare(act) > 0.0
 
 
 # Whether his sword takes all of him: a slash, a throw or a clash.

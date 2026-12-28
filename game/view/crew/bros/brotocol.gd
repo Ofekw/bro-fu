@@ -748,6 +748,29 @@ func hold_out(_way: Vector2, _strain: float, jolt: float) -> void:
 		dials[OPEN] = 0.0
 
 
+# Out of light, and his program has crashed. He hangs in his own shoulders like a scarecrow, across the picture, with his forearms
+# dangling, and every 0.30 s head and arm click over to where they've got no business.
+func _tinker(t: float, footing: Footing) -> void:
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.60)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0, 0.60)
+	else:
+		dials[BEND] = -dials[LEAN]
+		dials[TWIST] = 1.20 - dials[YAW]
+	var over: float = _program([1.0, 0.0], t + 0.07, 0.30)
+	head(0.05, 0.25, lerpf(-0.35, 0.35, over))
+	var near := 0.40 * sin(t * TAU / 0.60)
+	var far := PI * over
+	gun(Vector3(-0.25 - 0.22 * sin(near), -0.02 - 0.22 * cos(near), 0.04), Vector3(-1, 1, 0))
+	# On its way up it passes in front of him. Stretched out sideways it would be a punch.
+	off(Vector3(0.25 + 0.05 * sin(far), -0.02 - 0.22 * cos(far), -0.04 + 0.21 * sin(far)), Vector3(1, 1 if far < PI * 0.5 else -1, 0))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.1 - sin(near), -cos(near), 0))
+	mouth = FLAT
+
+
 # It turns him a quarter round, all of a piece, and he turns back.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
