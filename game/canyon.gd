@@ -12,6 +12,8 @@ const SHAPES := 6
 const SHEET := Vector2(144, 80)
 const BASE := 3
 const TUNNEL := 8.0
+## A chimney is never wider than this.
+const SHAFT := 14
 
 var ground: Ground
 var shape: Shape
@@ -197,6 +199,9 @@ func _pillars() -> void:
 		var middle := roundf(pitch * (i + 0.5) + _rng.randf_range(-2, 2))
 		var cap := _across(20, 23) if i % 2 else _across(28, 32)
 		var sheer := int(i == pair) - int(i == pair + 1)
+		if sheer and count == 3:
+			# Its cap only juts out on one side, and on a small map somebody still has to start up there.
+			cap /= 0.85
 		_pillar(middle, tops[i], cap, sheer)
 		var way := 1 if _rng.randi() & 1 else -1
 		if sheer:
@@ -391,9 +396,9 @@ func _tunnel(floors: PackedVector2Array) -> void:
 			to + Vector2(2, -TUNNEL * 0.6), to + Vector2(1, 0)], Ground.AIR, true)
 
 
-# A chimney from the open air down into a cave, straight enough to jump up from wall to wall.
+# A chimney from the open air down into a cave, straight enough to jump up from wall to wall and wide enough to fight in.
 func _shaft(middle: float, top: float, base: float) -> void:
-	var half := _rng.randf_range(3.5, 4.5)
+	var half := _rng.randf_range(SHAFT - 2, SHAFT) * 0.5 * lerpf(1, _fit.x, 0.5)
 	_paint([Vector2(middle - half, top), Vector2(middle + half, top), Vector2(middle + half, base), Vector2(middle - half, base)], Ground.AIR)
 
 

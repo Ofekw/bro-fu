@@ -1121,7 +1121,7 @@ func _place_lift() -> bool:
 	return best > 0
 
 
-# One long pane over the deepest gap between two level ledges.
+# One long pane over the deepest gap between two level ledges, never over a chimney.
 func _place_bridge() -> bool:
 	var cells := _filled()
 	var best := 0.0
@@ -1131,7 +1131,7 @@ func _place_bridge() -> bool:
 				continue
 			var from := (a.left + a.wide) % ground.columns
 			var length := posmod(b.left - from, ground.columns)
-			if length < 11 or length > 26 or from + length > ground.columns:
+			if length <= Canyon.SHAFT or length > 26 or from + length > ground.columns:
 				continue
 			var row := maxi(a.row, b.row)
 			var clear := true
