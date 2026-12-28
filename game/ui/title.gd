@@ -1,6 +1,6 @@
 extends Node3D
 ## The game's name in giant letters of banded rock, standing in the canyon. The hyphen is a shot
-## smashing into the F, and a fighter leaps over it.
+## smashing into the F. A bro runs along the tops of the letters, jumps every gap and turns a somersault over the shot.
 
 const Canyon = preload("res://game/ui/canyon.gd")
 const Carve = preload("res://game/ui/carve.gd")
@@ -8,25 +8,38 @@ const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 
+const Act = FighterModel.Act
+
 const NAME := "BRO-FU"
 # The size of a letter unit, and how much taller the letters stand than the alphabet draws them.
 const UNIT := 0.0675
 const TALL := UNIT * 100.0
 const RISE := 1.24
 
-# The run along the letters: how high it is, where it starts and ends, and where the leap over
-# the shot does. Time nearly stops in mid-air.
+# The run along the letters: how high it is, where it starts and ends, how fast he goes and how large he is.
 const LINE := TALL * RISE - 0.1
-const FROM := -27.0
-const TO := 27.0
-const LEAP := -0.6
-const LANDING := 6.3
-const ARC := 0.45
-const RUN := 26.0
-const SLOW := 0.065
-const RUNNER := 4.7
-# The hit goes off this far before the leap, so its chips have spread by the time it hangs.
-const EARLY := 4.6
+const FROM := -23.0
+const TO := 41.0
+const RUN := 13.0
+const RUNNER := 3.0
+# Every gap on the way, from where he takes off to where he comes down. He jumps into the picture and out of it again. What's no
+# longer than a stride he crosses without breaking into a jump.
+const HOPS: Array[Vector2] = [
+	Vector2(-20.1, -14.4), Vector2(-11.6, -9.3), Vector2(-6.0, -2.1), Vector2(-1.2, 5.6), Vector2(11.1, 13.9), Vector2(14.9, 20.6),
+]
+const STRIDE := 4.0
+# Which of them goes over the shot. There he turns over once, this long after he's off the ground, and it takes him this long.
+const OVER := 3
+const PUSH := 0.07
+const TURN := 0.36
+# What pulls him down again, how long his knees stay bent once he's down, and how much of his speed that leaves him.
+const FALLS := 47.0
+const SOAKS := 0.14
+const BENT := 0.7
+# The hit goes off this far before he jumps, so its chips are in the air when he's right above them.
+const EARLY := 1.0
+# How far into a stride his legs are furthest apart.
+const STRETCHED := 0.86
 
 # How long one letter takes to sink into the ledge, and how long after the last one it starts.
 const SINK := 0.3
@@ -45,9 +58,10 @@ var _struck: MeshInstance3D
 var _stands: Vector3
 var _hit: Vector3
 var _at := FROM
+# How much longer a landing keeps his knees bent, and whether they are.
 var _landed := 0.0
-# How fast time runs, how brightly the last hit still burns and when the next one comes.
-var _tempo := 1.0
+var _bent := false
+# How brightly the last hit still burns and when the next one comes.
 var _flash := 0.0
 var _until := 0.3
 var _clock := 0.0
@@ -88,6 +102,9 @@ func _hire() -> void:
 	runner.scale = Vector3.ONE * RUNNER
 	runner.position = old.position if old else Vector3(FROM, LINE, -0.5)
 	runner.aim = Vector2.RIGHT
+	# As in a match, his sword points where he's going.
+	runner.wary = true
+	runner.figure.thud = 0.8
 	add_child(runner)
 	if old:
 		runner.visible = old.visible
@@ -99,11 +116,15 @@ func chase() -> Vector2:
 	return Vector2(clampf(_at / 9.0, -1, 1) * 0.55, 0) if up else Vector2.ZERO
 
 
-# Stands everything at its best moment, for when nothing should move.
+# Stands everything at its best moment, for when nothing should move: he's right above the shot, with one long stride.
 func _pose() -> void:
-	_at = LEAP - 9.0
-	while _at < lerpf(LEAP, LANDING, 0.5):
+	var hop := HOPS[OVER]
+	_at = hop.x - 9.0
+	while _at < lerpf(hop.x, hop.y, 0.45):
 		_advance(1.0 / 60.0)
+	for i: int in 12:
+		runner.figure.stride = STRETCHED
+		runner.perform(Act.RUN, 1.0 / 60.0)
 
 
 # Lowers the letters into the ledge one after another, or lifts them out again.
@@ -128,43 +149,66 @@ func _sink(dt: float, still: bool) -> void:
 
 
 func _advance(dt: float) -> void:
-	var aloft := smoothstep(LEAP - 0.9, LEAP + 1.0, _at) * (1.0 - smoothstep(LANDING - 1.7, LANDING - 0.1, _at))
-	_tempo = lerpf(1.0, SLOW, aloft) if _shot.visible else 1.0
-	_clock += dt * maxf(_tempo, 0.3)
+	_clock += dt
 	if _shot.visible:
-		_until -= dt * _tempo
+		_until -= dt
 		if _until <= 0.0:
 			_until = canyon.random.randf_range(0.75, 1.0)
 			_strike(9, 0.7)
 		_run(dt)
-	canyon.fly(dt * maxf(_tempo, 0.1))
+	canyon.fly(dt)
 	_burn(dt)
 
 
 func _run(dt: float) -> void:
 	var before := _at
-	_at += RUN * _tempo * dt
+	_at += RUN * dt * (BENT if _bent else 1.0)
+	_landed = maxf(0.0, _landed - dt)
 	if _at > TO:
 		_at = FROM
-		runner.position.x = FROM
-		return
-	if before < LEAP - EARLY and _at >= LEAP - EARLY:
+		before = FROM
+	var over := HOPS[OVER]
+	if before < over.x - EARLY and _at >= over.x - EARLY:
 		_until = 0.9
 		_strike(30, 1.6)
-	var slow := dt * maxf(_tempo, 0.34)
-	var share := inverse_lerp(LEAP, LANDING, _at)
-	var act := FighterModel.Act.RUN
+	if before < over.x and _at >= over.x:
+		canyon.crumble(Vector3(_at, LINE, 0.1), 0.4, 4, true)
+	if before < over.y and _at >= over.y:
+		canyon.crumble(Vector3(_at, LINE, 0.1), 0.5, 7, true)
+	var act := Act.RUN
 	var pace := Vector2(RUN / RUNNER, 0)
-	_landed = maxf(0.0, _landed - dt)
-	if share > 0.0 and share < 1.0:
-		act = FighterModel.Act.LEAP
-		pace = Vector2(8, lerpf(-16, -9, share))
-		_landed = 0.12
-	elif _landed > 0.0:
-		act = FighterModel.Act.LAND
+	var way := Vector2.RIGHT
+	var high := 0.0
+	var hop := _hop()
+	# He comes down on the O with bent knees and pushes off again before he has straightened up.
+	_bent = hop == Vector2.ZERO and (_landed > 0.0 or _at > HOPS[OVER - 1].y and _at < over.x)
+	if _bent:
+		act = Act.LAND
+	elif hop:
+		var flown := (_at - hop.x) / RUN
+		var lasts := (hop.y - hop.x) / RUN
+		high = FALLS * 0.5 * flown * (lasts - flown)
+		if hop.y - hop.x > STRIDE:
+			act = Act.LEAP if flown < lasts * 0.5 else Act.FALL
+			if hop == over:
+				act = Act.LEAP if flown < PUSH else Act.FLIP if flown < PUSH + TURN else Act.FALL
+			# The poses expect the speeds of a match.
+			pace.y = clampf(flown / lasts * 2.0 - 1.0, -1, 1) * 20.0
+			way = Vector2(RUN, FALLS * (flown - lasts * 0.5) * 0.5).normalized()
+			_landed = SOAKS
+	runner.aim = runner.aim.lerp(way, 1.0 - exp(-dt * 16.0)).normalized()
 	runner.pace = pace
-	runner.perform(act, slow, pace * slow)
-	runner.position = Vector3(_at, LINE + ARC * 4.0 * clampf(share * (1.0 - share), 0, 1), -0.5)
+	runner.perform(act, dt, pace * dt)
+	runner.position = Vector3(_at, LINE + high, -0.5)
+
+
+# The gap he's jumping, or nothing while a letter carries him. He's in the first one before it starts and in the last one for as long
+# as he's away.
+func _hop() -> Vector2:
+	for hop: Vector2 in HOPS:
+		if (_at > hop.x or hop == HOPS[0]) and (_at < hop.y or hop == HOPS[-1]):
+			return hop
+	return Vector2.ZERO
 
 
 # The shot lands harder for a moment and throws chips off the letter.
@@ -179,7 +223,7 @@ func _strike(many: int, force: float) -> void:
 
 # Flickers the shot and the light it throws on the letters.
 func _burn(dt: float) -> void:
-	_flash *= exp(-dt * 4.5 * maxf(_tempo, 0.12))
+	_flash *= exp(-dt * 4.5)
 	var flicker := sin(_clock * 31.0) * 0.5 + sin(_clock * 47.0 + 1.0) * 0.5
 	canyon.rock.set_shader_parameter(&"power", 0.88 + flicker * 0.07 + _flash * 0.4 if _shot.visible else 0.0)
 	_halo.set_shader_parameter(&"power", 0.92 + flicker * 0.1 + _flash * 0.3)
