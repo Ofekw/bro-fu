@@ -1,5 +1,5 @@
-// What two people with swords do to each other. There are six kinds of hit, and nobody may ever mix them up, so each is
-// made of something else:
+// What two people with swords do to each other. There are seven kinds of hit, and nobody may ever mix them up, so each
+// is made of something else:
 //
 // - The blade kills. One clean cut, a breath of nothing, and then the blow and the burst in ko.mjs. That's all wet.
 // - The blade gets their sword first. That's metal: one dead clank, all at once. In swords.mjs it flies off, and nothing
@@ -10,6 +10,7 @@
 //   they'll be back on their feet in a second, and it sounds like it.
 // - A pair of boots on the head kills, and it's the wettest of them all. The same brass gets one last word in, and then it
 //   comes out at the sides. Once the boots are gone the face pops back up out of all that.
+// - Whoever flies to their hook runs people over. That's wood: a set of pins, and they all go. It's in hook.mjs.
 import {
   TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, shape, sum, tape, turning,
 } from "../dsp.mjs";

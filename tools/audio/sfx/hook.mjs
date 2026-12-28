@@ -1,16 +1,17 @@
-// HOOK is a fishing rod. You cast, something bites, you reel it in, and it flops down at your feet. Or the line snaps, and you
-// have nothing but a story about how big it was.
-import { add, blank, fall, Filter, make, mix, place, ring, rise, saw, shape, turning } from "../dsp.mjs";
-import { crack, slap, splat, takes, thump } from "../parts.mjs";
+// HOOK is a fishing rod, and you're the fish. You cast, something bites, and off you go along your own line: zip, and the bell
+// at the end of it rings like the one at the fair. Or the line snaps, and you have nothing but a story about how big it was.
+// Whoever stands in your way is a set of pins.
+import { add, blank, fall, Filter, make, mix, place, ring, rise, saw, turning } from "../dsp.mjs";
+import { crack, slap, takes, thump } from "../parts.mjs";
 import { along } from "../voices.mjs";
 import { opened, POP } from "./perks.mjs";
 import { air } from "./swords.mjs";
 
-/** A reel clicks past its teeth, this many a second. The faster it spins, the higher they sound. */
-function reel(random, seconds, speed, loud = () => 1) {
+/** A reel clicks past its teeth, this many a second. The faster it spins, the higher they sound, and `climb` says by how much. */
+function reel(random, seconds, speed, loud = () => 1, climb = 0.35) {
   const out = blank(seconds + 0.03);
   for (let at = 0; at < seconds; at += random.between(0.94, 1.06) / speed(at)) {
-    const up = (speed(at) / 60) ** 0.35;
+    const up = (speed(at) / 60) ** climb;
     add(out, ring(0.022, [[1480 * up, 0.0034, 1], [2790 * up, 0.0024, 0.8, 1], [5170 * up, 0.0012, 0.6, 2]]), at, loud(at) * random.between(0.75, 1));
     add(out, crack(random, { low: 2600, high: 9000, tau: 0.0006, click: 0.2 }), at, loud(at) * 0.5);
   }
@@ -59,40 +60,61 @@ const turning2 = t => 2 * Math.PI * (900 * t + 5200 * t * t);
 /** Yoink! A string is plucked and pulled up two octaves, through a mouth that goes the way the word does. */
 function yoink(up) {
   const wave = saw(), one = new Filter(), two = new Filter();
-  const hz = along([[0, 158], [0.03, 166], [0.15, 560], [0.27, 640]]);
-  const low = along([[0, 320], [0.045, 540], [0.13, 400], [0.27, 340]]), high = along([[0, 2000], [0.045, 860], [0.14, 2050], [0.27, 2400]]);
-  return make(0.27, t => {
+  const hz = along([[0, 165], [0.01, 180], [0.06, 560], [0.13, 640]]);
+  const low = along([[0, 320], [0.016, 540], [0.055, 400], [0.13, 340]]), high = along([[0, 2000], [0.016, 860], [0.06, 2050], [0.13, 2400]]);
+  return make(0.13, t => {
     const x = wave(up * hz(t));
     return (one.step(x, low(t), 3.5).band * 1.2 + two.step(x, high(t), 5).band * 1.3 + 0.16 * x)
-      * rise(t, 0.003) * fall(Math.max(0, t - 0.12), 0.045) * rise(0.27 - t, 0.03);
+      * rise(t, 0.002) * fall(Math.max(0, t - 0.05), 0.024) * rise(0.13 - t, 0.02);
   });
 }
 
-/** It bites! They're yanked off their feet, and the bell on the rod goes mad. */
+/** It bites! They're yanked off their feet, and that's over in no time: some are there after a tenth of a second. */
 function bites(random, i) {
-  const out = blank(0.5);
+  const out = blank(0.3);
   add(out, yoink([1, 1.12][i]), 0, 1);
-  add(out, crack(random, { low: 1200, high: 5200, tau: 0.002, click: 0.5 }), 0, 0.5);
-  return add(out, jingle(random, [[0, 0.9], [0.055, 0.6, 1.02], [0.105, 0.75], [0.165, 0.45, 1.02], [0.215, 0.5]]), 0.02, 0.42);
+  add(out, crack(random, { low: 1200, high: 5200, tau: 0.002, click: 0.5 }), 0, 0.6);
+  return add(out, jingle(random, [[0, 0.8], [0.045, 0.45, 1.02]]), 0.004, 0.3);
 }
 
-const STILL = 0.05; // The picture stands still for that long when somebody loses their sword.
+/** Zip! That's how fast they go: from less than half to full speed in a fifth of a second. See PULLS in perks.gd. */
+const pace = t => Math.min(1, 0.41 + 3 * t);
 
-/** Reeled in, faster and faster, for as long as they hang on the line. That's a quarter of a second as a rule. */
+/** Their line runs through the reel, and the air past their ears. It's all there from the first moment on. */
 function reels(random) {
-  const long = 0.62;
-  return add(blank(STILL + long), shape(reel(random, long - 0.03, t => mix(52, 150, rise(t, 0.24))), t => rise(long - t, 0.06)), STILL);
+  const long = 0.62, wind = new Filter(), deep = new Filter();
+  const out = blank(long);
+  add(out, reel(random, long - 0.03, t => 230 * pace(t), t => mix(0.9, 1, pace(t)) * rise(long - 0.03 - t, 0.05), 0.62), 0, 1);
+  return add(out, make(long, t => {
+    const s = pace(t), x = random.noise();
+    return (wind.step(x, mix(380, 1700, s ** 1.6), 1.6).band + 0.9 * deep.step(x, mix(190, 520, s), 1.2).band) * mix(0.7, 1, s) * rise(t, 0.004) * rise(long - t, 0.05);
+  }), 0, 2.1);
 }
 
-/** A fish on the planks: it flops down in front of them, and it flaps once more. */
-function lands(random, i) {
-  const out = blank(0.5);
-  for (const [at, gain, up] of [[0, 1, 1], [0.115 + 0.02 * i, 0.5, 1.25], [0.19 + 0.03 * i, 0.36, 1.4]]) {
-    add(out, slap(random, { low: 520 * up, high: 6400, tau: 0.011 }), at, 1.9 * gain);
-    add(out, splat(random, { seconds: 0.13, bright: 2600 * up, dull: 900 * up, close: 0.03, tau: 0.03 }), at + 0.002, 1.3 * gain);
-    add(out, thump(0.12, { floor: 96 * up, drop: 190, sag: 30, hold: 0.004, tau: 0.02 }), at, 0.42 * gain);
+/** Ding! The bell at the end of the line, as when somebody hits the thing at the fair hard enough. The end of the line flicks
+ *  round behind them. */
+function arrives(random, i) {
+  const out = blank(0.42), up = [1.1225, 1.0][i];
+  add(out, ring(0.4, [[2349 * up, 0.095, 0.9], [2371 * up, 0.075, 0.5, 1], [5050 * up, 0.05, 1, 2], [8100 * up, 0.02, 0.6, 3], [1175 * up, 0.03, 0.5, 1]]), 0, 1);
+  add(out, crack(random, { low: 2200, high: 9000, tau: 0.0012, click: 0.4 }), 0, 0.9);
+  return add(out, air(random, { low: 1400, high: 7600, q: 1.8, fast: 0.022, after: 0.018 }), 0.045, 0.5);
+}
+
+/** One pin: hollow wood with a hard skin. */
+const pin = up => ring(0.09, [[590 * up, 0.013, 1], [1140 * up, 0.010, 0.9, 1], [1870 * up, 0.007, 0.8, 2], [3020 * up, 0.004, 0.6, 1], [4650 * up, 0.002, 0.4]]);
+
+/** Strike! All of them at once, and then they knock each other over. */
+function strike(random, i) {
+  const out = blank(0.55);
+  add(out, thump(0.16, { floor: 92, drop: 210, sag: 40, hold: 0.006, tau: 0.026 }), 0, 0.7);
+  add(out, crack(random, { low: 900, high: 6800, tau: 0.003, click: 0.8 }), 0, 1.5);
+  for (const [at, up] of [[0, 1], [0.0025, 1.17], [0.006, 0.88], [0.011, 1.34]]) add(out, pin(up * [1, 1.06][i]), at, 1);
+  for (let at = 0.03, gap = 0.011; at < 0.42; at += gap * random.between(0.6, 1.4), gap *= 1.17) {
+    const loud = fall(at, 0.17) * random.between(0.5, 1);
+    add(out, pin(random.between(0.84, 1.5)), at, 0.75 * loud);
+    add(out, crack(random, { low: 1500, high: 6000, tau: 0.001, click: 0.2 }), at, 0.5 * loud);
   }
-  return add(out, jingle(random, [[0, 1]]), 0.012, 0.28);
+  return out;
 }
 
 /** Pling! The line snaps and whips away, and the reel spins out. */
@@ -107,5 +129,6 @@ function snapped(random, i) {
 export default [
   { name: "perk_hook_1", make: cast, dull: true },
   ...takes("hook", 2, bites, { dull: true }), ...takes("reel", 1, reels, { dull: true }),
-  ...takes("hook_home", 2, lands, { dull: true }), ...takes("hook_lost", 2, snapped, { dull: true }),
+  ...takes("hook_home", 2, arrives, { dull: true }), ...takes("hook_lost", 2, snapped, { dull: true }),
+  ...takes("strike", 2, strike, { dull: true }),
 ];

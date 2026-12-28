@@ -20,7 +20,8 @@ const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8,
 # Two blades meet and throw each other back. A sword that's back in its owner's hand clicks into place.
 const CLASH := [[0.9, 0.7, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
-# One they call tears loose and pulls harder and harder on their arm, until it knocks into their palm.
+# One they call tears loose and pulls harder and harder on their arm, until it knocks into their palm. So does a hook that
+# takes them along.
 const PULL := [[0.45, 0.2, 0.06], [0.1, 0.25, 0.12], [0.15, 0.35, 0.12], [0.2, 0.5, 0.12]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
 # A power-up is three steps up, and a sword that's knocked out of their hand is three steps down. If something comes down on
@@ -136,9 +137,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"recall" when value: _feel(actor, PULL)
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)
-		&"ko" when series and series.how in [&"slash", &"sword", &"stomp"]:
+		&"ko" when series and series.how in [&"slash", &"sword", &"stomp", &"ram"]:
 			# They've felt a slash already, when it got to them, and so they have the boots.
-			if series.how == &"sword":
+			if series.how in [&"sword", &"ram"]:
 				_feel(actor, TAP)
 				_feel(target, TAP)
 			_cuts.append(Vector2i(actor, target))
@@ -158,6 +159,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"waver":
 			_break_off(actor)
 			_break_off(target)
+		&"unhook" when not value: _break_off(actor)
 		&"loose":
 			for body: Fighter in series.fighters:
 				if body.hp > 0 and _hangs_over(body):
@@ -235,10 +237,10 @@ func _around(at: Vector2, reach: float, jolt: Array) -> void:
 			_feel(body.id, jolt)
 
 
-# Leaves a hum at the step it's in, which soon runs out.
+# Leaves a hum or a pull at the step it's in, which soon runs out.
 func _break_off(id: int) -> void:
 	var now: Array = _running.get(_controls.seats[id].source, [NOTHING])
-	if now[0] and now[0][-1] == HUM[-1]:
+	if now[0] and now[0][-1] in [HUM[-1], PULL[-1]]:
 		now[0] = now[0].slice(0, 1)
 
 

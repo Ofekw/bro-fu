@@ -102,11 +102,13 @@ const MIX := {
 	&"tug": [&"sword", -7.0, 0.02],
 	&"come": [&"flight", -15.0, 0.0],
 	&"palm": [&"sword", -4.0, 0.02],
-	# If it's a hook, they fly to it instead: the line goes tight and reels them in until they're there, or it snaps.
+	# If it's a hook, they fly to it instead: the line goes tight, and it takes them along until they're there, or it snaps.
+	# Whoever is in their way goes down like a set of pins.
 	&"hook": [&"duel", -9.0, 0.02],
 	&"reel": [&"flight", -9.0, 0.0],
 	&"hook_home": [&"duel", -11.0, 0.03],
 	&"hook_lost": [&"duel", -11.0, 0.03],
+	&"strike": [&"duel", -4.0, 0.03],
 	&"bore": [&"rock", -10.0, 0.04],
 	&"hum": [&"fuse", -10.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
@@ -257,9 +259,11 @@ const LONE_DB := 3.0
 const TAP_DB := -3.0
 # How long it takes to pull the golden sword out of the rock.
 const POPS := 0.15
-# A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
-# An extra one that sticks or bounces is hardly worth a sound.
+# A sword on its way through rock growls this often, and somebody on their way to their hook crashes this often and as if
+# they left a hole this wide. If one starts to hum this soon after another, nobody needs to hear both. An extra one that
+# sticks or bounces is hardly worth a sound.
 const BORE_GAP := 0.16
+const CRASHES := 40
 const SAME_HUM := 0.1
 const SPARE_DB := -8.0
 # Once the canyon has fallen, everyone drops after it at the same time, within this long. They're heard one after the other,
@@ -524,7 +528,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	var loud := _level(plan, lift)
 	if _series:
 		var strikes := cue in CLOCK and lift >= 0.0
-		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue not in [&"cut", &"stomp"]:
+		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue not in [&"cut", &"stomp", &"strike"]:
 			loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)
 		if (plan[0] in LITTLE or plan[0] in SMALL) and loud < _top - DROWNS:
 			return null
@@ -905,17 +909,26 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass
 		&"dig" when (value == Sword.BITE or value == Sword.BIG_BITE) and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
-		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way.
+		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way, and whoever flies
+		# to their hook crashes through it.
 		&"dig":
 			var sword := _sword_at(at)
-			if not sword or not sword.hot:
+			var hot := sword and sword.hot
+			var flies := not hot and actor >= 0 and _fighter(actor).tow
+			if not hot and not flies:
 				return false
-			if _has(sword.owner, Perks.Perk.PIERCE) and _series.elapsed - _bored.get(actor, -INF) > BORE_GAP:
+			if (flies or _has(sword.owner, Perks.Perk.PIERCE)) and _series.elapsed - _bored.get(actor, -INF) > BORE_GAP:
 				_bored[actor] = _series.elapsed
-				_soon(&"bore", at, 0.0, _size(sword.owner))
+				if flies:
+					_dig(at, CRASHES)
+				else:
+					_soon(&"bore", at, 0.0, _size(sword.owner))
 		&"ko" when _series.how in [&"slash", &"sword"]:
 			if &"cut" not in _touched:
 				_soon(&"cut", at)
+			return false
+		&"ko" when _series.how == &"ram":
+			_soon(&"strike", at)
 			return false
 		_: return false
 	return true

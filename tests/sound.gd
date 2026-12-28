@@ -242,7 +242,7 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
 			continue
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
@@ -1001,10 +1001,11 @@ func _calls() -> void:
 # somebody only loses their sword, that whirls away and nothing about it sounds like a kill.
 func _cuts() -> void:
 	var duel: Duel
-	for story: String in ["cut", "cut as the last one", "jumped on", "jumped on as the last one", "jumped on in a canyon that lies on its back"]:
+	for story: String in ["cut", "cut as the last one", "jumped on", "jumped on as the last one", "jumped on in a canyon that lies on its back", "run over by somebody on a hook"]:
 		var over := "last" in story
 		var lying := "lies" in story
-		var cue := &"cut" if "cut" in story else &"stomp"
+		var towed := "hook" in story
+		var cue := &"cut" if "cut" in story else &"strike" if towed else &"stomp"
 		duel = Duel.new(root, 50, [], Series.Mode.LAST if over else Series.Mode.SLAYER)
 		duel.game.rules.respawn = 2 # So a deathmatch goes on.
 		var ears := duel.ears
@@ -1020,14 +1021,17 @@ func _cuts() -> void:
 			duel.press(0, Controls.ATTACK)
 		elif lying:
 			duel.lie()
-		else:
+		elif not towed:
 			duel.hold(0, rival.center() - Vector2(0, 130))
 		var stopped := []
 		var silent := []
 		for i: int in 60:
-			if lying and i == 10:
+			if (lying or towed) and i == 10:
+				var body := duel.game.fighters[0]
 				ears.now += 1
-				duel.game.call(&"_tread", duel.game.fighters[0], rival)
+				body.tow = body.sword if towed else null
+				duel.game.call(&"_tread", body, rival)
+				body.tow = null
 				ears.tick(STEP, duel.game)
 			else:
 				duel.run(1)
@@ -1045,7 +1049,7 @@ func _cuts() -> void:
 		var pops := [blow + roundi(Pancake.HELD / STEP)] if cue == &"stomp" else []
 		if ears.when(cue) != [stopped[0]] or ears.when(&"ko_blow") != [blow] or ears.when(&"ko_burst") != [blow] or ears.when(&"stomp_pop") != pops:
 			_fail("Somebody is %s on tick %d and bursts on %d with %s" % [story, stopped[0], blow, ears.told])
-		for other: StringName in [&"cut", &"stomp", &"boop", &"boop_up"]:
+		for other: StringName in [&"cut", &"stomp", &"strike", &"boop", &"boop_up"]:
 			if other != cue and ears.when(other):
 				_fail("Somebody is %s, but it sounds like %s" % [story, other])
 		for pad: int in 2:
@@ -1813,35 +1817,45 @@ func _perks() -> void:
 			_fail("A throw that is three sounds like %s" % duel.ears.told)
 	duel.ears.free()
 
-	# Whoever has a hook strains at their sword like anybody who calls theirs. Then the line goes tight and reels them in until it's in
-	# their palm, or it snaps because they've let go. After a tap it comes to them like any other.
+	# Whoever has a hook strains at their sword like anybody who calls theirs. Then the line goes tight and takes them along until it's in
+	# their palm, or it snaps because they've let go. After a tap it comes to them like any other. Rock on the way is one crash and not
+	# one on every tick, and whoever is there goes down like a set of pins.
 	var flights := {
 		"holds": {&"hook": 1, &"reel": 1, &"hook_home": 1, &"palm_deep": 1},
+		"crashes through rock": {&"hook": 1, &"reel": 1, &"dig_usual": 1, &"hook_home": 1, &"palm_deep": 1},
+		"runs somebody over": {&"hook": 1, &"reel": 1, &"strike": 1, &"hook_home": 1, &"palm_deep": 1},
 		"lets go": {&"hook": 1, &"reel": 1, &"hook_lost": 1},
 		"taps": {&"tug": 1, &"come_deep": 1, &"palm_deep": 1},
 	}
 	for case: String in flights:
-		duel = Duel.new(root, 500, [Perks.Perk.HOOK])
+		duel = Duel.new(root, 500, [Perks.Perk.HOOK], Series.Mode.SLAYER)
+		duel.game.rules.respawn = 2
 		ears = duel.ears
 		var button := duel.game.controls.seats[0]
+		var aside := Vector2(890, Stage.FLOOR - 200)
 		Stage.rock(duel.game.arena, Vector2(960, Stage.FLOOR - 96), Vector2(976, Stage.FLOOR))
 		duel.throw(0, 570.0)
 		for i: int in 60:
 			duel.run(1)
-			duel.hold(1, Vector2(890, Stage.FLOOR - 200))
+			duel.hold(1, aside)
+		if "rock" in case:
+			Stage.rock(duel.game.arena, Vector2(496, Stage.FLOOR - 160), Vector2(592, Stage.FLOOR), Arena.Ground.ROCK)
+		elif "somebody" in case:
+			aside = Vector2(640, Stage.FLOOR - 16)
 		ears.told.clear()
 		button.button(Controls.THROW, true)
 		var ride: Array[float] = []
 		for i: int in 70:
-			duel.hold(1, Vector2(890, Stage.FLOOR - 200))
-			if i == {"holds": 69, "lets go": 20, "taps": 4}[case]:
+			if duel.game.fighters[1].hp > 0:
+				duel.hold(1, aside)
+			if i == {"lets go": 20, "taps": 4}.get(case, 69):
 				button.button(Controls.THROW, false)
 			duel.run(1)
 			for reel: AudioStreamPlayer2D in ears.get(&"_held").keys().filter(_plays.bind("reel")):
 				ride.append(reel.position.x)
 		var heard := {}
 		for cue: StringName in ears.told:
-			if cue.get_slice("_", 0) in ["pull", "tug", "come", "palm", "home", "fetch", "reel", "hook"]:
+			if cue.get_slice("_", 0) in ["pull", "tug", "come", "palm", "home", "fetch", "reel", "hook", "dig", "strike"]:
 				heard[cue] = ears.when(cue).size()
 		if heard != {&"pull": 1}.merged(flights[case]) or ears.get(&"_held") or (ride and ride[-1] <= ride[0]):
 			_fail("Somebody with a hook %s, and it sounds like %s, with the reel at %s" % [case, ears.told, ride])
@@ -2385,6 +2399,11 @@ func _rumbles() -> void:
 		arms.append(felt.get(0, []).reduce(func(most: float, step: Vector3) -> float: return maxf(most, step.x), 0.0))
 	if arms[0] > 0.0 or arms[1] <= 0.0 or arms[3] <= arms[2]:
 		_fail("A sword that comes by itself, one that's called and what they do in a hand are this hard: %s" % [arms])
+	# Whoever lets go of their hook isn't pulled any more either.
+	rumble.event(&"hook", 3, -1, Vector2.ZERO, 0)
+	rumble.tick(STEP)
+	if not felt.has(0) or play.call([[&"unhook", 3, -1]]):
+		_fail("The line has snapped, but it still pulls: %s" % felt)
 	# Somebody comes down in a pit and springs right out again. That goes still first, then it snaps.
 	rumble.event(&"tumble", 3, -1, Vector2.ZERO, 0)
 	rumble.tick(STEP)
