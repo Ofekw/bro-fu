@@ -1,0 +1,19 @@
+{
+ "on": "windows",
+ "minutes": 25,
+ "commands": [
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/main.gd"
+  ],
+  [
+   "suites:crew"
+  ]
+ ],
+ "revs": {}
+}

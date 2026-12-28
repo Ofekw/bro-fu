@@ -105,6 +105,7 @@ func _initialize() -> void:
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
 		_strike(which, problems)
+		_spare(which, problems)
 		_cross(which, problems)
 		_show_at_once(which, problems)
 		_empower(which, problems)
@@ -782,6 +783,119 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 	print("%s: with one sword, a double, a giant, two of them, a bent one, two huge bent ones and on the canyon's back the light is at most %s px off the belly it hits" % [name, ", ".join(said)])
 	rival.free()
 	model.free()
+
+
+# A slash whose light goes through somebody has hit them. So it ends before it gets to whoever it isn't hitting, whatever his power-ups
+# make of his sword: somebody a bit too far away, beside him or behind his back, or somebody who can't be hurt just now.
+func _spare(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	var model: Node3D = Model.build(1, 0, which)
+	var rival: Node3D = Model.build(2, 0, (which + 1) % Roster.LIST.size())
+	model.scale = Vector3.ONE * Actors.SIZE
+	rival.scale = model.scale
+	var said := PackedStringArray()
+	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.TWIN], [Perk.SPLIT, Perk.HOOK]]:
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		body.kit = kit
+		perks._fit(body.sword, kit)
+		if Perk.TWIN in kit:
+			body.other = Sword.new(1, arena)
+			perks._fit(body.other, kit)
+		model.equip(kit, body.other != null)
+		# In how many pictures all of the light would go through them, and how near it really gets, in pixels.
+		var through := 0
+		var near := INF
+		for angle: int in range(0, 360, 45):
+			var way := Vector2.from_angle(deg_to_rad(angle))
+			if absf(way.x) > 0.1:
+				body.facing = signf(way.x)
+			# How far beside where he aims they are, how far away, and for how long they can't be hurt.
+			for spot: Vector3 in [Vector3(0.3, body.sword.reach + 16.0, 0), Vector3(1.5, 40, 0), Vector3(PI, 30, 0), Vector3(-0.2, 40, 1)]:
+				var other := Fighter.new(2, 0, body.pos + way.rotated(spot.x) * spot.y, arena)
+				other.entry = 0.0
+				other.protection = spot.z
+				body.sword.state = Sword.State.HAND
+				body.aim = way
+				body.swing = way
+				if spot.z == 0.0 and body.cuts(other.center()):
+					continue
+				for tick: int in 6:
+					rival.pose(other, STEP)
+				for tick: int in 12:
+					model.pose(body, STEP)
+				body.sword.slash()
+				if spot.z > 0.0:
+					# The rules only look once at somebody who can't be hurt.
+					body.sword.mark(2)
+				var hulls := _outlines(rival)
+				for tick: int in 9:
+					body.sword.age = tick * STEP
+					model.pose(body, STEP)
+					for i: int in 2 if Perk.TWIN in kit else 1:
+						var light: Transform3D = model.transform * model._inner.transform * model._lights[i].transform
+						var share: float = model._lights[i].transform.basis.x.length()
+						for lower: bool in [false, true] if Perk.DOUBLE in kit else [false]:
+							var from := Vector2(light.origin.x, light.origin.y)
+							var to3: Vector3 = light * model._beam_end(lower)
+							var shift := Vector2(other.pos.x - body.pos.x, body.pos.y - other.pos.y) / Model.UNIT
+							from -= shift
+							var to := Vector2(to3.x, to3.y) - shift
+							var all := from + (to - from) / share
+							through += int(_off(hulls, from, all) <= 0.0)
+							if share > 0.03:
+								var off := _off(hulls, from, to) * Model.UNIT
+								if off < near:
+									near = off
+									if off < 4.0:
+										problems.append("%s with %s, aiming at %d degrees: %d ticks into a slash the light is %.1f px away from somebody it isn't hitting, %.1f beside that and %d px away" % [
+												name, kit, angle, tick, off, spot.x, spot.y])
+		said.append("%d %.0f" % [through, near])
+		if through < 10:
+			problems.append("%s with %s: only %d pictures in which the light would have gone through somebody" % [name, kit, through])
+	print("%s: with one sword, a double, a giant, two of them and a bent fork, in how many pictures the light would go through somebody he isn't hitting, and how near it gets in px: %s" % [name, ", ".join(said)])
+	rival.free()
+	model.free()
+
+
+# How far a line in the picture stays away from any of these outlines, and nothing if it goes through one.
+func _off(hulls: Array[PackedVector2Array], from: Vector2, to: Vector2) -> float:
+	var least := INF
+	for hull: PackedVector2Array in hulls:
+		if Geometry2D.is_point_in_polygon(from, hull) or Geometry2D.is_point_in_polygon(to, hull):
+			return 0.0
+		for i: int in hull.size():
+			var ends := Geometry2D.get_closest_points_between_segments(from, to, hull[i - 1], hull[i])
+			least = minf(least, ends[0].distance_to(ends[1]))
+	return least
+
+
+# The outline of every solid piece of him in the picture, from his feet. What only hangs from him doesn't count.
+func _outlines(model: Node3D) -> Array[PackedVector2Array]:
+	var hulls: Array[PackedVector2Array] = []
+	var owners: PackedInt32Array = model.figure.pieces()
+	for part: MeshInstance3D in [model._parts[0], model._parts[1], model._parts[3]]:
+		if not part.visible or not part.mesh:
+			continue
+		var arrays: Array = part.mesh.surface_get_arrays(0)
+		var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var riders: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var corners := {}
+		for i: int in spots.size():
+			var bone := roundi(riders[i].x)
+			if owners[bone] < Physique.LOOSE:
+				var at: Vector3 = model.transform.basis * (model._inner.transform * (model.figure.bones[bone] * spots[i]))
+				corners.get_or_add(bone, {})[Vector2(at.x, at.y).snappedf(0.001)] = true
+		for bone: int in corners:
+			var hull := Geometry2D.convex_hull(PackedVector2Array(corners[bone].keys()))
+			if hull.size() > 3:
+				hull.remove_at(hull.size() - 1)
+				hulls.append(hull)
+	return hulls
 
 
 # Somebody can still slash back in the moment in which a slash has got to them. Then blade is on blade, and the one that was already

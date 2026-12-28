@@ -63,6 +63,13 @@ const STUB := 0.45
 # everything else while the game stands still for it.
 const SLIPS := 0.05
 const IN_FRONT := 0.35
+# How many pixels the light of a slash stays away from everybody it isn't hitting, and how near they have to be for that.
+const SPARES := 6.0
+const AROUND := 170.0
+# The middle of a body in the picture, in pixels from its feet and y up, and how far away from there all of it is.
+const TRUNK := Vector2(0, 35)
+const BULK := 70.0
+const EARLY := 0
 const PARTED := 0.40
 const REGAINED := 0.42
 const ROBBED := 0.60
@@ -309,6 +316,10 @@ var _does := 0
 # hit so far, and how old it was in the last moment. Then how far the blade is ahead of the rules because it has shown the last
 # hit, and how far it was at first.
 var _struck: Array[Array] = []
+# Everybody around him it isn't hitting, each with how far away they are in the picture, in pixels and y up, and whether they're up in
+# a hop. And how far the light of his sword gets to either side of its middle.
+var _spared: Array[Array] = []
+var _wide := 0.0
 var _cut := 0
 var _aged := INF
 # Whether he was slashing a moment ago, and whether he still is although the rules have stopped him.
@@ -1079,12 +1090,14 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_regained += dt
 	_spent = maxf(0.0, _spent - dt / SPENT)
 	_struck.clear()
+	_spared.clear()
 	_rests = body.sword != null and body.sword.in_hand() and (body.sword.rest > 0.0 or body.dash > 0.0 or body.daze > 0.0)
 	var age := _slash_age(body, dt)
 	if age >= 0.0:
 		swipe = clampf(age / Sword.SLASH_TIME, 0.0, 1.0)
 		_route = Vector3(_route.x, body.sword.arc, body.sword.reach + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
 		_find_struck(body, age, dt)
+		_find_spared(body, age)
 		_facing = body.swing
 		_spent = 1.0 + maxf(0.0, body.sword.rest) / SPENT
 		_parted = PARTED
@@ -1178,9 +1191,10 @@ func _slash_age(body: Fighter, dt: float) -> float:
 
 
 # Whether his slash has hit this one since the last moment. It gets to them first and stands still there, and if they die of it,
-# that's another hit.
+# that's another hit. The rules only look once at somebody who can't be hurt yet, but that's no hit.
 func _strikes(body: Fighter, rival: Fighter) -> bool:
-	return not _cut & _mark(rival) and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival])
+	return not _cut & _mark(rival) and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival]) \
+		and rival.entry <= 0.0 and rival.protection <= 0.0
 
 
 static func _mark(rival: Fighter) -> int:
@@ -1205,10 +1219,32 @@ func _find_struck(body: Fighter, age: float, dt: float) -> void:
 		if not _strikes(body, rival):
 			continue
 		_cut |= _mark(rival)
-		var way := body.stage.delta(body.center(), rival.center())
-		# The rules don't care who's jumping there, but it's a long way in the picture.
-		var high := Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
-		_struck.append([rival, Vector2(way.x, high - way.y) / UNIT, absf(high) / UNIT])
+		_struck.append([rival, _away(body, rival) / UNIT, absf(_over(body, rival)) / UNIT])
+
+
+# How far away somebody is in the picture, in pixels and y up. The rules don't care who's jumping on the canyon's back, but it's a long
+# way in the picture.
+static func _away(body: Fighter, rival: Fighter) -> Vector2:
+	var way := body.stage.delta(body.center(), rival.center())
+	return Vector2(way.x, _over(body, rival) - way.y)
+
+
+static func _over(body: Fighter, rival: Fighter) -> float:
+	return Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
+
+
+# Everybody around him this slash isn't hitting, be it that they can't be hurt yet. Whoever dashes may be seen to go right through it,
+# his partner can stand in it all day, and whoever it's just about to get is as good as hit.
+func _find_spared(body: Fighter, age: float) -> void:
+	for rival: Fighter in _crowd:
+		if rival.hp <= 0 or rival.side == body.side or rival.stage != body.stage or rival.guards() or not is_instance_valid(_crowd[rival]) \
+				or _struck.any(func(one: Array) -> bool: return one[0] == rival):
+			continue
+		var away := _away(body, rival)
+		var hops := rival.aloft()
+		var there := rival.center() + ((rival.velocity - body.velocity) * (Sword.LANDS - age) if EARLY == 1 else Vector2.ZERO)
+		if away.length() < AROUND and (hops or EARLY == 2 or age >= Sword.LANDS or rival.entry > 0.0 or rival.protection > 0.0 or not body.cuts(there)):
+			_spared.append([rival, away, hops])
 
 
 # The game stands still when a slash has hit somebody, and everybody looks. So that's where the blade is, right across their belly,
@@ -1476,9 +1512,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_flag()
 		_swoosh(dt)
 		_bring_forward(IN_FRONT if _struck else 0.0)
-		_set_behind(windup > 0.0 and Perk.GIANT in _kit)
+		_set_behind(windup > 0.0 and Perk.GIANT in _kit or minf(_left(0, true), _left(1, true)) < 1.0)
 		if _struck:
 			_wound()
+		elif _spared:
+			_hold_back()
 	if undead:
 		_bare_bones()
 	if _head:
@@ -1512,10 +1550,96 @@ func _flag() -> void:
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
 		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * left * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
-		paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
-		paint(&"beam_to", grip * _beam_end())
-		if _gilt and Rays.gold != Rays.BEAM:
-			_polish(transform.basis * _inner.transform.basis * grip.basis)
+		_shine()
+
+
+# His light falls on himself from where it is, and gold shines the way it's turned. "short" is how much of it is left.
+func _shine(short := 1.0) -> void:
+	var grip := _lights[0].transform
+	paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
+	paint(&"beam_to", grip * _beam_end())
+	if _gilt and Rays.gold != Rays.BEAM:
+		_polish(transform.basis * _inner.transform.basis * grip.basis, short)
+
+
+# If the light of a slash goes through somebody, that's a hit. So for everybody else it ends in front of them, and then it's as long as
+# before again. Only who's up in a hop is in front of it.
+func _hold_back() -> void:
+	for i: int in 2:
+		var left := maxf(_left(i, false), 0.02)
+		if left < 1.0:
+			_lights[i].transform *= Transform3D(Basis.from_scale(Vector3(left, 1, 1)), Vector3.ZERO)
+			if i == 0:
+				_shine(left)
+
+
+# How much of one of his lights there is until it would get to somebody it isn't hitting, either to those up in a hop or to the others.
+func _left(which: int, hops: bool) -> float:
+	var left := 1.0
+	if _spared.is_empty() or not _lights[which].visible:
+		return left
+	var seen := Transform3D(pixel.inverse(), Vector3.ZERO) * _inner.transform * _lights[which].transform
+	var room := SPARES + _wide / pixel.x.length()
+	for lower: bool in [false, true] if Perk.DOUBLE in _kit else [false]:
+		var end := seen * _beam_end(lower)
+		for one: Array in _spared:
+			if one[2] == hops:
+				var from: Vector2 = Vector2(seen.origin.x, seen.origin.y) - one[1]
+				left = minf(left, _crowd[one[0]].blocks(from, Vector2(end.x, end.y) - one[1], room))
+	return left
+
+
+## How much there is of a line in the picture until it's this close to him, and 1 if that's all of it. Both of its ends are in pixels
+## from his feet and y up. What only dangles from him doesn't count.
+func blocks(from: Vector2, to: Vector2, room: float) -> float:
+	var left := 1.0
+	if not _inner.visible or Geometry2D.get_closest_point_to_segment(TRUNK, from, to).distance_to(TRUNK) > BULK + room:
+		return left
+	var seen := Transform3D(pixel.inverse(), Vector3.ZERO) * _inner.transform
+	for part: MeshInstance3D in [_parts[0], _parts[1], _parts[3]]:
+		if part.visible and part.mesh:
+			var boxes: Array = part.mesh.get_meta(&"boxes")
+			for bone: int in _firm(part.mesh):
+				left = minf(left, _box_blocks(seen * figure.bones[bone], boxes[bone], from, to - from, room, left))
+	return left
+
+
+# The bones of a mesh that carry a part of his body.
+func _firm(mesh: Mesh) -> PackedInt32Array:
+	if not mesh.has_meta(&"firm"):
+		var owners := figure.pieces()
+		var boxes: Array = mesh.get_meta(&"boxes")
+		var firm := PackedInt32Array()
+		for bone: int in boxes.size():
+			if boxes[bone].size and owners[bone] < Physique.LOOSE:
+				firm.append(bone)
+		mesh.set_meta(&"firm", firm)
+	return mesh.get_meta(&"firm")
+
+
+# How far along this way through the picture a box begins, if that's sooner than "left". A box looks like a hexagon there, so that's
+# where the way is between all of its three pairs of sides. The upright rectangle around it is quicker to check, so that comes first.
+static func _box_blocks(seen: Transform3D, box: AABB, from: Vector2, way: Vector2, room: float, left: float) -> float:
+	var middle := seen * box.get_center()
+	var off := from - Vector2(middle.x, middle.y)
+	var half := box.size * 0.5
+	var sides: Array[Vector2] = [Vector2(seen.basis.x.x, seen.basis.x.y) * half.x, Vector2(seen.basis.y.x, seen.basis.y.y) * half.y,
+		Vector2(seen.basis.z.x, seen.basis.z.y) * half.z]
+	var enter := 0.0
+	var leave := left
+	for across: Vector2 in [Vector2.RIGHT, Vector2.UP, sides[0].orthogonal(), sides[1].orthogonal(), sides[2].orthogonal()]:
+		var far := absf(across.dot(sides[0])) + absf(across.dot(sides[1])) + absf(across.dot(sides[2])) + room * across.length()
+		var at := across.dot(off)
+		var speed := across.dot(way)
+		if absf(speed) < 0.0001:
+			if absf(at) > far:
+				return left
+			continue
+		enter = maxf(enter, (-far * signf(speed) - at) / speed)
+		leave = minf(leave, (far * signf(speed) - at) / speed)
+		if enter >= leave:
+			return left
+	return enter
 
 
 # Whether his sword can't cut anybody right now, because he has just slashed or he's dashing. Then it doesn't look as if it could, or
@@ -1526,9 +1650,9 @@ func _is_dull() -> bool:
 
 # However he's turned, the golden sword has its flat side to whoever's watching, and the side of its blade that's up is bright. A
 # glint runs along it, or waits at its point while he winds up for a throw. The rays round one that's still a beam turn slowly.
-func _polish(held: Basis) -> void:
+func _polish(held: Basis, short := 1.0) -> void:
 	var flat := _straight(Transform3D(held, Vector3.ZERO)).basis
-	var turn := Transform3D(held.inverse() * flat * held.x.length(), Vector3.ZERO)
+	var turn := Transform3D(held.inverse() * flat * Basis.from_scale(Vector3(1, 1 / short, 1 / short) * held.x.length()), Vector3.ZERO)
 	var metal := Hilts.solid(_kit, flat.y.dot(Vector3(-0.35, 0.65, 0)) > 0.0)
 	var gleam := Blade.gleam(_kit, Blade.RUNS if _charge > 0.0 else _shone)
 	if _charge > 0.0:
@@ -1618,6 +1742,7 @@ func equip(kit: Array, both := false) -> void:
 		return
 	_look = look
 	_kit = kit.duplicate()
+	_wide = Rays.wide(kit)
 	# So far a slash gets with them. Where there's no simulation nobody else says so.
 	var plain := Sword.new(0, null)
 	Perks._fit(plain, kit)
