@@ -31,6 +31,8 @@ const STANDS := 52.0
 const UPRIGHT := Vector3(0.86, 1.12, 1.0)
 const CHEST := 12.0
 const SOFT := 0.8
+# How much further it reaches as they take a prize.
+const FLARES := 0.7
 # By day, rock and sky shine through all of that. So it's purer than the sword itself, or green would turn blue on violet rock.
 const BY_DAY: Array[Color] = [Color("1ff545"), Color("ff1426"), Color("0f66ff"), Color("ffcc00")]
 # The golden sword's light, and how far that reaches round whoever has it.
@@ -38,6 +40,9 @@ const GOLDEN := Color("ffb01c")
 const GILDS := 64.0
 # What it lies in when it's metal, which has no light of its own.
 const PALE := Color("fff0c4")
+
+## Who has just taken a prize, and how much of that moment is left. See actors.gd.
+var takes: Dictionary[int, float] = {}
 
 var _front := Node3D.new()
 var _glows := Part.new(Forms.disc(), 64, Look.glow())
@@ -85,8 +90,14 @@ func tick(dt: float, eye: Vector3) -> void:
 
 
 func _light_up(body: Fighter) -> void:
+<<<<<<< Updated upstream
 	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), _flat.reach(body, STANDS)):
 		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), STANDS, at), Color(_inks[body.id], SOFT))
+=======
+	var size := STANDS * (1.0 + FLARES * smoothstep(0.0, 1.0, takes.get(body.id, 0.0)))
+	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), size):
+		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), size, at), Color(_inks[body.id], SOFT))
+>>>>>>> Stashed changes
 
 
 # Whoever has the golden sword stands in its light, because everybody is after them.
