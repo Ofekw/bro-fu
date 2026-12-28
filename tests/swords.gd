@@ -661,6 +661,21 @@ func _check_call_gold() -> void:
 	if body.sword != gold or body.own.called or body.own.hot:
 		_fail("They take the golden sword while their own is on its way: %s" % [_said])
 
+	# The line of light that pulls at their own sword is gone as soon as they have the golden one, even if it had only begun.
+	gold = _gold(600.0, -60.0)
+	Stage.rock(_game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(832, Stage.FLOOR))
+	body = _game.fighters[0]
+	_throw_at(0)
+	_ticks(48)
+	_hold(0, Controls.THROW)
+	_ticks(4)
+	if body.own.tug <= 0.0 or body.own.called:
+		_fail("After four ticks of holding Throw their sword is pulled by %.2f: %s" % [body.own.tug, _said])
+	body.center_on(gold.pos)
+	_ticks(2)
+	if body.sword != gold or body.own.tug > 0.0:
+		_fail("They take the golden sword while they pull at their own, and that's still pulled by %.2f: %s" % [body.own.tug, _said])
+
 
 # The first of two people 600 px apart has thrown their sword at the other one, and it's stuck in a wall in between.
 func _stuck(disarms := false) -> Fighter:

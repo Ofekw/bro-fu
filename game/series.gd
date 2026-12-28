@@ -2291,6 +2291,7 @@ func _take_gold(gold: Sword) -> void:
 	elif taker.own.called:
 		# On its way to a hand that's full now.
 		taker.own.drop()
+	taker.own.tug = 0.0
 	gold.owner = taker.id
 	gold.home()
 	taker.sword = gold
@@ -2442,10 +2443,12 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			if target.sword and target.sword.golden:
 				_lose_sword(target, attacker, target.impact)
 				_let_go(target)
-			# Their sword goes with them, unless it's still on its way to somebody else.
+			# Their sword goes with them, unless it's still on its way to somebody else. Nobody calls that one any more.
 			for sword: Sword in [target.sword, target.other]:
 				if sword and (not sword.hot or sword.called):
 					swords.erase(sword)
+				elif sword:
+					sword.tug = 0.0
 			if rules.zombies and arena.night and not timed:
 				_bury(target, source)
 			elif rules.hop_home:
