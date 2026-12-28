@@ -209,11 +209,12 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 # The card does what the canyon is about to do. If that has turned already, it turns back.
 func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) -> void:
 	var share := Card.share(prize.age)
-	if stage.world == prize.world:
+	var back := stage.world == prize.world
+	if back:
 		share = 1.0 - share
 	# It can only roll the way its other side has grown.
 	var grown := stage.ground.tipped if stage.ground.tipped or not stage.far else stage.far.ground.tipped
-	Card.paint(self, prize.world, middle, Card.HALF * size, share, grown if grown else stage.way)
+	Card.paint(self, prize.world, middle, Card.HALF * size, share, grown if grown else stage.way, back)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.

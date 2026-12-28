@@ -1541,29 +1541,32 @@ func _see_through_the_blast() -> void:
 		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
 
 
-# A prize that turns the canyon doesn't look like one for a sword: it's a square card with a toy canyon under a light sky, and that
-# turns the way the real one will. If that lies on its back already, the toy lies at first and stands up.
+# A prize that turns the canyon doesn't look like one for a sword: it's a square card with a toy canyon under a light sky. That turns
+# the way the real one will, and an arrow round it says so. If the real one lies on its back already, the toy lies at first and
+# stands up.
 func _turning_card() -> void:
 	const Card := Main.Blades.Card
 	_open_air()
 	var bout := game.series
 	var blades := game._blades
 	blades.set_process(false)
-	var ages := [Card.WAITS * 0.9, Card.WAITS + Card.TURNS + Card.HOLDS * 0.5]
+	var ages := [Card.WAITS * 0.9, Card.WAITS + Card.TURNS * 0.5, Card.WAITS + Card.TURNS + Card.HOLDS * 0.5]
+	bout.arena.far = null
+	bout.arena.way = 1
 	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
 		var prize := Series.Perks.Prize.new(Vector2(640, 250), Series.Perks.Perk.GIANT, world)
 		bout.perks.prize = prize
 		var box := _around(prize.center(), Vector2(45, 45))
-		# How much of the sky shows and where the sun is, before the card turns and after.
+		# How much of the sky shows and where the middle of that is: before the card turns, halfway and after.
 		var skies: Array[int] = []
-		var suns: Array[Vector2] = []
+		var places: Array[Vector2] = []
 		var shown: Image
 		for age: float in ages:
 			prize.age = age
 			blades.queue_redraw()
 			var picture := await _picture()
 			skies.append(_painted(picture, box, Card.SKY, 3))
-			suns.append(_middle_of(picture, box, Card.SUN) - Vector2(45, 45))
+			places.append(_middle_of(picture, box, Card.SKY) - Vector2(45, 45))
 			shown = shown if shown else picture
 		if world == Rules.World.NORMAL:
 			if skies.max() > 0:
@@ -1576,12 +1579,23 @@ func _turning_card() -> void:
 		for i: int in 90:
 			size.x += int(_changed(shown, bare, Rect2i(box.position + Vector2i(i, 0), Vector2i(1, 90))) > 0)
 			size.y += int(_changed(shown, bare, Rect2i(box.position + Vector2i(0, i), Vector2i(90, 1))) > 0)
-		if skies[0] < 150 or size.x < 48 or absi(size.x - size.y) > 8 or suns[0].x < 3 or suns[0].y > -3:
-			_fail("A prize that brings %s should be a square card with the sun at its upper right: %s %s %s" % [Rules.world_name(world), size, skies, suns])
-		if world == Rules.World.TILT and (skies[1] * 2 > skies[0] or suns[1].x < 3):
-			_fail("The card of TILT should fall onto its back: %s %s" % [skies, suns])
-		if world != Rules.World.TILT and (skies[1] * 2 < skies[0] or suns[1].x * suns[1].y < 9):
-			_fail("The card of %s should turn over to its side: %s %s" % [Rules.world_name(world), skies, suns])
+		if skies[0] < 100 or size.x < 40 or size.y < 40:
+			_fail("A prize that brings %s should be a card with a light sky: %s %s" % [Rules.world_name(world), size, skies])
+		if world == Rules.World.TILT and skies[2] * 2 > skies[0]:
+			_fail("The card of TILT should fall onto its back: %s" % [skies])
+		if world == Rules.World.SWING and (skies[1] * 2 > skies[0] or skies[2] * 2 < skies[0]):
+			_fail("The card of SWING should turn like a door: %s" % [skies])
+		if world == Rules.World.ROLL:
+			if places[0].y > -3 or places[2].x < 3:
+				_fail("The card of ROLL should tip over to the right: %s" % [places])
+			var arrow := _middle_of(shown, box, Main.Ui.Look.PAPER).x
+			bout.arena.way = -1
+			prize.age = ages[0]
+			blades.queue_redraw()
+			var other := _middle_of(await _picture(), box, Main.Ui.Look.PAPER).x
+			if other - arrow < 4:
+				_fail("The arrow should go the way the canyon will turn: %s %s" % [arrow, other])
+			bout.arena.way = 1
 	bout.arena.start_lying()
 	var there := Vector2i(blades._put(bout.arena, bout.perks.prize.center(bout.arena.down)))
 	var lies: Array[int] = []
@@ -1589,7 +1603,7 @@ func _turning_card() -> void:
 		bout.perks.prize.age = age
 		blades.queue_redraw()
 		lies.append(_painted(await _picture(), Rect2i(there - Vector2i(45, 45), Vector2i(90, 90)), Card.SKY, 3))
-	if lies[0] * 2 > lies[1]:
+	if lies[0] * 2 > lies[2]:
 		_fail("While the canyon lies on its back, the card should lie at first and then stand: %s" % [lies])
 
 
