@@ -44,7 +44,7 @@ const TALLY := 27.0
 const ROW := 42.0
 const BADGE_STEP := 31.0
 const SCORE: Array[float] = [26.0, 50.0]
-const LONGEST := 147.0
+const LONGEST := 160.0
 const GAIN := 43.0
 const GAINED := 17.0
 const GROWS := 0.3
@@ -158,6 +158,9 @@ func show_match(game: Series) -> void:
 
 
 func open_map() -> void:
+	# What a shield is called goes on into the map in which they have it.
+	var comeback := _hold > 0.0 and _words == COMEBACK
+	var tone := _tone
 	_before.assign(series.scores)
 	for side: int in series.sides:
 		_had[side] = _keeper(side) >= 0
@@ -175,6 +178,8 @@ func open_map() -> void:
 	elif series.to_win:
 		if series.scores.max() == series.to_win - 1:
 			say(DECIDER, ready)
+		elif comeback:
+			say(COMEBACK, ready, tone)
 	elif series.map == series.map_limit:
 		say("FINAL MAP", ready)
 
@@ -265,8 +270,9 @@ func step_aside() -> void:
 		_out = 0.0
 		_drawn = []
 		queue_redraw()
-	position = TOP + Vector2(0, TALL * 0.5 * REST)
-	scale = Vector2.ONE * REST
+	var size := minf(REST, SPREAD / _span())
+	position = TOP + Vector2(0, TALL * 0.5 * size)
+	scale = Vector2.ONE * size
 	modulate.a = 1.0
 
 
@@ -332,7 +338,7 @@ func _shield(dt: float, open: bool, landed: bool) -> void:
 	var news: Array[int] = []
 	for side: int in series.sides:
 		if open and (landed or _had[side]) and _keeper(side) >= 0:
-			_guard[side] = 1.0 if still else move_toward(_guard[side], 1.0, dt / GUARDED)
+			_guard[side] = 1.0 if still or _had[side] else move_toward(_guard[side], 1.0, dt / GUARDED)
 			if not _told[side]:
 				news.append(side)
 		elif _out == 0.0:

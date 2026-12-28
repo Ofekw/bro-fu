@@ -92,6 +92,7 @@ func _run() -> void:
 	await _rounds_won()
 	_rows_make_way()
 	await _longest_leads()
+	_names_the_shield()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -973,8 +974,9 @@ func _row_of(board: Main.Ui.MatchHud.Board, side: int) -> Rect2i:
 	return Rect2i(board.transform * Rect2(Vector2(0, board.ROW * (sides.find(side) - (sides.size() - 1) * 0.5)) - size * 0.5, size))
 
 
-# However many rounds win and whoever plays, the score at the top keeps to the space signs leave it. Between two rounds it has a row
-# for each side, all of it in the picture, with a stone for every round they've won and none for those they haven't.
+# However many rounds win and whoever plays, the score at the top keeps to the space signs leave it and says how many it takes. Between
+# two rounds it has a row for each side, all of it in the picture, with a stone for every round they've won and none for those they
+# haven't. Behind the rows of those who get a shield there's one in the color of whoever is going to have it.
 func _rounds_won() -> void:
 	const STEP := 1.0 / 60
 	for people: Array in [[2, false], [4, false], [3, true], [4, true]]:
@@ -1005,7 +1007,7 @@ func _rounds_won() -> void:
 				bout.rules.to_win = wins
 				for i: int in bout.sides.size():
 					bout.scores[bout.sides[i]] = maxi(0, wins - 1 - i * 2)
-				bout.clock = bout.RESULT_GUARD + board.LAND
+				bout.clock = bout.RESULT_GUARD + board.LAND + board.GUARDS
 				if between:
 					board.focus = 0.0 # It looks for a place for its rows only when it opens.
 				for i: int in 40:
@@ -1013,6 +1015,10 @@ func _rounds_won() -> void:
 				if not between:
 					if not game.hud._match.marks.SCORE.encloses(board.area()):
 						_fail("With %s, the score must stay in the space signs leave it: %s" % [who, board.area()])
+					for i: int in 100:
+						board.tick(STEP)
+					if _painted(await _picture(), Rect2i(board.area()), Main.Ui.Look.BUTTER, 12) < 60:
+						_fail("With %s, the score should say how many it takes while nothing else is going on" % who)
 					continue
 				var image := await _picture()
 				for side: int in bout.sides:
@@ -1030,6 +1036,14 @@ func _rounds_won() -> void:
 						on = lit
 					if stones != bout.scores[side]:
 						_fail("With %s, side %d has won %d rounds, and its row shows %d" % [who, side, bout.scores[side], stones])
+					var tab := Rect2i(row.end.x + ceili(board.SEAM * board.scale.x), row.position.y, floori(board.GUARD * board.scale.x), row.size.y)
+					var due := board._crew(side).filter(bout.gets_shield)
+					if due and not Rect2i(0, 0, 1280, 720).encloses(tab):
+						_fail("With %s, the shield behind side %d's row should be in the picture: %s" % [who, side, tab])
+					var plate := _painted(image, tab, Main.Ui.Look.NAVY, 8) > 200
+					if plate != not due.is_empty() or (due and _painted(image, tab, Main.Ui.Look.CREW[due[0]][0], 12) < 100):
+						_fail("With %s, %s should start the next round with a shield, and behind side %d's row there's %s" % [
+							who, due, side, "one in another color" if plate else "none"])
 
 
 # Between two rounds the rows open in the middle, right under the top of the picture. Only if they'd cover whoever has won or somebody
@@ -1065,6 +1079,33 @@ func _rows_make_way() -> void:
 		elif rows.intersects(marks._reach(winner)) or rows.intersects(Rect2(_around(scene[1], Vector2.ONE * 20.0))):
 			_fail("With %s up there%s, the rows should leave them in sight: %s" % ["a winner" if scene[0] == UP else "the last one to go down",
 					" and nothing moving" if scene[2] else "", rows])
+
+
+# The first time a side is so far behind that somebody gets a shield, the score says what it's called: once the point that has put
+# them there has landed, and again as the next round begins. After that they know.
+func _names_the_shield() -> void:
+	_open_air()
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	bout.rules.handicap = 3
+	bout.scores[0] = 2
+	for first: bool in [true, false]:
+		for body: Main.Fighter in bout.fighters:
+			if body.side == 1:
+				body.hp = 0
+		var said := []
+		for i: int in 240:
+			_ticks(1)
+			if board._hold > 0.0 and board._words == board.COMEBACK:
+				var moment := "early" if bout.phase == Series.Phase.RESULT and board._shown[0] < bout.scores[0] else str(bout.phase)
+				if moment not in said:
+					said.append(moment)
+			if said and bout.phase == Series.Phase.PLAY:
+				break
+		var should := [str(Series.Phase.RESULT), str(Series.Phase.READY)] if first else []
+		if said != should:
+			_fail("SUN are %d behind for the %s time, so the score should name the shield in phases %s, not %s" % [
+				bout.scores[0], "first" if first else "second", should, said])
 
 
 # In a timed game there's no telling how many it takes to win. So whoever leads has the longest bar, everybody else's says how far
@@ -1105,7 +1146,7 @@ func _longest_leads() -> void:
 				if _painted(image, spot, (tones[0] as Color).lerp(tones[1], k / 4.0), 24):
 					old += 1
 					break
-		var should := (board.LONGEST - board.SEAM - board.SLANT) * board.scale.x * before[side] / 20.0
+		var should := (board.LONGEST - board.GAIN - board.SLANT) * board.scale.x * before[side] / 20.0
 		if absf(old - should) > 4.0:
 			_fail("P%d had %d of 20 before this map, so that part of their bar should be %.0f px long, not %d" % [side + 1, before[side], should, old])
 
