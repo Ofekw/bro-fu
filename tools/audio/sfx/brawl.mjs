@@ -53,10 +53,9 @@ function spurs(random, count = 5) {
   return out;
 }
 
-/** Nobody there. So it's the floor that breaks, like a thick tile, and the pieces come down again and bounce. */
+/** Nobody there. So it's the floor that breaks, like a thick tile. */
 function thud(random, i) {
-  const out = blank(0.75), dirt = new Filter();
-  add(out, thump(0.24, { floor: 60 + 4 * i, drop: 140, sag: 34, hold: 0.01, tau: 0.036, push: 2.6 }), 0, 0.6);
+  const out = blank(0.4), dirt = new Filter();
   add(out, make(0.12, t => dirt.step(random.noise(), 600 + 2400 * fall(t, 0.014), 0.8).low * fall(t, 0.018) * rise(t, 0.0008)), 0, 1.6);
   // It goes under one heel, then under the other, and then between the two.
   for (const [at, hz, gain] of [[0, 390, 1], [0.012, 515, 0.8], [0.031, 312, 0.75]]) {
@@ -70,18 +69,11 @@ function thud(random, i) {
     add(out, ring(0.04, [[hz, 0.006, 1, k], [hz * 1.71, 0.004, 0.6, 2 * k]]), at, 0.25 * random.between(0.6, 1));
     add(out, crack(random, { low: hz, high: hz * 2.4, tau: 0.0016, click: 0.3 }), at, 0.3);
   }
-  for (const [at, pitch] of [[0.21, 1450], [0.275, 2100], [0.335, 1150], [0.39, 1700]]) {
-    let t = at + random.between(-0.01, 0.01), gap = random.between(0.055, 0.07), hz = pitch * random.between(0.94, 1.06);
-    for (let k = 0; k < 3; k++, t += gap, gap *= 0.62, hz *= 1.04) {
-      add(out, ring(0.06, [[hz, 0.012, 1, 0], [hz * 2.6, 0.006, 0.7, 1]]), t, 0.6 * 0.7 ** k);
-      add(out, crack(random, { low: hz * 0.9, high: hz * 3.2, tau: 0.009, click: 0.4 }), t, 1.15 * 0.7 ** k);
-    }
-  }
   return add(out, spurs(random), 0.05, 0.2);
 }
 
 const dull = true;
 
 export default [
-  ...takes("punch", 3, punch, { dull }), ...takes("clash", 2, clash, { dull }), ...takes("dive", 2, dive, { dull }), ...takes("thud", 2, thud, { dull }),
+  ...takes("punch", 3, punch, { dull }), ...takes("clash", 2, clash, { dull }), ...takes("dive", 2, dive, { dull }), ...takes("thud", 2, thud, { dull, light: true }),
 ];

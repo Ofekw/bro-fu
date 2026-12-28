@@ -1,6 +1,7 @@
 // The canyon falls onto its back, away from the camera, and later it gets up again. It's a drawbridge the size of a
 // cliff: a chain that takes the strain, runs out and drops it flat, and a winch that hauls it up until the latch
-// catches. Everyone hangs in the air meanwhile and nothing else can happen, so there's room for all of it.
+// catches. Everyone hangs in the air meanwhile and nothing else can happen, but it happens every few seconds, so only the
+// landing has any weight.
 import {
   add, blank, blend, convolve, drive, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing, turning,
 } from "../dsp.mjs";
@@ -31,13 +32,12 @@ function clank(random, near) {
 
 /** The chain takes the strain, link after link, each sooner than the last. The next one would be the fall. */
 function coming(random) {
-  const out = pair(WARNING + 0.1), deep = new Filter(), air = pink(random);
+  const out = pair(WARNING + 0.1);
   for (const [i, [at, gap, near]] of closer(7, 0.78).entries()) {
     const room = gap + 0.05; // It's cut short by the next one, or they'd all run into each other.
     place(out, shape(clank(random, near), t => rise(room - t, 0.04)), at, mix(0.6, 1, near), i % 2 ? 0.35 : -0.35);
   }
-  place(out, make(WARNING, t => deep.step(air(), 150 + 170 * t, 1.1).band * t ** 1.8 * rise(WARNING - t, 0.02)), 0, 1.5);
-  return blend(out, pebbles(random, WARNING - 0.03, 14), 0, 0.45);
+  return blend(out, pebbles(random, WARNING - 0.03, 6), 0, 0.4);
 }
 
 /** The chain runs out, faster and faster, and the wind comes up past everyone. Then not a sound, just before it lands. */
@@ -50,14 +50,14 @@ function falling(random) {
     at += random.between(0.86, 1.14) / mix(18, 72, near ** 0.8);
   }
   const wind = make(HITS, t => (low.step(random.noise(), mix(170, 620, (t / end) ** 1.6), 0.9).band * 1.2 + high.step(random.noise(), mix(500, 2300, (t / end) ** 1.5), 1.2).band * 0.55) * (t / end) ** 1.5);
-  blend(out, swing(wind, t => 0.5 * Math.sin(5 * t)), 0, 1.7);
+  blend(out, swing(wind, t => 0.5 * Math.sin(5 * t)), 0, 1);
   return out.map(side => shape(side, rush));
 }
 
 /** The biggest thing there is lies down flat: the ground, all the air under it, and what was left of the chain. Everyone
  * still hangs in the air while it dies away. */
 function landing(random) {
-  const out = pair(1.7);
+  const out = pair(1.2);
   // Three of them, an octave apart. Small speakers can't play the lowest at all.
   place(out, thump(0.4, { floor: 88, drop: 210, sag: 24, hold: 0.012, tau: 0.075, push: 4, lean: 0.35 }), 0, 0.8, -0.25);
   place(out, thump(0.35, { floor: 174, drop: 280, sag: 40, hold: 0.012, tau: 0.06, push: 3.6, lean: 0.35 }), 0.002, 0.85, 0.25);
@@ -66,13 +66,13 @@ function landing(random) {
     const dust = new Filter(), grit = new Filter();
     place(out, scale(lump(random, { low: 190, high: 2900, count: 26, tau: 0.075, slope: 0.4, long: 0.7 }), 0.42), 0, 1.5, side * 0.5);
     // The air has nowhere to go but out, to the left and to the right.
-    const puff = make(0.8, t => (dust.step(random.noise(), 330 + 2400 * fall(t, 0.12), 0.7).band * 0.85 + grit.step(random.noise(), 3600, 0.8).band * 0.2) * rise(t, 0.012) * fall(t - 0.012, 0.16) * rise(0.8 - t, 0.2));
+    const puff = make(0.5, t => (dust.step(random.noise(), 330 + 2400 * fall(t, 0.12), 0.7).band * 0.85 + grit.step(random.noise(), 3600, 0.8).band * 0.2) * rise(t, 0.012) * fall(t - 0.012, 0.1) * rise(0.5 - t, 0.2));
     place(out, puff, 0.018, 1.5, side * 0.9);
   }
-  place(out, snaps(random, { count: 46, spread: 0.8, low: 700, high: 4200, dry: 0.005 }), 0.09, 1.2);
+  place(out, snaps(random, { count: 20, spread: 0.45, low: 700, high: 4200, dry: 0.005 }), 0.09, 1);
   // The last of the chain drops onto the heap.
-  for (const [at, hz, gain, side] of [[0.4, 420, 0.42, 0.4], [0.49, 505, 0.32, 0.5], [0.545, 610, 0.23, 0.45], [0.58, 690, 0.15, 0.5]]) place(out, link(random, hz, 0.03), at, gain, side);
-  const all = outdoors(out, random, { gain: 0.075, near: 0.1, slaps: 5, bright: 2400, wash: 0.8, seconds: 1.1 });
+  for (const [at, hz, gain, side] of [[0.4, 420, 0.3, 0.4], [0.49, 505, 0.2, 0.5]]) place(out, link(random, hz, 0.03), at, gain, side);
+  const all = outdoors(out, random, { gain: 0.075, near: 0.1, slaps: 5, bright: 2400, wash: 0.5, seconds: 0.8 });
   // The lowest stays out of the echo, which would only smear it.
   place(all, thump(0.6, { floor: 43, drop: 170, sag: 14, hold: 0.02, tau: 0.09, push: 3.4, lean: 0.35 }), 0, 0.75);
   return all;
@@ -168,10 +168,11 @@ function pit(random) {
   return add(out, pot(random, 140, { long: 0.5 }), full, 0.8);
 }
 
-const clip = (name, make) => ({ name: `${name}_1`, make, dull: true });
+const dull = true, light = true;
+const clip = (name, make, extra) => ({ name: `${name}_1`, make, dull, ...extra });
 
 export default [
-  clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), ...takes("plop", 3, plop, { dull: true }),
-  clip("stand_tilt", standing), clip("stood_tilt", latched), ...takes("tumble", 3, tumble, { dull: true }), ...takes("kip", 2, kip, { dull: true }),
-  ...takes("pit", 2, pit, { dull: true }),
+  clip("omen_tilt", coming, { light }), clip("world_tilt", falling, { light }), clip("turned_tilt", landing), ...takes("plop", 3, plop, { dull, light }),
+  clip("stand_tilt", standing, { light }), clip("stood_tilt", latched), ...takes("tumble", 3, tumble, { dull }), ...takes("kip", 2, kip, { dull }),
+  ...takes("pit", 2, pit, { dull, light }),
 ];

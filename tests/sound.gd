@@ -1460,11 +1460,11 @@ func _under_a_bang() -> void:
 func _calm() -> void:
 	# What starts how many ticks after something else, and whether that has to step back for it. It doesn't if they belong
 	# together, for something quiet or for rock. A sword that's on its way never does.
-	for start: Array in [[&"stick_glass", 10, true], [&"stick_glass", 3, false], [&"slash_glass", 10, false], [&"dig_big", 10, false]]:
+	for start: Array in [[&"parry", 10, true], [&"parry", 3, false], [&"slash_glass", 10, false], [&"dig_big", 10, false]]:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
-		var old := ears.play(&"fetch_deep")
-		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
+		var old := ears.play(&"perk_twin")
+		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true, 10.0)
 		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
 		var level := Vector2(old.volume_db, flying.volume_db)
 		for i: int in start[1]:
@@ -1476,19 +1476,19 @@ func _calm() -> void:
 			_fail("%s leaves what was there at %s dB, not %s" % [start, Vector2(old.volume_db, flying.volume_db), level])
 		ears.free()
 
-	# What's still ringing steps back for two blades that meet. A warning doesn't.
+	# What's still ringing steps back for two blades that meet. News for everybody doesn't.
 	var duel := Duel.new(root, 600)
 	var ears := duel.ears
-	var warning: AudioStreamPlayer2D = ears.call(&"_warn", &"omen_swing")
-	var old := ears.play(&"fetch_deep")
-	var loud := warning.volume_db
+	var gold: AudioStreamPlayer2D = ears.call(&"_warn", &"take_gold")
+	var old := ears.play(&"perk_twin")
+	var loud := gold.volume_db
 	for i: int in 20:
 		if i == 10:
 			ears.event(&"clash", 0, 1, Stage.MIDDLE, 1)
 		ears.tick(STEP, duel.game)
 	var level: float = Sound.MIX[&"clash_bang"][1] + Sound.PLACED_DB - Sound.NEWER
-	if not is_equal_approx(warning.volume_db, loud) or not is_equal_approx(old.volume_db, level):
-		_fail("After a clash a warning goes on at %.1f dB instead of %.1f, and the rest at %.1f instead of %.1f" % [warning.volume_db, loud, old.volume_db, level])
+	if not is_equal_approx(gold.volume_db, loud) or not is_equal_approx(old.volume_db, level):
+		_fail("After a clash the news goes on at %.1f dB instead of %.1f, and the rest at %.1f instead of %.1f" % [gold.volume_db, loud, old.volume_db, level])
 	ears.free()
 
 	for deed: Array in [
@@ -1497,11 +1497,11 @@ func _calm() -> void:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
 		duel.game.swords[1].drop(Stage.MIDDLE) # For the parry.
-		var before := ears.play(&"sling").volume_db
+		var before := ears.play(&"warp").volume_db
 		ears.event(deed[0], 0, 1, Stage.MIDDLE, deed[1])
 		for i: int in 25:
 			ears.tick(STEP, duel.game)
-		var by := ears.play(&"sling").volume_db - before
+		var by := ears.play(&"warp").volume_db - before
 		if not is_equal_approx(by, Sound.AWE_DB):
 			_fail("After %s, what people do all the time is this much louder: %.1f" % [deed, by])
 		for news: StringName in [&"disarm", &"sock", &"boop", &"stomp", &"stick_gold", &"here_gold"]:
@@ -1576,10 +1576,9 @@ func _calm() -> void:
 			_fail("A dive like %s sounds like %s" % [dive, duel.ears.told])
 		duel.ears.free()
 
-	# The canyon turns there and back. When it only swings, just the warning is as loud as ever, and nobody hears that it's
-	# back the way it was.
+	# The canyon turns there and back. When it only swings, nobody hears that it's back the way it was.
 	for turn: Array in [
-		[Rules.World.SWING, {&"omen_swing": [0.0, 0.0], &"world_swing": [Sound.TURN_DB, Sound.TURN_DB], &"turned_swing": [Sound.TURN_DB]}],
+		[Rules.World.SWING, {&"omen_swing": [0.0, 0.0], &"world_swing": [0.0, 0.0], &"turned_swing": [0.0]}],
 		[Rules.World.TILT, {&"omen_tilt": [0.0, 0.0], &"world_tilt": [0.0], &"stand_tilt": [0.0]}],
 	]:
 		duel = Duel.new(root, 600)
@@ -1874,14 +1873,14 @@ func _noon() -> void:
 		ears = duel.ears
 		var kill := ears.play(&"ko_burst")
 		var perk := ears.play(&"perk_twin")
-		var fetch := ears.play(&"fetch_deep")
+		var blade := ears.play(&"disarm")
 		ears.call(&"_hold", &"dive", Stage.MIDDLE, func() -> bool: return true)
 		var dive: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
 		var before := [kill.volume_db, perk.volume_db]
 		var most := ears.play(strike).volume_db - Sound.NEWER
-		if [kill.volume_db, perk.volume_db] != before or not is_equal_approx(fetch.volume_db, most) or dive.volume_db > most + 0.01:
+		if [kill.volume_db, perk.volume_db] != before or not is_equal_approx(blade.volume_db, most) or dive.volume_db > most + 0.01:
 			_fail("When %s strikes, a kill and a power-up go from %s dB to %.1f and %.1f, and what should be at %.1f is at %.1f and %.1f" % [
-				strike, before, kill.volume_db, perk.volume_db, most, fetch.volume_db, dive.volume_db])
+				strike, before, kill.volume_db, perk.volume_db, most, blade.volume_db, dive.volume_db])
 		for later: bool in [false, true]:
 			for news: StringName in [&"cut", &"stomp", &"ko_blow", &"perk_giant", &"home", &"disarm"]:
 				var by: float = ears.play(news).volume_db - ears.call(&"_plan", news)[1] - Sound.PLACED_DB
@@ -2716,7 +2715,8 @@ func _rumbles() -> void:
 		_fail("Rumble is off, but %s" % felt)
 
 
-# Four CPUs play until somebody wins. Returns everything that happened.
+# Four CPUs play until somebody wins. Returns everything that happened. If it can be heard, no more than a third of it may push the
+# rest back: when everything stands out, nothing does.
 func _match(mode: Series.Mode, heard: bool) -> Array:
 	var inputs := Controls.new()
 	var brains: Array[Cpu] = []
@@ -2729,9 +2729,10 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))
-	var sound: Sound
+	var sound: Ears
 	if heard:
-		sound = _sound()
+		sound = Ears.new()
+		root.add_child(sound)
 		game.event.connect(sound.event)
 	for tick: int in LONGEST:
 		if game.phase == Series.Phase.PLAY:
@@ -2747,6 +2748,10 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	if sound:
 		for i: int in 180:
 			sound.tick(STEP, game)
+		var levels: Array = sound.levels.values().reduce(func(all: Array, some: Array) -> Array: return all + some, [])
+		var loud := levels.filter(func(level: float) -> bool: return level >= Sound.SPEAKS).size()
+		if loud * 3 > levels.size():
+			_fail("%d of the %d sounds in a match of %s push the rest back" % [loud, levels.size(), Series.MODE_NAMES[mode]])
 		sound.free()
 	return story
 

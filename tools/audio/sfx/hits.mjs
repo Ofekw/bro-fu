@@ -98,5 +98,5 @@ const dig = size => function (random, i) {
 
 export default [
   ...takes("guard", 3, guard, { dull: true }), ...takes("perfect", 2, perfect), ...takes("dodge", 3, dodge),
-  ...Object.keys(HOLES).flatMap(size => takes(`dig_${size}`, 3, dig(size), { dull: true })),
+  ...Object.keys(HOLES).flatMap(size => takes(`dig_${size}`, 3, dig(size), { dull: true, light: size !== "big" })),
 ];

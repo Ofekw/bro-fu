@@ -72,9 +72,9 @@ const palm = (blade, { long = 0.6, loud = 1.5 } = {}) => (random, i) => {
 };
 
 export default [
-  ...takes("pull", 2, pull, { dull: true }), ...takes("tug", 2, tug, { dull: true }),
-  ...takes("come_deep", 1, come(deep), { dull: true }), ...takes("come_glass", 1, come(glass, { rate: 13, wind: 0.5 })),
+  ...takes("pull", 2, pull, { dull: true, light: true }), ...takes("tug", 2, tug, { dull: true, light: true }),
+  ...takes("come_deep", 1, come(deep), { dull: true, light: true }), ...takes("come_glass", 1, come(glass, { rate: 13, wind: 0.5 })),
   ...takes("come_steel", 1, come(steel, { rate: 17, long: 0.3 })), ...takes("come_hot", 1, come(hot, { rate: 14, tone: [440, 880, 1318] })), ...takes("come_gold", 1, come(gold, { rate: 12, gap: 0.02 })),
-  ...takes("palm_deep", 3, palm(deep, { long: 1.2 })), ...takes("palm_glass", 3, palm(glass)),
-  ...takes("palm_steel", 3, palm(steel)), ...takes("palm_hot", 3, palm(hot)), ...takes("palm_gold", 3, palm(gold, { long: 1.2 })),
+  ...takes("palm_deep", 3, palm(deep, { long: 1.2 }), { light: true }), ...takes("palm_glass", 3, palm(glass), { light: true }),
+  ...takes("palm_steel", 3, palm(steel), { light: true }), ...takes("palm_hot", 3, palm(hot), { light: true }), ...takes("palm_gold", 3, palm(gold, { long: 1.2 }), { light: true }),
 ];

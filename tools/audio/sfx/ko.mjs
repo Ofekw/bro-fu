@@ -140,8 +140,8 @@ function mend(random, i) {
 export default [
   ...BLOWS.map((take, i) => ({ name: `ko_blow_${i + 1}`, make: random => blow(random, take), dull: true })),
   ...BURSTS.map((take, i) => ({ name: `ko_burst_${i + 1}`, make: random => burst(random, take) })),
-  ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true })),
-  ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true })),
+  ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true, light: true })),
+  ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true, light: true })),
   ...[0, 1, 2].map(i => ({ name: `ko_head_${i + 1}`, make: random => head(random, i), dull: true })),
   ...takes("mend", 3, mend),
 ];

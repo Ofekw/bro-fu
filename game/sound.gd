@@ -17,58 +17,61 @@ const CENTRE := Vector2(640, 360)
 # How each cue is mixed: its group, its level in decibels and how far its pitch may stray. A cue with no
 # line of its own uses the one for its first word. The files in game/audio say which cues there are and
 # how many takes each one has.
+# Four people make about 400 sounds a minute. If all of them stood out, nobody could tell what matters, so only what happens to
+# somebody and what the match has to say does. A warning, or where a sword has ended up, is clear but no more than that, and
+# whatever people do themselves is light.
 const MIX := {
 	&"ko_blow": [&"kill", -5.0, 0.03],
 	&"ko_burst": [&"kill", -2.0, 0.05],
 	# Pieces of them coming down: a fast one, a slow one and a head.
-	&"ko_chunk": [&"chunk", -9.0, 0.12],
-	&"ko_scrap": [&"chunk", -9.0, 0.12],
-	&"ko_head": [&"chunk", -5.0, 0.06],
+	&"ko_chunk": [&"chunk", -16.0, 0.12],
+	&"ko_scrap": [&"chunk", -14.0, 0.12],
+	&"ko_head": [&"chunk", -13.5, 0.06],
 	# How they died, named after Series.how, when there's something to say about it.
 	&"how": [&"how", -9.0, 0.0],
 	&"how_blast": [&"how", -7.0, 0.0],
 	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
 	# canyon that turns has to lock into place too, and one that has fallen over gets up with sounds of its own.
-	&"omen": [&"world", -6.0, 0.0],
-	&"world": [&"world", -4.0, 0.0],
-	&"turned": [&"world", -4.0, 0.0],
-	&"turned_tilt": [&"world", -1.0, 0.0],
-	&"stand": [&"world", -6.0, 0.0],
-	&"stood": [&"world", -4.0, 0.0],
-	&"end": [&"world", -9.0, 0.0],
+	&"omen": [&"world", -15.0, 0.0],
+	&"world": [&"world", -14.0, 0.0],
+	&"turned": [&"world", -13.0, 0.0],
+	&"turned_tilt": [&"world", -8.5, 0.0],
+	&"stand": [&"world", -14.0, 0.0],
+	&"stood": [&"world", -13.0, 0.0],
+	&"end": [&"world", -14.0, 0.0],
 	&"guard": [&"guard", -3.0, 0.04],
 	&"perfect": [&"guard", -2.0, 0.0],
 	&"dodge": [&"guard", -5.5, 0.08],
-	&"dig": [&"rock", -7.5, 0.06],
-	&"dig_big": [&"rock", -6.5, 0.06],
+	&"dig": [&"rock", -14.0, 0.06],
+	&"dig_big": [&"rock", -16.0, 0.06],
 	# Whoever misses hardly makes a noise: a blade or a fist goes past, or it scratches the rock. What they hit can be heard.
 	&"dig_small": [&"rock", -19.0, 0.06],
 	&"punch": [&"fist", -20.0, 0.03],
-	&"clash": [&"fist", -5.0, 0.03],
+	&"clash": [&"fist", -14.0, 0.03],
 	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
-	# flying and where it has ended up. Having it back is worth a little fanfare.
+	# flying and where it has ended up.
 	&"slash": [&"sword", -20.0, 0.008],
 	# If three slashes in a row or too many of them blow their beam out, every press only strikes a flint until it lights up again.
-	&"snuff": [&"sword", -9.0, 0.0],
+	&"snuff": [&"sword", -14.0, 0.0],
 	&"flint": [&"sword", -23.0, 0.05],
-	&"relight": [&"sword", -10.0, 0.0],
+	&"relight": [&"sword", -18.0, 0.0],
 	&"draw": [&"sword", -18.0, 0.04],
-	&"sling": [&"sword", -14.0, 0.04],
+	&"sling": [&"sword", -21.0, 0.04],
 	# Winding up for one clicks from step to step, and rings when it won't go any further. The more of that there was, the more
 	# air it takes along.
-	&"wind": [&"wind", -10.0, 0.0],
-	&"full": [&"wind", -8.0, 0.0],
-	&"whoosh": [&"sword", -9.0, 0.03],
-	&"stick": [&"sword", -9.0, 0.005],
-	&"fetch": [&"sword", -6.0, 0.0],
-	&"here": [&"sword", -11.0, 0.0],
-	&"ping": [&"sword", -13.0, 0.0],
-	&"fly": [&"flight", -16.0, 0.0],
+	&"wind": [&"wind", -14.0, 0.0],
+	&"full": [&"wind", -14.0, 0.0],
+	&"whoosh": [&"sword", -15.0, 0.03],
+	&"stick": [&"sword", -14.0, 0.005],
+	&"fetch": [&"sword", -15.0, 0.0],
+	&"here": [&"sword", -18.0, 0.0],
+	&"ping": [&"sword", -24.0, 0.0],
+	&"fly": [&"flight", -20.0, 0.0],
 	# A blade that goes through somebody, one that only gets their sword, which whirls away, two that meet, and one that's
 	# sent back.
 	&"cut": [&"duel", -6.0, 0.03],
 	&"disarm": [&"duel", -4.0, 0.03],
-	&"lost": [&"duel", -8.5, 0.0],
+	&"lost": [&"duel", -17.0, 0.0],
 	&"clash_bang": [&"duel", -2.5, 0.02],
 	&"parry": [&"duel", -7.0, 0.0],
 	# Boots on a head are the end too. It splutters out from under them, and once they're gone the face pops back up.
@@ -77,50 +80,50 @@ const MIX := {
 	# Nobody dies of a fist or a falling rock, so these are a hollow head and a horn with a bulb. They do cost somebody
 	# their sword, so everything makes room for them the way it does for a blade. Then somebody lands on their backside and
 	# gets up again, or the horn gets its shape back.
-	&"sock": [&"duel", -3.0, 0.03],
+	&"sock": [&"duel", -6.0, 0.03],
 	&"boop": [&"duel", -5.0, 0.03],
 	&"boop_up": [&"duel", -12.0, 0.02],
-	&"flop": [&"silly", -14.0, 0.04],
-	&"up": [&"silly", -12.0, 0.03],
+	&"flop": [&"silly", -20.0, 0.04],
+	&"up": [&"silly", -17.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
 	# only calls, and the one that's one too many rolls away.
-	&"perk": [&"prize", -4.0, 0.0],
+	&"perk": [&"prize", -8.0, 0.0],
 	# Wherever the golden sword goes is news: somebody has it, it lands, or it stands somewhere else.
-	&"take": [&"prize", -4.0, 0.0],
-	&"stick_gold": [&"prize", -8.0, 0.0],
-	&"here_gold": [&"prize", -9.0, 0.0],
-	&"gleam": [&"prize", -11.0, 0.0],
-	&"shed": [&"prize", -12.0, 0.03],
-	&"whirl": [&"sword", -14.0, 0.03],
-	&"fan": [&"sword", -12.0, 0.0],
-	&"ricochet": [&"sword", -9.0, 0.0],
+	&"take": [&"prize", -10.0, 0.0],
+	&"stick_gold": [&"prize", -15.0, 0.0],
+	&"here_gold": [&"prize", -12.0, 0.0],
+	&"gleam": [&"prize", -16.0, 0.0],
+	&"shed": [&"prize", -16.5, 0.03],
+	&"whirl": [&"sword", -21.0, 0.03],
+	&"fan": [&"sword", -15.0, 0.0],
+	&"ricochet": [&"sword", -15.0, 0.0],
 	# When sudden death starts, every sword that's lying about flies home at once.
-	&"home": [&"flight", -8.0, 0.01],
+	&"home": [&"flight", -15.0, 0.01],
 	# Its owner can call it back too. They strain at it until it tears loose, it rolls home, and it smacks into their palm.
-	&"pull": [&"flight", -15.0, 0.02],
-	&"tug": [&"sword", -7.0, 0.02],
-	&"come": [&"flight", -15.0, 0.0],
-	&"palm": [&"sword", -4.0, 0.02],
+	&"pull": [&"flight", -22.0, 0.02],
+	&"tug": [&"sword", -16.0, 0.02],
+	&"come": [&"flight", -20.0, 0.0],
+	&"palm": [&"sword", -14.0, 0.02],
 	# If it's a hook, they fly to it instead: the line goes tight, and it takes them along until they're there, or it snaps.
 	# Whoever is in their way goes down like a set of pins.
-	&"hook": [&"duel", -9.0, 0.02],
-	&"reel": [&"flight", -9.0, 0.0],
-	&"hook_home": [&"duel", -7.5, 0.03],
-	&"hook_lost": [&"duel", -11.0, 0.03],
+	&"hook": [&"duel", -12.0, 0.02],
+	&"reel": [&"flight", -16.0, 0.0],
+	&"hook_home": [&"duel", -13.0, 0.03],
+	&"hook_lost": [&"duel", -16.0, 0.03],
 	&"strike": [&"duel", -4.0, 0.03],
-	&"bore": [&"rock", -10.0, 0.04],
-	&"hum": [&"fuse", -10.0, 0.0],
+	&"bore": [&"rock", -14.0, 0.04],
+	&"hum": [&"fuse", -14.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
 	&"bulb": [&"blast", -8.0, 0.03],
 	# And their boots. The whistle warns whoever is underneath.
-	&"dive": [&"whistle", -7.0, 0.02],
-	&"thud": [&"fist", -7.0, 0.04],
-	&"plop": [&"fist", -8.0, 0.04],
+	&"dive": [&"whistle", -12.5, 0.02],
+	&"thud": [&"fist", -9.0, 0.04],
+	&"plop": [&"fist", -17.0, 0.04],
 	# A pit in a canyon that's lying down is one huge clay pot. It answers whoever comes down in it, and a new one is only
 	# just finished.
 	&"tumble": [&"duel", -5.0, 0.03],
 	&"kip": [&"duel", -7.0, 0.03],
-	&"pit": [&"blast", -10.0, 0.03],
+	&"pit": [&"blast", -12.0, 0.03],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -129,36 +132,36 @@ const MIX := {
 	&"scrape": [&"wall", -20.0, 0.08],
 	&"land": [&"move", -21.0, 0.06],
 	&"dash": [&"move", -14.0, 0.04],
-	&"rush": [&"move", -10.0, 0.04],
+	&"rush": [&"move", -14.0, 0.04],
 	&"rush_level": [&"move", -12.0, 0.04],
-	&"launch": [&"pad", -9.0, 0.02],
-	&"warp": [&"pad", -7.0, 0.03],
-	&"return": [&"pad", -7.0, 0.04],
+	&"launch": [&"pad", -20.0, 0.02],
+	&"warp": [&"pad", -14.0, 0.03],
+	&"return": [&"pad", -18.0, 0.04],
 	# In teams whoever has been cut gets up again, once all of them is back together. The picture takes just as long for that.
-	&"mend": [&"pad", -11.0, 0.0],
+	&"mend": [&"pad", -16.0, 0.0],
 	# What can hurt them. A roof of rock cracks with the first hit. Whatever comes loose shakes until it drops, and breaks
 	# up where it lands.
-	&"split": [&"hazard", -4.0, 0.02],
-	&"loose": [&"hazard", -4.0, 0.0],
-	&"crash": [&"hazard", -6.0, 0.04],
-	&"crack": [&"hazard", -6.0, 0.03],
-	&"glass": [&"hazard", -6.0, 0.03],
-	&"teeth": [&"hazard", -5.0, 0.0],
-	&"spikes": [&"hazard", -5.0, 0.02],
+	&"split": [&"hazard", -11.0, 0.02],
+	&"loose": [&"hazard", -15.0, 0.0],
+	&"crash": [&"hazard", -14.0, 0.04],
+	&"crack": [&"hazard", -15.0, 0.03],
+	&"glass": [&"hazard", -17.0, 0.03],
+	&"teeth": [&"hazard", -19.0, 0.0],
+	&"spikes": [&"hazard", -14.0, 0.02],
 	# What the bros have to say. When nobody has won, a balloon takes the word from them, so it shares their voice.
 	&"says": [&"says", -6.0, 0.02],
 	&"win": [&"says", -7.0, 0.0],
 	# How a map starts and ends.
-	&"count": [&"round", -9.0, 0.0],
+	&"count": [&"round", -14.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
 	# The clock on the town hall counts down to sudden death, and then its bell strikes.
-	&"tock": [&"round", -8.0, 0.0],
+	&"tock": [&"round", -10.5, 0.0],
 	&"toll": [&"round", -7.0, 0.0],
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
 	&"columns": [&"round", -7.5, 0.0],
 	# The ropes around the last ring throw people back.
-	&"rope": [&"rope", -6.0, 0.02],
+	&"rope": [&"rope", -17.0, 0.02],
 	# People hear these while they're reading. A page is a dozen stones, one after the other.
 	&"menu": [&"menu", -11.0, 0.02],
 	&"menu_tap": [&"menu", -10.0, 0.04],
@@ -218,13 +221,11 @@ const UNSEEN: Array[StringName] = [&"draw", &"jump", &"flip", &"kick", &"land", 
 const BLOW_TIME := 0.09
 # While somebody has been cut or jumped on and hasn't burst yet, only these can be heard.
 const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
-# A sword that only fell down, two that meet in the air, somebody who dives, how they come down, and a canyon that turns
-# without falling over.
+# A sword that only fell down, two that meet in the air, somebody who dives, and how they come down.
 const FELL_DB := -8.0
 const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
 const THUD_DB := -3.0
-const TURN_DB := -6.0
 # One, two, big: the second slash of a row is a third higher, and the last one a fifth lower than the first. If slashes use the beam
 # up instead, they get higher the less of it is left. Either way every sword stays in the key of the music.
 const ROW: Array[float] = [1.0, 1.189, 0.667]
@@ -692,11 +693,11 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"world":
 			if value:
 				_world = value as Rules.World
-				play(_of_world("world", value), CENTRE, _turn_db())
+				play(_of_world("world", value))
 			elif _world == Rules.World.TILT:
 				play(_named("stand", Rules.World, _world))
 			elif _turns(_world):
-				play(_of_world("world", _world), CENTRE, _turn_db(), TURN_BACK)
+				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
 		&"bang":
 			# The song ran down while the canyon fell. Its next first beat is when the rock hits the ground, and so is
 			# when it locks upright again.
@@ -706,7 +707,7 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			# The bang has been, but it left everyone hanging in the air.
 			_aloft = DROP_TIME if value else 0.0
 		# When it has only swung, nobody has to hear that it's back the way it was.
-		&"turned" when value or not _turn_db(): play(_named("turned", Rules.World, _world), CENTRE, _turn_db())
+		&"turned" when value: play(_named("turned", Rules.World, _world))
 		&"absorb": _soon(&"guard", at)
 		&"perfect":
 			_drop("guard")
@@ -1170,11 +1171,6 @@ func _of_world(kind: String, world: int) -> StringName:
 # Whether a world turns the canyon round. Only those need a sound for locking into place.
 func _turns(world: int) -> bool:
 	return _named("turned", Rules.World, world) != &""
-
-
-# It swings or rolls by itself in every round, so that's nothing to shout about.
-func _turn_db() -> float:
-	return TURN_DB if _series and _world != Rules.World.TILT else 0.0
 
 
 # The pitch this many steps up the scale, which goes on in the next octave.

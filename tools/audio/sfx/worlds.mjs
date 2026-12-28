@@ -148,7 +148,8 @@ function flipComing(random) {
 }
 
 // --- The canyon turns ---
-// Everyone hangs in the air until it's done, so these come in two halves: the turn, then the rock locking.
+// Everyone hangs in the air until it's done, so these come in two halves: the turn, then the rock locking. It turns every
+// few seconds, so only the lock has any weight.
 
 /** Rust sticks and slips, and the pitch of the creak is how often. `rate` gives slips a second. */
 function creak(random, long, rate, level) {
@@ -174,10 +175,9 @@ export function pebbles(random, long, count) {
 
 /** Something the size of a cliff starts to give: a hinge slips, and slips again, sooner each time. */
 function swingComing(random) {
-  const out = pair(WARNING + 0.12), deep = new Filter(), air = pink(random);
+  const out = pair(WARNING + 0.12);
   blend(out, swing(creak(random, WARNING, t => 8 * 11.5 ** (t / WARNING), t => mix(0.55, 1, t / WARNING)), t => -0.7 - 0.2 * t), 0, 0.8);
-  place(out, make(WARNING + 0.02, t => deep.step(air(), 210 + 190 * t, 1.1).band * t ** 1.6 * rise(WARNING + 0.02 - t, 0.03)), 0, 1.6);
-  return blend(out, pebbles(random, WARNING - 0.03, 15), 0, 0.6);
+  return blend(out, pebbles(random, WARNING - 0.03, 6), 0, 0.5);
 }
 
 /** A barn door the size of a cliff, on a hinge nobody has oiled. */
@@ -187,7 +187,7 @@ function swingRound(random) {
   blend(out, swing(iron, t => mix(-0.9, 0.9, t / TURN)), 0, 0.8);
   // All the air it has to push out of the way.
   const wind = make(TURN, t => air.step(random.noise(), 190 + 720 * Math.sin(Math.PI * t / TURN) ** 2, 0.8).band * Math.sin(Math.PI * t / TURN) ** 1.4);
-  return blend(out, swing(wind, t => mix(0.9, -0.9, t / TURN)), 0, 1.7);
+  return blend(out, swing(wind, t => mix(0.9, -0.9, t / TURN)), 0, 1);
 }
 
 /** It slams, and the latch drops. */
@@ -217,7 +217,7 @@ function grind(random, long, turns, level) {
 function rollComing(random) {
   const out = pair(WARNING + 0.12);
   place(out, grind(random, WARNING, t => 2.5 + 2.5 * t, t => rise(t, 0.05) * mix(0.35, 1, t / WARNING) * rise(WARNING - t, 0.02)), 0, 1.4, -0.4);
-  return blend(out, pebbles(random, WARNING - 0.03, 15), 0, 0.6);
+  return blend(out, pebbles(random, WARNING - 0.03, 6), 0, 0.5);
 }
 
 /** It tips past its edge and grinds round. */
@@ -233,7 +233,7 @@ function rollHome(random) {
   place(out, crack(random, { low: 700, high: 6500, tau: 0.012 }), 0, 3.4);
   place(out, clunk(random, 640, { tau: 0.02, bright: 0.9 }), 0.095, 1.3, -0.3);
   place(out, clunk(random, 960, { tau: 0.014, bright: 0.9 }), 0.16, 0.9, 0.3);
-  place(out, snaps(random, { count: 34, spread: 0.5, low: 1100, high: 6500, dry: 0.005 }), 0.02, 2.6);
+  place(out, snaps(random, { count: 16, spread: 0.3, low: 1100, high: 6500, dry: 0.005 }), 0.02, 2);
   return outdoors(out, random, { gain: 0.24, near: 0.09, slaps: 5, bright: 3000, wash: 0.5, seconds: 0.9 });
 }
 
@@ -249,12 +249,12 @@ const rewind = (name, make, [first, last]) => () => {
 };
 
 const clip = (name, make, extra) => ({ name: `${name}_1`, make, ...extra });
-const dull = true;
+const dull = true, light = true;
 
 export default [
   clip("omen_float", floatComing, { dull }), clip("world_float", float, { dull }), clip("end_float", rewind("world_float_1", float, [1.5, 2.8]), { dull }),
   clip("omen_heavy", heavyComing, { dull }), clip("world_heavy", heavy, { dull }), clip("end_heavy", rewind("world_heavy_1", heavy, [1.2, 2]), { dull }),
   clip("omen_flip", flipComing, { dull }), clip("world_flip", flip, { dull }), clip("end_flip", rewind("world_flip_1", flip, [1.2, 1.8]), { dull }),
-  clip("omen_swing", swingComing, { dull }), clip("world_swing", swingRound, { dull }), clip("turned_swing", swingShut, { dull }),
-  clip("omen_roll", rollComing, { dull }), clip("world_roll", rollRound, { dull }), clip("turned_roll", rollHome, { dull }),
+  clip("omen_swing", swingComing, { dull, light }), clip("world_swing", swingRound, { dull, light }), clip("turned_swing", swingShut, { dull }),
+  clip("omen_roll", rollComing, { dull, light }), clip("world_roll", rollRound, { dull, light }), clip("turned_roll", rollHome, { dull }),
 ];

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RATE, half, level, loudness, peak, round, scale, seeded, trim, wav } from "./dsp.mjs";
+import { RATE, filter, half, level, loudness, peak, round, scale, seeded, trim, wav } from "./dsp.mjs";
 
 const LOUD = -14; // LUFS over a clip's loudest tenth of a second. The game's own table sets the mix.
 const CEILING = 0.5; // Several clips can start on one tick, and in a browser nothing holds down their sum.
@@ -42,11 +42,13 @@ for (const file of readdirSync(join(HERE, "sfx")).sort()) {
 
 /**
  * `loud` moves a clip off the common level. `dull` halves its sample rate, and so its size, for a
- * sound with nothing much above 10 kHz.
+ * sound with nothing much above 10 kHz. `light` takes the weight out of it: what people do all the time
+ * has none, so that a kill, a clash or a falling rock is all that can be felt.
  */
-function finish({ name, make, loud = LOUD, dull = false }) {
+function finish({ name, make, loud = LOUD, dull = false, light = false }) {
   // Seeded by name, so adding a sound never changes the others.
-  const channels = trim(make(seeded(name)));
+  const made = make(seeded(name));
+  const channels = trim(light ? made.map(c => filter(filter(c, "high", 300), "high", 300)) : made);
   // A click is nearly all peak. It can lose 8 dB of that, and if it's still too quiet then, it stays so.
   const most = CEILING * level(8) / peak(...channels);
   let gain = 1, out = channels;

@@ -243,9 +243,9 @@ export const stone = (random, hz, tau, long = 0.12) => add(ring(long, [
   [hz * 3.4, tau * 0.3, 0.55, random() * TAU], [hz * 0.41, tau * 1.4, 0.5, random() * TAU],
 ]), make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.9);
 
-/** A crack unzips a whole roof of rock, slower and slower, and then the roof drops by an inch. It holds, but it drips. */
+/** A crack unzips a whole roof of rock, slower and slower, and then the roof drops by an inch. It holds, for now. */
 function sag(random, i) {
-  const out = blank(0.95), zip = 0.3, teeth = [], tear = new Filter(), dust = new Filter();
+  const out = blank(0.62), zip = 0.3, teeth = [], tear = new Filter(), dust = new Filter();
   add(out, crack(random, { low: 900, high: 6000, tau: 0.006, click: 0.5 }), 0, 0.9);
   for (let at = 0.006; at < zip; at += random.between(0.93, 1.07) / (190 * 0.17 ** (at / zip))) {
     const far = at / zip;
@@ -259,11 +259,8 @@ function sag(random, i) {
   }), 0, 1.6);
   const drop = zip + 0.06 + 0.015 * i;
   add(out, crack(random, { low: 600, high: 3200, tau: 0.012, click: 0.9 }), drop, 0.9);
-  add(out, thump(0.2, { floor: 92, drop: 150, sag: 24, hold: 0.008, tau: 0.035 }), drop, 0.7);
   for (const [n, hz] of [620, 400].entries()) add(out, stone(random, hz, 0.016 + 0.006 * n), drop + 0.012 * n, 1.3 - 0.2 * n);
   add(out, make(0.2, t => dust.step(random.noise(), mix(3600, 1800, t / 0.2), 0.8).band * rise(t, 0.012) * fall(t, 0.06) * rise(0.2 - t, 0.04)), drop, 0.6);
-  const pebble = stone(random, 1900 + 220 * i, 0.005);
-  for (const [at, gain] of [[0.56, 0.84], [0.74, 0.72], [0.83, 0.44]]) add(out, pebble, at + 0.02 * i, gain);
   return out;
 }
 
@@ -284,31 +281,27 @@ function loose(random, i) {
   }), 0, 0.8);
 }
 
-/** It lands, and it isn't one rock any more. The pieces roll apart, and the last pebble takes its time. */
+/** It lands, and it isn't one rock any more. The pieces roll apart. */
 function crash(random, i) {
-  const out = blank(0.95), dust = new Filter(), sand = new Filter();
+  const out = blank(0.6), dust = new Filter(), sand = new Filter();
   add(out, crack(random, { low: 450, high: 6500, tau: 0.009, click: 1 }), 0, 1.1);
   add(out, thump(0.3, { floor: 54 + 4 * i, drop: 150, sag: 26, hold: 0.012, tau: 0.05, push: 2.6 }), 0, 0.5);
   add(out, drive(lump(random, { low: 140, high: 3400, count: 26, tau: 0.045, slope: 0.35, long: 0.3 }), 1.6, 0.2), 0, 0.42);
-  add(out, make(0.7, t => {
+  add(out, make(0.5, t => {
     const x = random.noise();
-    return dust.step(x, 320 + 1700 * fall(t, 0.07), 0.8).low * rise(t, 0.012) * fall(t, 0.12) + 0.6 * sand.step(x, mix(6200, 3400, t / 0.7), 0.8).band * rise(t, 0.03) * fall(t, 0.17);
+    return (dust.step(x, 320 + 1700 * fall(t, 0.07), 0.8).low * rise(t, 0.012) * fall(t, 0.1) + 0.6 * sand.step(x, mix(6200, 3400, t / 0.5), 0.8).band * rise(t, 0.03) * fall(t, 0.1)) * rise(0.5 - t, 0.15);
   }));
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 4; k++) {
     const piece = stone(random, random.octaves(330, 1300), 0.014), gap = random.between(0.06, 0.1);
     for (let n = 0, at = 0.05 + 0.055 * k + 0.03 * random(); n < 3; n++, at += gap * 0.6 ** (n - 1)) add(out, piece, at, 1.1 * 0.9 ** k * 0.5 ** n);
   }
-  add(out, snaps(random, { count: 34, spread: 0.45, low: 1100, high: 5200, dry: 0.0035 }), 0.02, 0.8);
-  const pebble = stone(random, 2150 - 170 * i, 0.0045);
-  for (const [k, at] of [0.6, 0.73, 0.815, 0.87].entries()) add(out, pebble, at + 0.015 * i, 0.9 * 0.75 ** k);
-  return out;
+  return add(out, snaps(random, { count: 18, spread: 0.25, low: 1100, high: 5200, dry: 0.0035 }), 0.02, 0.8);
 }
 
 /** Hardly a rock at all: one crunch, and the crumbs hop away. */
 function crunch(random, i) {
   const long = 0.2, out = blank(0.32), sand = new Filter();
   add(out, crack(random, { low: 1000, high: 3000, tau: 0.035, click: 0.9 }), 0, 1.6);
-  add(out, thump(0.16, { floor: 88 + 6 * i, drop: 160, sag: 30, hold: 0.008, tau: 0.03 }), 0, 0.4);
   add(out, drive(lump(random, { low: 320, high: 3400, count: 18, tau: 0.03, slope: 0.35, long: 0.25 }), 1.6, 0.2), 0, 0.42);
   add(out, make(long, t => sand.step(random.noise(), mix(5200, 3400, t / long), 0.8).band * rise(t, 0.01) * fall(t, 0.09) * rise(long - t, 0.05)), 0, 0.3);
   for (let k = 0; k < 4; k++) {
@@ -318,12 +311,12 @@ function crunch(random, i) {
   return out;
 }
 
-const dull = true;
+const dull = true, light = true;
 
 export default [
-  ...takes("jump", JUMPS.length, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("cling", 3, cling, { dull }), ...takes("scrape", 4, scrape, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", LANDS.length, land, { dull }),
+  ...takes("jump", JUMPS.length, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("cling", 3, cling, { dull, light }), ...takes("scrape", 4, scrape, { dull, light }), ...takes("kick", 3, kick, { dull, light }), ...takes("land", LANDS.length, land, { dull, light }),
   ...takes("dash", 3, dash, { dull }),
   ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
   ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, revive, { dull }),
-  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag, { light }), ...takes("loose", 2, loose, { light }), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch, { light }),
 ];

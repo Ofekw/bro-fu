@@ -282,7 +282,7 @@ export default [
   perk("double", double, { dull }), perk("twin", twin), perk("giant", giant, { dull }), perk("split", split, { dull }),
   perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
   ...WHIRLS.map((_, i) => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("fan", 2, fan, { dull }),
-  ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
+  ...takes("ricochet", 2, ricochet, { dull, light: true }), ...takes("bore", 2, bore, { dull, light: true }),
   ...Object.entries(HUMS).flatMap(([name, seconds]) => takes(name, 1, () => charge(seconds), { dull })),
   ...[0, 1].map(i => ({ name: `bulb_${i + 1}`, make: random => bulb(random, i) })), ...[1, 2].map(n => ({ name: `boom_${n}`, make: random => burst(random, { big: 1 }), dull })),
   ...takes("gleam", 1, gleam), ...takes("shed", 1, shed, { dull }),

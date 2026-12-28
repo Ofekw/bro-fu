@@ -110,7 +110,7 @@ const PASSES = 0.03; // And a beam that only goes past. That's when it can get t
 const slash = (root, { also = 1.005 } = {}) => (random, i) => {
   // It starts on the crest of its wave, or the first one would come up to a hundredth of a second late.
   const over = 0.3, wind = new Filter(), waves = [root, root * also].map(hz => [hz * [1, 1.05, 0.95][i], turning(-0.0025 * hz * TAU)]);
-  const beam = make(over, t => {
+  return make(over, t => {
     const near = t < PASSES ? mix(0.7, 1, rise(t, PASSES)) : fall(t - PASSES, [0.075, 0.066, 0.086][i]);
     let hum = 0;
     for (const [hz, wave] of waves) {
@@ -119,7 +119,6 @@ const slash = (root, { also = 1.005 } = {}) => (random, i) => {
     }
     return (0.42 * hum + 1.2 * wind.step(random.noise(), mix(520, 2100, near), 1.1).band) * near ** 1.2 * rise(t, 0.002) * rise(over - t, 0.06);
   });
-  return filter(filter(beam, "high", 300), "high", 300);
 };
 
 /** In up to the handle, and it's still trembling. `shiver` is how many times a second. */
@@ -161,8 +160,8 @@ const fetch = (blade, climb, { long = 1 } = {}) => random => {
   add(out, slap(random, { low: 480, high: 4600, tau: 0.007 }), 0, 0.9);
   add(out, thump(0.1, { floor: 112, drop: 160, sag: 20, hold: 0.003, tau: 0.017 }), 0, 0.45);
   add(out, blade(random, 0.12, { long: 0.25 }), 0, 0.45);
-  add(out, air(random, { low: 1300, high: 7800, fast: DRAWN - 0.012, after: 0.024 }), 0.012, 1.1);
-  add(out, crack(random, { low: 2600, high: 9500, tau: 0.002, click: 0.3 }), DRAWN, 0.8);
+  add(out, air(random, { low: 1300, high: 5200, fast: DRAWN - 0.012, after: 0.024 }), 0.012, 0.7);
+  add(out, crack(random, { low: 2600, high: 7000, tau: 0.002, click: 0.2 }), DRAWN, 0.4);
   climb.forEach((up, n) => add(out, blade(random, 0.62, { up, long }), DRAWN + n * 0.03, [0.6, 0.75, 1][n]));
   return out;
 };
@@ -212,12 +211,12 @@ function fly_glass(random) {
 }
 
 /** It turns in the air, and every turn catches the light. */
-const fly_steel = random => add(strokes(random, 14, n => shape(steel(random, 0.17, { up: n % 2 ? 1.5 : 1, long: 0.28 }), t => rise(t, 0.012))), past(random, 2600, 5600), 0, 0.22);
+const fly_steel = random => filter(add(strokes(random, 14, n => shape(steel(random, 0.17, { up: n % 2 ? 1.5 : 1, long: 0.28 }), t => rise(t, 0.012))), past(random, 2600, 5600), 0, 0.22), "low", 4600);
 
 /** It spits all the way. */
 function fly_hot(random) {
   const gust = shake(random, 13);
-  return hot(random, AWAY, { rate: t => 60 + 190 * Math.max(0, gust(t)) ** 1.5 + 240 * fall(t, 0.05) });
+  return filter(hot(random, AWAY, { rate: t => 60 + 190 * Math.max(0, gust(t)) ** 1.5 + 240 * fall(t, 0.05) }), "low", 4200);
 }
 
 /** A hand closes round the grip, and the leather gives a little. */
@@ -252,7 +251,7 @@ const SLINGS = [[0.032, 3000, 240, 84, 3600, 1], [0.024, 4300, 190, 104, 5200, 0
 /** An arm goes all the way round, and lets go. */
 function sling(random, i) {
   const out = blank(0.46), gone = new Filter(), sleeve = shake(random, 34), [fast, high, drop, floor, away, long] = SLINGS[i];
-  add(out, crack(random, { low: 1200, high: 5600, tau: 0.0022, click: 0.6 }), 0, 0.8);
+  add(out, crack(random, { low: 1200, high: 5600, tau: 0.0022, click: 0.4 }), 0, 0.4);
   add(out, air(random, { low: 420, high, q: 0.9, fast, after: 0.02 }), 0, 1.5);
   add(out, thump(0.2, { floor, drop, sag: 50, hold: 0.006, tau: 0.03, push: 3, lean: 0.5 }), 0.001, 0.38);
   // The last one's sleeve flaps.
@@ -262,10 +261,9 @@ function sling(random, i) {
 /** The whole body is behind this one, and the air it leaves behind falls shut. It goes on top of a sling. */
 function whoosh(random, i) {
   const out = blank(0.6), body = new Filter(), gone = new Filter();
-  add(out, make(0.55, t => body.step(random.noise(), mix(260, [980, 860][i], rise(t, 0.022) * fall(t, 0.15)), 1.3).band * rise(t, 0.01) * fall(t, 0.085)), 0, 2.4);
-  add(out, air(random, { low: 420, high: [2600, 2300][i], q: 0.9, fast: 0.04, after: 0.03 }), 0, 1.1);
-  add(out, make(0.5, t => gone.step(random.noise(), mix(4800, 1200, rise(t, 0.13)), 1.2).band * rise(t, 0.03) * fall(t, 0.08)), 0.03, 0.7);
-  return add(out, thump(0.2, { floor: 72, drop: 150, sag: 30, hold: 0.01, tau: 0.04, push: 2, lean: 0 }), 0.002, 0.3);
+  add(out, make(0.55, t => body.step(random.noise(), mix(480, [980, 860][i], rise(t, 0.022) * fall(t, 0.15)), 1.3).band * rise(t, 0.003) * fall(t, 0.085)), 0, 2.4);
+  add(out, air(random, { low: 700, high: [2600, 2300][i], q: 0.9, fast: 0.03, after: 0.03 }), 0, 1.1);
+  return add(out, make(0.5, t => gone.step(random.noise(), mix(4800, 1200, rise(t, 0.13)), 1.2).band * rise(t, 0.03) * fall(t, 0.08)), 0.03, 0.7);
 }
 
 // --- When there's no beam for a moment ---
@@ -335,23 +333,23 @@ function take_gold(random) {
   return add(out, tine(random, 1.1, FOUR[1] * 4, 1.2), FREE + 4 * 0.055, 0.22);
 }
 
-const dull = true;
+const dull = true, light = true;
 
 export default [
-  ...takes("slash_deep", 3, slash(hertz(40)), { dull }), ...takes("slash_glass", 3, slash(hertz(52)), { dull }),
-  ...takes("slash_steel", 3, slash(hertz(47)), { dull }), ...takes("slash_hot", 3, slash(hertz(43)), { dull }),
-  ...takes("draw", 4, draw, { dull }), ...takes("sling", 4, sling, { dull }), ...takes("whoosh", 2, whoosh, { dull }),
-  ...takes("wind_deep", 1, wind(deep, 1), { dull }), ...takes("wind_glass", 1, wind(glass, 0.5), { dull }),
-  ...takes("wind_steel", 1, wind(steel, 0.5), { dull }), ...takes("wind_hot", 1, wind(hot, 0.5), { dull }), ...takes("wind_gold", 1, wind_gold, { dull }),
-  ...takes("full_deep", 1, full(deep, 4), { dull }), ...takes("full_glass", 1, full(glass, 2)),
-  ...takes("full_steel", 1, full(steel, 2)), ...takes("full_hot", 1, full(hot, 2)), ...takes("full_gold", 1, full(gold, 2)),
-  ...takes("fly_deep", 1, fly_deep, { dull }), ...takes("fly_glass", 1, fly_glass, { dull }), ...takes("fly_steel", 1, fly_steel), ...takes("fly_hot", 1, fly_hot),
-  ...takes("stick_deep", 1, stick(deep, { rock: 330, shiver: 17, long: 1.3 }), { dull }), ...takes("stick_glass", 1, stick(glass, { rock: 520, shiver: 13, loud: 0.8 })),
-  ...takes("stick_steel", 1, stick(steel, { rock: 440, shiver: 25 })), ...takes("stick_hot", 1, stick(hot, { rock: 380, shiver: 9, long: 2.2 })),
-  ...takes("here_deep", 1, here(deep), { dull }), ...takes("here_glass", 1, here(glass)), ...takes("here_steel", 1, here(steel)), ...takes("here_hot", 1, here(hot)),
+  ...takes("slash_deep", 3, slash(hertz(40)), { dull, light }), ...takes("slash_glass", 3, slash(hertz(52)), { dull, light }),
+  ...takes("slash_steel", 3, slash(hertz(47)), { dull, light }), ...takes("slash_hot", 3, slash(hertz(43)), { dull, light }),
+  ...takes("draw", 4, draw, { dull }), ...takes("sling", 4, sling, { dull, light }), ...takes("whoosh", 2, whoosh, { dull, light }),
+  ...takes("wind_deep", 1, wind(deep, 1), { dull, light }), ...takes("wind_glass", 1, wind(glass, 0.5), { dull, light }),
+  ...takes("wind_steel", 1, wind(steel, 0.5), { dull, light }), ...takes("wind_hot", 1, wind(hot, 0.5), { dull, light }), ...takes("wind_gold", 1, wind_gold, { dull, light }),
+  ...takes("full_deep", 1, full(deep, 4), { dull, light }), ...takes("full_glass", 1, full(glass, 2), { light }),
+  ...takes("full_steel", 1, full(steel, 2), { light }), ...takes("full_hot", 1, full(hot, 2), { light }), ...takes("full_gold", 1, full(gold, 2), { light }),
+  ...takes("fly_deep", 1, fly_deep, { dull, light }), ...takes("fly_glass", 1, fly_glass, { dull }), ...takes("fly_steel", 1, fly_steel), ...takes("fly_hot", 1, fly_hot),
+  ...takes("stick_deep", 1, stick(deep, { rock: 330, shiver: 17, long: 1.3 }), { dull, light }), ...takes("stick_glass", 1, stick(glass, { rock: 520, shiver: 13, loud: 0.8 }), { light }),
+  ...takes("stick_steel", 1, stick(steel, { rock: 440, shiver: 25 }), { light }), ...takes("stick_hot", 1, stick(hot, { rock: 380, shiver: 9, long: 2.2 }), { light }),
+  ...takes("here_deep", 1, here(deep), { dull, light }), ...takes("here_glass", 1, here(glass)), ...takes("here_steel", 1, here(steel)), ...takes("here_hot", 1, here(hot)),
   ...takes("ping_deep", 1, ping(deep)), ...takes("ping_glass", 1, ping(glass)), ...takes("ping_steel", 1, ping(steel)), ...takes("ping_hot", 1, ping(hot)),
-  ...takes("fetch_deep", 1, fetch(deep, [1, 1.5, 2], { long: 1.7 }), { dull }), ...takes("fetch_glass", 1, fetch(glass, [0.75, 1, 1.5])),
-  ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
+  ...takes("fetch_deep", 1, fetch(deep, [1, 1.5, 2], { long: 1.7 }), { dull, light }), ...takes("fetch_glass", 1, fetch(glass, [0.75, 1, 1.5]), { light }),
+  ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2]), { light }), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 }), { light }),
   ...takes("lost_deep", 1, lost(deep, [2, 1.5, 1, 0.75], { long: 1.7 }), { dull }), ...takes("lost_glass", 1, lost(glass, [1.5, 1, 0.75, 0.5])),
   ...takes("lost_steel", 1, lost(steel, [2, 1.5, 1, 0.75])), ...takes("lost_hot", 1, lost(hot, [2, 1.5, 1, 0.75], { long: 1.6 })),
   ...takes("snuff_deep", 1, snuff(deep, [3, 2, 1]), { dull }), ...takes("snuff_glass", 1, snuff(glass, [1, 0.6674, 0.5]), { dull }),
@@ -359,7 +357,7 @@ export default [
   ...takes("relight_deep", 1, relight(deep, [1, 2, 3], { long: 1.5 }), { dull }), ...takes("relight_glass", 1, relight(glass, [0.5, 0.6674, 1])),
   ...takes("relight_steel", 1, relight(steel, [0.5, 0.6674, 1])), ...takes("relight_hot", 1, relight(hot, [1, 1.4983, 2], { long: 1.4 })), ...takes("relight_gold", 1, relight(gold, [0.5, 1, 2])),
   ...takes("flint", 3, flint),
-  ...takes("slash_gold", 3, slash(hertz(45), { also: 1.5 }), { dull }), ...takes("fly_gold", 1, fly_gold),
+  ...takes("slash_gold", 3, slash(hertz(45), { also: 1.5 }), { dull, light }), ...takes("fly_gold", 1, fly_gold),
   ...takes("stick_gold", 1, stick(gold, { rock: 470, shiver: 11, long: 1.2 })), ...takes("here_gold", 1, here(gold)),
   ...takes("lost_gold", 1, lost_gold), ...takes("take_gold", 1, take_gold),
 ];
