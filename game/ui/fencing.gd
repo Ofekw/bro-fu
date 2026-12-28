@@ -516,7 +516,7 @@ func _lay(id: int, middle: Vector2, angle: float, near: float) -> void:
 
 
 func _blade(id: int) -> Node3D:
-	var bro := maxi(0, FighterModel.bro_of(id))
+	var bro := FighterModel.bro_of(id)
 	if _kinds[id] != bro:
 		if _swords[id]:
 			_swords[id].queue_free()

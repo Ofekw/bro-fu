@@ -60,7 +60,7 @@ func show_match(flat: Overlay) -> void:
 	if not series.event.is_connected(_event):
 		series.event.connect(_event)
 	for body: Fighter in series.fighters:
-		_models[body.id] = FighterModel.build(body.id, body.power)
+		_models[body.id] = FighterModel.build(body.id)
 		_models[body.id].scale = Vector3.ONE * SIZE
 		_models[body.id].paint(&"fore", FORE)
 		_models[body.id].put_back(BACK)
@@ -149,7 +149,7 @@ func tick(flat: Overlay, dt: float) -> void:
 			var away := at - places[0]
 			copies.append(own * Vector3(away.x, -away.y, 0))
 		model.echo(copies)
-		model.paint(&"wash", _wash(body, model.bro >= 0) if body.hp > 0 else Color(1, 1, 1, 0))
+		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
 	for pair: Array in _meets:
 		met.emit(pair[0], pair[1], _crossing(_models[pair[0]], _models[pair[1]], pair[2]))
 	_meets.clear()
@@ -237,21 +237,11 @@ func line_up(eye: Vector3) -> void:
 
 
 # The colour that floods a body for a moment, and how much of it.
-func _wash(body: Fighter, bro: bool) -> Color:
-	# A bro's pose tells what has just happened to him, so that has to stay clear.
-	if bro and (body.entry > 0 or body.protection > 0):
-		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))
-	if body.protection > 0 and not body.sword:
-		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
-	# Not while they hold a shot they've caught, or the hands and the face would drown in it.
-	if body.perfect_flash > 0 and body.catching <= 0:
-		return Color(_bright(body), minf(0.8, body.perfect_flash * 5.0))
-	# Nobody can hurt them just now.
+func _wash(body: Fighter) -> Color:
+	# Nobody can hurt them just now. Their pose tells what has happened to them, so that has to stay clear.
 	if body.entry > 0 or body.protection > 0:
-		return Color(Look.CREW[body.id][0], 0.35 + 0.25 * sin(_clock * 34.0))
+		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))
+	# They've just taken a hit in the first moment of a dash. It's their own colour lit up, so it's still clear who that was.
+	if body.perfect_flash > 0:
+		return Color(Look.CREW[body.id][0].lerp(Look.HOT, 0.35), minf(0.8, body.perfect_flash * 5.0))
 	return Color(1, 1, 1, 0)
-
-
-# Their own colour lit up, so it's still clear who it was.
-func _bright(body: Fighter) -> Color:
-	return Look.CREW[body.id][0].lerp(Look.HOT, 0.35)

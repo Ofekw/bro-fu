@@ -13,52 +13,27 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 53
-# After the body's own come the fist everyone punches with, the open hand everyone dashes after and the
-# boots everyone dives in, the near one first. Then what the power brings: a gun and a device for the
-# back, with the parts of them that move. The undead carry nothing, so for them those are the hand that
-# points out of a grave, its forearm, the broken floor around it and both forearms, down to the bone. Last
-# come the other open hand, for a shot that is caught, the claws of the undead, the near one first, and their jaw.
+# After the body's own come the fist everyone punches with, the boots everyone dives in, the near one first, and what the hand
+# holds.
 const MITT := 40
-const PALM := 41
 const BOOT := 42
 const GUN := 44
-const PACK := 46
-const BARE := 47
-const OTHER_PALM := 49
-const CLAW := 50
-const JAW := 52
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
-# How wide the open hand is, and how far its middle is from the wrist.
-const PALM_WIDE := 0.36
-const PALM_AT := 0.12
 # How far a boot goes back and forward from the ankle, and how high up the leg goes into it.
 const HEEL := 0.18
 const CAP := 0.36
 const SHAFT := 0.50
-# How far a punch and an open hand reach from the middle of the hitbox, 30 px and 26, how far from it a caught
-# shot hangs, and how far that middle is below the point a body turns about, at the size the stage draws a fighter.
+# How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the point a body turns about, at
+# the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
-const GRASP := 26.0 / 32.0 / 1.35
-const CAUGHT := 22.0 / 32.0 / 1.35
 const SUNK := 0.5 - 0.5 / 1.35
-# How far from the middle of the hitbox a hand gets when it goes up for a Bro-Fu, and when it points
-# at the other one. Hardly anybody's arm is that long, so it stretches, up to so many times its length.
-const HAIL := 1.02
-const POINT := 0.72
-const LONGEST := 1.85
-const SHORTEST := 0.75
-# And how long one is that sticks out of the ground, or out of a loose head.
-const LONE := 0.62
-
-# What the undead show of their insides: the dark in there, bones and burning eyes.
-const HOLLOW := [Color("0a0640"), Color("0a0640"), Color("0a0640")]
-const IVORY := [Color("ffffff"), Color("f0f6ff"), Color("c4d2ff")]
-const HOT := [Color.WHITE, Color.WHITE, Color.WHITE]
-
+# How far the open hand gets that somebody dashes after, 26 px, and how far its middle is from the wrist.
+const GRASP := 26.0 / 32.0 / 1.35
+const PALM_AT := 0.12
 # The pieces a body comes apart into. Loose cloth and bags follow, one piece each.
-enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE, HELD = 29, WORN = 30 }
+enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE, HELD = 29 }
 const PIECES := [
 	PELVIS, PELVIS, RIBS, SKULL,
 	GUN_ARM, GUN_ARM, GUN_FORE, GUN_FORE, FREE_ARM, FREE_ARM, FREE_FORE, FREE_FORE,
@@ -68,13 +43,13 @@ const PIECES := [
 
 # Angles are radians. A positive lean, bend or nod tips forward; a positive yaw, twist or gaze
 # turns toward the camera; a positive foot pitch points the toe down. Astride, the knees point apart, the near one
-# ahead, or behind for -1. Only the bros have a blade, which points along BLADE, and a free hand that can open.
+# ahead, or behind for -1. The blade points along BLADE, and the free hand can open.
 enum {
 	HIP_X, HIP_Y, LEAN, YAW, ROLL, BEND, TWIST, SIDE, NOD, GAZE, COCK,
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, BLADE_X, BLADE_Y, BLADE_Z, TWIN_X, TWIN_Y, TWIN_Z, OPEN, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, ASTRIDE, BLADE_X, BLADE_Y, BLADE_Z, TWIN_X, TWIN_Y, TWIN_Z, OPEN, DIALS,
 }
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
@@ -217,18 +192,8 @@ var arm := 0.19
 var fore := 0.18
 # The arm that fires: 1 is the near one, -1 the far one.
 var trigger := 1.0
-# How far the resting elbow folds back from the line of fire.
-var fold := 1.75
-# How far the waiting forearm is cocked up from the line of fire, for a fist held high.
-var guard := 0.0
-# What only this body has on the arm that fires, if anything.
-var sleeve := -1
-# What the gun goes on, and where on that. Then where the device goes, from the chest.
-var holder := HAND
+# Where in a hand what it holds goes.
 var grasp := Vector3(0, 0.05, 0)
-var saddle := Vector3(-0.28, 0.05, 0)
-# And where while the back is against a wall, from the feet.
-var porch := Vector3(0.47, 0.34, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 1.25
@@ -236,9 +201,8 @@ var coil := 1.25
 # the arm gets, at first and right before the punch.
 var sideways := Vector2(0.9, 1.3)
 var stretch_back := Vector2(1.15, 1.45)
-# How many times its own length that arm is, and how far it's up for a Bro-Fu. See hail().
+# How many times its own length that arm is.
 var long := 1.0
-var hailed := 0.0
 var mitt: Array = [Color.WHITE, Color.WHITE, Color.WHITE]
 # Ground covered by one full stride of both legs.
 var gait := 2.8
@@ -247,37 +211,10 @@ var lands := 0.14
 # The air that keeps loose cloth alive: how fast it blows back, and up.
 var breeze := Vector2(2.6, 1.2)
 var trails: Array[Trail] = []
-# Inks for the hands, the shimmer and the pieces, brightest first.
-var glow_ink := Color.WHITE
-# The colours that say whose fighter this is, which take over at play size: the lit side, the shaded
-# side, the far leg, and the bright line round everybody who is still in play.
-var by_day: Array[Color] = [Color("2f9bff"), Color("1440c8"), Color("0c2498"), Color("b8ecff")]
-var by_night: Array[Color] = [Color("3fa6ff"), Color("1c5cf0"), Color("1440c8"), Color("b8ecff")]
-# The lines round a small body, by day and by night: how thick the dark one is, where 1 is 1.5 pixels
-# on a 720-high screen, and how many pixels of bright line go round that. What's left of the dead has
-# only a dark one (see wreck.gd), so in the thick of it the bright ones are the ones to watch.
-var lines: Array[Vector2] = [Vector2(1.0, 1.8), Vector2(0.8, 2.0)]
-# How much light a small facet needs to count as lit, and how gradually it gets there.
-var split := 0.4
-var soft := 0.07
-# What the brightest facets catch, how much of it, and how bright they have to be.
-var glint := Vector4(1.0, 0.99, 0.88, 0.35)
-var spark := 0.84
 # Blood on it, which has to show.
 var blood := Color(0.88, 0.03, 0.22)
-# How bloody the undead stay, and how far their own colour pales towards the line around them.
-var stained := 0.3
-var ashen := 0.0
-# How far their jaw drops. For a bite the head gets "maw" times as big, with everything in "crown" on it, on a neck
-# "crane" longer, and the arms get "span" times as long. On its way to somebody the head hangs "sink" lower.
-var yawn := 0.085
-var maw := 1.9
-var crane := 0.10
-var sink := 0.08
-var span := 1.5
+# Everything that's on the head.
 var crown := [HEAD, HAT, FACE]
-# How square a loose head is, from an egg at 0 to a box at 1.
-var boxy := 0.2
 
 # What the act reads.
 var clock := 0.0
@@ -297,7 +234,6 @@ var flat := Vector2.RIGHT
 # Where a slash of his would go, in the same picture as "flat", while he's in a fight: his sword waits along that line. Nothing for
 # whoever only poses.
 var points := Vector2.ZERO
-var jolt := 0.0
 var armed := 1.0
 # How far the sword in his hand has gone out: 0 while it's lit, and at 1 there's only the hilt.
 var doused := 0.0
@@ -305,10 +241,6 @@ var thud := 0.0
 # How far a bro throws himself at whoever he has just hit when his arm alone doesn't get there: forward, up and towards us. The
 # last one is up to whoever puts him into the picture, and only on the canyon's back is there any need for it.
 var nearer := Vector3.ZERO
-# The hero whose power it has, or 0. See suits.gd.
-var suit := 0
-# Whether the firing arm is on target. Otherwise the gun lies the way the hand does.
-var sighted := false
 # 1 when the gripped wall is ahead, -1 when it is behind.
 var grip := 1.0
 var climb := 0.0
@@ -323,16 +255,8 @@ var gust := 0.0
 var reached := Vector3.ZERO
 var _grip_bone := -1
 var _grip_at := Vector3.ZERO
-# Which way a raised hand goes in the picture, how far, and how much it has come down to point.
-var _hail_way := Vector2.UP
-var _hail_far := HAIL
-var _lowered := 0.0
-# A caught shot: whether it's held standing on the floor, and how much longer, or how long ago it left below 0. How many
-# times as long as usual both arms are for it. Then, for the free hand and for the gun hand, which way the thumb goes,
-# where 1 is down while it points ahead, and which way the open hand points if that isn't straight on from the forearm.
+# Whether there's a floor under his feet.
 var footed := true
-var let_go := 1.0
-var tug := 1.0
 # How many times as long and as thick as usual the arm is that punches, and how many turns a flip had behind it when
 # that arm went back.
 var pulled := 1.0
@@ -342,8 +266,6 @@ var _turned := Vector2.ZERO
 var _cocked := INF
 # Which way that punch goes. A dash has the aim to itself.
 var blow := Vector2.RIGHT
-var thumbs := Vector2.ONE
-var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # Set by an act that ends up on the ground, so that whatever hangs from the body comes to rest there as well. And how
 # far the knees have gone over with somebody who falls on their back, from ahead to up.
 var downed := false
@@ -449,13 +371,26 @@ func gun(to: Vector3, pole: Vector3) -> void:
 	for i: int in 3:
 		dials[GUN_X + i] = to[i]
 		dials[GUN_PX + i] = pole[i]
-	sighted = false
 
 
 func off(to: Vector3, pole: Vector3) -> void:
 	for i: int in 3:
 		dials[OFF_X + i] = to[i]
 		dials[OFF_PX + i] = pole[i]
+
+
+# Flies after the free hand, held open: posed reaching straight up, then tipped over about the middle of the hitbox,
+# so the hand gets exactly as far at every angle. Set the spine first. Returns where that puts the hips, to hang the
+# legs from.
+func soar() -> Vector2:
+	dials[HOLD] = 0.0
+	off(Vector3.UP * (arm + fore), Vector3(-1, 0, -0.3 * trigger))
+	var from := _collar(-trigger)
+	dials[SPIN] = PI * 0.5 - aim.angle()
+	var low := inside(Vector3(0, -SUNK, 0))
+	dials[HIP_X] = low.x - from.x
+	dials[HIP_Y] = (0.5 + GRASP + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - PALM_AT
+	return Vector2(dials[HIP_X], dials[HIP_Y])
 
 
 # An arm by its joints: the upper arm's angle ahead of straight down, then the bend.
@@ -483,83 +418,6 @@ func flail() -> void:
 	swing_off(2.55 + 0.55 * cos(beat * 0.9), 0.45 + 0.35 * sin(beat * 0.9), 0.45)
 
 
-# Somebody undead: one arm reaching out below the face and the other hanging, both with limp hands, a head that
-# lolls and a foot that drags. "rear" is how far one has reared up for its pounce: it turns its face on you, with a
-# claw on either side.
-func haunt(walking: bool, aloft: bool, rear: float) -> void:
-	var up := smoothstep(0.0, 1.0, rear)
-	var sway := sin(TAU * stride) if walking else sin(clock * 2.6)
-	if walking:
-		dials[LEAN] *= 0.4
-		dials[HIP_Y] -= 0.06
-		dials[NEAR_Y] *= 0.7
-		dials[FAR_Y] *= 0.15
-		dials[FAR_PITCH] = maxf(dials[FAR_PITCH], 0.5)
-	else:
-		slouch(aloft)
-	dials[HIP_X] += 0.06 * up
-	dials[LEAN] += lerpf(0.10 + 0.04 * sway, -0.30, up)
-	torso(lerpf(0.14, -0.25, up), 0.35 - dials[YAW], (0.14 if walking else 0.08) * sway * (1.0 - up))
-	head(lerpf(0.42, -0.20, up), maxf(dials[GAZE], lerpf(0.8, 1.25, up)), 0.42 * sway * (1.0 - up))
-	dials[HOLD] = 0.0
-	dials[GAPE] = lerpf(0.22 + 0.07 * sin(clock * 5.0), 0.85, up)
-	tug = maxf(tug, lerpf(1.0, span, 0.5 * up))
-	# 0 is the free, near hand and 1 the one for the gun, the same order as in "palms". They stay apart, or they look
-	# like one. The near one swings down and round to come up behind the head.
-	for i: int in 2:
-		var angle := lerpf(-0.90 if i == 0 else 0.15, -3.49 if i == 0 else 0.35, up) + 0.10 * sin(clock * 3.1 + 2.0 * i)
-		var way := Vector2.from_angle(angle)
-		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92 * tug
-		var pole := inside(Vector3(way.y, -way.x, 0)) if i == 1 or up < 0.5 else inside(Vector3(-way.y, way.x, 0))
-		if i == 0:
-			off(to, pole)
-		else:
-			gun(to, pole)
-		thumbs[i] = -1.0 if i == 1 and up > 0.5 else 1.0
-		way = Vector2.from_angle(lerpf(angle - 0.6, -4.53 if i == 0 else 1.45, up))
-		palms[i] = inside(Vector3(way.x, way.y, 0))
-
-
-# How one stands, or hangs in the air: its own way, because P1 idles in a sprinter's crouch and P4 on one leg. No
-# higher than this, or the chest leaves the hitbox. Only with the feet this far apart are the legs stiff.
-func slouch(aloft: bool) -> void:
-	dials[TOES] = 0.2
-	dials[SPIN] = 0.0
-	dials[TWIRL] = 0.0
-	dials[SPLAY] = 0.0
-	hips(-0.03, 0.60, 0.0, 0.35)
-	near_foot(-0.20 if aloft else -0.46, 0.06 if aloft else 0.0, hip, 0.9 if aloft else 0.0)
-	far_foot(0.14 if aloft else 0.34, -0.02 if aloft else 0.0, -hip, 0.7 if aloft else 0.0)
-
-
-# Over the pose of a dash: a face full of teeth, turned to you, with a claw above and one below. The near
-# hand goes below, so nothing hides the mouth.
-func pounce() -> void:
-	dials[HOLD] = 0.0
-	dials[GAPE] = 1.0
-	torso(-0.15, 0.5 - dials[YAW], 0)
-	head(-1.45 + 0.5 * aim.angle(), 1.2)
-	tug = maxf(tug, lerpf(1.0, span, smoothstep(0.0, 0.10, since)))
-	for i: int in 2:
-		var side := trigger if i == 0 else -trigger
-		var way := aim.rotated(lerpf(1.9, 1.45 if i == 0 else 1.25, smoothstep(0.0, 0.35, since)) * side)
-		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92 * tug
-		var pole := inside(Vector3(-aim.x, -aim.y, 0))
-		if i == 0:
-			off(to, pole)
-		else:
-			gun(to, pole)
-		# The fingers hook towards the mouth.
-		thumbs[i] = side
-		way = aim.rotated(0.1 * side)
-		palms[i] = inside(Vector3(way.x, way.y, 0))
-
-
-# Where the jaw of the undead is, seen from the head: shut at 0, wide open at 1.
-func jaw(open: float) -> Transform3D:
-	return Transform3D(Basis.IDENTITY, Vector3(0, -yawn * open, 0))
-
-
 # Puts the free hand on a point of another bone, or of the ground if the bone is -1.
 func grab(bone: int, at: Vector3, pole := Vector3(-1, 0.1, 0)) -> void:
 	_grip_bone = bone
@@ -585,31 +443,12 @@ func onward(way: Vector3) -> Vector3:
 	return Basis(Vector3.UP, -swerve) * Vector3(way.x, way.y, way.z * pow(cos(bearing + swerve), 2))
 
 
-# The free arm, given in the picture however the body is turned.
-func fling(angle: float, bent: float, out := 0.0) -> void:
-	var held := swing(angle, bent, out)
-	off(inside(held[0]), inside(held[1]))
-
-
-# Elbow by the ribs, forearm down the line of fire. A reach of 1 locks the arm out. A tumbling body
-# turns under the arm, so set SPIN and TWIRL first and the arm turns back to stay on target.
+# Elbow by the ribs, forearm along the aim. A reach of 1 locks the arm out. A tumbling body turns under the arm, so set SPIN and
+# TWIRL first and the arm turns back to stay on target.
 func level(reach: float, out := 0.1) -> void:
-	var rest := 1.0 - clampf(reach, 0, 1)
-	var upper := aim.rotated(-lerpf(0.10, fold, rest))
-	var lower := aim.rotated(guard * rest * maxf(0.0, aim.x))
+	var upper := aim.rotated(-lerpf(0.10, 1.75, 1.0 - clampf(reach, 0, 1)))
 	var high := inside(Vector3(upper.x, upper.y, out * trigger).normalized())
-	gun(high * arm + inside(Vector3(lower.x, lower.y, 0)) * fore, high)
-	sighted = true
-
-
-# Chest, head and firing arm follow the aim whatever the legs are doing. "open" turns the chest
-# to the camera and "gaze" the face.
-func sight(lean: float, ready := 0.36, open := 0.50, gaze := 0.32, follow := 0.34) -> void:
-	var angle := aim.angle()
-	dials[BEND] = lean - angle * follow - jolt * 0.16
-	dials[TWIST] = open - trigger * jolt * 0.50 - dials[YAW]
-	head(-angle * 0.62 + 0.04, gaze, 0.0)
-	level(ready + jolt * (1.0 - ready))
+	gun(high * arm + inside(Vector3(aim.x, aim.y, 0)) * fore, high)
 
 
 func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
@@ -782,131 +621,9 @@ func _collar(side: float) -> Vector3:
 	return _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
 
 
-# Flies after the free hand, held open: posed reaching straight up, then tipped over about the middle of the hitbox,
-# so the hand gets exactly as far at every angle. Set the spine first. Returns where that puts the hips, to hang the
-# legs from.
-func soar() -> Vector2:
-	dials[HOLD] = 0.0
-	off(Vector3.UP * (arm + fore), Vector3(-1, 0, -0.3 * trigger))
-	var from := _collar(-trigger)
-	dials[SPIN] = PI * 0.5 - aim.angle()
-	var low := inside(Vector3(0, -SUNK, 0))
-	dials[HIP_X] = low.x - from.x
-	dials[HIP_Y] = (0.5 + GRASP + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - PALM_AT
-	return Vector2(dials[HIP_X], dials[HIP_Y])
-
-
-# Goes from the pose "driven", which is what the shot does to a body, to the one that's set now, which is what the body
-# does to the shot. Both are made for one that comes in level, and this turns them to where it really comes from, about
-# the middle of the hitbox. On the floor the feet stay where they are and the body leans back instead. The longer a
-# shot takes to stop, the harder it shakes. Set everything but the hands first. Leaning back this much of the way for
-# one from above keeps the hands off the face.
-func brace(driven: PackedFloat32Array, back := 0.55) -> void:
-	var push := shove()
-	for i: int in DIALS:
-		dials[i] = lerpf(driven[i], dials[i], push)
-	var angle := aim.angle()
-	var press := exp(-since * 30.0)
-	var after := smoothstep(0.0, 0.05, -let_go)
-	var strain := (1.0 - push) * lerpf(0.016, 0.034, smoothstep(0.15, 0.35, since + let_go))
-	dials[STRETCH] = -0.12 * press
-	dials[HIP_X] += 0.07 * press + 0.08 * after + strain * sin(clock * 80.0)
-	dials[LEAN] += 0.12 * after + 2.0 * strain * sin(clock * 97.0)
-	if footed:
-		var share := back if angle > 0.0 else 0.30
-		dials[SPIN] = 0.0
-		dials[LEAN] -= angle * share
-		dials[BEND] -= angle * 0.20
-		dials[NOD] -= angle * (1.0 - share)
-	else:
-		# Under a shot from above, a body hangs.
-		dials[SPIN] = -angle * (0.55 if angle > 0.0 else 1.0)
-		dials[NOD] -= (angle + dials[SPIN]) * 0.7
-	var sag := inside(Vector3(0, -SUNK, 0)) + Vector3(0, SUNK, 0)
-	for dial: int in [HIP_X, NEAR_X, FAR_X]:
-		dials[dial] += sag.x
-		dials[dial + 1] += sag.y
-
-
-# How far into sending it back a body is with a shot in its hands, from 0 to 1. It goes to meet the shot, is driven
-# back within three ticks however hard it leans in, and throws itself behind the shot for the last three.
-func shove() -> float:
-	return maxf(smoothstep(0.05, 0.0, since), smoothstep(0.05, 0.0, let_go))
-
-
-# Puts both hands on that shot, the heels of them behind it and the fingers spread this far apart: the free one, which
-# is the near one, over the top with its elbow out, and the other one underneath. For a shot from above they swap, or
-# the near arm would hide the face. The wrists are given from its middle, as if it came in level. The arms get this many
-# times as long as usual, and longer still after a shot that has just left.
-func clasp(free: Vector3, other: Vector3, spread := 0.60, far := 1.15) -> void:
-	var push := shove()
-	var after := smoothstep(0.0, 0.05, -let_go)
-	var over := 1.0 if aim.angle() < 0.5 else -1.0
-	tug = lerpf(far, 1.32, after)
-	thumbs = Vector2(over, -over)
-	var turn := Basis(Vector3.BACK, aim.angle())
-	var tall := 1.0 + dials[STRETCH]
-	var ball := Vector3(aim.x, aim.y, 0) * (CAUGHT + 0.12 * after) - Vector3(0, SUNK, 0)
-	# It swells until it's off.
-	var size := Vector3(1, over, 1) * lerpf(0.88, 1.0, push)
-	var spots: Array[Vector3] = []
-	for i: int in 2:
-		var wrist := (free if i == 0 else other) * size
-		spots.append(inside(ball + turn * wrist) * Vector3(sqrt(tall), 1.0 / tall, sqrt(tall)) + Vector3(0, 0.5 / tall, 0))
-		var way := Vector2.from_angle(spread * thumbs[i])
-		palms[i] = inside(turn * Vector3(way.x, way.y, 0))
-	grab(-1, spots[0], inside(turn * Vector3(-0.25, lerpf(over, -1.0, push), 0.5)))
-	var from := Vector3(dials[HIP_X], dials[HIP_Y], 0) + _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, trigger))
-	gun(spots[1] - from, inside(turn * Vector3(-0.3, -over, -0.3)))
-
-
-# Holds the fist up above everybody's heads for a Bro-Fu, whatever the legs are doing, and pumps it
-# until the other one is up as well. As "hum" goes to 1 it comes down to point at them. This turns the
-# rest of the body to it, and solve() puts the arm there.
-func hail(by: float, hum: float, walled: bool) -> void:
-	hailed = by
-	_lowered = smoothstep(0.0, 0.3, hum)
-	var pump := sin(clock * 15.0) * (1.0 - _lowered)
-	var angle := lerp_angle(PI * 0.5 + 0.15 * (grip if walled else -1.0), aim.angle(), _lowered)
-	_hail_way = Vector2.from_angle(angle + 0.05 * hum * sin(clock * 70.0))
-	_hail_far = lerpf(HAIL + 0.03 * pump, POINT, _lowered)
-	dials[HOLD] *= 1.0 - by
-	var open := 1.1 if puncher == HAND else lerpf(0.8, -0.2, _lowered)
-	dials[TWIST] = lerpf(dials[TWIST], open - dials[YAW], by)
-	dials[BEND] -= (0.06 + 0.15 * _lowered) * by
-	dials[NOD] -= 0.22 * by * (1.0 - _lowered)
-	dials[HIP_Y] += (0.015 * pump - 0.045) * by
-
-
-# The arm that's up, straight from its shoulder. The hand gets as far for everybody, unless a shoulder
-# is too far down for it.
-func _salute(limb: int, from: Vector3, to: Vector3, pole: Vector3) -> void:
-	var turn := Basis(Vector3.UP, dials[TWIRL]) * Basis(Vector3.BACK, dials[SPIN])
-	var middle := Vector3(0, 0.5 / (1.0 + dials[STRETCH]), 0) + turn * Vector3(0, -SUNK, 0)
-	var at := turn.inverse() * (from - middle)
-	var way := Vector3(_hail_way.x, _hail_way.y, 0)
-	var beside := Vector3(at.x, at.y, 0)
-	beside -= way * beside.dot(way)
-	# Pointing up or down it clears the head or the knees by at least the length of an arm.
-	var far := maxf(_hail_far, (at.dot(way) + arm + fore) * _lowered)
-	# Nearer the camera than the head it goes past. An arm that leans out of the picture for that looks
-	# shorter, so it's raised by as much as its fist loses.
-	var goal := way * far + beside + Vector3(0, 0, maxf(at.z + 0.05, 0.16))
-	goal += way * KNUCKLES * (1.0 - (goal - at).normalized().dot(way))
-	to = to.lerp(middle + turn * goal, hailed)
-	pole = pole.lerp(turn * Vector3(way.y, -way.x, 0), hailed)
-	long = lerpf(1.0, clampf(from.distance_to(to) / (arm + fore) * 1.01, SHORTEST, LONGEST), hailed)
-	_limb(limb, from, to, pole, arm * long, fore * long)
-	for bone: int in [limb, limb + 2]:
-		bones[bone].basis.y *= long
-
-
-# An overhand throw of the empty gun, t from 0 to 1.
-func hurl(t: float) -> void:
-	var held := swing(lerpf(-2.4, aim.angle() - 1.5 * PI, t), lerpf(-0.6, 0.0, t), 0.15 * trigger)
-	gun(inside(held[0]), inside(held[1]))
-	dials[TWIST] -= trigger * lerpf(-0.6, 0.5, t)
-	dials[BEND] += lerpf(-0.2, 0.2, t)
+# He throws his sword, t from 0 to 1.
+func hurl(_t: float) -> void:
+	pass
 
 
 # A loop of (phase, x, y, pitch) keys, starting at phase 0.
@@ -972,27 +689,18 @@ func solve(planted: bool) -> void:
 	var from := at + high * (shoulder * Vector3(1, 1, trigger))
 	var held := from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z])
 	var pole := Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ])
-	long = pulled * tug if pulled != 1.0 else 1.0
-	if hailed > 0.0 and puncher == HAND:
-		_salute(ARM, from, held, pole)
-	else:
-		var by := tug * (pulled if puncher == HAND else 1.0)
-		_limb(ARM, from, held, pole, arm * by, fore * by)
+	long = pulled
+	var by := pulled if puncher == HAND else 1.0
+	_limb(ARM, from, held, pole, arm * by, fore * by)
 	from = at + high * (shoulder * Vector3(1, 1, -trigger))
 	reached = Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z])
 	if d[HOLD] > 0.0:
 		held = _grip_at if _grip_bone < 0 else bones[_grip_bone] * _grip_at
 		reached = reached.lerp(held - from, d[HOLD])
 	pole = Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ])
-	if hailed > 0.0 and puncher == OFF_HAND:
-		_salute(OFF_ARM, from, from + reached, pole)
-	else:
-		var by := tug * (pulled if puncher == OFF_HAND else 1.0)
-		_limb(OFF_ARM, from, from + reached, pole, arm * by, fore * by)
-	if tug != 1.0:
-		for bone: int in [ARM, FORE, OFF_ARM, OFF_FORE]:
-			bones[bone].basis.y *= tug
-	if pulled != 1.0 and hailed <= 0.0:
+	by = pulled if puncher == OFF_HAND else 1.0
+	_limb(OFF_ARM, from, from + reached, pole, arm * by, fore * by)
+	if pulled != 1.0:
 		for bone: int in [_punching(), _punching() + 2]:
 			bones[bone].basis.y *= pulled
 	if brawn != 1.0:
@@ -1025,48 +733,15 @@ func _punching() -> int:
 	return ARM if puncher == HAND else OFF_ARM
 
 
-# That arm by itself, from one spot: the upper half along "stem" and the rest along "way", directions
-# in the picture. "big" is how much of its full size it is.
-func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
-	var limb := _punching()
-	long = LONE / (arm + fore)
-	var bent := stem + Vector3(way.y, -way.x, 0) * 0.01
-	_limb(limb, from, from + (stem * arm + way * fore) * long * 0.98 * big, bent, arm * long * big, fore * long * big)
-	for i: int in 4:
-		bones[limb + i].basis *= Basis.from_scale(Vector3(big, big * long if i % 2 == 0 else big, big))
-
-
-# The hand out of a grave: which way it points in the picture, y up, and how long it has been up. "down" is -1 when
-# the floor is overhead.
-func point(way: Vector2, out: float, down: float) -> void:
-	var grown := smoothstep(0.0, 0.10, out)
-	var big := 1.2 * maxf(0.01, grown * (1.0 + 0.5 * sin(PI * grown)))
-	way = way.rotated(lerpf(0.03, 0.09, smoothstep(0.2, 1.0, out)) * sin(clock * 60.0))
-	var ahead := Vector3(way.x, way.y, 0)
-	var stem := Vector3(0.30 * way.x, down, 0).normalized()
-	var wrist := (stem * 0.36 + ahead * 0.03 * maxf(0.0, sin(clock * 14.0))) * big
-	var side := stem.cross(Vector3.BACK)
-	# The thumb is always on the upper side.
-	var thumb := Vector3(-way.y, way.x, 0) * down * (1.0 if way.x >= 0.0 else -1.0)
-	var size := Basis.from_scale(Vector3.ONE * big)
-	bones[GUN] = Transform3D(Basis(thumb, ahead, thumb.cross(ahead)) * size, wrist)
-	bones[GUN + 1] = Transform3D(Basis(side, stem, side.cross(stem)) * size, Vector3.ZERO)
-	bones[PACK] = Transform3D(Basis(Vector3.RIGHT, 0.0 if down > 0.0 else PI) * size, Vector3.ZERO)
-
-
-# Lets stretched arms snap back to their own length, for a body that is about to come apart.
+# Lets a stretched arm snap back to its own length, for a body that is about to come apart.
 func snap() -> void:
-	for limb: int in [ARM, OFF_ARM]:
-		var by := long if long != 1.0 and limb == _punching() else tug
-		# A cannon never stretches.
-		if by == 1.0 or (limb == ARM and holder != HAND):
-			continue
-		var from := bones[limb].origin
-		_limb(limb, from, from + (bones[limb + 3].origin - from) / by, bones[limb + 1].basis.x, arm, fore)
-	if long != 1.0:
-		bones[MITT].origin = bones[_punching() + 3].origin
+	if long == 1.0:
+		return
+	var limb := _punching()
+	var from := bones[limb].origin
+	_limb(limb, from, from + (bones[limb + 3].origin - from) / long, bones[limb + 1].basis.x, arm, fore)
+	bones[MITT].origin = bones[limb + 3].origin
 	long = 1.0
-	tug = 1.0
 	pulled = 1.0
 
 
@@ -1133,58 +808,6 @@ static func rows(kit: Facet, bone: int, list: Array, sides := 6, turn := PI / 6)
 	return rings
 
 
-# A strip of cloth along a trail: one width per joint, folded down its middle. A last width of 0
-# is a point, a fork cuts a notch that deep into the last link, a slash cuts it on the slant, and a
-# hem runs down the leading edge.
-static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array, fork := 0.0, slash := 0.0, hem := []) -> void:
-	var rims := []
-	for i: int in widths.size():
-		var bone := trail.first + mini(i, widths.size() - 2)
-		var y := trail.link if i == widths.size() - 1 else 0.0
-		var wide: float = widths[i]
-		var crease := depth * wide * (1.0 if i % 2 else 0.45)
-		var end := trail.link if i == widths.size() - 1 else 0.0
-		var rim := [Vector3(wide, y - slash * end, -crease), Vector3(wide * 0.1, y - (fork + slash * 0.5) * end, crease), Vector3(-wide, y, -crease)]
-		if hem:
-			rim.insert(1, rim[0].lerp(rim[1], 0.24))
-		rims.append([bone] + rim)
-	for i: int in rims.size() - 1:
-		var a: Array = rims[i]
-		var b: Array = rims[i + 1]
-		for j: int in a.size() - 2:
-			var trimmed := j == 0 and not hem.is_empty()
-			var p: Vector3 = a[1 + j]
-			var q: Vector3 = a[2 + j]
-			var r: Vector3 = b[1 + j]
-			var s: Vector3 = b[2 + j]
-			kit.paint(hem if trimmed else front)
-			kit.tri(p, q, r, a[0], a[0], b[0])
-			kit.tri(q, s, r, a[0], b[0], b[0])
-			kit.paint(hem if trimmed else back)
-			kit.tri(p, r, q, a[0], b[0], a[0])
-			kit.tri(q, r, s, a[0], b[0], b[0])
-
-
-# A standing sheet between two edges, one swatch outside and one inside: collars, visors.
-static func _sheet(kit: Facet, low: Array, high: Array, outside: Array, inside: Array) -> void:
-	for i: int in low.size() - 1:
-		kit.paint(outside)
-		kit.quad(low[i], high[i], high[i + 1], low[i + 1])
-		kit.paint(inside)
-		kit.quad(low[i], low[i + 1], high[i + 1], high[i])
-
-
-# A closed hand, thumb side forward.
-static func _fist(kit: Facet, bone: int, size: float) -> void:
-	kit.on(bone, Vector3.ZERO, Vector3.ZERO, Vector3.ONE * size)
-	kit.hull([
-		Vector3(0.022, -0.012, 0.024), Vector3(0.022, -0.012, -0.024), Vector3(-0.022, -0.012, 0.024), Vector3(-0.022, -0.012, -0.024),
-		Vector3(0.036, 0.034, 0.030), Vector3(0.036, 0.034, -0.030), Vector3(-0.036, 0.024, 0.030), Vector3(-0.036, 0.024, -0.030),
-		Vector3(0.026, 0.070, 0.026), Vector3(0.026, 0.070, -0.026), Vector3(-0.024, 0.064, 0.026), Vector3(-0.024, 0.064, -0.026),
-	])
-	kit.hull([Vector3(0.026, 0.004, 0.012), Vector3(0.026, 0.004, -0.014), Vector3(0.046, 0.016, 0.014), Vector3(0.046, 0.016, -0.012), Vector3(0.050, 0.052, 0.006), Vector3(0.036, 0.056, -0.010)])
-
-
 # An empty kit that knows this body: how it stands at ease and what it comes apart into.
 func mould(serial: int) -> Facet:
 	var made := Facet.new(serial)
@@ -1209,8 +832,7 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
-# What a fighter has only now and then: the fist they all punch with, the open hands they all dash and
-# catch with and the boots they all dive in, so nobody's are bigger.
+# What a fighter has only now and then: the fist they all punch with and the boots they all dive in, so nobody's are bigger.
 func extras() -> ArrayMesh:
 	var kit := mould(3)
 	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
@@ -1235,184 +857,14 @@ func extras() -> ArrayMesh:
 		var taller: float = [-0.024, 0.008, 0.0, -0.040][i]
 		kit.on(MITT, Vector3(-0.159 + 0.106 * i, taller, 0), Vector3(0, PI * 0.5, 0))
 		kit.plate(curl, 0.062, 0.86)
-	_paw(kit, PALM, gap)
-	if holder == HAND:
-		_paw(kit, OTHER_PALM, gap)
 	for side: int in 2:
 		_boot(kit, BOOT + side, gap)
 	return kit.build()
 
 
-# What the undead show of their insides, and the hand that comes up out of a grave. Ask a new body for it.
-func bared() -> ArrayMesh:
-	var kit := mould(4)
-	_grave_hand(kit, by_night[0])
-	# Bone stays white and hollows dark however small they are, or both sink into the colour of the body.
-	kit.loud = [IVORY, HOLLOW, HOT]
-	kit.paint(IVORY, 0.7)
-	for i: int in 2:
-		kit.skin(rows(kit, BARE + i, [Vector4(0.0, 0.066, 0.066, 0.060), Vector4(0.05, 0.036, 0.036, 0.036),
-			Vector4(fore - 0.055, 0.036, 0.036, 0.036), Vector4(fore - 0.005, 0.066, 0.066, 0.060)]))
-		_claw(kit, CLAW + i)
-	grim(kit)
-	return kit.build()
-
-
-# That hand: it points, and it has a crown of shards round its wrist in "ink".
-func _grave_hand(kit: Facet, ink: Color) -> void:
-	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
-	kit.grain = 0.0
-	# Its +Z flips with its direction, so both sides are the same. +X is the thumb's side.
-	kit.paint(gap, 1.0)
-	kit.on(GUN, Vector3(-0.09, 0.17, 0))
-	kit.box(Vector3(0.24, 0.22, 0.15))
-	kit.paint(mitt)
-	kit.on(GUN, Vector3(-0.01, 0.08, 0))
-	kit.box(Vector3(0.24, 0.20, 0.17), Vector2(1.25, 1.1))
-	kit.on(GUN, Vector3(0.095, 0.36, 0))
-	kit.box(Vector3(0.11, 0.42, 0.12), Vector2(0.8, 0.8))
-	for i: int in 3:
-		kit.on(GUN, Vector3(-0.005 - 0.085 * i, 0.235, 0))
-		kit.box(Vector3(0.072, 0.14, 0.20))
-	kit.on(GUN, Vector3(0.175, 0.12, 0), Vector3(0, 0, -0.75))
-	kit.box(Vector3(0.075, 0.20, 0.10))
-	kit.skin(rows(kit, GUN + 1, [Vector4(0.0, 0.085, 0.085, 0.085), Vector4(0.20, 0.080, 0.080, 0.080), Vector4(0.34, 0.095, 0.095, 0.095)]))
-	cuff(kit)
-	# The camera sees the floor edge on, so a flat crack wouldn't show.
-	kit.paint([ink, ink, ink], 1.0)
-	for i: int in 5:
-		var x := -0.22 + 0.11 * i
-		var tall: float = [0.10, 0.14, 0.08, 0.13, 0.09][i]
-		kit.on(PACK, Vector3(x, 0, 0.02 * (i % 2)), Vector3(0, 0, -2.2 * x))
-		kit.spike(kit.ring(0.0, 0.045, 0.045, 0.05, 4), Vector3(0, tall, 0))
-
-
-# A chest you can count the ribs of. "list" are its own cross-sections there, as rows() takes them.
-func _cage(kit: Facet, list: Array, sides := 6, turn := PI / 6, wide := 1.04) -> void:
-	var low: float = list[0].x + 0.008
-	var high: float = list[-1].x - 0.008
-	kit.paint(HOLLOW, 1.0)
-	var band := [_between(list, low, wide)]
-	for row: Vector4 in list.slice(1, -1):
-		band.append(Vector4(row.x, row.y * wide, row.z * wide, row.w * wide))
-	band.append(_between(list, high, wide))
-	kit.skin(rows(kit, CHEST, band, sides, turn))
-	kit.paint(IVORY, 0.8)
-	# Two bold ones. A third would leave no dark between them from as far away as anybody plays.
-	for i: int in 2:
-		var y := lerpf(low, high, (i + 0.5) / 2.0)
-		kit.skin(rows(kit, CHEST, [_between(list, y - 0.018, wide + 0.06), _between(list, y + 0.018, wide + 0.06)], sides, turn))
-
-
-static func _between(list: Array, y: float, wide: float) -> Vector4:
-	for i: int in range(1, list.size()):
-		var a: Vector4 = list[i - 1]
-		var b: Vector4 = list[i]
-		if y <= b.x or i == list.size() - 1:
-			var row := a.lerp(b, clampf((y - a.x) / (b.x - a.x), 0.0, 1.0))
-			return Vector4(y, row.y * wide, row.z * wide, row.w * wide)
-	return list[0]
-
-
-# A hand down to the bone, with its origin at the wrist: a narrow palm, three long fingers spread wide, each
-# hooked at the knuckle, and a thumb. All thin, because from far away only the gaps make it a hand.
-func _claw(kit: Facet, bone: int) -> void:
-	kit.on(bone, Vector3(0, 0.03, 0))
-	kit.box(Vector3(0.07, 0.08, 0.05), Vector2(1.35, 1.0))
-	for i: int in 4:
-		var angle: float = [0.76, 0.12, -0.52, -1.40][i]
-		var long: float = [0.28, 0.33, 0.29, 0.21][i]
-		var side: float = [-0.036, 0.0, 0.036, 0.040][i]
-		kit.on(bone, Vector3(side, 0.065 if i < 3 else 0.025, 0), Vector3(0, 0, angle))
-		var knuckle := kit.ring(long * 0.5, 0.019, 0.019, 0.022, 4, 0.0, Vector2(-0.012, 0))
-		kit.skin([kit.ring(0.0, 0.014, 0.014, 0.017, 4), knuckle])
-		kit.spike(knuckle, Vector3(0.02, long, 0))
-
-
-# A bare skull with a jaw that drops. "face" and "chin" are the points of the near half of each, and they start with the
-# corner of the upper lip and of the lower one. "eye" is the middle of the near socket and "hole" its size, for those who
-# have no other eyes. A light burns in each.
-func _skull(kit: Facet, size: Vector3, face: Array, chin: Array, eye := Vector3.ZERO, hole := Vector3.ZERO) -> void:
-	var lip: Vector3 = face[0]
-	var low: Vector3 = chin[0]
-	var front := minf(lip.x, low.x) - 0.008
-	var wide := minf(lip.z, low.z) - 0.002
-	# The dark comes down with the jaw. While that's shut, it's inside the skull.
-	var top := lip.y + yawn / size.y + 0.012
-	var gullet := [Vector3(front, low.y - 0.006, wide), Vector3(front - 0.02, top, wide), Vector3(0, low.y - 0.006, wide), Vector3(0, top, wide)]
-	for part: Array in [[HEAD, face, IVORY, 0.7], [JAW, chin, IVORY, 0.7], [JAW, gullet, HOLLOW, 1.0]]:
-		kit.paint(part[2], part[3])
-		kit.on(part[0], Vector3.ZERO, Vector3.ZERO, size)
-		var spots := []
-		for spot: Vector3 in part[1]:
-			spots.append_array([spot, spot * Vector3(1, 1, -1)])
-		kit.hull(spots)
-	kit.paint(IVORY, 0.9)
-	for i: int in 5:
-		var upper := i % 2 == 0
-		var at := Vector3(lip.x, lip.y + 0.004, lip.z * 0.31 * (i - 2)) if upper else Vector3(low.x, low.y - 0.004, lip.z * 0.31 * (i - 2))
-		kit.on(HEAD if upper else JAW, at * size, Vector3(0, 0, PI if upper else 0.0), size)
-		kit.spike(kit.ring(0.0, 0.006, 0.006, lip.z * 0.27, 4), Vector3(0, 0.040 if upper else 0.034, 0))
-	if not hole:
-		return
-	for side: float in [1.0, -1.0]:
-		var at := eye * Vector3(1, 1, side)
-		kit.paint(HOLLOW, 1.0)
-		kit.on(HEAD, at * size, Vector3.ZERO, size)
-		kit.box(hole)
-		kit.paint(HOT, 1.0)
-		for shift: Vector3 in [Vector3(hole.x * 0.46, -0.004, 0), Vector3(hole.x * 0.12, -0.004, hole.z * 0.46 * side)]:
-			kit.on(HEAD, (at + shift) * size, Vector3.ZERO, size)
-			kit.box(Vector3(0.012 if shift.z == 0.0 else 0.016, 0.015, 0.015 if shift.z == 0.0 else 0.012))
-
-
-# The open hand, with its origin at the wrist: a dark cuff, a flat palm, three fat fingers spread wide
-# and a thumb.
-func _paw(kit: Facet, bone: int, gap: Array) -> void:
-	kit.paint(gap, 1.0)
-	kit.on(bone, Vector3(0, -0.005, 0))
-	kit.box(Vector3(0.115, 0.05, 0.10))
-	kit.paint(mitt)
-	kit.on(bone, Vector3(0, 0.085, 0))
-	kit.box(Vector3(0.15, 0.14, 0.09), Vector2(1.25, 1.0))
-	for i: int in 3:
-		var angle := 0.5 * (1 - i)
-		kit.on(bone, Vector3(-0.062 + 0.062 * i - 0.08 * sin(angle), 0.15 + 0.08 * cos(angle), 0), Vector3(0, 0, angle))
-		kit.box(Vector3(0.066, 0.17, 0.07), Vector2(1.15, 1.0))
-	kit.on(bone, Vector3(0.13, 0.09, 0.01), Vector3(0, 0, -1.05))
-	kit.box(Vector3(0.062, 0.14, 0.07))
-
-
-# One of the boots, with its origin under the ankle: studs, a thick sole, a fat toe and a short shaft.
-func _boot(kit: Facet, bone: int, gap: Array) -> void:
-	var size := Vector3.ONE * 1.2
-	kit.paint(gap, 1.0)
-	for x: float in [-0.10, 0.02, 0.13, 0.24]:
-		kit.on(bone, Vector3(x, 0.0225, 0) * size, Vector3.ZERO, size)
-		kit.box(Vector3(0.07, 0.045, 0.15))
-	kit.on(bone, Vector3.ZERO, Vector3.ZERO, size)
-	# The dark between the sole and the rest.
-	kit.skin([_slice(kit, 0.11, 0.305, 0.155, 0.110, 0.045, 0.09), _slice(kit, 0.13, 0.305, 0.155, 0.110, 0.045, 0.09)])
-	kit.paint(mitt)
-	kit.skin([_slice(kit, 0.045, 0.30, 0.15, 0.105, 0.045, 0.09), _slice(kit, 0.115, 0.30, 0.15, 0.105, 0.045, 0.09)])
-	kit.skin([
-		_slice(kit, 0.125, 0.285, 0.135, 0.100, 0.040, 0.09),
-		_slice(kit, 0.185, 0.290, 0.135, 0.102, 0.042, 0.09),
-		_slice(kit, 0.235, 0.235, 0.130, 0.088, 0.036, 0.07),
-		_slice(kit, 0.275, 0.110, 0.125, 0.075, 0.045, 0.04),
-		_slice(kit, 0.330, 0.065, 0.120, 0.074, 0.045, 0.03),
-		_slice(kit, 0.400, 0.070, 0.125, 0.080, 0.048, 0.03),
-	])
-	kit.skin([_slice(kit, 0.385, 0.090, 0.145, 0.100, 0.055, 0.035), _slice(kit, 0.455, 0.090, 0.145, 0.100, 0.055, 0.035)])
-
-
-# A cut through a boot at one height: how far it goes forward, back and to the sides, how wide the toe
-# is there and how far back its corners are cut.
-func _slice(kit: Facet, y: float, front: float, back: float, side: float, nose: float, cut: float) -> Facet.Ring:
-	return kit.outline(y, PackedVector2Array([
-		Vector2(front, -nose), Vector2(front, nose), Vector2(front - cut, side), Vector2(0.05 - back, side),
-		Vector2(-back, side * 0.6), Vector2(-back, side * -0.6), Vector2(0.05 - back, -side), Vector2(front - cut, -side),
-	]))
+# One of the boots, with its origin under the ankle.
+func _boot(_kit: Facet, _bone: int, _gap: Array) -> void:
+	pass
 
 
 func idle() -> void:
@@ -1471,7 +923,7 @@ func hang() -> void:
 	pass
 
 
-# Thrown through the air by a blast that hasn't hurt them: helpless, except for the arm with the gun.
+# Thrown through the air by a blast that hasn't hurt them: helpless.
 func flung() -> void:
 	pass
 
@@ -1543,42 +995,9 @@ func sulk() -> void:
 	pass
 
 
-# Both hands on a shot that has just been caught, until it goes back where it came from.
-func hold() -> void:
-	pass
-
-
-# Runs after idle() for a head on its own: how far a leap is wound up, whether it's in one, and
-# whether it's rolling or still coming off.
-func alone(_coiled: float, _leaping: bool, _dizzy: bool) -> void:
-	pass
-
-
-# How much of the head counts as a ball once it's loose, on the head bone. Horns and crests stick out.
-func skull(boxes: Array) -> AABB:
-	return boxes[HEAD].merge(boxes[FACE])
-
-
 # Which piece each bone goes with.
 func pieces() -> PackedInt32Array:
-	var owners := PackedInt32Array(PIECES)
-	owners.resize(BONES)
-	var next := LOOSE
-	var free := TRAIL
-	for trail: Trail in trails:
-		for i: int in trail.spots.size() - 1:
-			owners[trail.first + i] = next if trail.loose else owners[trail.root]
-		next += 1 if trail.loose else 0
-		free = maxi(free, trail.first + trail.spots.size() - 1)
-	for bone: int in range(free, MITT):
-		owners[bone] = next
-		next += 1
-	owners[MITT] = owners[puncher]
-	owners[PALM] = owners[OFF_HAND]
-	for bone: int in range(PALM + 1, BONES):
-		owners[bone] = PELVIS if bone < GUN else HELD if bone < PACK else WORN
-	owners[OTHER_PALM] = owners[HAND]
-	return owners
+	return PackedInt32Array(PIECES)
 
 
 # Which piece each one hangs from. It always has a lower number.
@@ -1590,13 +1009,7 @@ func parents() -> PackedInt32Array:
 			over.append(owners[trail.root])
 	over.resize(32)
 	over[HELD] = GUN_FORE
-	over[WORN] = RIBS
 	return over
-
-
-# Whether it has anything from suits.gd. An arm that is a cannon has no use for the plain gun.
-func kitted() -> bool:
-	return suit > 0 or holder == HAND
 
 
 # Raw ends for both sides of every joint. They stay hidden until the body comes apart. Each is
@@ -1629,18 +1042,8 @@ func fuss(_dt: float) -> void:
 	pass
 
 
-# What shows that it's undead, on its chest and its head. Goes into the mesh of bared().
-func grim(_kit: Facet) -> void:
-	pass
-
-
-# And something of its own around the wrist of the hand that points out of its grave, bone GUN + 1.
-func cuff(_kit: Facet) -> void:
-	pass
-
-
-# What a sword is for. The bros know how, everybody else makes do. "t" is how far through a slash, from 0 to 1, and for
-# the others how long it has been going on. "by" lets go of it, and "up" is how far they've got up again.
+# What a sword is for. "t" is how far through a slash, from 0 to 1, and for the others how long it has been going on. "by" lets go
+# of it, and "up" is how far they've got up again.
 func slash(t: float, _by := 1.0) -> void:
 	hurl(t)
 
@@ -1710,11 +1113,6 @@ func bear(_footing: Footing) -> void:
 # How he holds it while he waits: along the line where the next slash would go. "free" is how much of him has time for that, and
 # "lying" how much of it he leaves to the sword alone.
 func point_out(_free: float, _footing: Footing, _lying: float) -> void:
-	pass
-
-
-# Runs after fuss() on somebody undead: hats slip and eyes glaze over.
-func rot() -> void:
 	pass
 
 

@@ -1,9 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
-// facet.gdshader for the bros. The mesh and the settings are the same, so whatever can be done to a fighter can be done
-// to them. But a bro keeps its natural colours at every size: the player's colour is only in the light a sword throws on
-// whoever holds it.
+// A bro: the mesh is from facet.gd. He keeps his natural colours at every size. The player's colour is only in the light a sword
+// throws on whoever holds it.
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
 uniform vec4 bones[192];
@@ -40,9 +39,8 @@ uniform float dead = 0.0;
 // how hot.
 uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can hit
-// them. While the open hands hold on to something ("grabs") they come forward too.
+// them.
 uniform float fore = 0.0;
-uniform float grabs = 0.0;
 // The dark line round the body and between its parts: its colour, how wide it is on a 720-high screen and, for close-ups,
 // what share of a unit. It stands this far behind each part.
 uniform vec3 edge_ink = vec3(0.035, 0.02, 0.10);
@@ -50,7 +48,7 @@ uniform float edge = 1.25;
 uniform float share = 0.0075;
 uniform float part = 0.07;
 // The player's colour.
-uniform vec3 halo_ink = vec3(1.0);
+uniform vec3 ink = vec3(1.0);
 // The sword's light: where the beam starts and ends, how far its light reaches and how bright it is. At play size that light
 // is how to tell whose bro this is, so all of him has some of it: "aglow" is how much of the player's colour is on whatever
 // is far from the beam or faces away from it, and on what's right in front of it. Up close he keeps his own colours, and
@@ -109,11 +107,10 @@ void vertex() {
 	shade = CUSTOM1.rgb;
 	chance = CUSTOM1.a;
 	depth = VERTEX.z;
-	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away. Add 4 for the dark line. The 8
-	// and 32 of facet.gdshader mean nothing here. The joint is above those.
+	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away. Add 4 for the dark line and 8 for
+	// what's only there up close. The joint is above those.
 	int joint = int(UV.y + 0.5) / 64;
 	float kind = UV.y - 64.0 * float(joint);
-	kind -= 32.0 * step(31.5, kind);
 	float speck = step(7.5, kind);
 	kind -= 8.0 * speck;
 	edging = step(3.5, kind);
@@ -128,9 +125,6 @@ void vertex() {
 		hot *= step(abs(UV.x - heat.x), 0.5);
 	}
 	float nearer = abs(heat.x + 2.0) > 0.5 ? fore * step(0.9, hot) : 0.0;
-	if (grabs > 0.5 && (row == 123 || row == 147)) {
-		nearer = fore;
-	}
 	// Whatever shines by itself keeps its own colour.
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
@@ -202,17 +196,17 @@ void fragment() {
 	fall = (step(0.12, fall) + step(0.34, fall) + step(0.60, fall)) / 3.0;
 	vec2 shine = beam_on * mix(aglow, modest, big);
 	float tint = mix(shine.x, shine.y, fall) * (1.0 - smoothstep(0.6, 1.0, COLOR.a));
-	tone = mix(tone, halo_ink * (0.66 + 0.60 * dot(tone, vec3(0.30, 0.59, 0.11))), tint);
+	tone = mix(tone, ink * (0.66 + 0.60 * dot(tone, vec3(0.30, 0.59, 0.11))), tint);
 	tone = mix(tone, dot(tone, vec3(0.30, 0.59, 0.11)) * vec3(0.84, 0.96, 0.98) + vec3(0.02, 0.05, 0.06), dead);
 	tone = mix(tone, gore_ink * (0.62 + 0.45 * lit.y), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
 	// White, then a stretch in the player's colour, and then it's the boot he always wears.
-	vec3 blaze = mix(mix(COLOR.rgb, halo_ink, 0.5), vec3(1.0, 1.0, 0.92), mix(0.80, 1.0, lit.y));
+	vec3 blaze = mix(mix(COLOR.rgb, ink, 0.5), vec3(1.0, 1.0, 0.92), mix(0.80, 1.0, lit.y));
 	if (lofty > 0.0) {
 		// A sole takes on his colour while he winds up, and burns white as soon as it can hit somebody.
 		float above = step(0.115, lofty);
 		float full = smoothstep(0.5, 0.9, hot);
-		tone = mix(tone, mix(halo_ink, blaze, (1.0 - above) * full), mix(min(1.0, hot * 1.9), 0.7 * full, above) * step(lofty, 0.21));
+		tone = mix(tone, mix(ink, blaze, (1.0 - above) * full), mix(min(1.0, hot * 1.9), 0.7 * full, above) * step(lofty, 0.21));
 	} else {
 		tone = mix(tone, blaze, hot);
 	}

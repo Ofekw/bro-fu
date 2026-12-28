@@ -4,7 +4,6 @@ extends Node3D
 
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Hilts = preload("res://game/view/crew/hilts.gd")
-const Physique = preload("res://game/view/crew/physique.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Act = FighterModel.Act
 
@@ -18,9 +17,10 @@ const LANDING := 0.15
 const FRESH := 0.6
 # The most wind that loose clothes get while nothing moves. More would pull them out of shape.
 const WIND := 10.0
-# How high the middle of a fighter is at a scale of 1, how far in front of it their hands are, and how much nearer than that they
-# are drawn, in world units.
+# How high the middle of a fighter is at a scale of 1, how far ahead of it a sword leaves their hands, how far in front of it those
+# are, and how much nearer than that they are drawn, in world units.
 const WAIST := 0.37
+const HANDS := 22.0 / 32.0 / 1.35
 const BEFORE := 0.5
 const FORE := 2.0
 # How fast each pose thinks it is going, in the fighter's own units a second with y down.
@@ -98,7 +98,7 @@ func hire(id: int) -> Actor:
 	var old := actor.model
 	if old and old.bro == FighterModel.bro_of(id % 4):
 		return actor
-	actor.model = FighterModel.build(id % 4, 0)
+	actor.model = FighterModel.build(id % 4)
 	actor.model.paint(&"fore", FORE)
 	actor.model.visible = false
 	add_child(actor.model)
@@ -177,13 +177,13 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 
 # Where a sword leaves the hands of a fighter this tall who stands here and faces this way, y down.
 static func hands(spot: Vector3, pixels: float, way: Vector2) -> Vector3:
-	var middle := Vector3(way.x, -way.y, 0) * Physique.CAUGHT + Vector3(0, WAIST, 0)
+	var middle := Vector3(way.x, -way.y, 0) * HANDS + Vector3(0, WAIST, 0)
 	return spot + middle * pixels / PIXELS + Vector3(0, 0, BEFORE)
 
 
 # Somebody's sword without anybody holding it. It points along its own x.
 static func loose(id: int) -> Node3D:
-	var sword := Hilts.build(Roster.LIST[maxi(0, FighterModel.bro_of(id))].hilt)
+	var sword := Hilts.build(Roster.LIST[FighterModel.bro_of(id)].hilt)
 	var light := Hilts.beam(Roster.INKS[id])
 	light.transform = Hilts.mouth()
 	sword.add_child(light)

@@ -14,7 +14,7 @@ const Look = preload("res://game/view/look.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Stage = preload("res://game/view/stage.gd")
-const Physique = Cast.Physique
+const Physique = preload("res://game/view/crew/physique.gd")
 const Act = Cast.Act
 
 # In pixels: the middles of the four places, which are all as wide. Two teams stand further apart from each other than
@@ -378,7 +378,7 @@ func _blank(i: int) -> void:
 
 # The shape of whoever stands on an open place for now.
 func _shape(id: int) -> FighterModel:
-	var shape: FighterModel = FighterModel.build(id, 0)
+	var shape: FighterModel = FighterModel.build(id)
 	shape.visible = false
 	add_child(shape)
 	return shape
@@ -387,7 +387,7 @@ func _shape(id: int) -> FighterModel:
 # One more second of a bro standing around, to see how high his head gets.
 func _watch(bro: int, second: int) -> void:
 	if second == 0:
-		_sitter = FighterModel.build(0, 0, bro)
+		_sitter = FighterModel.build(0, bro)
 		_sitter.visible = false
 		add_child(_sitter)
 		heads[bro] = 0.0

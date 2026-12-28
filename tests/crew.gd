@@ -1,24 +1,17 @@
 extends SceneTree
 
-# All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
-# body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
-# stage draws it. And however a body goes, every piece of it has to come to rest on something, its
-# blood has to stay on the rock, and whatever spills out has to get out of the way again, even if the
-# map turns over meanwhile. A head that plays on has to look as big as the ball that can be hit, and a
-# punch has to look as long as it is. A dash goes hand first, whichever way it goes, and a caught shot is in
-# both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
-# far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
-# Whoever a blast throws turns over in the air, still with the gun on the target, and is upright again once they're down.
-# And a sword leaves two halves of a hero, with a gap between them that's there before the picture moves again. His blood isn't.
+# All bros share one hitbox, so all their bodies have to sit on it equally well, whatever they're doing. Everything is measured at the size the stage draws it. And however a body goes, every piece of it has to
+# come to rest on something, its blood has to stay on the rock, and whatever flies off it has to get out of the way again, even if
+# the map turns over meanwhile. A punch has to look as long as it is, and so does a slash.
+# Whoever a blast throws turns over in the air, and is upright again once he's down.
+# And a sword leaves two halves of a bro, with a gap between them that's there before the picture moves again. His blood isn't.
 # Neither half has noticed yet, so each goes on for a while, where it's on something or up in the air, and then it lies there too.
 
 const Arena = preload("res://game/arena.gd")
 const Bro = preload("res://game/view/crew/bro.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Head = preload("res://game/head.gd")
 const Perks = preload("res://game/perks.gd")
-const Powers = preload("res://game/powers.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -30,7 +23,6 @@ const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Scraps = preload("res://game/view/crew/scraps.gd")
-const Suits = preload("res://game/view/crew/suits.gd")
 const Surfaces = preload("res://game/view/crew/surfaces.gd")
 const Wreck = preload("res://game/view/crew/wreck.gd")
 const Stage = preload("res://tests/stage.gd")
@@ -39,11 +31,9 @@ const Perk = Perks.Perk
 
 const STEP := 1.0 / 60.0
 const MIDDLE := Vector2(0, 0.5)
-# A plain shot has a radius of 9 px and lands when it touches the target circle.
-const REACH := 22.0 / Model.UNIT
-# How far the four may differ in how high or how far off centre they carry their body, on average.
+# How far the bros may differ in how high or how far off centre they carry their body, on average.
 const SPREAD := 0.10
-# Speeds and lengths an act really has in a match, y down. Nobody can be shot in WIN or KO, or on the podium.
+# Speeds and lengths an act really has in a match, y down.
 const ACTS := {
 	Act.IDLE: [Vector2.ZERO, 60], Act.RUN: [Vector2(10.1, 0), 60], Act.LEAP: [Vector2(8, -16), 24],
 	Act.FALL: [Vector2(6, 14), 40], Act.FLIP: [Vector2(8, -14), 22], Act.CLING: [Vector2(0, 1.7), 60],
@@ -51,58 +41,30 @@ const ACTS := {
 	Act.DROP: [Vector2(0, 14), 15], Act.LAUNCH: [Vector2(5, -34), 24], Act.LAND: [Vector2.ZERO, 14],
 	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
-	Act.KNEEL: [Vector2.ZERO, 15], Act.CATCH: [Vector2.ZERO, 12], Act.FLUNG: [Vector2(18, -18), 45],
+	Act.KNEEL: [Vector2.ZERO, 15], Act.FLUNG: [Vector2(18, -18), 45],
 }
-# How far from the middle of the hitbox a dash holds its open hand, in pixels.
-const GRASP := 26.0
 # How far in px the light in a bro's hand may be off the middle of the belly it has hit.
 const MISS := 9.0
-# What anybody can do with a fist drawn back.
+# What anybody can do with a fist or a sword drawn back.
 const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
-const NAMES := ["P1", "P2", "P3", "P4"]
 
 
 func _initialize() -> void:
-	Model.cast.assign([-1, -1, -1, -1]) # The fighters with guns, for as long as their bodies are around.
 	var problems := PackedStringArray()
 	var sits := []
-	var arms := PackedFloat32Array()
-	for who: int in NAMES.size():
-		sits.append(_sit(who, problems))
-		_punch(who, problems)
-		_dash(who, problems)
-		_catch(who, problems)
-		_haunt(who, problems)
-		_dive(who, problems)
-		_reel(who, problems)
-		arms.append(_hail(who, problems))
-		_carry(who, problems)
-		_cock(who, problems)
-		_climb(who, problems)
-		_end(who, problems)
-		for style: Wreck.Style in Wreck.Style.values():
-			_rest(who, style, 108 + style, false, problems)
-			_rest(who, style, 108 + style, true, problems)
-		_rise(who, problems)
-		_turn(who, problems)
-		_tip(who, problems)
-		_flood(who, problems)
-		_litter(who, -1, problems)
-		_loose(who, problems)
-	var low: Vector2 = sits[0]
-	var high: Vector2 = sits[0]
-	for sit: Vector2 in sits:
-		low = low.min(sit)
-		high = high.max(sit)
-	if high.x - low.x > SPREAD or high.y - low.y > SPREAD:
-		problems.append("One body is easier to hit than another: they sit at %s from the middle" % [sits])
-	var sorted := Array(arms)
-	sorted.sort()
-	print("With an arm up they reach %.2v above the floor" % [Vector2(sorted[0], sorted[-1])])
-	if sorted[-1] - sorted[0] > SPREAD:
-		problems.append("One arm goes up farther than another: they reach %s above the floor" % [arms])
-	_throw(problems)
 	for which: int in Roster.LIST.size():
+		sits.append(_sit(which, problems))
+		_punch(which, problems)
+		_dive(which, problems)
+		_reel(which, problems)
+		_end(which, problems)
+		for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.PUNCH]:
+			for map: int in [108, 109]:
+				_rest(which, style, map + 2 * style, problems)
+		_turn(which, problems)
+		_tip(which, problems)
+		_flood(which, problems)
+		_litter(which, problems)
 		_fence(which, problems)
 		_strike(which, problems)
 		_cross(which, problems)
@@ -123,10 +85,14 @@ func _initialize() -> void:
 		_go_on(which, problems)
 		_trodden(which, problems)
 		_hold_back(which, problems)
-		_unhead(which, problems)
-		_litter(which, which, problems)
-	for which: int in range(-1, Roster.LIST.size()):
 		_spill(which, problems)
+	var low: Vector2 = sits[0]
+	var high: Vector2 = sits[0]
+	for sit: Vector2 in sits:
+		low = low.min(sit)
+		high = high.max(sit)
+	if high.x - low.x > SPREAD or high.y - low.y > SPREAD:
+		problems.append("One body is farther from its hitbox than another: they sit at %s from its middle" % [sits])
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -134,14 +100,14 @@ func _initialize() -> void:
 
 # What they do on the podium goes round and round. No limb may sink into the rock, and nothing may jump where it
 # starts over.
-func _end(who: int, problems: PackedStringArray) -> void:
+func _end(which: int, problems: PackedStringArray) -> void:
 	var limbs := {
-		"head": Physique.HEAD, "hips": Physique.HIPS, "gun hand": Physique.HAND, "free hand": Physique.OFF_HAND,
+		"head": Physique.HEAD, "hips": Physique.HIPS, "sword hand": Physique.HAND, "free hand": Physique.OFF_HAND,
 		"near knee": Physique.THIGH + 1, "far knee": Physique.THIGH + 5, "near foot": Physique.THIGH + 3, "far foot": Physique.THIGH + 7,
 	}
 	for act: Act in [Act.BOAST, Act.SULK]:
-		var model: Node3D = Model.build(who, 0)
-		var title := "%s in %s" % [NAMES[who], Act.keys()[act]]
+		var model: Node3D = Model.build(which, which)
+		var title := "%s in %s" % [Roster.LIST[which].name, Act.keys()[act]]
 		var low := [INF, ""]
 		var far := [0.0, ""]
 		var was := {}
@@ -164,25 +130,18 @@ func _end(who: int, problems: PackedStringArray) -> void:
 		model.free()
 
 
-# Plays every act at every angle, both ways, and returns where the body sits on average: how far
+# Plays every act at every angle, both ways, with a sword and without one, and returns where the body sits on average: how far
 # off the middle of the hitbox to the side, and how far above it.
-func _sit(who: int, problems: PackedStringArray) -> Vector2:
-	var model: Node3D = Model.build(who, 0)
+func _sit(which: int, problems: PackedStringArray) -> Vector2:
+	var name: String = Roster.LIST[which].name
+	var model: Node3D = Model.build(which, which)
 	var total := Vector2.ZERO
 	var moments := 0
-	var line := ""
 	for step: int in ACTS.size() + WOUND.size() * 2:
 		var wound := step >= ACTS.size()
 		var act: Act = WOUND[(step - ACTS.size()) % WOUND.size()] if wound else ACTS.keys()[step]
-		var hailing := step >= ACTS.size() + WOUND.size()
-		# A dash takes the arm down.
-		if hailing and act == Act.DASH:
-			continue
-		var title: String = Act.keys()[act] + (" with an arm up" if hailing else " with a fist drawn back" if wound else "")
-		var worst := 0.0
-		var where := ""
-		model.windup = float(wound and not hailing)
-		model.arm = float(hailing)
+		model.windup = float(wound)
+		model.figure.armed = float(step < ACTS.size() + WOUND.size() and act != Act.LUNGE)
 		for angle: int in range(0, 360, 30):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
@@ -197,23 +156,14 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 					var hips := _flat(model.spot(Physique.HIPS)) - MIDDLE
 					var chest := _flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE
 					if not (hips.is_finite() and chest.is_finite()):
-						problems.append("%s breaks up in %s" % [NAMES[who], title])
+						problems.append("%s breaks up in %s" % [name, Act.keys()[act]])
 						model.free()
 						return Vector2.ZERO
-					var far := maxf(hips.length(), chest.length())
-					if far > worst:
-						worst = far
-						where = "hips %.2v, chest %.2v, aiming %d degrees, moving %s, tick %d" % [
-							hips, chest, angle, "right" if way > 0 else "left", tick]
 					total += Vector2(absf(hips.x + chest.x), hips.y + chest.y) * 0.5
 					moments += 1
-		line += "%s %.2f  " % [title.to_lower(), worst]
-		if worst > REACH:
-			problems.append("%s leaves the hitbox in %s: %s" % [NAMES[who], title, where])
 	model.free()
-	var sits := total / moments
-	print("%s sits %.2f to the side and %.2f above the middle. Farthest, of %.2f allowed: %s" % [NAMES[who], sits.x, sits.y, REACH, line])
-	return sits
+	print("%s sits %.2v from the middle" % [name, total / moments])
+	return total / moments
 
 
 # How fast an act goes: a dash the way it aims, everything else to one side.
@@ -223,8 +173,9 @@ func _pace(act: Act, aim: Vector2, way: float) -> Vector2:
 
 # Punches in every direction, on the floor and on the ceiling. The fist has to end up right where the
 # rules say it hits, whoever throws it.
-func _punch(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 0)
+func _punch(which: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(which, which)
+	model.figure.armed = 0.0
 	for down: float in [1.0, -1.0]:
 		model._down = down
 		for angle: int in range(0, 360, 30):
@@ -238,154 +189,14 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 			var goal := Vector2(way.x, -way.y) * Fighter.FIST_REACH / Model.UNIT
 			if not fist.distance_to(goal) < 0.05:
 				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
-					NAMES[who], angle, " upside down" if down < 0 else "", fist, goal])
-	model.free()
-
-
-# Dashes in all eight directions out of a run, a jump and a fall, on the floor and on the ceiling. The open hand
-# goes first, as far ahead on everybody, then the head, the hips and both feet. A shot held back for the dash
-# leaves a gun that's back on target.
-func _dash(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 0)
-	for down: float in [1.0, -1.0]:
-		model._down = down
-		for before: Act in [Act.RUN, Act.LEAP, Act.FALL]:
-			for angle: int in range(0, 360, 45):
-				var title := "%s, dashing at %d degrees out of %s%s," % [
-					NAMES[who], angle, Act.keys()[before], " upside down" if down < 0 else ""]
-				model.aim = Vector2.RIGHT
-				model.pace = ACTS[before][0]
-				for tick: int in 15:
-					model.perform(before, STEP, model.pace * STEP)
-				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = _pace(Act.DASH, model.aim, 1.0)
-				for tick: int in 4:
-					model.perform(Act.DASH, STEP, model.pace * STEP)
-				var way := Vector2(model.aim.x, -model.aim.y)
-				var palm := _flat(model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0))) - MIDDLE * down
-				if palm.distance_to(way * GRASP / Model.UNIT) > 0.06:
-					problems.append("%s has its open hand at %.2v" % [title, palm])
-				var line := [palm.dot(way)]
-				for bone: int in [Physique.HEAD, Physique.HIPS, Physique.FOOT, Physique.FAR_FOOT]:
-					line.append((_flat(model.spot(bone)) - MIDDLE * down).dot(way))
-				if line[0] < line[1] or line[1] < line[2] or line[2] < maxf(line[3], line[4]):
-					problems.append("%s doesn't go hand, head, hips, feet: %s" % [title, line])
-				model.fire()
-				model.perform(Act.FALL, STEP, model.pace * STEP)
-				var muzzle := _flat(model.muzzle()) - MIDDLE * down
-				if muzzle.dot(way) < 0.2:
-					problems.append("%s shoots from %.2v right after it" % [title, muzzle])
-	model.free()
-
-
-# Catches a shot from all eight directions, on its feet and in the air, on the floor and on the ceiling. Both hands
-# have to be on it, and the body has to stay where it can be hit.
-func _catch(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 0)
-	for down: float in [1.0, -1.0]:
-		model._down = down
-		for tick: int in 15:
-			model.perform(Act.IDLE, STEP)
-		for footed: bool in [true, false]:
-			model.figure.footed = footed
-			for angle: int in range(0, 360, 45):
-				var way := Vector2.from_angle(deg_to_rad(angle))
-				if footed and way.y * down > 0.1:
-					continue
-				model.aim = way
-				model.pace = _pace(Act.DASH, way, 1.0)
-				for tick: int in 6:
-					model.perform(Act.DASH, STEP, model.pace * STEP)
-				model.pace = Vector2.ZERO
-				# While it drives them back, and just before it's off again.
-				for left: float in [1.0, 0.001]:
-					model.figure.let_go = left
-					for tick: int in 8:
-						model.perform(Act.CATCH, STEP)
-					var title := "%s, %s a shot at %d degrees%s%s," % [
-						NAMES[who], "catching" if left == 1.0 else "sending back", angle, " on its feet" if footed else "",
-						" upside down" if down < 0 else ""]
-					var ball := Vector2(way.x, -way.y) * 22.0 / Model.UNIT
-					var other: Vector3 = model.spot(Physique.OTHER_PALM, Vector3(0, Physique.PALM_AT, 0))
-					if model.figure.holder != Physique.HAND:
-						other = model.muzzle()
-					for hand: Vector3 in [model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0)), other]:
-						var off := _flat(hand) - MIDDLE * down - ball
-						if off.length() > 15.0 / Model.UNIT:
-							problems.append("%s has a hand %.2v from it" % [title, off])
-					for bone: int in [Physique.HIPS, Physique.CHEST]:
-						var at := _flat(model.spot(bone)) - MIDDLE * down
-						if at.length() > REACH:
-							problems.append("%s has its body at %.2v" % [title, at])
-	model.free()
-
-
-# Somebody undead has to be as easy to hit as anybody else, and it pounces with its mouth open between two claws. The
-# hand out of a grave points where they'll leap and stays out of the floor, and after a bite the gun is back.
-func _haunt(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108, 4)
-	var body := Fighter.new(who, 0, arena.spawns[who], arena)
-	body.entry = 0.0
-	body.undead = true
-	var model: Node3D = Model.build(who, 0)
-	model.pose(body, STEP)
-	if model._parts[2].visible or not model._parts[3].visible or not model._parts[4].visible:
-		problems.append("%s doesn't look undead" % NAMES[who])
-	for down: float in [1.0, -1.0]:
-		model._down = down
-		for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DASH]:
-			var far := 0.0
-			for angle: int in range(0, 360, 45):
-				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = Vector2.ZERO
-				model.rear = 0.0
-				for tick: int in 15:
-					model.perform(Act.IDLE, STEP)
-				model.pace = _pace(act, model.aim, 1.0)
-				for rear: float in [0.0, 1.0]:
-					model.rear = rear
-					for tick: int in 20:
-						model.perform(act, STEP, model.pace * STEP)
-						far = maxf(far, (_flat(model.spot(Physique.HIPS)) - MIDDLE * down).length())
-						far = maxf(far, (_flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE * down).length())
-				if act == Act.DASH:
-					var way := Vector2(model.aim.x, -model.aim.y)
-					var mouth := _flat(model.spot(Physique.HEAD))
-					var sides := []
-					for i: int in 2:
-						sides.append(way.cross(_flat(model.spot(Physique.CLAW + i, Vector3(0, 0.2, 0))) - mouth))
-					if sides[0] * sides[1] > -0.01:
-						problems.append("%s pounces at %d degrees with both claws on one side of its head" % [NAMES[who], angle])
-					if model.spot(Physique.JAW).distance_to(model.spot(Physique.HEAD)) < 0.03:
-						problems.append("%s pounces at %d degrees with its mouth shut" % [NAMES[who], angle])
-			if far > REACH:
-				problems.append("%s leaves the hitbox undead in %s: %.2f" % [NAMES[who], Act.keys()[act], far])
-		for i: int in 2:
-			if model.limb(Physique.CLAW + i).basis.y.length() < 0.5:
-				problems.append("%s has no claw %d undead" % [NAMES[who], i])
-		var hand: AABB = model._parts[3].mesh.get_meta(&"boxes")[Physique.GUN]
-		for angle: int in range(15, 180, 30):
-			var way := Vector2.from_angle(deg_to_rad(-angle * down))
-			for tick: int in 30:
-				model.point(way, 0.5, down, STEP)
-			var line := _flat(model.spot(Physique.GUN, Vector3(0, 0.5, 0)) - model.spot(Physique.GUN))
-			if absf(line.angle_to(Vector2(way.x, -way.y))) > 0.15:
-				problems.append("%s points along %.2v from its grave, not at %d degrees" % [NAMES[who], line, angle])
-			for corner: int in 8:
-				if _flat(model.spot(Physique.GUN, hand.get_endpoint(corner))).y * down < 0.0:
-					problems.append("%s has its hand in the floor at %d degrees" % [NAMES[who], angle])
-	body.undead = false
-	for tick: int in 30:
-		model.pose(body, STEP)
-	if model._parts[3].visible or model._parts[4].visible:
-		problems.append("%s keeps its claws once it's back among the living" % NAMES[who])
+					Roster.LIST[which].name, angle, " upside down" if down < 0 else "", fist, goal])
 	model.free()
 
 
 # Dives on the floor and on the ceiling, facing either way. The boots have to cover what the rules say
 # a dive hits, as wide and as low on everybody.
-func _dive(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 0)
+func _dive(which: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(which, which)
 	var boxes: Array = model._parts[1].mesh.get_meta(&"boxes")
 	for down: float in [1.0, -1.0]:
 		model._down = down
@@ -403,173 +214,10 @@ func _dive(who: int, problems: PackedStringArray) -> void:
 					room = room.expand(_flat(model.spot(Physique.BOOT + side, boxes[Physique.BOOT + side].get_endpoint(corner))))
 			var ends := Vector2(-room.position.x, room.end.x) * Model.UNIT
 			var sole := (-room.position.y if down > 0 else room.end.y) * Model.UNIT
-			if absf(ends.x - Fighter.BOOTS.x) > 2.0 or absf(ends.y - Fighter.BOOTS.x) > 2.0 or absf(sole - 4.0) > 1.0:
+			if absf(ends.x - Fighter.BOOTS.x) > 2.0 or absf(ends.y - Fighter.BOOTS.x) > 2.0 or sole < -0.5 or sole > 4.0:
 				problems.append("%s dives facing %s%s and the boots go %.1v px to the sides and %.1f px below the feet" % [
-					NAMES[who], "right" if way > 0 else "left", " upside down" if down < 0 else "", ends, sole])
+					Roster.LIST[which].name, "right" if way > 0 else "left", " upside down" if down < 0 else "", ends, sole])
 	model.free()
-
-
-# Puts an arm up for a Bro-Fu, on the floor and on the ceiling: away from the floor while it waits,
-# and at the other one when it hums. Returns how far off the floor the knuckles get.
-func _hail(who: int, problems: PackedStringArray) -> float:
-	var model: Node3D = Model.build(who, 0)
-	var tall := 0.0
-	model.arm = 1.0
-	for down: float in [1.0, -1.0]:
-		model._down = down
-		for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.CLING, Act.FLIP]:
-			model.pace = ACTS[act][0]
-			for angle: int in range(0, 360, 45):
-				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				for hum: float in [0.0, 1.0]:
-					model.hum = hum
-					for tick: int in 20:
-						model.perform(act, STEP)
-					var limb: int = Physique.ARM if model.figure.puncher == Physique.HAND else Physique.OFF_ARM
-					var fist := _flat(model.spot(Physique.MITT, Vector3(0, Physique.KNUCKLES, 0)))
-					var line := (fist - _flat(model.spot(limb))).normalized()
-					var goal := Vector2(model.aim.x, -model.aim.y) if hum else Vector2(0, down)
-					if line.dot(goal) < 0.93:
-						problems.append("%s holds an arm out along %.2v, not %.2v, in %s at %d degrees" % [
-							NAMES[who], line, goal, Act.keys()[act], angle])
-					if act == Act.IDLE and down > 0 and not hum:
-						tall = maxf(tall, fist.y)
-	model.free()
-	return tall
-
-
-# Whatever a body does, the device on its back stays upright with its face to the camera, off the head and
-# between the floor and the badge, unless it's folding up for a punch.
-func _carry(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 1)
-	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
-	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
-	var nearest := INF
-	var lowest := INF
-	var highest := 0.0
-	for act: Act in ACTS:
-		for angle: int in range(0, 360, 60):
-			for way: float in [1.0, -1.0]:
-				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = _pace(act, model.aim, way)
-				model.wall = way
-				for tick: int in 12:
-					model.perform(Act.IDLE, STEP)
-				for tick: int in ACTS[act][1]:
-					model.perform(act, STEP, model.pace * STEP)
-					var pack: Transform3D = model.limb(Physique.PACK)
-					if pack.basis.x.length() < 0.9 * Suits.HEFT:
-						continue
-					var at := _flat(pack.origin)
-					if pack.basis.z.normalized().z < 0.7 or pack.basis.y.normalized().y < 0.7:
-						problems.append("%s's device turns or tips away in %s at %d degrees, tick %d" % [
-							NAMES[who], Act.keys()[act], angle, tick])
-						model.free()
-						return
-					nearest = minf(nearest, at.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball)
-					lowest = minf(lowest, at.y)
-					highest = maxf(highest, at.y)
-	model.free()
-	print("%s's device stays %.2f from the head and %.2f to %.2f above the feet" % [NAMES[who], nearest, lowest, highest])
-	if nearest < 0.23 or lowest < 0.35 or highest > 1.25:
-		problems.append("%s's device gets into the head, the floor or the badge" % NAMES[who])
-
-
-# With a fist drawn back, the device is folded up until the punch is over. Whoever stands, runs or is in the air has the
-# fist clear of the head and behind the chest, whichever way the punch goes. In a dash it stands out from the line they
-# fly along.
-func _cock(who: int, problems: PackedStringArray) -> void:
-	var limits := {"fist to head": 0.45, "fist behind chest": 0.1, "fist beside dash": 0.6}
-	var least := {}
-	var where := {}
-	var open := 0.0
-	var model: Node3D = Model.build(who, 1)
-	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
-	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
-	for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DASH]:
-		for angle: int in range(0, 360, 30):
-			for blow: int in (range(0, 360, 60) if act == Act.DASH else [angle]):
-				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.blow = Vector2.from_angle(deg_to_rad(blow))
-				model.pace = _pace(act, model.aim, 1.0)
-				model.windup = 0.0
-				for tick: int in 20:
-					model.perform(act, STEP, model.pace * STEP)
-				for tick: int in 17:
-					model.windup = (tick + 1) / 17.0
-					model.perform(act, STEP, model.pace * STEP)
-					if tick < 11:
-						continue
-					open = maxf(open, model.limb(Physique.PACK).basis.x.length())
-					var ahead := Vector2(model.aim.x, -model.aim.y)
-					var fist := _flat(model.limb(Physique.MITT).origin)
-					var gaps := {}
-					if act == Act.DASH:
-						gaps["fist beside dash"] = absf(ahead.cross(fist - MIDDLE))
-					else:
-						gaps["fist to head"] = fist.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball
-						gaps["fist behind chest"] = (_flat(model.limb(Physique.CHEST).origin) - fist).dot(ahead)
-					for what: String in gaps:
-						if gaps[what] < least.get(what, INF):
-							least[what] = gaps[what]
-							where[what] = "%s, aiming %d degrees, punch at %d, tick %d" % [Act.keys()[act], angle, blow, tick]
-	model.windup = 0.0
-	model.pace = _pace(Act.LUNGE, model.aim, 1.0)
-	for tick: int in 7:
-		model.perform(Act.LUNGE, STEP, model.pace * STEP)
-		open = maxf(open, model.limb(Physique.PACK).basis.x.length())
-	for tick: int in 20:
-		model.perform(Act.IDLE, STEP)
-	if open > 0.1 or absf(model.limb(Physique.PACK).basis.x.length() / Suits.HEFT - 1.0) > 0.02:
-		problems.append("%s's device doesn't fold up for a punch and open again" % NAMES[who])
-	model.free()
-	var line := ""
-	for what: String in limits:
-		line += "  %s %.2f (%s)" % [what, least[what], where[what]]
-		if least[what] < limits[what]:
-			problems.append("%s with a fist drawn back, %s: %.2f, less than %.2f (%s)" % [
-				NAMES[who], what, least[what], limits[what], where[what]])
-	print("%s with a fist drawn back:%s" % [NAMES[who], line])
-
-
-# Hangs on a wall on either side, looking either way, on the floor's side of the world and on the ceiling's.
-# The feet have to be on the rock and the device off it.
-func _climb(who: int, problems: PackedStringArray) -> void:
-	var model: Node3D = Model.build(who, 1)
-	for down: float in [1.0, -1.0]:
-		for wall: float in [1.0, -1.0]:
-			for way: float in [1.0, -1.0]:
-				model._down = down
-				model.wall = wall
-				model.aim = Vector2(way, 0)
-				model.pace = Vector2.ZERO
-				for tick: int in 20:
-					model.perform(Act.IDLE, STEP)
-				for tick: int in 30:
-					model.perform(Act.CLING, STEP)
-				var foot: float = _flat(model.limb(Physique.THIGH + 3).origin).x * wall
-				var pack: float = _flat(model.limb(Physique.PACK).origin).x * wall
-				if foot < 0.05 or pack > -0.1:
-					problems.append("%s, %s on a wall on the %s, looking %s, has a foot %.2f towards it and the device %.2f" % [
-						NAMES[who], "upright" if down > 0 else "upside down", "right" if wall > 0 else "left",
-						"right" if way > 0 else "left", foot, pack])
-	model.free()
-
-
-# A gun that's thrown is a mesh of its own. It has to turn about its middle, and its triangles have to look outward.
-func _throw(problems: PackedStringArray) -> void:
-	for hero: int in Powers.HEROES.size():
-		var tints := PackedColorArray()
-		var gun: PackedVector3Array = Suits.gun(hero, tints)
-		var box := AABB(gun[0], Vector3.ZERO)
-		var volume := 0.0
-		for i: int in range(0, gun.size(), 3):
-			volume -= gun[i].dot(gun[i + 1].cross(gun[i + 2]))
-			for k: int in 3:
-				box = box.expand(gun[i + k])
-		if volume <= 0.0 or box.get_center().length() > 0.001 or tints.size() != gun.size():
-			problems.append("The gun of %s comes out wrong: %.2v big, volume %.4f, %d colours for %d corners" % [
-				Powers.HEROES[hero], box.size, volume / 6.0, tints.size(), gun.size()])
 
 
 # A bro with his sword. A slash kills on a whole circle round the middle of the body, so the blade has to come round when the
@@ -582,7 +230,7 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(110, 4, rules)
 	var body := Fighter.new(1, 0, arena.spawns[1], arena)
 	body.entry = 0.0
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	var near := INF
 	var far := 0.0
 	var off := 0.0
@@ -671,8 +319,8 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
-	var model: Node3D = Model.build(1, 0, which)
-	var rival: Node3D = Model.build(2, 0, 0)
+	var model: Node3D = Model.build(1, which)
+	var rival: Node3D = Model.build(2, 0)
 	model.scale = Vector3.ONE * Actors.SIZE
 	rival.scale = model.scale
 	var said := PackedStringArray()
@@ -774,8 +422,8 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
-	var model: Node3D = Model.build(1, 0, which)
-	var rival: Node3D = Model.build(2, 0, 0)
+	var model: Node3D = Model.build(1, which)
+	var rival: Node3D = Model.build(2, 0)
 	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.TWIN]]:
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.kit = kit
@@ -862,9 +510,9 @@ func _meet(which: int, problems: PackedStringArray) -> void:
 						body.other = Sword.new(id, arena)
 						Perks._fit(body.other, kit)
 				game.fighters[id] = body
-			Model.cast.assign([which, rival, -1, -1])
+			Model.cast.assign([which, rival])
 			crew.show_match(flat)
-			Model.cast.assign([-1, -1, -1, -1])
+			Model.cast.clear()
 			for tick: int in 12:
 				crew.tick(flat, STEP)
 			for body: Fighter in game.fighters:
@@ -907,7 +555,7 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	var lines := PackedStringArray()
 	for press: String in ["slashes", "winds up", "throws", "clashes", "is thrown back"]:
 		var alone := PackedVector2Array()
@@ -1002,7 +650,7 @@ func _go_out(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	var body := Fighter.new(1, 0, arena.spawns[1], arena)
 	body.entry = 0.0
 	body.aim = Vector2.RIGHT
@@ -1056,7 +704,7 @@ func _burst(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	for whose: String in ["his own", "somebody else's"]:
 		var late := 0.0
 		var says := INF
@@ -1127,7 +775,7 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 	var least := Vector2(INF, INF)
 	for normal: float in [1.0, -1.0]:
 		var side := "right" if normal < 0.0 else "left"
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		# The rock is as far from him as the rules say, and he's drawn bigger than they know.
 		var face := -normal * Fighter.HALF_WIDTH / 32.0 / Actors.SIZE
@@ -1246,7 +894,7 @@ func _empower(which: int, problems: PackedStringArray) -> void:
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	print("%s: how far his light gets at the end of a slash to the right, down right, down and so on, in px from his middle" % name)
 	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.GIANT, Perk.DOUBLE], [Perk.TWIN], [Perk.TWIN, Perk.DOUBLE, Perk.GIANT],
 			[Perk.SPLIT, Perk.HOOK, Perk.BLAST]]:
@@ -1345,7 +993,7 @@ func _rob(which: int, problems: PackedStringArray) -> void:
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
 		var title := name + (" with two swords" if pair else "")
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.entry = 0.0
 		if pair:
@@ -1420,7 +1068,7 @@ func _call_back(which: int, problems: PackedStringArray) -> void:
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
 		var title: String = Roster.LIST[which].name + (" with two swords" if pair else "")
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		arena.world = Rules.World.NORMAL
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.entry = 0.0
@@ -1495,7 +1143,7 @@ func _let_fly(which: int, problems: PackedStringArray) -> void:
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
 		var title: String = Roster.LIST[which].name + (" with two swords" if pair else "")
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		arena.world = Rules.World.NORMAL
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		var floor := body.ground
@@ -1548,7 +1196,7 @@ func _let_fly(which: int, problems: PackedStringArray) -> void:
 func _flattened(which: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(110, 4, Rules.new())
 	for long: float in [Fighter.SQUASH_TIME, Fighter.SQUASH_TIME + 0.2]:
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.entry = 0.0
 		for tick: int in 30:
@@ -1577,60 +1225,21 @@ func _off_hilt(model: Node3D) -> float:
 	return out.slide(hilt.basis.x.normalized()).length()
 
 
-# Whatever becomes of a bro, his skin never stretches across the picture: not with the big boots on, undead, as an arm or a
-# hand out of the ground, or as a head on its own. It runs across the joints, and some of those have gone by then.
+# Whatever a bro does, his skin never stretches across the picture, not even with the big boots on. It runs across the joints, and
+# some of those have gone by then.
 func _hold_together(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
-	var rules := Rules.new()
-	rules.swords = true
-	var arena := Arena.new(110, 4, rules)
-	var body := Fighter.new(1, 0, arena.spawns[1], arena)
-	body.entry = 0.0
-	var model: Node3D = Model.build(1, 0, which)
-	model.pose(body, STEP)
+	var model: Node3D = Model.build(which, which)
 	var longest := {}
 	for act: Act in [Act.TUCK, Act.BOOTS, Act.PERCH, Act.KNEEL, Act.IDLE]:
 		for tick: int in 16:
 			model.perform(act, STEP)
 			if tick % 3 == 0:
 				longest[Act.keys()[act]] = maxf(longest.get(Act.keys()[act], 0.0), _longest(model))
-	body.undead = true
-	for tick: int in 20:
-		model.pose(body, STEP)
-	longest.undead = _longest(model)
-	if model.figure.armed > 0.0 or model._lights[0].visible:
-		problems.append("%s has a sword undead" % name)
-	model.mate = Vector2(0.9, -0.4)
-	for tick: int in 20:
-		model.point(Vector2(0.6, -0.8), 0.5, 1.0, STEP)
-	longest.pointing = _longest(model)
-	if not model._parts[3].visible or model._parts[0].visible:
-		problems.append("%s shows more than a hand in his grave" % name)
-	body.undead = false
-	body.hp = 0
-	model.pose(body, STEP)
-	model.arm = 1.0
-	for tick: int in 24:
-		model._raise_dead(body, STEP)
-	longest.arm = _longest(model)
-	body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
-	for tick: int in 24:
-		body.head.advance(STEP, Controls.Seat.new(), Vector2.INF)
-		model.pose(body, STEP)
-	longest.head = _longest(model)
-	body.head = null
-	var back := Fighter.new(1, 0, arena.spawns[1], arena)
-	back.entry = 0.0
-	for tick: int in 20:
-		model.pose(back, STEP)
-	longest.back = _longest(model)
-	if not model._parts[0].visible or model._parts[3].visible or not model._lights[0].visible:
-		problems.append("%s doesn't come back whole" % name)
 	print("%s: his longest facets are %s" % [name, longest])
 	for state: String in longest:
 		if longest[state] > 0.7:
 			problems.append("%s has a facet that is %.2f long in %s" % [name, longest[state], state])
-	Model.fallen.clear()
 	model.free()
 
 
@@ -1652,34 +1261,28 @@ func _longest(model: Node3D) -> float:
 	return sqrt(most)
 
 
-# Throws somebody through the air, to either side and also upside down.
-func _reel(who: int, problems: PackedStringArray) -> void:
+# Throws somebody through the air, to either side and also upside down. He has to turn over up there and be upright once he's down.
+func _reel(which: int, problems: PackedStringArray) -> void:
 	for way: float in [1.0, -1.0]:
 		for down: float in [1.0, -1.0]:
 			var arena := Arena.new(108, 4)
-			var body := Fighter.new(who, 0, arena.spawns[who], arena)
+			var body := Fighter.new(which, 0, arena.spawns[which], arena)
 			body.entry = 0.0
 			body.down = down
 			body.aim = Vector2(way, -0.4).normalized()
-			var model: Node3D = Model.build(who, 0)
+			var model: Node3D = Model.build(which, which)
 			for tick: int in 20:
 				model.pose(body, STEP)
-			var title := "%s, thrown to the %s%s," % [NAMES[who], "right" if way > 0 else "left", "" if down > 0 else " upside down"]
+			var title := "%s, thrown to the %s%s," % [Roster.LIST[which].name, "right" if way > 0 else "left", "" if down > 0 else " upside down"]
 			if not body.fling(Vector2(600 * way, -400 * down)):
-				problems.append("%s stays where they are" % title)
+				problems.append("%s stays where he is" % title)
 			var over := 0.0
-			var off := 0.0
 			for tick: int in 36:
 				body.pos += Vector2(9 * way, -3 * down)
 				model.pose(body, STEP)
 				over = maxf(over, _tilt(model, down))
-				if tick > 6:
-					var line: Vector3 = model.limb(Physique.GUN).basis.x if model.figure.kitted() else model.spot(Physique.HAND) - model.spot(Physique.FORE)
-					off = maxf(off, absf(_flat(line).angle_to(Vector2(body.aim.x, -body.aim.y))))
 			if over < PI * 0.5:
 				problems.append("%s only turns by %d degrees" % [title, rad_to_deg(over)])
-			if off > 0.35:
-				problems.append("%s aims %d degrees off" % [title, rad_to_deg(off)])
 			body.flung = false
 			for tick: int in 14:
 				model.pose(body, STEP)
@@ -1713,7 +1316,7 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 		for blow: Array in [[&"slash", Vector2.RIGHT], [&"slash", Vector2.LEFT], [&"sword", Vector2.DOWN]]:
 			var where := "%s with a %s going %v" % ["the canyon's back" if lying else "his feet", blow[0], blow[1]]
 			gore.reset(arena)
-			var model := _knock_out(who, arena, false, 0, which, blow[0], blow[1])
+			var model := _knock_out(who, arena, which, blow[0], blow[1])
 			gore.tick(STEP)
 			var wreck: Wreck = gore.wrecks[0]
 			if wreck.style != Wreck.Style.CUT or wreck.pieces.size() != 2:
@@ -1739,7 +1342,7 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 				var down := gore._scraps.all.filter(func(thing: Scraps.Scrap) -> bool: return thing.lying)
 				things = things.max(Vector3i(0, gore._scraps.all.size(), down.size()))
 			if not lying:
-				_settled(who, wreck, arena, false, where, problems)
+				_settled(which, wreck, arena, where, problems)
 			var owns: int = Scraps.OWN[which].size()
 			if things != Vector3i(0, owns, owns):
 				problems.append("%s, cut on %s: %d of his things fly before he's in two, %d after that, and %d come down" % [name, where, things.x, things.y, things.z])
@@ -1776,7 +1379,7 @@ func _trodden(which: int, problems: PackedStringArray) -> void:
 			var arena := Arena.new(108 + who, 4)
 			if lying:
 				arena.start_lying()
-			var model := _knock_out(who, arena, false, 0, which, &"stomp", Vector2.DOWN, side)
+			var model := _knock_out(who, arena, which, &"stomp", Vector2.DOWN, side)
 			var surfaces := Surfaces.new(arena)
 			surfaces.update()
 			var dice := RandomNumberGenerator.new()
@@ -1829,7 +1432,7 @@ func _go_on(which: int, problems: PackedStringArray) -> void:
 		for side: float in [1.0, -1.0]:
 			var where := "%s, cut in two on %s and facing %s" % [name, "the canyon's back" if lying else "his feet", "right" if side > 0.0 else "left"]
 			var arena := _wide_floor(who, lying)
-			var model := _knock_out(who, arena, false, 0, which, &"slash", Vector2(-side, 0), side)
+			var model := _knock_out(who, arena, which, &"slash", Vector2(-side, 0), side)
 			var surfaces := Surfaces.new(arena)
 			surfaces.update()
 			var dice := RandomNumberGenerator.new()
@@ -1918,7 +1521,7 @@ func _hold_back(which: int, problems: PackedStringArray) -> void:
 	gore.show_match(series)
 	for long: float in [Series.CUT_FREEZE, Series.LAST_FREEZE]:
 		gore.reset(series.arena)
-		var model := _knock_out(which % 2, series.arena, false, 0, which, &"slash")
+		var model := _knock_out(which % 2, series.arena, which, &"slash")
 		Model.fallen[-1].material.set_shader_parameter(&"gore", 0.15)
 		series.freeze = long
 		gore.tick(STEP)
@@ -1953,49 +1556,6 @@ func _spilt(gore: Gore) -> Vector2i:
 	for swarm: MultiMesh in [gore._ropes.swarm, gore._drops.swarm, gore._mess, gore._blots]:
 		blood += swarm.visible_instance_count
 	return Vector2i(blood, gore._scraps.all.size())
-
-
-# His head comes off and the rest of him runs on. The head has to be well above him while the picture stands still, and in its own
-# colours for good. Nobody may take what runs on for somebody alive: it goes pale, and no hand gets to where the head was.
-func _unhead(which: int, problems: PackedStringArray) -> void:
-	var name: String = Roster.LIST[which].name
-	var who := posmod(which + 1, 4)
-	var gaps := PackedFloat32Array()
-	var highest := -INF
-	for lying: bool in [false, true]:
-		var where := "the canyon's back" if lying else "his feet"
-		var arena := Arena.new(108 + who, 4)
-		if lying:
-			arena.start_lying()
-		var gore := Gore.new()
-		gore.reset(arena)
-		var model := _knock_out(who, arena, false, 0, which, &"bite")
-		gore.tick(STEP)
-		var wreck: Wreck = gore.wrecks[0]
-		if wreck.style != Wreck.Style.HEADLESS or not wreck.uncorked():
-			problems.append("%s, bitten on %s, goes by %s" % [name, where, Wreck.Style.keys()[wreck.style]])
-		else:
-			gaps.append((wreck.gash().y - wreck.crown().y) * arena.down)
-			if gore._scraps.all:
-				problems.append("%s, bitten on %s: his things are in the way of his head" % [name, where])
-			var ran := 0
-			while wreck.uncorked() and ran < 200:
-				ran += 1
-				for hand: int in [Physique.HAND, Physique.OFF_HAND]:
-					if not lying:
-						highest = maxf(highest, (wreck.gash().y - wreck._spot(wreck._puppet, wreck._still[hand].origin).y) * arena.down)
-				gore.tick(STEP)
-			var body: float = wreck._material.get_shader_parameter(&"dead")
-			var head: Variant = wreck._other.get_shader_parameter(&"dead")
-			if ran < 20 or ran == 200 or body < 0.5 or head:
-				problems.append("%s, bitten on %s, runs on for %d ticks and is %s pale then, and his head %s" % [name, where, ran, body, head])
-		model.free()
-		gore.free()
-	print("%s without his head: it's %s px above his neck, and his hands get %d px above that" % [name, gaps, highest])
-	if gaps.size() == 2 and (gaps[0] < 22.0 or gaps[1] < 17.0):
-		problems.append("%s keeps his head on his neck: it's %s px above that when the picture stands still" % [name, gaps])
-	if highest > 3.0:
-		problems.append("%s runs on without his head, and his hands are where that was: %d px above his neck" % [name, highest])
 
 
 # One floor from edge to edge with this one in the middle of it, so there's room for half of him to go up and to crawl off.
@@ -2036,7 +1596,7 @@ func _longest_left(mesh: Mesh, half: Wreck.Piece) -> float:
 	var riders: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	for i: int in range(0, spots.size() - 2, 3):
 		var mark := roundi(riders[i].y)
-		if mark & 16 or mark & 3 == (1 if severed >> (mark >> 6) & 1 else 2):
+		if mark & 3 == (1 if severed >> (mark >> 6) & 1 else 2):
 			continue
 		var corners := PackedVector3Array()
 		for k: int in 3:
@@ -2047,37 +1607,32 @@ func _longest_left(mesh: Mesh, half: Wreck.Piece) -> float:
 
 
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
-func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1, how := &"", way := Vector2.RIGHT, side := 1.0) -> Node3D:
+func _knock_out(who: int, arena: Arena, which: int, how := &"", way := Vector2.RIGHT, side := 1.0) -> Node3D:
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
 	body.facing = side
 	body.aim = Vector2(side, 0)
-	body.power = power
 	if arena.lies:
 		# Not up in the air over a hollow.
 		body.height = arena.relief.under(body.center())
 		body.find_footing()
-	var model: Node3D = Model.build(who, power, which)
+	var model: Node3D = Model.build(who, which)
 	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
 	model.pose(body, STEP)
 	body.hp = 0
 	body.ko_how = how
 	body.impact = way
-	if headless:
-		body.head = Head.new(body.center(), body.impact, 1.0, arena)
 	model.pose(body, STEP)
 	return model
 
 
-# Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
-# still in play has to leave it out. And wherever one hits the rock, blood has to stick.
-func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
+# Knocks somebody out on a real map and looks at the pieces eight seconds later. Wherever one hits the rock, blood has to stick.
+func _rest(which: int, style: Wreck.Style, map: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(map, 4)
-	# Everybody's gear takes its turn.
-	var model := _knock_out(who, arena, headless, (style * 2 + int(headless)) % (Powers.FAMILIES + 1))
+	var model := _knock_out(which, arena, which)
 	var surfaces := Surfaces.new(arena)
 	var dice := RandomNumberGenerator.new()
-	dice.seed = map * 10 + who
+	dice.seed = map * 10 + which
 	var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE, surfaces, dice, style)
 	var clean := PackedStringArray()
 	var hits := 0
@@ -2090,27 +1645,25 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 				clean.append("%v facing %v" % [thud[0], thud[1]])
 	if clean:
 		problems.append("%s, %s on map %d: %d of %d hits leave no blood, such as at %s" % [
-			NAMES[who], Wreck.Style.keys()[style], map, clean.size(), hits, clean[0]])
-	_settled(who, wreck, arena, headless, "map %d" % map, problems)
+			Roster.LIST[which].name, Wreck.Style.keys()[style], map, clean.size(), hits, clean[0]])
+	_settled(which, wreck, arena, "map %d" % map, problems)
 	wreck.free()
 	model.free()
 
 
-func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: String, problems: PackedStringArray) -> void:
+func _settled(which: int, wreck: Wreck, arena: Arena, where: String, problems: PackedStringArray) -> void:
 	# A wreck at rest isn't drawn again every tick, so make sure that it's drawn where it lies.
 	var drawn := wreck._rows.duplicate()
 	wreck._pose()
 	for i: int in drawn.size():
 		if drawn[i].distance_to(wreck._rows[i]) > 0.1:
 			problems.append("%s, %s on %s: bone %d is drawn where it used to be" % [
-				NAMES[who], Wreck.Style.keys()[wreck.style], where, i / 3])
+				Roster.LIST[which].name, Wreck.Style.keys()[wreck.style], where, i / 3])
 			break
 	for piece: Wreck.Piece in wreck.pieces:
 		var trouble := ""
 		if not piece.at.is_finite():
 			trouble = "is nowhere"
-		elif headless and piece.part == Physique.SKULL:
-			trouble = "is a second head"
 		elif piece.gone:
 			continue
 		elif not piece.flat:
@@ -2125,8 +1678,8 @@ func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: Strin
 				if not link < piece.trail.link * 3.0:
 					trouble = "comes unravelled"
 		if trouble:
-			problems.append("%s, %s%s on %s: the piece from part %d %s at %v" % [
-				NAMES[who], Wreck.Style.keys()[wreck.style], " with a loose head" if headless else "", where, piece.part, trouble, piece.at])
+			problems.append("%s, %s on %s: the piece from part %d %s at %v" % [
+				Roster.LIST[which].name, Wreck.Style.keys()[wreck.style], where, piece.part, trouble, piece.at])
 
 
 # Whether it falls right through the map, comes back in at the top and never lands.
@@ -2135,35 +1688,15 @@ func _bottomless(piece: Wreck.Piece, arena: Arena) -> bool:
 	return not ground.hits(Rect2(piece.at.x - 1, ground.origin.y, 2, ground.rows * ground.CELL))
 
 
-# Two are knocked out, and one of them is about to come back as a zombie. Their old body has to go, and only theirs.
-func _rise(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108 + who, 4)
-	var gore := Gore.new()
-	gore.reset(arena)
-	var other := (who + 1) % NAMES.size()
-	var models := [_knock_out(who, arena), _knock_out(other, arena)]
-	for tick: int in 60:
-		gore.tick(STEP)
-	gore._event(&"hand", who, -1, arena.spawns[who], 0)
-	for tick: int in 60:
-		gore.tick(STEP)
-	var left := gore.wrecks.map(func(wreck: Wreck) -> int: return wreck._id)
-	if left != [other]:
-		problems.append("%s is coming out of the ground, and there are bodies of %s" % [NAMES[who], left])
-	gore.free()
-	for model: Node3D in models:
-		model.free()
-
-
 # Turns the map while somebody is still coming apart. Everything has to hang in the air until it's
 # done and then come down on the other side, and each side has to keep its own stains.
-func _turn(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108 + who, 4)
+func _turn(which: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + which, 4)
 	var gore := Gore.new()
 	gore.reset(arena)
 	var slaps := []
 	gore.slapped.connect(func(at: Vector2, hard: float, _head: bool) -> void: slaps.append([at, hard]))
-	var model := _knock_out(who, arena)
+	var model := _knock_out(which, arena, which)
 	for tick: int in 40:
 		gore.tick(STEP)
 	var near: Dictionary = gore._stains
@@ -2173,16 +1706,16 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	for tick: int in 40:
 		gore.tick(STEP)
 	if hung != gore.wrecks[0].pieces.map(func(piece: Wreck.Piece) -> Vector2: return piece.at):
-		problems.append("%s: the pieces move while the map turns" % NAMES[who])
+		problems.append("%s: the pieces move while the map turns" % Roster.LIST[which].name)
 	arena.turn = null
 	for tick: int in 300:
 		gore.tick(STEP)
 	for wreck: Wreck in gore.wrecks:
-		_settled(who, wreck, arena, false, "the far side of map %d" % (108 + who), problems)
+		_settled(which, wreck, arena, "the far side of map %d" % (108 + which), problems)
 	# Once each for whatever isn't cloth, and once more if the body ran into something first.
 	var solid := gore.wrecks[0].pieces.filter(func(piece: Wreck.Piece) -> bool: return not piece.trail and not piece.gone).size()
 	if slaps.size() < solid or slaps.size() > gore.wrecks[0].pieces.size() + 1 or slaps.any(func(slap: Array) -> bool: return not slap[1] > 0.0):
-		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [NAMES[who], solid, slaps.size(), slaps])
+		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [Roster.LIST[which].name, solid, slaps.size(), slaps])
 	# By now even the last of it has dripped off.
 	for tick: int in 900:
 		gore.tick(STEP)
@@ -2191,28 +1724,28 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	arena.set_world(Rules.World.NORMAL)
 	arena.turn = null
 	gore.tick(STEP)
-	print("%s: %d stains on the near side and %d on the far one" % [NAMES[who], count, far.size()])
+	print("%s: %d stains on the near side and %d on the far one" % [Roster.LIST[which].name, count, far.size()])
 	if is_same(near, far) or not is_same(near, gore._stains) or near.size() < count or not count:
-		problems.append("%s: the sides of the map don't keep their own stains" % NAMES[who])
+		problems.append("%s: the sides of the map don't keep their own stains" % Roster.LIST[which].name)
 	if lost:
-		problems.append("%s: %d drops never come down after a turn" % [NAMES[who], lost])
+		problems.append("%s: %d drops never come down after a turn" % [Roster.LIST[which].name, lost])
 	gore.free()
 	model.free()
 
 
 # Tips the canyon over under somebody who's bleeding, and back again. The rock in its middle is the same
 # on both sides, so blood on that has to go along, and end up where it was.
-func _tip(who: int, problems: PackedStringArray) -> void:
+func _tip(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
 	rules.worlds = 1 << (Rules.World.ROLL - 1)
-	var arena := Arena.new(108 + who, 4, rules)
-	arena.spawns[who] = _middle_floor(arena)
+	var arena := Arena.new(108 + which, 4, rules)
+	arena.spawns[which] = _middle_floor(arena)
 	var gore := Gore.new()
 	gore.reset(arena)
-	var model := _knock_out(who, arena)
+	var model := _knock_out(which, arena, which)
 	for tick: int in 200:
 		gore.tick(STEP)
-	var there := _stuck(gore, arena, who, problems)
+	var there := _stuck(gore, arena, which, problems)
 	var counts := PackedInt32Array([there.size()])
 	for effect: Rules.World in [Rules.World.ROLL, Rules.World.NORMAL]:
 		arena.set_world(effect)
@@ -2220,25 +1753,25 @@ func _tip(who: int, problems: PackedStringArray) -> void:
 			gore.tick(STEP)
 		arena.turn = null
 		gore.tick(STEP)
-		counts.append(_stuck(gore, arena, who, problems).size())
-	var back := _stuck(gore, arena, who, problems)
+		counts.append(_stuck(gore, arena, which, problems).size())
+	var back := _stuck(gore, arena, which, problems)
 	var kept := there.keys().filter(func(place: Array) -> bool: return place in back).size()
 	print("%s: %d stains in the middle of the canyon, %d once it's on its side, and %d back where they were" % [
-		NAMES[who], counts[0], counts[1], kept])
+		Roster.LIST[which].name, counts[0], counts[1], kept])
 	if counts[0] < 20 or counts[1] < counts[0] * 0.6 or kept < counts[0] * 0.6:
-		problems.append("%s: the blood in the middle of the canyon doesn't go along when it tips over" % NAMES[who])
+		problems.append("%s: the blood in the middle of the canyon doesn't go along when it tips over" % Roster.LIST[which].name)
 	gore.free()
 	model.free()
 
 
 # Where there's blood on the rock in the middle of the map. All of it has to be on a surface.
-func _stuck(gore: Gore, arena: Arena, who: int, problems: PackedStringArray) -> Dictionary:
+func _stuck(gore: Gore, arena: Arena, which: int, problems: PackedStringArray) -> Dictionary:
 	var places := {}
 	for stain: Gore.Stain in gore._stains.values():
 		if stain.ledge:
 			continue
 		if not gore.surfaces.backed(stain.at, stain.facing) or gore._slots[stain.slot] != stain or stain.side != gore._side:
-			problems.append("%s: there's a stain at %v with nothing behind it" % [NAMES[who], stain.at])
+			problems.append("%s: there's a stain at %v with nothing behind it" % [Roster.LIST[which].name, stain.at])
 		if absf(stain.at.x - arena.width * 0.5) < arena.height * 0.5:
 			places[[stain.at.round(), stain.facing.round()]] = true
 	return places
@@ -2246,27 +1779,27 @@ func _stuck(gore: Gore, arena: Arena, who: int, problems: PackedStringArray) -> 
 
 # Pours blood on a floor. It has to spread without gaps, run down nothing but rock, and stop dripping at
 # some point. And if the world turns upside down while it's wet, it has to come down like rain.
-func _flood(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108 + who, 4)
+func _flood(which: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + which, 4)
 	var gore := Gore.new()
 	gore.reset(arena)
 	gore._pool(_middle_floor(arena), Vector2.UP, null, 900.0)
-	_stuck(gore, arena, who, problems)
+	_stuck(gore, arena, which, problems)
 	var wet := {}
 	var runs := 0
 	for stain: Gore.Stain in gore._stains.values():
 		if stain.facing == Vector2.UP:
 			wet[stain.key.x] = true
 		runs += int(stain.run >= 2.0)
-	_held(gore, who, problems)
+	_held(gore, which, problems)
 	var gaps: int = wet.keys().max() - wet.keys().min() + 1 - wet.size()
 	if gaps:
-		problems.append("%s: a pool of %d stretches has %d gaps" % [NAMES[who], wet.size(), gaps])
+		problems.append("%s: a pool of %d stretches has %d gaps" % [Roster.LIST[which].name, wet.size(), gaps])
 	for tick: int in 900:
 		gore.tick(STEP)
-	print("%s: a pool of %d stretches with %d runs" % [NAMES[who], wet.size(), runs])
+	print("%s: a pool of %d stretches with %d runs" % [Roster.LIST[which].name, wet.size(), runs])
 	if gore._leaks:
-		problems.append("%s: %d stains never stop dripping" % [NAMES[who], gore._leaks.size()])
+		problems.append("%s: %d stains never stop dripping" % [Roster.LIST[which].name, gore._leaks.size()])
 	gore.reset(arena)
 	gore._pool(_middle_floor(arena), Vector2.UP, null, 900.0)
 	gore._leaks.clear()
@@ -2274,22 +1807,22 @@ func _flood(who: int, problems: PackedStringArray) -> void:
 	arena.set_world(Rules.World.FLIP)
 	gore.tick(STEP)
 	if gore._leaks.size() < 5:
-		problems.append("%s: only %d stains rain from what's a ceiling now" % [NAMES[who], gore._leaks.size()])
+		problems.append("%s: only %d stains rain from what's a ceiling now" % [Roster.LIST[which].name, gore._leaks.size()])
 	for tick: int in 30:
 		gore.tick(STEP)
-	_held(gore, who, problems)
+	_held(gore, which, problems)
 	gore.free()
 	Rules.upends = true
 
 
 # Whatever runs down needs rock behind it all the way. Off a ceiling it's only a few pixels.
-func _held(gore: Gore, who: int, problems: PackedStringArray) -> void:
+func _held(gore: Gore, which: int, problems: PackedStringArray) -> void:
 	for stain: Gore.Stain in gore._stains.values():
 		if stain.run < 2.0 or stain.facing.y * gore.surfaces.down > 0.0 or stain.ledge:
 			continue
 		var from := stain.at + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
 		if not gore.surfaces.buried(from + Vector2(0, (stain.run - 2.0) * gore.surfaces.down)):
-			problems.append("%s: blood at %v runs %.0f px down, past the end of the rock" % [NAMES[who], from, stain.run])
+			problems.append("%s: blood at %v runs %.0f px down, past the end of the rock" % [Roster.LIST[which].name, from, stain.run])
 
 
 # Rock to stand on as near the middle of the map as there is, with room for a body to come apart.
@@ -2303,9 +1836,9 @@ func _middle_floor(arena: Arena) -> Vector2:
 	return arena.heart
 
 
-# Spills what somebody is full of on a real map and watches it until it has gone. A bro has only a few things.
-func _litter(who: int, which: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108 + who, 4)
+# Lets what a bro had on him fly on a real map and watches it until it has gone.
+func _litter(which: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + which, 4)
 	var surfaces := Surfaces.new(arena)
 	var swarm := MultiMesh.new()
 	swarm.transform_format = MultiMesh.TRANSFORM_3D
@@ -2314,19 +1847,15 @@ func _litter(who: int, which: int, problems: PackedStringArray) -> void:
 	swarm.mesh = Scraps.mesh()
 	swarm.instance_count = Scraps.MOST
 	var dice := RandomNumberGenerator.new()
-	dice.seed = 108 + who
+	dice.seed = 108 + which
 	var scraps := Scraps.new(swarm, dice)
-	var from := arena.spawns[who] - Vector2(0, 24)
-	var name: String = NAMES[who] if which < 0 else Roster.LIST[which].name
-	if which < 0:
-		scraps.burst(who, from, [Vector2.RIGHT], 1.0, 1.0)
-		scraps.stare(from, 1.0)
-	else:
-		scraps.shed(which, from - Vector2(0, 16), from, 0.0, 1.0)
-		if scraps.all.is_empty() and Scraps.OWN[which].is_empty():
-			return
-		if scraps.all.size() > 8:
-			problems.append("%s: nobody can make out %d things at once" % [name, scraps.all.size()])
+	var from := arena.spawns[which] - Vector2(0, 24)
+	var name: String = Roster.LIST[which].name
+	scraps.shed(which, from - Vector2(0, 16), from, 0.0, 1.0)
+	if scraps.all.is_empty() and Scraps.OWN[which].is_empty():
+		return
+	if scraps.all.size() > 8:
+		problems.append("%s: nobody can make out %d things at once" % [name, scraps.all.size()])
 	var lost := ""
 	var landed := 0
 	for tick: int in 240:
@@ -2346,49 +1875,6 @@ func _litter(who: int, which: int, problems: PackedStringArray) -> void:
 		problems.append("%s: the scraps %s" % [name, lost])
 
 
-# Knocks somebody's head off and lets it settle. It has to sit on the floor in the middle of its ball,
-# get lower as a leap winds up, and make way for a whole body again.
-func _loose(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108, 4)
-	var body := Fighter.new(who, 0, arena.spawns[who], arena)
-	body.entry = 0.0
-	var model: Node3D = Model.build(who, 0)
-	model.scale = Vector3.ONE * Actors.SIZE
-	model.pose(body, STEP)
-	var skull: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
-	body.hp = 0
-	body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
-	var seat := Controls.Seat.new()
-	var heights := {}
-	for tick: int in 300:
-		seat.held = Controls.JUMP if tick >= 240 else 0
-		body.head.advance(STEP, seat, Vector2.INF)
-		model.pose(body, STEP)
-		var ready: bool = body.head.grounded and not body.head.tumbling and absf(body.head.spin) < 0.01
-		if tick < 60 or not ready or fmod(body.head.windup, 1.0) > 0.0:
-			continue
-		var box: AABB = model.limb(Physique.HEAD) * skull
-		var low := box.position.y * Actors.SIZE * Model.UNIT
-		var aside := box.get_center().x * Actors.SIZE * Model.UNIT
-		if absf(low + Head.RADIUS) > 3.5 or absf(aside) > 2.5:
-			problems.append("%s: the loose head sits %.1f px above the floor and %.1f px to the side" % [NAMES[who], low + Head.RADIUS, aside])
-			break
-		heights[body.head.windup] = box.size.y
-	if not (0.0 in heights and 1.0 in heights):
-		problems.append("%s: the loose head never settles" % NAMES[who])
-	elif heights[1.0] > heights[0.0] * 0.75:
-		problems.append("%s: the loose head doesn't squash for a leap" % NAMES[who])
-	body.head = null
-	model.pose(body, STEP)
-	if model._inner.visible:
-		problems.append("%s: the loose head stays after its time" % NAMES[who])
-	model.pose(Fighter.new(who, 0, arena.spawns[who], arena), STEP)
-	if not model._inner.visible or (_flat(model.spot(Physique.HIPS)) - MIDDLE).length() > REACH:
-		problems.append("%s doesn't come back whole" % NAMES[who])
-	Model.fallen.clear()
-	model.free()
-
-
 # Nothing else on the screen tells where a bro would slash, so his sword lies along that line while he waits, whatever is on it, and
 # in the very next picture or nearly. A long one may lean where he stands, because none of them ends in the floor. But his arm
 # stays bent, or everybody would dodge a slash that isn't one.
@@ -2405,7 +1891,7 @@ func _point_it_out(which: int, problems: PackedStringArray) -> void:
 	var farthest := 0.0
 	for kit: Array in [[], [Perk.GIANT], [Perk.DOUBLE], [Perk.GIANT, Perk.DOUBLE], [Perk.TWIN]]:
 		var both := not kit.is_empty() and Perk.TWIN not in kit
-		var model: Node3D = Model.build(1, 0, which)
+		var model: Node3D = Model.build(1, which)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.entry = 0.0
 		body.kit = kit
@@ -2480,7 +1966,7 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 	arena.world = Rules.World.TILT
 	body.entry = 0.0
 	body.ground = arena.platforms[0]
-	var model: Node3D = Model.build(1, 0, which)
+	var model: Node3D = Model.build(1, which)
 	var astray := 0.0
 	var off := 0.0
 	var aside := 0.0
@@ -2534,16 +2020,16 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 # Knocks somebody out while the canyon lies on its back. All that's left of them comes down on the map around them, at the height
 # the ground has there, and so does their blood. None of it is left once the canyon stands again.
 func _spill(which: int, problems: PackedStringArray) -> void:
-	var name: String = Roster.LIST[which].name if which >= 0 else "A robot"
+	var name: String = Roster.LIST[which].name
 	var who := posmod(which + 1, 4)
 	var arena := Arena.new(108 + who, 4)
 	arena.start_lying()
 	var place := Fighter.new(who, 0, arena.spawns[who], arena).center()
 	var surfaces := Surfaces.new(arena)
 	var farthest := 0.0
-	# Nobody gets stomped flat or knocked across the map there.
-	for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.HEADLESS, Wreck.Style.HALVED, Wreck.Style.BEAM, Wreck.Style.CUT]:
-		var model := _knock_out(who, arena, false, 0, which)
+	# Nobody gets knocked across the map there, and whoever is trodden flat stays in one piece.
+	for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.CUT]:
+		var model := _knock_out(who, arena, which)
 		var dice := RandomNumberGenerator.new()
 		dice.seed = who * 10 + style
 		surfaces.update()
@@ -2571,7 +2057,7 @@ func _spill(which: int, problems: PackedStringArray) -> void:
 		model.free()
 	var gore := Gore.new()
 	gore.reset(arena)
-	var model := _knock_out(who, arena, false, 0, which)
+	var model := _knock_out(who, arena, which)
 	for tick: int in 150:
 		gore.tick(STEP)
 	var blots: Array = gore._spots.filter(func(blot: Gore.Blot) -> bool: return blot != null)
@@ -2581,7 +2067,6 @@ func _spill(which: int, problems: PackedStringArray) -> void:
 		if blot.wide > 5.0 and not gore._fits(blot.at, blot.along * blot.long, blot.wide):
 			problems.append("%s: blood hangs over a cliff at %v" % [name, blot.at])
 	print("%s on the canyon's back: %d blots up to %d px away, pieces up to %d px" % [name, blots.size(), widest, farthest])
-	# Whoever runs on without his head leaves a trail, and with long legs it's a long one.
 	if blots.size() < 8 or blots.size() > 90 or widest > 480.0:
 		problems.append("%s: %d blots of blood around him, up to %d px away" % [name, blots.size(), widest])
 	if gore._stains:

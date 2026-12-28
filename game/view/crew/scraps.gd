@@ -1,45 +1,25 @@
 extends RefCounted
 
-# What spills out of the fallen: letters from the courier, cards from the trickster, keys and
-# springs from the computer, feathers from the acrobat. A bro loses the one thing that everybody knows him
-# by, a bit larger than life, unless that's his arm. They flutter or bounce in the simulation's pixels, y down, and shrink away
-# soon after they land, so nobody mistakes the litter for a fighter.
+# What flies off the fallen. Each loses the one thing that everybody knows him by, a bit larger than life, unless that's his arm. It
+# bounces in the simulation's pixels, y down, and shrinks away soon after it lands, so nobody mistakes the litter for a fighter.
 
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Relief := preload("res://game/relief.gd")
 
-enum Kind {
-	LETTER, CARD, EYE, KEY, SPRING, FEATHER,
-	GLASSES, BADGE, TAGS,
-}
+enum Kind { GLASSES, BADGE, TAGS }
 
 const MOST := 96
-# What each player is full of.
-const SORTS := [Kind.LETTER, Kind.CARD, Kind.KEY, Kind.FEATHER]
 # What each bro loses, by his number: one thing each, or nobody could tell what any of it is. If it's more, the first of it flies
 # highest. The Bro-800 loses nothing but his steel arm, see wreck.gd.
 const OWN := [[Kind.GLASSES], [Kind.BADGE], [Kind.TAGS], []]
 const LARGER := 1.0
 # What of it comes off his head.
 const WORN := [Kind.GLASSES]
-# By kind: how hard the air holds it back, how high it bounces, and how far its middle is from the
-# floor once it lies there.
-const DRAG := [
-	8.0, 8.0, 0.0, 0.0, 0.0, 14.0,
-	0.0, 0.0, 0.0,
-]
-const BOUNCE := [
-	0.0, 0.0, 0.5, 0.42, 0.55, 0.0,
-	0.3, 0.4, 0.2,
-]
-const REST := [
-	2.4, 3.2, 2.5, 2.6, 2.2, 2.2,
-	3.2, 5.2, 6.3,
-]
-# How many seconds something lasts at most, and how many it lies there. There's less of what a bro loses, and more to see
-# in it.
+# By kind: how high it bounces, and how far its middle is from the floor once it lies there.
+const BOUNCE := [0.3, 0.4, 0.2]
+const REST := [3.2, 5.2, 6.3]
+# How many seconds something lasts at most, and how many it lies there.
 const LIFE := Vector2(2.2, 3.0)
-const LIES := 0.6
 const STAYS := 1.0
 # The dark rim. See scrap.gdshader for the missing alpha.
 const EDGE := Color("05054d", 0.0)
@@ -57,12 +37,6 @@ class Scrap:
 	var size := 1.0
 	var age := 0.0
 	var life := LIFE.y
-	# How long it hangs in the air first.
-	var wait := 0.0
-	var dice := 0.0
-	var beat := 6.0
-	# Which of the two eyes it is.
-	var side := 1.0
 	var lying := false
 	var ledge: Surfaces.Ledge
 	# Over the lying canyon, the line of the map that it's above.
@@ -74,7 +48,7 @@ class Scrap:
 
 # Cuts things out of coloured paper, in pixels around their middle.
 class Cutter:
-	var kind := Kind.LETTER
+	var kind := Kind.GLASSES
 	var _points := PackedVector3Array()
 	var _ways := PackedVector3Array()
 	var _inks := PackedColorArray()
@@ -187,50 +161,6 @@ func clear() -> void:
 # Every kind in one mesh. See scrap.gdshader, which shows one of them.
 static func mesh() -> ArrayMesh:
 	var cut := Cutter.new()
-	cut.kind = Kind.LETTER
-	var paper := Color("eafff2")
-	cut.sheet(Cutter.box(11.0, 7.5), paper, paper)
-	cut.patch([Vector2(-5.5, 3.75), Vector2(0, -0.6), Vector2(5.5, 3.75)], Color("a8f0cc"), 0.9)
-	cut.patch(Cutter.diamond(2.8, 2.8, Vector2(0, -0.4)), Color("1fb070"), 1.2)
-	cut.patch(Cutter.box(2.6, 2.4, Vector2(-3.4, 1.9)), Color("1fb070"), -0.9)
-	cut.patch(Cutter.box(5.6, 1.0, Vector2(0.8, -0.9)), Color("7fd9b0"), -0.9)
-	cut.patch(Cutter.box(3.8, 1.0, Vector2(1.7, -2.5)), Color("7fd9b0"), -0.9)
-
-	cut.kind = Kind.CARD
-	var rose := Color("f0184c")
-	cut.sheet(Cutter.box(7.2, 10.0), Color("fff6ee"), Color("ffe0e6"))
-	cut.patch(Cutter.diamond(4.4, 6.0), rose, 0.9)
-	cut.patch(Cutter.box(5.2, 8.0), rose, -0.9)
-	cut.patch(Cutter.diamond(2.6, 3.8), Color("ffc4d2"), -1.2)
-
-	# The right one, as you look at it. The left one is the same turned round.
-	cut.kind = Kind.EYE
-	cut.sheet([Vector2(-2.6, -2.8), Vector2(2.4, -0.5), Vector2(2.8, 3.8), Vector2(-2.5, -0.5)], Color("ffe62a"), Color("ffe62a"), 1.2)
-
-	cut.kind = Kind.KEY
-	_key(cut, 3.8, 2.7, -2.4, 2.0, [Color("f2f8ff"), Color("2f8bff"), Color("0a3ee0")], false)
-	_key(cut, 5.0, 3.9, -3.6, 3.2, [EDGE, EDGE, EDGE], true)
-	cut.patch(Cutter.box(2.2, 1.4, Vector2(-0.3, 0.4)), Color("2f8bff"), 2.3)
-
-	cut.kind = Kind.SPRING
-	for i: int in 5:
-		var a := Vector2(2.6 if i % 2 else -2.6, -6.0 + 2.4 * i)
-		var b := Vector2(-a.x, a.y + 2.4)
-		var past := (b - a).normalized()
-		for front: float in [1.0, -1.0]:
-			cut.strip(a - past, b + past, 3.7, EDGE, 0.01 * front)
-			cut.strip(a - past * 0.4, b + past * 0.4, 1.7, Color("4f9cff") if i % 2 else Color("cdeaff"), 0.6 * front)
-
-	cut.kind = Kind.FEATHER
-	var right := [Vector2(0, -6.0), Vector2(2.0, -3.4), Vector2(2.6, 1.0), Vector2(1.4, 5.0), Vector2(0, 7.2)]
-	var left := [Vector2(0, 7.2), Vector2(-1.4, 5.0), Vector2(-2.6, 1.0), Vector2(-2.0, -3.4), Vector2(0, -6.0)]
-	var whole := Cutter.grown(right + left.slice(1, 4), 1.1)
-	for front: float in [1.0, -1.0]:
-		cut.patch(whole, EDGE, 0.01 * front)
-		cut.strip(Vector2(0, -10.0), Vector2(0, -4.0), 2.8, EDGE, 0.01 * front)
-		cut.patch(right, Color("ffd21c"), 0.6 * front)
-		cut.patch(left, Color("f89a14"), 0.6 * front)
-		cut.strip(Vector2(0, -9.0), Vector2(0, 4.6), 0.9, Color("fff3c0"), 0.9 * front)
 	_chosen(cut)
 	_officer(cut)
 	_major(cut)
@@ -277,68 +207,21 @@ static func _major(cut: Cutter) -> void:
 			cut.mark(Cutter.put(Cutter.box(3.2, 0.9, Vector2(0, row)), 0.3 * side, spot), Color("7c86a0"))
 
 
-# A keycap from "low" to "high", so wide at the bottom and at the top. Its top, sides and bottom.
-static func _key(cut: Cutter, wide: float, narrow: float, low: float, high: float, inks: Array, inside_out: bool) -> void:
-	var top := []
-	var bottom := []
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		top.append(Vector3(corner.x * narrow, corner.y * narrow, high))
-		bottom.append(Vector3(corner.x * wide, corner.y * wide, low))
-	var faces := [[top, inks[0]], [[bottom[3], bottom[2], bottom[1], bottom[0]], inks[2]]]
-	for i: int in 4:
-		var j := (i + 1) % 4
-		faces.append([[bottom[i], bottom[j], top[j], top[i]], inks[1]])
-	for one: Array in faces:
-		var corners: Array = one[0].duplicate()
-		if inside_out:
-			corners.reverse()
-		cut.face(corners, one[1])
-
-
 # --- Spilling out ---------------------------------------------------------------------------------
 
 
-# "ways" is where the blood goes, and a share of 1 is a whole body's worth.
-func burst(player: int, at: Vector2, ways: Array, share: float, down: float) -> void:
-	for i: int in roundi(16.0 * share):
-		var kind: Kind = SORTS[player]
-		if kind == Kind.KEY and i % 6 == 5:
-			kind = Kind.SPRING
-		var one := _add(kind, at + Vector2(_dice.randf_range(-4, 4), _dice.randf_range(-4, 4)))
-		var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 240)
-		go += ways[i % ways.size()] * _dice.randf_range(200, 640)
-		one.go = Vector3(go.x, go.y - down * _dice.randf_range(140, 440), _dice.randf_range(-70, 70))
-		one.size = _dice.randf_range(0.9, 1.25)
-		one.axis = Vector3(_dice.randf_range(-1, 1), _dice.randf_range(-1, 1), _dice.randf_range(0.2, 1)).normalized()
-		one.rate = _dice.randf_range(9, 20) * (1.0 if _dice.randf() < 0.5 else -1.0)
-		one.turn = Quaternion(Vector3.BACK, _dice.randf() * TAU)
-
-
-# A pair of eyes with nobody behind them any more. They hang there, blink, and drop.
-func stare(face: Vector2, down: float) -> void:
-	for side: float in [-1.0, 1.0]:
-		var one := _add(Kind.EYE, face + Vector2(3.4 * side * down, 0))
-		one.side = side
-		one.wait = 0.45
-		one.go = Vector3(side * down * _dice.randf_range(20, 70), -down * 90.0, 0)
-		one.turn = _upright(side, down)
-		one.rate = -side * down * _dice.randf_range(4, 9)
-
-
 # What a bro had on him goes up like a fountain and comes down on both sides of him, each thing at its own distance. "crown"
-# is where his head is, or Vector2.INF if that came off before he died, together with what was on it. "drift" is how fast all
-# of it goes to the side, and "over" which line of the map he stands on if the canyon lies on its back.
+# is where his head is. "drift" is how fast all of it goes to the side, and "over" which line of the map he stands on if the
+# canyon lies on its back.
 func shed(bro: int, crown: Vector2, heart: Vector2, drift: float, down: float, over := NAN) -> void:
 	var lean := 0.0
 	for kind: Kind in OWN[bro]:
-		if kind in WORN and not crown.is_finite():
-			continue
 		var one := _add(kind, crown if kind in WORN else heart)
 		one.go = Vector3(drift + 62.0 * lean, -down * (460.0 - 34.0 * absf(lean)), 0) * _dice.randf_range(0.94, 1.06)
 		# It turns in the picture for the most part, or one would only see its edge.
 		one.axis = Vector3(_dice.randf_range(-0.3, 0.3), _dice.randf_range(-0.3, 0.3), 1).normalized()
 		one.rate = _dice.randf_range(5, 9) * (-down if one.go.x > 0.0 else down)
-		one.turn = Quaternion(Vector3.BACK, _dice.randf_range(-0.6, 0.6)) * _upright(1.0, down)
+		one.turn = Quaternion(Vector3.BACK, _dice.randf_range(-0.6, 0.6)) * _upright(down)
 		one.size = LARGER
 		one.over = over
 		# The next one goes to the other side, and farther.
@@ -349,9 +232,6 @@ func _add(kind: Kind, at: Vector2) -> Scrap:
 	var one := Scrap.new()
 	one.kind = kind
 	one.at = at
-	# A low roll has blood on it. Eyes stay clean, and so does what has to be made out.
-	one.dice = _dice.randf_range(0.5 if kind == Kind.EYE or kind > Kind.FEATHER else 0.0, 1.0)
-	one.beat = _dice.randf_range(5.0, 7.0)
 	one.life = _dice.randf_range(LIFE.x, LIFE.y)
 	var slot := all.size()
 	if slot < MOST:
@@ -384,9 +264,9 @@ func tick(dt: float, surfaces: Surfaces) -> void:
 		var moved := true
 		if one.lying:
 			moved = _lie(one, dt)
-		elif one.age > one.wait:
+		else:
 			_fly(one, dt, surfaces)
-		if moved or one.kind == Kind.EYE or one.life - one.age < 0.5:
+		if moved or one.life - one.age < 0.5:
 			_write(i)
 
 
@@ -401,36 +281,21 @@ func _remove(i: int) -> void:
 
 
 func _mark(i: int) -> void:
-	_swarm.set_instance_custom_data(i, Color(all[i].kind, all[i].dice, 0, 0))
+	_swarm.set_instance_custom_data(i, Color(all[i].kind, 0, 0, 0))
 	_swarm.set_instance_color(i, Color.WHITE)
 
 
 func _write(i: int) -> void:
 	var one := all[i]
 	var axes := Basis(one.turn) * (one.size * minf(1.0, 0.4 + one.age * 6.0) * minf(1.0, (one.life - one.age) * 2.0))
-	if one.kind == Kind.EYE and fposmod(one.age - 0.26, 1.5) < 0.08:
-		axes.y *= 0.12
 	_swarm.set_instance_transform(i, Transform3D(axes, Vector3(one.at.x, one.at.y, one.depth)))
 
 
 func _fly(one: Scrap, dt: float, surfaces: Surfaces) -> void:
 	var down := surfaces.down
-	var hold: float = DRAG[one.kind]
 	var rest: float = REST[one.kind] * one.size
 	one.go.y += surfaces.pull * dt
-	if hold > 0.0:
-		# It bursts out, and then the air catches it and it rocks down like a leaf.
-		var caught := minf(1.0, 0.3 + 2.0 * one.age)
-		var kept := exp(-hold * caught * dt)
-		var phase := one.dice * TAU
-		var tip := sin(one.age * one.beat + phase)
-		one.go.x = one.go.x * kept + tip * 620.0 * dt
-		one.go.y *= kept
-		var leaf := Quaternion(Vector3.BACK, -0.8 * tip * down) * Quaternion(Vector3.UP, one.age * 1.7 + phase) * Quaternion(Vector3.RIGHT, -0.7 * down)
-		one.turn = Quaternion(one.axis, one.rate * (1.0 - caught) * dt) * one.turn
-		one.turn = one.turn.normalized().slerp(leaf.normalized(), 1.0 - exp(-9.0 * caught * caught * dt)).normalized()
-	else:
-		one.turn = (Quaternion(one.axis, one.rate * dt) * one.turn).normalized()
+	one.turn = (Quaternion(one.axis, one.rate * dt) * one.turn).normalized()
 	if is_finite(one.over):
 		if _sink(one, dt, surfaces):
 			_bounce(one, null, dt)
@@ -480,32 +345,18 @@ func _bounce(one: Scrap, ledge: Surfaces.Ledge, dt: float) -> void:
 
 func _settle(one: Scrap, ledge: Surfaces.Ledge) -> void:
 	one.lying = true
-	one.life = minf(one.life, one.age + (STAYS if one.kind > Kind.FEATHER else LIES))
+	one.life = minf(one.life, one.age + STAYS)
 	one.flat = false
 	one.ledge = ledge
 	one.go = Vector3.ZERO
-	if one.kind > Kind.FEATHER:
-		# The right way up, and its front to you.
-		var tilt := Quaternion(Vector3.BACK, _dice.randf_range(-0.25, 0.25)) * Quaternion(Vector3.RIGHT, -0.7 * _down)
-		one.goal = (tilt * _upright(1.0, _down)).normalized()
-		return
-	if one.kind == Kind.EYE:
-		# It goes on looking at you.
-		var lean := Quaternion(Vector3.BACK, _dice.randf_range(-0.3, 0.3)) * Quaternion(Vector3.RIGHT, -0.25 * _down)
-		one.goal = (lean * _upright(one.side, _down)).normalized()
-		return
-	# Flat on the floor you'd only see its edge, so it leans toward the camera. A key always ends up
-	# the right way up, and the rest on whichever side they came down.
-	var way := Vector3(0, 0.81 * _down, 0.58).normalized().rotated(Vector3.UP, _dice.randf_range(-0.6, 0.6))
-	var front := (one.turn * Vector3.BACK).normalized()
-	if one.kind != Kind.KEY and front.dot(way) < 0.0:
-		front = -front
-	one.goal = (Quaternion(front, way) * one.turn).normalized()
+	# The right way up, and its front to you.
+	var tilt := Quaternion(Vector3.BACK, _dice.randf_range(-0.25, 0.25)) * Quaternion(Vector3.RIGHT, -0.7 * _down)
+	one.goal = (tilt * _upright(_down)).normalized()
 
 
-# How an eye looks at you: the left one turned round, and both on their heads on a ceiling.
-func _upright(side: float, down: float) -> Quaternion:
-	return Quaternion(Vector3.BACK, 0.0 if down > 0.0 else PI) * Quaternion(Vector3.UP, 0.0 if side > 0.0 else PI)
+# With its front to you, and on its head on a ceiling.
+func _upright(down: float) -> Quaternion:
+	return Quaternion(Vector3.BACK, 0.0 if down > 0.0 else PI)
 
 
 # True if it moved.

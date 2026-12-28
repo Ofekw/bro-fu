@@ -575,24 +575,6 @@ func fuss(dt: float) -> void:
 	askew = Vector2.ZERO
 
 
-# Even dead he's still wearing them.
-func rot() -> void:
-	super()
-	var level := Vector3(0, eye_at.y, 0) * head_size
-	var turn := Basis(Vector3.RIGHT, 0.45)
-	bones[FACE] = bones[HEAD] * Transform3D(turn, level - turn * level + Vector3(0.005, -0.018, 0))
-
-
-# A sleeve goes with its arm wherever that turns up.
-func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
-	super(from, stem, way, big)
-	var limb := _punching()
-	var hang := (-0.55 * way + Vector3(0, -0.45, 0)).normalized()
-	var across := hang.cross(Vector3.BACK).normalized()
-	bones[CUFF + (0 if limb == ARM else 1)] = Transform3D(
-		Basis(across, hang, across.cross(hang)) * big, bones[limb + 2] * CORNER)
-
-
 # --- How he moves --------------------------------------------------------------------------------
 
 

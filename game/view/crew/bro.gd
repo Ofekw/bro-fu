@@ -148,7 +148,6 @@ func _init() -> void:
 	arm = 0.21
 	fore = 0.185
 	trigger = 1.0
-	holder = HAND
 	puncher = OFF_HAND
 	grasp = Vector3(0.004, 0.052, 0)
 	gait = 2.3
@@ -159,25 +158,12 @@ func _init() -> void:
 	bones.fill(Transform3D.IDENTITY)
 
 
-func kitted() -> bool:
-	return false
-
-
 func mould(serial: int) -> Facet:
 	var kit := super(serial)
-	kit.whole = true
 	if head_size != 1.0:
 		for bone: int in crown:
 			kit.scales[bone] = head_size
 	return kit
-
-
-# Undead, a bro looks as he always did, only without his colours. The hand that points out of a grave is a different one,
-# and it comes up through the rock.
-func bared() -> ArrayMesh:
-	var kit := mould(4)
-	_grave_hand(kit, Color("f08a4e"))
-	return kit.build()
 
 
 # Everything on the head goes with the head, and what a hand holds goes with the hand.
@@ -187,8 +173,6 @@ func pieces() -> PackedInt32Array:
 	for bone: int in range(TRAIL, ALL):
 		owners[bone] = PELVIS
 	owners[MITT] = owners[puncher]
-	owners[PALM] = owners[OFF_HAND]
-	owners[OTHER_PALM] = owners[HAND]
 	owners[GUN] = HELD
 	for bone: int in [BROW, BROW + 1, LID, LID + 1, MOUTH, MOUTH + 1, MOUTH + 2]:
 		owners[bone] = SKULL
@@ -527,16 +511,6 @@ func _straighten() -> void:
 	scowl = 0.0
 	drowsy = 0.0
 	laid = 0.0
-
-
-# The jaw hangs, and each eye is half shut in its own way.
-func rot() -> void:
-	mouth = YELL
-	drowsy = 0.45 + 0.12 * sin(clock * 1.9)
-	brows = Vector2(0.012, -0.004)
-	scowl = -0.40
-	_make_faces()
-	_straighten()
 
 
 # The fists close round what they hold, with the thumbs towards the blade.
@@ -2046,23 +2020,6 @@ func kneel() -> void:
 	brows = Vector2.ONE * 0.006 * alas
 
 
-func hold() -> void:
-	hips(-0.16, _by_leg(0.38), -0.30)
-	torso(0.05, -0.20)
-	head(-0.30, 0.55)
-	near_foot(-0.40, 0, 0.09, 0.3)
-	far_foot(0.45, 0.04, -0.08, -0.3)
-	var driven := dials.duplicate()
-	hips(-0.30, _by_leg(0.48), 0.60)
-	torso(-0.05, -0.20)
-	head(-0.05, 0.55)
-	near_foot(-0.75, 0, 0.08, 0.7)
-	far_foot(-0.10, 0, -0.07, 0)
-	brace(driven)
-	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
-	scowl = 0.6
-
-
 func slide() -> void:
 	# Into home base, with one leg ahead.
 	var way := 1.0 if speed >= 0 else -1.0
@@ -2277,9 +2234,3 @@ func sulk() -> void:
 	brows = Vector2(-0.002, 0.004)
 	scowl = -0.35
 	drowsy = 0.35
-
-
-func alone(coiled: float, leaping: bool, dizzy: bool) -> void:
-	mouth = YELL if leaping or dizzy else FLAT
-	scowl = 0.5 * coiled
-	brows = Vector2.ONE * (0.010 if dizzy else 0.0)

@@ -98,7 +98,7 @@ func tick(dt: float, still: bool) -> void:
 # Whoever runs along the letters is the bro of the first player, whichever one that is right now.
 func _hire() -> void:
 	var old := runner
-	runner = FighterModel.build(0, 0)
+	runner = FighterModel.build(0)
 	runner.scale = Vector3.ONE * RUNNER
 	runner.position = old.position if old else Vector3(FROM, LINE, -0.5)
 	runner.aim = Vector2.RIGHT

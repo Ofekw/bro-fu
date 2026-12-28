@@ -199,9 +199,7 @@ func _hold_on() -> void:
 # Acts say where a hand goes for arms of the usual length. His goes that way as well, only further, unless it's on its way to
 # something, stretched already, or holds a sword of its own, which cuts exactly as far as everybody else's.
 func _lengthen() -> void:
-	if hailed > 0.0:
-		return
-	var by := tug * pulled
+	var by := pulled
 	var most := maxf(LONGER, by)
 	var free := Vector3(dials[OFF_X], dials[OFF_Y], dials[OFF_Z])
 	var out := reached
@@ -219,17 +217,6 @@ func _lengthen() -> void:
 func _reach_for(out: Vector3, long_by: float) -> void:
 	var from := bones[OFF_ARM].origin - bones[CHEST].basis.z * APART
 	_limb(OFF_ARM, from, from + out, Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ]), arm * long_by, fore * long_by)
-
-
-# It's drawn at its own length already, so whatever is stretched to an arm's length has to be that much shorter.
-func _unstretch() -> void:
-	for bone: int in [OFF_ARM, OFF_FORE]:
-		bones[bone].basis.y /= LONGER
-
-
-func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
-	super(from, stem, way, big)
-	_unstretch()
 
 
 func snap() -> void:
