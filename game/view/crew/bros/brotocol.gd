@@ -75,7 +75,7 @@ func _init() -> void:
 	clears = 0.194
 	# He's a plank: his back doesn't bend for anybody.
 	# Everything of him is at a right angle, so this is too.
-	waits = [Vector3(0.02, -0.06, 0.26), Vector3(0.08, -0.04, 0.26), Vector3(0.06, -0.06, 0.26)]
+	waits = [Vector3(0.02, -0.06, 0.26), Vector3(0.08, -0.04, 0.26), Vector3(0.06, -0.06, 0.26), Vector3(-0.384, -0.10, 0.17)]
 	tucks = Vector3(-0.4, -1, 0.1)
 	nods = 0.40
 	stoops = 0.095
@@ -555,17 +555,16 @@ func kick() -> void:
 	arms(Vector3(-0.18, -0.22, 0.16), along(Vector3(-0.35, 1, 0.10), 0.35), Vector3(0.36, 0.10, -0.06), 0.0, Vector3(-0.7, -1, 0.3), Vector3(-0.4, -1, -0.5), 0.0)
 
 
-# As stiff as on the running board of a fire engine, with one arm as straight as the rail he's holding.
+# Down a rope and by the book: at right angles to the rock, both soles flat against it, and one step after the other.
 func _holds(wall: float) -> void:
-	var lifts := maxf(0.0, _program([0.0, 1.0, 0.0, 0.0], clock, 0.30))
-	var other := maxf(0.0, _program([0.0, 0.0, 0.0, 1.0], clock, 0.30))
-	hips(-0.17, _by_leg(0.640), -0.10, 0.80)
-	near_foot(wall, 0.02 + 0.09 * lifts + _scrapes(0.0), 0.110, -1.40)
-	far_foot(wall, 0.13 + 0.09 * other + _scrapes(2.0), -0.090, -1.50)
-	torso(0.0, 0.55)
-	head(0.40 * aim.y, _program([2.5, 2.5, 1.9], clock, 0.9))
-	arms(Vector3(-0.10, -0.30, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.4, -0.7), 0.0)
-	grab(-1, Vector3(0.175, 1.40, -0.10), Vector3(0.5, -0.4, -0.7))
+	var step: float = _program([0.0, 1.0], clock, 0.30)
+	hips(-0.26, 0.640, -0.10, 0.35)
+	near_foot(wall, lerpf(0.34, 0.22, step), 0.110, -1.57)
+	far_foot(wall, lerpf(0.22, 0.34, step), -0.090, -1.57)
+	torso(0.05, 0.45)
+	head(0.40 * aim.y, 2.4)
+	arms(Vector3(-0.10, -0.30, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.5), 0.0)
+	grab(-1, Vector3(0.135, 1.10, -0.10), Vector3(0.5, -0.6, -0.5))
 
 
 # All in one piece, like something that has been knocked over.

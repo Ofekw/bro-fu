@@ -111,7 +111,7 @@ func _init() -> void:
 	stoops = 0.155
 	clears = 0.217
 	# From the hip, like somebody who has never had to aim. His arm just hangs there, and only his wrist does something.
-	waits = [Vector3(-0.13, -0.28, 0.22), Vector3(0.02, -0.17, 0.24), Vector3(-0.10, -0.26, 0.22)]
+	waits = [Vector3(-0.13, -0.28, 0.22), Vector3(0.02, -0.17, 0.24), Vector3(-0.10, -0.26, 0.22), Vector3(-0.395, -0.18, 0.17)]
 	tucks = Vector3(-1, -0.3, 0.2)
 	nods = 0.45
 	thigh = 0.372
@@ -1210,16 +1210,17 @@ func slide() -> void:
 	arms(Vector3(0.24 * way, -0.10, 0.12), along(Vector3(0.45 * way, 1, 0.1), 0.35), Vector3(-0.30 * way, -0.20, -0.10), 1.0, Vector3(-0.2 * way, -1, 0.4), Vector3(-0.8 * way, 0, -0.8), 0.0)
 
 
-# Steel fingers go into rock like into butter, and below them he hangs like a plumb line.
-func _holds(wall: float) -> void:
-	var swings := 0.015 * sin(clock * 1.5)
-	hips(-0.13 + swings, 0.715, 0.0, 0.90)
-	near_foot(-0.12 + 2.0 * swings, -0.07, 0.100, 0.90)
-	far_foot(wall, 0.13 + _scrapes(0.0), -0.090, -1.40)
-	torso(0.0, 0.45)
-	head(0.40 * aim.y, 0.90 + _scan())
+# Steel fingers go into rock like into butter, and below them he hangs like a plumb line. His boots have nothing to do with it.
+func _holds(_wall: float) -> void:
+	var swings := 0.03 * sin(clock * 2.2)
+	hips(-0.24 + swings, 0.720, -0.10, 1.35)
+	near_foot(-0.18 + 2.0 * swings, -0.08, 0.060, 1.1)
+	far_foot(-0.10 + 2.0 * swings, -0.09, -0.050, 1.1)
+	dials[SPLAY] = 4.0
+	torso(0.0, 0.15)
+	head(0.40 * aim.y, 2.1 + 0.3 * _scan())
 	arms(Vector3(-0.10, -0.32, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.8, -0.2, -0.5), 0.0)
-	grab(-1, Vector3(0.180, 1.50, -0.10), Vector3(0.8, -0.2, -0.5))
+	grab(-1, Vector3(0.140, lerpf(1.45, 1.60, smoothstep(0.03, 0.20, since)), -0.10), Vector3(0.3, -0.2, -1.0))
 
 
 # Empty-handed he hangs there just the same. He doesn't box.
@@ -1227,6 +1228,7 @@ func _backed(wall: float) -> void:
 	super(wall)
 	head(-aim.angle() * 0.40, 1.0)
 	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
+	grab(-1, Vector3(-ROCK, 1.25, -0.10), Vector3(-0.4, -0.3, -0.9))
 
 
 # Somebody has shown him how people do it. He does it once, and gets it right.

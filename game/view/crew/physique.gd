@@ -344,6 +344,9 @@ var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # far the knees have gone over with somebody who falls on their back, from ahead to up.
 var downed := false
 var kneeward := 0.0
+# How surely he has a wall at his back, and how fast he slides down one: 1 is as fast as everybody does.
+var backed := 0.0
+var skids := 0.0
 # Set for a moment after a new body arrives, so its cloth starts at rest.
 var fresh := 0.0
 

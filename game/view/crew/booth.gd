@@ -313,17 +313,19 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	_floor.visible = "lain" not in _args and act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (
 		"lain" not in _args and act == "lunge" and is_zero_approx(model.aim.y))
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
-	_wall.visible = act in ["cling", "kick"]
+	_wall.visible = act in ["cling", "kick"] or "wall" in _args
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
 		_left_wall = 0.0
-	if act in ["cling", "kick"]:
+	if act in ["cling", "kick"] or "wall" in _args:
 		model.wall = -signf(float(_text("side", "1")))
 	if act == "land" and model._act != Model.Act.LAND:
 		model.figure.thud = 1.0
 	_left_wall += pace.x * STEP * ticks if act == "kick" else 0.0
 	# Like the rock in the game, it starts behind the fighters.
-	_wall.position = Vector3(model.wall * (0.1875 + 1.5) - _left_wall, 0, -1.8)
+	_wall.position = Vector3(model.wall * (0.139 + 1.5) - _left_wall, 0, -1.8)
 	for i: int in ticks:
+		if "wall" in _args:
+			model._unhanded = 0.0 if act == "cling" else model._unhanded + STEP
 		if "fire" in _args and i == ticks - int(_text("fire", "1")):
 			model.fire()
 		if "throw" in _args and i == ticks - int(_text("throw", "1")):

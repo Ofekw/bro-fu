@@ -271,10 +271,7 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 		_box(at.x - 15, at.y + 16 * body.down - 2, 30, 4, Color(INK, 0.76))
 	if body.dash > 0:
 		return
-	if body.gripping:
-		var palm := at + Vector2(-body.wall if body.wall else body.facing, -body.down) * Vector2(13, 14)
-		_box(palm.x - 2, palm.y - 2, 4, 4, GOLD)
-	elif body.ground and body.coast > 0 and body.velocity.x:
+	if body.ground and body.coast > 0 and body.velocity.x:
 		var heel := at + Vector2(-body.facing * 8, 14 * body.down)
 		draw_line(heel, heel - Vector2(40 * body.coast / Fighter.COAST_TIME * body.facing, 0), color, 3)
 

@@ -129,7 +129,7 @@ const SCRAP := 3
 const NOWHERE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0, 0.16))
 # How long the old pose lingers when an act begins.
 const EASE := {
-	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.04,
+	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.0,
 	Act.KICK: 0.0, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
@@ -138,6 +138,9 @@ const EASE := {
 }
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
+# How long somebody who has let go of a wall still has his face to it, and how hard the air goes up past whoever slides down one.
+const LOSES := 0.2
+const UPDRAUGHT := 4.0
 # How far into their tumble they are the moment it begins, in seconds. Nobody may look as if they'd jumped.
 const HEAD_START := 0.10
 
@@ -307,6 +310,8 @@ var _slashes := false
 var _goes_on := false
 var _slip := 0.0
 var _slipped := 0.0
+# Seconds since he let go of a wall without jumping off it.
+var _unhanded := 10.0
 # Where his chest was when he died, in this node's space: when his killer asks, he may already have his next body.
 var _heart := Vector3.ZERO
 var _fore := 0.0
@@ -863,6 +868,10 @@ func pose(body: Fighter, dt: float) -> void:
 		tossed = signf(body.gust())
 	figure.footed = body.ground != null
 	var act := _read(body, dt)
+	if act == Act.CLING:
+		_unhanded = 0.0
+	else:
+		_unhanded = _unhanded + dt if act in [Act.LEAP, Act.FALL] and not body.tow else 10.0
 	figure.let_go = body.catching if body.catching > 0.0 else -_sent
 	if act == Act.LUNGE and beam <= 0.0:
 		aim = body.swing
@@ -1418,6 +1427,8 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if _robbed <= 0.0:
 		# The game stands still on this very moment, so he has to be all the way there.
 		_carry_left = 0.0
+	if fresh and _loses(act):
+		_carry_left = 0.0
 	var pointing := wary and _spare(act) > 0.5
 	if swipe >= 0.0 or pointing and _veers:
 		# The blade is where it cuts, whatever he was doing a moment ago. And on a keyboard the same key jumps and points up.
@@ -1838,6 +1849,8 @@ func _play(act: Act) -> void:
 	figure.palms.fill(Vector3.ZERO)
 	figure.downed = false
 	figure.kneeward = 0.0
+	figure.backed = 0.0
+	figure.skids = 0.0
 	match act:
 		Act.IDLE: figure.idle()
 		Act.RUN: figure.run()
@@ -1879,6 +1892,8 @@ func _play(act: Act) -> void:
 			# The bang itself pulls them long.
 			figure.lengthen(0.32 * exp(-figure.since * 9.0))
 	if bro >= 0:
+		if _loses(act):
+			figure.lose(_unhanded)
 		figure.bear(_footing(act))
 		figure.point_out(_spare(act), _footing(act), 1.0 if act == Act.FLIP else lain * _upright)
 	if undead:
@@ -1925,7 +1940,7 @@ func _play(act: Act) -> void:
 
 # What the body has left for a fist that's drawn back. Gold is held up with both hands, so the rest stays as it was.
 func _footing(act: Act) -> Physique.Footing:
-	if act == Act.CLING:
+	if act == Act.CLING or _loses(act):
 		return Physique.Footing.WALLED
 	if hefts:
 		return Physique.Footing.BUSY
@@ -1953,6 +1968,11 @@ func _fences() -> bool:
 	return swipe >= 0.0 or _spent > 0.0 or windup > 0.0 or _throw_time < HURL or _parted < PARTED
 
 
+# Whether he has only just let go of a wall, and looks like it.
+func _loses(act: Act) -> bool:
+	return bro >= 0 and _unhanded < LOSES and act in [Act.LEAP, Act.FALL] and not _fences() and aim.x * wall <= 0.1
+
+
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
@@ -1966,7 +1986,7 @@ func _face(act: Act, dt: float) -> void:
 	elif bro >= 0 and act == Act.KICK:
 		# Off the rock, and with his face to where he's going, whatever he points at.
 		_side = -rock
-	elif bro >= 0 and act == Act.CLING and not _fences():
+	elif bro >= 0 and (act == Act.CLING and not _fences() or _loses(act)):
 		# It takes him a hand and both boots, so he's turned to it. Only his sword and his eyes aren't.
 		if _side != rock:
 			_side = rock
@@ -2074,7 +2094,7 @@ func _stand() -> Transform3D:
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	# It hangs behind them, wherever that is.
 	var back := Vector2(-_side, 0).lerp(-Vector2.from_angle(_front), lain)
-	var breeze := Vector3(back.x * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, back.y * figure.breeze.x)
+	var breeze := Vector3(back.x * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, (figure.breeze.y + UPDRAUGHT * figure.skids) * (1.0 - absf(gust.y)) + gust.y * 15.0, back.y * figure.breeze.x)
 	if _act == Act.CATCH and figure.let_go > 0.0:
 		breeze += Vector3(-aim.x, aim.y, 0) * BLAST
 	if _begs > 0.0 or _seized < SEIZED:

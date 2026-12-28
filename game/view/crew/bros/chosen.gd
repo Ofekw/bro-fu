@@ -123,7 +123,7 @@ func _init() -> void:
 	startled = Vector2(1.45, 1.45)
 	stoops = 0.140
 	clears = 0.04
-	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15)]
+	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15), Vector3(-0.26, -0.10, 0.17)]
 	tucks = Vector3(-1, -0.35, 0.3)
 	nods = 0.36
 	fronts = 0.70
@@ -748,16 +748,17 @@ func leap() -> void:
 	shown = 1.2
 
 
-# He leans out from it at arm's length, as if it was a lamp post, and his coat hangs clear of him.
+# Both boots against it and the rest of him straight out at the end of one arm, as if it was a lamp post. His coat goes up behind him.
 func _holds(wall: float) -> void:
 	var sway := 0.02 * sin(clock * 1.7)
-	hips(-0.20 + sway, 0.720, -0.12, 0.85)
-	near_foot(wall, -0.03 + _scrapes(0.0), 0.070, -1.20)
-	far_foot(wall, 0.12 + _scrapes(2.0), -0.060, -1.40)
-	torso(0.22, 0.45)
-	head(0.10 + 0.40 * aim.y, 2.45)
+	hips(-0.24 + sway, 0.770, -0.50, 1.10)
+	near_foot(wall, _scrapes(0.0), 0.050, -0.80)
+	far_foot(wall, 0.02 + _scrapes(2.0), -0.050, -0.80)
+	dials[SPLAY] = 4.0
+	torso(0.20, 0.30)
+	head(-0.05 + 0.40 * aim.y, 2.3)
 	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
-	grab(-1, Vector3(0.170, 1.27, -0.08), Vector3(0.6, -0.5, -0.6))
+	grab(-1, Vector3(0.130, 1.12, -0.08), Vector3(0.5, -0.6, -0.6))
 
 
 # He isn't falling. He leans back as if something were flying past him, the floor's coming to him, and his coat opens.

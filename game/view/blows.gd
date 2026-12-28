@@ -99,6 +99,9 @@ class Wake extends RefCounted:
 	var age := 0.0
 
 
+# How far somebody slides down a wall from one puff of dust under his hand to the next.
+const RUBS := 4.0
+
 var _parts: Array[Part] = []
 # From the rock outwards, in pixels.
 var _wakes := _part(Models.wake(), 48, -4.0)
@@ -117,6 +120,8 @@ var _blocks: Dictionary[int, float] = {}
 var _dashes: Dictionary[int, Wake] = {}
 # Where everyone was a tick ago.
 var _places: Dictionary[int, Vector2] = {}
+# How far everyone on a wall has slid since the last one.
+var _rubbed: Dictionary[int, float] = {}
 var _dice := RandomNumberGenerator.new()
 
 
@@ -154,6 +159,7 @@ func tick(dt: float, eye: Vector3) -> void:
 			_guard(body)
 			_stream(body)
 			_trail(body, passed)
+			_scrape(body, passed)
 		_fly(passed)
 	for part: Part in _parts:
 		part.finish()
@@ -164,6 +170,7 @@ func _clear() -> void:
 	_blocks.clear()
 	_dashes.clear()
 	_places.clear()
+	_rubbed.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -360,6 +367,45 @@ func _dust(at: Vector2, up: float, count := 5, force := 1.0, blown := 0.0) -> vo
 				large, [Look.hour.top[0], Look.hour.top[2]], lerpf(0.36, 0.18, far))
 		puff.swell = 16.0
 		puff.drag = 4.0
+
+
+# Whoever slides down a wall rubs rock off it with his hand. That stays in the air where it happened, so there's a trail above him,
+# the longer the faster he is. When he has only just got there, there's more of it at once, and at his boots too.
+func _scrape(body: Fighter, dt: float) -> void:
+	if not body.gripping or body.hp <= 0:
+		_rubbed.erase(body.id)
+		return
+	var out := signf(body.wall)
+	var inks: Array[Color] = [Look.hour.top[0], Look.hour.top[2]]
+	var rock := _middle(body) - Vector2(6.0 * out, 0)
+	var hand := rock - Vector2(0, 40.0 * body.down)
+	var boots := rock + Vector2(0, 14.0 * body.down)
+	if not _rubbed.has(body.id):
+		for at: Vector2 in [hand, boots]:
+			var puff := _throw(_puffs, at, Vector2(out * 70.0, 0), Vector2(1.25, 0.8) * 2.2, inks, 0.24)
+			puff.swell = 14.0
+			puff.drag = 5.0
+			_crumb(at, out)
+			_crumb(at, out)
+	var slid: float = _rubbed.get(body.id, 0.0) + absf(body.velocity.y) * dt
+	while slid >= RUBS:
+		slid -= RUBS
+		var puff := _throw(_puffs, hand + Vector2(out * _dice.randf_range(0, 3), 0), Vector2(out * _dice.randf_range(6, 26), 0),
+				Vector2(1.25, 0.8) * _dice.randf_range(1.0, 1.7), inks, _dice.randf_range(0.26, 0.38))
+		puff.swell = 7.0
+		puff.drag = 3.0
+		if _dice.randf() < 0.3:
+			_crumb(boots, out)
+	_rubbed[body.id] = slid
+
+
+# A bit of rock that jumps out of a wall and drops.
+func _crumb(at: Vector2, out: float) -> void:
+	var way := Vector2(out * _dice.randf_range(30, 90), -_arena.down * _dice.randf_range(20, 90))
+	var bit := _throw(_shards, at, way, Vector2(0.4, 0.85) * _dice.randf_range(0.6, 0.9), [Look.hour.chips[0], Look.hour.chips[1]], _dice.randf_range(0.25, 0.40))
+	bit.weight = 1700.0 * _arena.down
+	bit.turn = way.angle()
+	bit.spin = _dice.randf_range(-12, 12)
 
 
 func _throw(part: Part, at: Vector2, velocity: Vector2, size: Vector2, inks: Array[Color], life: float) -> Piece:

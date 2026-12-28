@@ -135,7 +135,7 @@ func _init() -> void:
 	stoops = 0.140
 	hip = 0.068
 	# From the hip, like everything he has ever fired.
-	waits = [Vector3(-0.12, -0.13, 0.24), Vector3(0.02, -0.14, 0.26), Vector3(-0.05, -0.10, 0.26)]
+	waits = [Vector3(-0.12, -0.13, 0.24), Vector3(0.02, -0.14, 0.26), Vector3(-0.05, -0.10, 0.26), Vector3(-0.40, 0.10, 0.16)]
 	tucks = Vector3(-1, 0.1, 0.3)
 	nods = 0.45
 	toe = 0.150
@@ -1247,17 +1247,18 @@ func cling() -> void:
 	drowsy = 0.35
 
 
-# One hand is plenty, so he does pull-ups with it.
+# One hand and one boot, like an ape on a tower. The rest of him hangs out over the canyon, where everybody can see it.
 func _holds(wall: float) -> void:
-	var up := 0.5 - 0.5 * cos(clock * 3.6)
-	hips(-0.12, 0.620 + 0.13 * up, -0.05, 0.95)
-	near_foot(-0.16, 0.10 + 0.13 * up, 0.110, 1.25)
-	far_foot(wall, 0.16 + 0.05 * up + _scrapes(0.0), -0.060, -1.40)
-	torso(0.02, 0.35, -0.06)
-	head(-0.04 + 0.40 * aim.y, 2.3, 0.08)
+	var sway := 0.02 * sin(clock * 2.6)
+	hips(-0.22 + sway, 0.660, -0.16, 1.25)
+	near_foot(-0.50, 0.30 + sway, 0.140, 0.70)
+	far_foot(wall, 0.02 + _catches(0.0), -0.060, -1.20)
+	dials[ASTRIDE] = -1.0
+	torso(-0.05, 0.25, -0.05)
+	head(-0.10 + 0.40 * aim.y, 2.4)
 	arms(Vector3(-0.10, -0.30, 0.12), Vector3(-0.60, 0.80, 0.10), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.3, -1, 0.3), Vector3(0.8, -0.2, -0.5), 0.0)
-	grab(-1, Vector3(0.175, 1.44, -0.11), Vector3(0.8, -0.2, -0.5))
-	mouth = GRIN
+	grab(-1, Vector3(0.135, 1.36, -0.11), Vector3(0.3, 0.5, -0.6))
+	mouth = YELL if since < 0.5 else GRIN
 
 
 # Back against it with one sole up, as if he were waiting for a bus. He holds on over his head, so that we get to see that arm.
@@ -1270,7 +1271,7 @@ func _backed(wall: float) -> void:
 	arms(Vector3(0.26, -0.14, 0.12), Vector3(0.75, 0.70, 0.10), Vector3(-0.2, 0.2, 0), 0.0, Vector3(-0.3, -1, 0.4), Vector3(0.7, 0.7, -0.3), 0.0)
 	# Without a sword he has that thumb behind his belt.
 	_ease(GUN_X, Vector3(0.11, -0.35, 0.04), Vector3(-1, -0.3, 0.5), 1.0 - _has)
-	grab(-1, Vector3(-0.060, 1.34, -0.12), Vector3(0.7, 0.7, -0.3))
+	grab(-1, Vector3(-0.110, 1.34, -0.12), Vector3(0.7, 0.7, -0.3))
 	_slack = true
 
 

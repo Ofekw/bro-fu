@@ -908,20 +908,24 @@ func _pass(model: Node3D, body: Fighter, ticks: int) -> void:
 		model.pose(body, STEP)
 
 
-# Hangs him on a wall to either side of him and has him jump off it. He holds on with a hand and a boot, points his sword at the canyon
-# and looks that way, or it's a fall, and the very next picture after the jump shows it.
+# Hangs him on a wall to either side of him. His hand has it from the very first picture, a boot soon after, and his sword and his
+# eyes are on the canyon, or it's a fall. He keeps that hand on it while he cuts at somebody. The very next picture shows it when he
+# lets go and when he jumps off.
 func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	# How far his hand and the nearer boot are from the rock at worst.
-	var off := Vector2.ZERO
-	var least := INF
+	# How far his hand and the nearer boot are from the rock at worst, and that hand while he cuts.
+	var off := Vector3.ZERO
+	# How far he gets with one picture when he lets go, and when he jumps.
+	var least := Vector2(INF, INF)
 	for normal: float in [1.0, -1.0]:
 		var side := "right" if normal < 0.0 else "left"
 		var model: Node3D = Model.build(1, 0, which)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		# The rock is as far from him as the rules say, and he's drawn bigger than they know.
+		var face := -normal * Fighter.HALF_WIDTH / 32.0 / Actors.SIZE
 		body.entry = 0.0
 		body.ground = null
 		body.facing = -normal
@@ -929,18 +933,14 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 		body.velocity = Vector2(0, 300)
 		# He comes falling, with the rock ahead of him.
 		_pass(model, body, 50)
-		body.velocity.y = 70
-		body.wall = normal
-		body.gripping = true
-		body.aim = Vector2(normal, 0)
-		var face := -normal * Fighter.HALF_WIDTH / 32.0
+		_hang_on(body, normal)
 		for tick: int in 150:
 			body.grip_time += STEP
 			_pass(model, body, 1)
-			if tick < 6:
-				continue
 			off.x = maxf(off.x, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
-			off.y = maxf(off.y, minf(absf(_flat(model.spot(Physique.FOOT)).x - face), absf(_flat(model.spot(Physique.FAR_FOOT)).x - face)))
+			# The Bro-800 has steel fingers. His boots just hang there.
+			if tick > 12 and which != 3:
+				off.y = maxf(off.y, minf(absf(_flat(model.spot(Physique.FOOT)).x - face), absf(_flat(model.spot(Physique.FAR_FOOT)).x - face)))
 			var blade: Vector2 = _flat(model.spot(Physique.HAND, Vector3(0.6, 0, 0)) - model.spot(Physique.HAND))
 			var eyes: Vector2 = _flat(model.spot(Physique.HEAD, Vector3.RIGHT) - model.spot(Physique.HEAD))
 			if eyes.x * normal < 0.1:
@@ -949,16 +949,35 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 			if blade.x * normal < 0.5:
 				problems.append("%s holds on to the rock to his %s with his sword at %.2v after %d ticks" % [name, side, blade, tick])
 				break
+		body.swing = body.aim
+		body.sword.slash()
+		for tick: int in int(Sword.SLASH_TIME / STEP):
+			body.sword.age = tick * STEP
+			_pass(model, body, 1)
+			off.z = maxf(off.z, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
+		body.sword.go(Sword.State.HAND)
+		_pass(model, body, 40)
+		# He lets go, and nothing holds him any longer. A moment later he has turned his back on it.
 		var before := _limbs(model)
+		body.gripping = false
+		body.wall = 0.0
+		body.velocity = Vector2(40.0 * normal, 90)
+		_pass(model, body, 1)
+		least.x = minf(least.x, _farthest(before, _limbs(model)))
+		for bone: int in [Physique.OFF_HAND, Physique.FOOT, Physique.FAR_FOOT]:
+			if (_flat(model.spot(bone)).x - face) * normal < 0.02:
+				problems.append("%s has let go of the rock to his %s and bone %d is still on it: %.2f" % [name, side, bone, (_flat(model.spot(bone)).x - face) * normal])
+		_pass(model, body, 40)
+		if model._side != normal:
+			problems.append("%s let go of the rock to his %s long ago and still faces it" % [name, side])
+		_hang_on(body, normal)
+		_pass(model, body, 40)
+		before = _limbs(model)
 		body.gripping = false
 		body.facing = normal
 		body.velocity = Vector2(425.0 * normal, -830)
 		_pass(model, body, 1)
-		var after := _limbs(model)
-		var far := 0.0
-		for limb: int in before.size():
-			far = maxf(far, before[limb].distance_to(after[limb]))
-		least = minf(least, far)
+		least.y = minf(least.y, _farthest(before, _limbs(model)))
 		if model._side != normal:
 			problems.append("%s shoves off from the rock to his %s and faces it" % [name, side])
 		# Something throws him up in the open, long after he last had a wall on the other side.
@@ -971,11 +990,28 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 		if model._side != -normal:
 			problems.append("%s is thrown up in the open and faces the other way" % name)
 		model.free()
-	print("%s holds on with his hand %.2f and a boot %.2f from the rock, and is %.2f away from there one picture after he jumps" % [name, off.x, off.y, least])
-	if off.x > 0.12 or off.y > 0.12:
-		problems.append("%s hangs on to nothing: his hand is up to %.2f from the rock and his boots are %.2f" % [name, off.x, off.y])
-	if least < 0.4:
-		problems.append("%s has hardly moved one picture after he jumps off a wall: %.2f" % [name, least])
+	print("%s holds on with his hand %.2f and a boot %.2f from the rock, that hand %.2f during a slash. He's %.2f away one picture after he lets go and %.2f after he jumps" % [name, off.x, off.y, off.z, least.x, least.y])
+	if off.x > 0.12 or off.y > 0.12 or off.z > 0.2:
+		problems.append("%s hangs on to nothing: his hand is up to %.2f from the rock, %.2f during a slash, and his boots are %.2f" % [name, off.x, off.z, off.y])
+	if least.x < 0.3 or least.y < 0.4:
+		problems.append("%s has hardly moved one picture after he lets go of a wall or jumps off it: %.2v" % [name, least])
+
+
+# The rock is on the other side of him than he looks, and he slides down it as slowly as everybody does.
+func _hang_on(body: Fighter, normal: float) -> void:
+	body.gripping = true
+	body.grip_time = 0.0
+	body.wall = normal
+	body.aim = Vector2(normal, 0)
+	body.velocity = Vector2(0, Fighter.SLIDE)
+
+
+# How far the one of these that moved most has got.
+func _farthest(before: PackedVector2Array, after: PackedVector2Array) -> float:
+	var far := 0.0
+	for limb: int in before.size():
+		far = maxf(far, before[limb].distance_to(after[limb]))
+	return far
 
 
 # Where his hands, his head and his hips are in the picture.

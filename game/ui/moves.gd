@@ -120,7 +120,7 @@ const BELOW := 2.3
 const WAIST := 1.81
 # The wall to hold on to: how far away its face is, and where a fighter hangs there. In a match the pose starts this far in as well.
 const FACE := 2.15
-const HOLD := FACE - 0.75
+const HOLD := FACE - 0.56
 const PILLAR := Vector2(0.85, 5.4)
 const GRIPPED := 0.32
 # When their hand scrapes down it, which is as often as in a match.
