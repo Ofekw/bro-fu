@@ -189,9 +189,6 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 			_announce(value if value else _arena.world, actor, at, not value)
 		&"world" when arrow:
 			_gone = 0.0
-		&"perk" when _brought and _compares():
-			_show(actor, _sign_of(value), Perks.NAMES[value])
-			_line_up(actor)
 		&"perk":
 			gifts.assign(gifts.filter(func(old: Gift) -> bool: return old.id != actor))
 			_show(actor, _sign_of(value), Perks.NAMES[value])
@@ -223,14 +220,13 @@ func _compares() -> bool:
 	return _series.perks and _series.players.size() == 2 and _series.phase == Series.Phase.READY
 
 
-# Everything they carry, the oldest first. What they've only just got has a sign already, and that goes to the end of the row.
+# Everything they carry, the oldest first.
 func _line_up(id: int) -> void:
 	var row := 0.0
 	var signs: Array[Gift] = []
 	for perk: int in _series.perks.kits[id]:
-		var i := gifts.find_custom(func(gift: Gift) -> bool: return gift.id == id and gift.words == Perks.NAMES[perk])
-		var sign := gifts[i] if i >= 0 else _show(id, _sign_of(perk), Perks.NAMES[perk])
-		sign.old = sign.old or i < 0
+		var sign := _show(id, _sign_of(perk), Perks.NAMES[perk])
+		sign.old = true
 		sign.past = row
 		signs.append(sign)
 		row += sign.wide * SMALL / 100.0 + CLOSE * 2.0

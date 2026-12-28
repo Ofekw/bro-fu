@@ -47,7 +47,6 @@ const LEVELS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 const OPTIONS := {
 	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
 	&"start_form": [0, 1, 2, 3, 4, 5, 6, 7, 8, RANDOM_FORM],
-	&"start_shield": TOGGLE,
 	&"warm_up": TOGGLE,
 	&"respawn": [0, 1, 2, 3, 4, 5, 8],
 	&"seconds": [15, 20, 30, 45, 60],
@@ -86,6 +85,7 @@ const OPTIONS := {
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"to_win": [4, 7, 10],
+	&"handicap": [0, 2, 3, 4],
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
@@ -97,7 +97,7 @@ const OPTIONS := {
 # What can come up in a match, one bit for each.
 const POOLS := {&"forms": ALL_FORMS, &"worlds": ALL_WORLDS, &"perks": ALL_PERKS}
 # What a sword fight does without, whatever the settings say.
-const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0, &"shield": false, &"hop_home": false,
+const BARE := {&"ammo": 0, &"start_form": 0, &"forms": 0, &"shield": false, &"hop_home": false,
 	&"bro_fu": false, &"rally": false, &"zombies": false, &"poison": false, &"throw_gold": false, &"photo_finish": false,
 	&"bets": false, &"pinata": false, &"spikes": false, &"charges": false, &"stones": false, &"fists": true,
 	&"boots": true, &"climb": true}
@@ -105,7 +105,6 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var mode := Mode.LAST
 @export var ammo := 5
 @export var start_form := RANDOM_FORM
-@export var start_shield := false
 @export var warm_up := true
 @export var respawn := 0
 @export var seconds := 30
@@ -151,6 +150,8 @@ var swords: bool:
 	set(_no): pass
 ## How many rounds win a match of Last Man Standing.
 @export var to_win := 7
+## Whoever is this many won rounds behind the leader there starts the next one with a shield, or 0 for nobody.
+@export var handicap := 3
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.
@@ -271,7 +272,7 @@ func read_from(path: String) -> Error:
 	for key: StringName in OPTIONS.keys() + POOLS.keys():
 		set(key, file.get_value("rules", key, get(key)))
 	# Older files spell out every rule. If the loadout in one is the old default, move it to the new one.
-	if not file.has_section_key("lobby", "changes_only") and shield and not start_form and not start_shield:
+	if not file.has_section_key("lobby", "changes_only") and shield and not start_form:
 		start_form = RANDOM_FORM
 		shield = false
 	# A full pool stays full when a later version adds effects. A trimmed one stays trimmed.

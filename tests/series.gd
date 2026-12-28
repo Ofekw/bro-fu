@@ -499,6 +499,7 @@ func _rules(changes := {}) -> Arena.Rules:
 	rules.swords = true
 	rules.perks = 0
 	rules.restless = false
+	rules.handicap = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	for rule: StringName in changes:
 		rules.set(rule, changes[rule])

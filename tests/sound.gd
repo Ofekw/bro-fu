@@ -5,7 +5,6 @@ extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
-const Consolation = preload("res://game/ui/consolation.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -185,7 +184,6 @@ func _run() -> void:
 	_menus()
 	_guide()
 	_stones()
-	_gifts()
 	_results()
 	_fanfares()
 	_volumes()
@@ -2014,31 +2012,6 @@ func _perks() -> void:
 		_fail("One comes up on tick %d with %s" % [ears.now, ears.when(&"gleam")])
 	ears.free()
 
-	# Two of them during a countdown, a while after its blocks have started. The second one makes the first step back, unless
-	# it's only a computer's. The blocks and the music stay as they are.
-	for source: int in [1, Controls.CPU]:
-		duel = Duel.new(root, 600)
-		ears = duel.ears
-		duel.game.controls.seats[1].source = source
-		duel.game.phase = Series.Phase.READY
-		duel.game.clock = 0.0
-		while not ears.when(&"count"):
-			duel.run(1)
-		var voices: Array[AudioStreamPlayer2D] = [ears.get(&"_groups")[&"round"][-1]]
-		var levels := [voices[0].volume_db]
-		for id: int in 2:
-			duel.run(12)
-			duel.game.perks.give(id, id)
-			duel.run(1)
-			voices.append(ears.get(&"_groups")[&"prize"][-1])
-			levels.append(voices[-1].volume_db)
-		var ringing := voices.map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
-		var softer := Sound.AMONG_DB if source == Controls.CPU else 0.0
-		var due := [levels[0], levels[1] if softer else levels[2] - Sound.NEWER, levels[1] + softer]
-		if range(3).any(func(i: int) -> bool: return absf(ringing[i] - due[i]) > 0.01) or ears.get(&"_hush") > 0.0:
-			_fail("Two power-ups in a countdown, the second one %s: %s dB, not %s, with %s" % ["a computer's" if softer else "somebody's", ringing, due, ears.told])
-		ears.free()
-
 	# A giant's sword is lower, and with one in each hand they take turns.
 	for kit: Array in [[], [Perks.Perk.DOUBLE], [Perks.Perk.TWIN], [Perks.Perk.GIANT]]:
 		duel = Duel.new(root, 600, kit)
@@ -2414,31 +2387,6 @@ func _stones() -> void:
 	if heard != 3:
 		_fail("Three pairs of blocks make %d sounds" % heard)
 	sound.free()
-
-
-# Whoever hasn't won a round gets something for the next one. It's heard the moment its tab folds out on the board, from where their
-# plate is, and every one after it is higher.
-func _gifts() -> void:
-	for still: bool in [false, true]:
-		for winner: int in [0, 1, -1]:
-			var duel := Duel.new(root, 600)
-			var ears := duel.ears
-			duel.game.rules.still = still
-			duel.game._end_map(winner)
-			var folds := Series.RESULT_GUARD if still else Sound.WIN_WAIT + Consolation.WAITS
-			var wanted := []
-			for id: int in 2:
-				if duel.game.side_of(id) != winner:
-					wanted.append([ceili((folds + Consolation.NEXT * wanted.size()) / STEP), signf(id - 0.5)])
-			while duel.game.phase == Series.Phase.RESULT:
-				duel.run(1)
-			var told := []
-			for i: int in ears.when(&"gift").size():
-				told.append([ears.told.gift[i], signf(ears.places.gift[i].x - 640)])
-			var steps: Array = ears.pitches.get(&"gift", [])
-			if told != wanted or steps.size() == 2 and steps[1] <= steps[0]:
-				_fail("Side %d has won, and what the others get is heard on %s at %s times its pitch, instead of on %s" % [winner, told, steps, wanted])
-			ears.free()
 
 
 # The results page is timed in game/ui/podium.gd. The stone grinds for as long as the columns rise, and the word lands

@@ -276,6 +276,7 @@ func _open_map() -> void:
 			controls.seats[id].release()
 		var start := arena.spawns[_start_of(i)]
 		var body := Fighter.new(id, side_of(id), start, arena)
+		body.shielded = lags(side_of(id))
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
@@ -1269,14 +1270,22 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		return Fighter.Hit.ABSORB
 	if not way:
 		way = by.swing if means == &"slash" else sword.velocity.normalized()
-	if only_disarms() and rival.hp > 0 and rival.sword.in_hand():
+	if only_disarms() and rival.hp > 0 and not rival.shielded and rival.sword.in_hand():
 		if _holds_on(sword, rival, by, means):
 			return Fighter.Hit.CLONK
 		return _disarm(sword, rival, by, means, way)
 	var hit := rival.strike(0, way)
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
-	if hit == Fighter.Hit.KO:
+	if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 		freeze = CUT_FREEZE
+	if hit == Fighter.Hit.HURT and means == &"slash":
+		# A shield throws them apart as if two swords had met.
+		var apart := arena.delta(by.center(), rival.center())
+		apart = apart.normalized() if apart else way
+		by.lock_blades(-apart)
+		rival.lock_blades(apart)
+	elif hit == Fighter.Hit.HURT and means == &"sword" and not sword.called and not (perks and perks.rebound(sword, rival)):
+		_bounce(sword)
 	return hit
 
 
@@ -1633,10 +1642,10 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 		if hit == Fighter.Hit.KO and not body.tow:
 			event.emit(&"stomp", body.id, rival.id, arena.wrap_point(head), 0)
 		_impact(hit, rival, body, 0, &"ram" if body.tow else &"stomp")
-		if hit == Fighter.Hit.KO:
+		if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 			freeze = CUT_FREEZE
-			if perks:
-				perks.stomp(body, rival)
+		if hit == Fighter.Hit.KO and perks:
+			perks.stomp(body, rival)
 	if body.tow:
 		# On through whoever that was.
 		body.landed_on(rival.id)
@@ -1655,7 +1664,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			if target.precise:
 				event.emit(&"perfect", target.id, source, target.center(), power)
 		Fighter.Hit.HURT:
-			event.emit(&"hit", source, target.id, target.center(), power)
+			# Only a shield keeps somebody alive, and that's the end of it.
+			event.emit(&"burst", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			target.ko_how = way
 			if timed:
@@ -1944,8 +1954,11 @@ func _end_map(side: int) -> void:
 		if controls.seats[body.id].source == Controls.CPU:
 			controls.seats[body.id].release()
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
-	if perks and not _over():
-		perks.console(side)
+
+
+## Whether this side is so far behind that all of them start with a shield.
+func lags(side: int) -> bool:
+	return mode == Mode.LAST and rules.handicap > 0 and scores.max() - scores[side] >= rules.handicap
 
 
 func _leader(points: Array[int]) -> int:

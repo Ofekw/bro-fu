@@ -57,6 +57,8 @@ const KICK_LOCK := 0.11
 const BULGE := 24.0
 const ENTRY_TIME := 0.7
 const SHIELD_FLASH := 0.18
+# How long somebody is safe once their shield has burst.
+const SPARED := 0.5
 const IMPULSE_DECAY := 1550.0
 # How long an arm takes to go back at most, and how long whoever has thrown their sword has to wait until they can punch.
 const WINDUP_TIME := 0.28
@@ -195,6 +197,7 @@ var here := 0.0
 var entry := 0.0
 var ammo: int
 var capacity: int
+## The first hit bursts it, and that's all it does.
 var shielded := false
 var ko_by := -1
 var power := 0
@@ -343,7 +346,6 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	pos = point
 	capacity = arena.rules.ammo
 	ammo = capacity
-	shielded = arena.rules.start_shield
 	if arena.rules.swords:
 		own = Sword.new(index, arena)
 		sword = own
@@ -492,8 +494,9 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 	if not shielded:
 		hp = 0
 		return Hit.KO
+	# Nothing more can happen to them for a moment, so that they can do something about it.
 	shielded = false
-	protection = SHIELD_FLASH
+	protection = SPARED
 	_shove = direction.x * 172.0
 	coast = 0.0
 	gripping = false
