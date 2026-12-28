@@ -13,6 +13,7 @@ const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Row = preload("res://game/ui/row.gd")
+const Title = preload("res://game/ui/title.gd")
 
 # Who can sit on the four seats of the fighters page: people with the keyboard (-2) or a gamepad, a computer player (-3), nobody (-4),
 # or a computer player only until somebody touches the gamepad it stands in for (-5). In two against two, the first and the third are
@@ -34,6 +35,7 @@ func _run() -> void:
 	_volumes()
 	_shakes()
 	_title_buttons()
+	_title_run()
 	await _every_move()
 	_fenced_out()
 	_tipped_over()
@@ -2479,23 +2481,105 @@ func _clear_page(when: String) -> void:
 				_fail("With %s, %s at %s should be clear of %s at %s" % [when, things[i], own, things[k], found[things[k]]])
 
 
+# Nobody hangs in the air on the title, whichever bro runs there: he has rock under him, or he's in a jump that's soon over. And
+# neither he nor his sword is cut off by the edge of the picture, not even in the one that's left when nothing may move.
+func _title_run() -> void:
+	const EDGE := 20.0
+	for who: int in Roster.LIST.size():
+		_fresh_3d()
+		game.controls.bros[0] = who
+		game._recast()
+		game.tick(1.0 / 60)
+		var title: Title = game.hud._lobby.title
+		var tops := _letter_tops(title)
+		var bro: String = Roster.LIST[who].name
+		var last := title.runner.position
+		var flies := 0
+		var longest := 0
+		var highest := INF
+		var blade := INF
+		var wrong := {}
+		for i: int in 600:
+			game.tick(1.0 / 60)
+			var at := title.runner.position
+			if at.x < last.x:
+				break
+			if absf(at.x) < EDGE:
+				var here := roundi((at.x + EDGE) * 4.0)
+				flies = flies + 1 if at.y > Title.LINE + 0.02 else 0
+				longest = maxi(longest, flies)
+				if not flies and Array(tops.slice(maxi(0, here - 2), here + 3)).max() < Title.LINE - 0.4:
+					wrong["runs on nothing at %.1f" % at.x] = true
+				if at.distance_to(last) < 0.1:
+					wrong["hangs still at %.1f" % at.x] = true
+				highest = minf(highest, _outline(title.runner).position.y)
+				blade = minf(blade, _tip(title.runner))
+			last = at
+		if longest > 36:
+			wrong["is in the air for %.1f s" % (longest / 60.0)] = true
+		if minf(highest, blade) < 4.0:
+			wrong["is cut off: his head is at %.0f and his sword at %.0f" % [highest, blade]] = true
+		if last.x < EDGE:
+			wrong["only gets to %.1f" % last.x] = true
+		for what: String in wrong:
+			_fail("%s on the title %s" % [bro, what])
+		game.rules.still = true
+		game.tick(1.0 / 60)
+		var high := title.runner.position.y - Title.LINE
+		var still := minf(_outline(title.runner).position.y, _tip(title.runner))
+		if high < 1.0 or still < 4.0:
+			_fail("%s has to be in the middle of his jump when nothing moves on the title, not %.1f high and %.0f px from the edge" % [bro, high, still])
+
+
+# How high the letters on the title reach, right below the runner's way: one height for every quarter of a unit from -20 to 20.
+func _letter_tops(title: Title) -> PackedFloat32Array:
+	var tops := PackedFloat32Array()
+	tops.resize(161)
+	tops.fill(-INF)
+	for letter: MeshInstance3D in title._letters:
+		var faces := letter.transform * letter.mesh.get_faces()
+		for i: int in range(0, faces.size(), 3):
+			var west := minf(faces[i].x, minf(faces[i + 1].x, faces[i + 2].x))
+			var east := maxf(faces[i].x, maxf(faces[i + 1].x, faces[i + 2].x))
+			for k: int in range(maxi(0, ceili((west + 20.0) * 4.0)), mini(160, floori((east + 20.0) * 4.0)) + 1):
+				var above := Vector3(k / 4.0 - 20.0, 99, title.runner.position.z)
+				var hit: Variant = Geometry3D.ray_intersects_triangle(above, Vector3.DOWN, faces[i], faces[i + 1], faces[i + 2])
+				if hit != null:
+					tops[k] = maxf(tops[k], (hit as Vector3).y)
+	return tops
+
+
+# How far down the screen the highest point of somebody's sword is.
+func _tip(model: Lineup.FighterModel) -> float:
+	var top := INF
+	for held: Transform3D in model.hilts():
+		for far: float in [0.0, Lineup.FighterModel.Hilts.REACH]:
+			top = minf(top, game.stage.camera.unproject_position(model.global_transform * (held * Vector3(far, 0, 0))).y)
+	return top
+
+
 # Where the head of somebody in the menus is on the screen. The ends of a headband aren't his face, and a mouth that he isn't
 # using right now lies somewhere inside him.
 func _head(model: Lineup.FighterModel) -> Rect2:
+	return _outline(model, Lineup.Physique.SKULL)
+
+
+# Where he is on the screen, or only one part of him, without what flutters behind him.
+func _outline(model: Lineup.FighterModel, part := -1) -> Rect2:
 	var boxes: Array = model._parts[0].mesh.get_meta(&"boxes")
 	var owners := model.figure.pieces()
 	for trail: Lineup.Physique.Trail in model.figure.trails:
 		for link: int in trail.spots.size() - 1:
 			owners[trail.first + link] = -1
-	var head := Rect2()
+	var seen := Rect2()
 	for bone: int in mini(boxes.size(), owners.size()):
 		var box: AABB = boxes[bone]
 		var used := not is_zero_approx(model.figure.bones[bone].basis.determinant())
-		if owners[bone] == Lineup.Physique.SKULL and box.has_volume() and used:
+		if (owners[bone] == part or part < 0 and owners[bone] >= 0) and box.has_volume() and used:
 			for corner: int in 8:
 				var at: Vector2 = game.stage.camera.unproject_position(model.global_transform * model.spot(bone, box.get_endpoint(corner)))
-				head = head.expand(at) if head.position else Rect2(at, Vector2.ZERO)
-	return head
+				seen = seen.expand(at) if seen.position else Rect2(at, Vector2.ZERO)
+	return seen
 
 
 # Left and right make whoever is in somebody else, and so does the mouse, on the arrows beside his name or on himself. He stands
