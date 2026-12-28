@@ -82,9 +82,12 @@ const STRAY := 2.0
 const DRIFT := 140.0
 # How close two in the air have to come to knock each other down.
 const CROSS := 26.0
-# Half the part of a body it can hit, like the ones in Fighter.
-const SPINE := Vector2(0, 10)
+# The part of somebody it can hit in the air, from their middle: how far up and how far down, and how far to each side. Everybody
+# looks much taller than the box they stand in.
+const SPINE := Vector2(-32, 10)
 const BODY := 6.0
+## For a slash it's this far up and down. Whoever swings it is just as tall, so nobody's arm starts in the middle of their box.
+const TALL := 22.0
 
 var stage: Arena
 ## Whose it is.
@@ -770,8 +773,8 @@ func _front() -> Vector2:
 func touches(middle: Vector2) -> bool:
 	var to := stage.delta(last, middle)
 	var path := stage.delta(last, pos) + _front()
-	var spine := Vector2.ZERO if stage.lies else SPINE
-	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - spine, to + spine)
+	var spine := Vector2(-TALL, TALL) if stage.lies else SPINE * stage.down
+	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to + Vector2(0, spine.x), to + Vector2(0, spine.y))
 	return near[0].distance_to(near[1]) <= edge + (Slopes.GIRTH if stage.lies else BODY)
 
 
