@@ -893,15 +893,11 @@ func fends(at: Vector2) -> bool:
 	return slashing() and _ahead(_nearest_bit(at), maxf(Sword.GUARD, sword.arc))
 
 
-## Whether they're slashing at whoever is about to come down on their head: upwards, or to where they come from while the
-## canyon lies on its back.
+## Whether they're slashing at whoever is about to come down on their head: upwards, which is also where somebody in a hop
+## is seen while the canyon lies on its back. Then a slash to where they come from does it as well.
 func wards(other: Fighter) -> bool:
-	if not slashing():
-		return false
-	if stage.lies:
-		var from := -other.velocity if other.velocity.length() > 60.0 else stage.delta(center(), other.center())
-		return absf(swing.angle_to(from)) <= sword.arc
-	return absf(swing.angle_to(Vector2(0, -down))) <= UPWARD
+	return slashing() and (absf(swing.angle_to(Vector2(0, -down))) <= UPWARD \
+		or (stage.lies and other.velocity.length() > 60.0 and absf(swing.angle_to(-other.velocity)) <= sword.arc))
 
 
 ## Whether their slash hits a sword that's flying at them.

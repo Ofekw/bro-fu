@@ -1696,13 +1696,19 @@ func _help_slash(body: Fighter) -> Fighter:
 	var way := Vector2.ZERO
 	var whom: Fighter
 	for rival: Fighter in fighters:
-		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0 or rival.aloft():
+		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
 			continue
-		if body.cuts(rival.center()):
+		# In a hop they're out of reach, unless they're about to come down on this very head.
+		var hops := rival.aloft()
+		if hops and (rival.prey != body.id or rival.rising > 0.0):
+			continue
+		if body.wards(rival) if hops else body.cuts(rival.center()):
 			return null
-		var bit := body.in_reach(rival.center(), Fighter.STEP_ROOM)
-		if not bit.is_finite():
-			continue
+		var bit := -rival.velocity if rival.velocity.length() > 60.0 else Vector2.UP
+		if not hops:
+			bit = body.in_reach(rival.center(), Fighter.STEP_ROOM)
+			if not bit.is_finite():
+				continue
 		var off := absf(body.swing.angle_to(bit))
 		if off < best:
 			best = off

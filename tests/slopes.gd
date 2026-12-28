@@ -166,30 +166,37 @@ func _check_hop() -> void:
 				_fail("A hop took them %.0f px up" % top)
 
 
-# Whoever comes down on somebody's head kills them, armed or not, and bounces off higher than a hop. A slash at them as they
-# come down gets them first. They're over one that comes too soon.
+# Whoever comes down on somebody's head kills them, armed or not, and bounces off higher than a hop. A slash as they come down
+# gets them first: up the picture, where they're seen, or to where they come from. With a stick, across will do. They're over
+# one that comes too soon, and one that goes the other way does nothing to them.
 func _check_boots() -> void:
-	for case: Array in [["who's armed", -1, true], ["who's lost their sword", -1, true], ["who slashes too soon", 0, true], ["who slashes at them in time", 15, false]]:
+	for case: Array in [
+		["who's armed", -1, Vector2.UP, true], ["who's lost their sword", -1, Vector2.UP, true],
+		["who slashes too soon", 0, Vector2.LEFT, true], ["who slashes the other way", 15, Vector2.RIGHT, true],
+		["who slashes up", 15, Vector2.UP, false], ["who slashes at them", 15, Vector2.LEFT, false],
+		["who slashes across, with a stick", 15, Vector2.DOWN, false], ["who slashes across, with a mouse", 15, Vector2.DOWN, true],
+	]:
 		_pair(Vector2(-40, 0), Vector2.ZERO)
 		var body := _game.fighters[0]
 		var rival := _game.fighters[1]
 		if "lost" in case[0]:
 			rival.sword.drop(MIDDLE + Vector2(200, 200))
+		_game.controls.seats[1].source = Controls.WASD if "mouse" in case[0] else 1
 		_steer(0, Vector2.RIGHT)
 		_ticks(2)
 		_press(0, Controls.JUMP)
 		var top := 0.0
 		for tick: int in 70:
 			if tick == case[1]:
-				_aim(1)
+				_game.controls.seats[1].aim = case[2]
 				_press(1, Controls.ATTACK)
 			_ticks(1)
 			if &"stomp" in _said:
 				_steer(0, Vector2.ZERO)
 				top = maxf(top, body.height)
-		if (rival.hp <= 0) != case[2] or (body.hp <= 0) == case[2] or (&"stomp" in _said) != case[2]:
+		if (rival.hp <= 0) != case[3] or (body.hp <= 0) == case[3] or (&"stomp" in _said) != case[3]:
 			_fail("A hop onto the head of somebody %s leaves %s dead: %s" % [case[0], "nobody" if body.hp and rival.hp else "the one who hops" if rival.hp else "them", _said])
-		elif case[2] and top < 80:
+		elif case[3] and top < 80:
 			_fail("Off the head of somebody %s they only get %.0f px up" % [case[0], top])
 
 
@@ -390,7 +397,9 @@ func _check_lost() -> void:
 		var brain := Cpu.new(key, 1, Rules.Skill.TRY_HARD)
 		var body := _game.fighters[1]
 		brain.drive(STEP, _game, body, _game.controls.seats[1])
+		# Neither of them can end the round.
 		body.protection = 5.0
+		_game.fighters[0].protection = 5.0
 		_game._knock_away(body.sword, body.center(), Vector2.LEFT, Series.DISARM_LOSS)
 		var gone := 0.0
 		while not body.sword.in_hand() and gone < 4.0:
@@ -777,7 +786,7 @@ func _check_copies() -> void:
 # Even at the very edge of the picture that doesn't bring the only one at the controls up at the other end.
 func _check_rim() -> void:
 	for way: int in [-1, 1]:
-		_pair(Vector2.ZERO, Vector2(0, 27 * way))
+		_pair(Vector2.ZERO, Vector2(0, 23 * way))
 		_game.controls.seats[1].assign(Controls.CPU)
 		var body := _game.fighters[0]
 		# From higher up it takes them further down the picture, from lower down further up.

@@ -1077,8 +1077,9 @@ func _play(kit: Array) -> Array:
 				between = stage.wrap_point(body.center() + stage.delta(body.center(), body.sword.pos) * 0.5)
 			_put(1, between)
 		if not other.sword.in_hand():
-			# They've had theirs, and the round has to go on.
+			# They've had theirs, and the round has to go on. So their boots mustn't kill anybody either.
 			other.protection = 1.0
+			other.velocity.y = minf(other.velocity.y, 300.0)
 		_ticks(1)
 		if other.hp <= 0:
 			_fail("%s: that was the end of the one in the way: %s" % [_names(kit), _said])

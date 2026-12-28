@@ -219,6 +219,8 @@ func _check_marks(effect: Rules.World) -> void:
 				node = dice.randi_range(0, paths.tough.size() - 1)
 			body.center_on(paths.point(node))
 			body.ground = null
+			# The round has to last.
+			body.protection = 5.0
 		arena.other_side(effect)
 		game.coming = effect
 		game.coming_in = Series.HEADS_UP
