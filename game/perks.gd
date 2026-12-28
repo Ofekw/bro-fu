@@ -808,12 +808,12 @@ func _shuffle(pool: int) -> void:
 			_deck.insert(_dice.randi_range(0, _deck.size()), perk)
 
 
-# Nobody has taken it, so it's the next to come up again.
+# Nobody has taken it, so all the others have their turn first. The same one round after round is no fun.
 func _put_back() -> void:
 	if prize and prize.world:
 		_swords_first = 0
 	elif prize:
-		_deck.push_front(prize.perk)
+		_deck.append(prize.perk)
 	prize = null
 	_searching = false
 	_bout().arena.expect(Rules.World.NORMAL)

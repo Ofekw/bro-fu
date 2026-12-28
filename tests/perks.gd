@@ -741,6 +741,14 @@ func _check_prizes() -> void:
 			_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
 		dealt[perk] = true
 	_game.perks._deal(null)
+	# If nobody takes one, all the others come before it's back.
+	_match(108, 4)
+	var left := _game.perks._deal(null)
+	_game.perks.prize = Perks.Prize.new(Stage.MIDDLE, left)
+	_game.perks._put_back()
+	for i: int in Perk.size() - 1:
+		if _game.perks._deal(null) == left:
+			_fail("Nobody has taken %s, and after %d others it's there again" % [Perks.NAMES[left], i])
 
 
 # Partners share whatever one of them gets to. Whoever is out by then has it once they're back.
