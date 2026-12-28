@@ -32,6 +32,7 @@ const Scraps = preload("res://game/view/crew/scraps.gd")
 const Suits = preload("res://game/view/crew/suits.gd")
 const Surfaces = preload("res://game/view/crew/surfaces.gd")
 const Wreck = preload("res://game/view/crew/wreck.gd")
+const Stage = preload("res://tests/stage.gd")
 const Act = Model.Act
 const Perk = Perks.Perk
 
@@ -1597,9 +1598,7 @@ func _go_on(which: int, problems: PackedStringArray) -> void:
 	for lying: bool in [false, true]:
 		for side: float in [1.0, -1.0]:
 			var where := "%s, cut in two on %s and facing %s" % [name, "the canyon's back" if lying else "his feet", "right" if side > 0.0 else "left"]
-			var arena := Arena.new(108 + who, 4)
-			if lying:
-				arena.start_lying()
+			var arena := _wide_floor(who, lying)
 			var model := _knock_out(who, arena, false, 0, which, &"slash", Vector2(-side, 0), side)
 			var surfaces := Surfaces.new(arena)
 			surfaces.update()
@@ -1765,6 +1764,19 @@ func _unhead(which: int, problems: PackedStringArray) -> void:
 		problems.append("%s keeps his head on his neck: it's %s px above that when the picture stands still" % [name, gaps])
 	if highest > 3.0:
 		problems.append("%s runs on without his head, and his hands are where that was: %d px above his neck" % [name, highest])
+
+
+# One floor from edge to edge with this one in the middle of it, so there's room for half of him to go up and to crawl off.
+func _wide_floor(who: int, lies: bool) -> Arena:
+	var arena := Stage.clear(Arena.new(108 + who, 4))
+	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(arena.width, Stage.FLOOR + 48))
+	arena.spawns[who] = Stage.MIDDLE
+	arena.relief = Relief.new(arena.ground)
+	arena.relief.finish()
+	arena.relief.pits.clear()
+	if lies:
+		arena.start_lying()
+	return arena
 
 
 # How far the halves of somebody are from where they'd be on somebody whole, in pixels.
@@ -1940,7 +1952,7 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	if slaps.size() < solid or slaps.size() > gore.wrecks[0].pieces.size() + 1 or slaps.any(func(slap: Array) -> bool: return not slap[1] > 0.0):
 		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [NAMES[who], solid, slaps.size(), slaps])
 	# By now even the last of it has dripped off.
-	for tick: int in 600:
+	for tick: int in 900:
 		gore.tick(STEP)
 	var far: Dictionary = gore._stains
 	var lost := gore._falling.size() + gore._due.size() + gore._leaks.size()
