@@ -217,7 +217,7 @@ func _carry_on(who: Fighter, wait: float) -> void:
 	who._shove = move_toward(who._shove, 0.0, Fighter.IMPULSE_DECAY * wait)
 	who._cast_step = who._cast_step.move_toward(Vector2.ZERO, Fighter.IMPULSE_DECAY * wait)
 	who.velocity = speed
-	if who.gripping or who.hang > wait:
+	if who.hang > wait:
 		return
 	var feet := Vector2(0, Fighter.HALF_HEIGHT * who.down)
 	if who.tow:
@@ -247,7 +247,8 @@ func _carry_on(who: Fighter, wait: float) -> void:
 		if room >= LIFT + DROP:
 			who.ground = null
 	else:
-		var pull := Fighter.GRAVITY * stage.gravity * who.down
+		# On a wall they go on sliding just as fast.
+		var pull := 0.0 if who.gripping else Fighter.GRAVITY * stage.gravity * who.down
 		way.y += 0.5 * pull * slow * slow
 		who.velocity.y += pull * slow
 		way.x = stage.ground.reach_x(who.box(), way.x)

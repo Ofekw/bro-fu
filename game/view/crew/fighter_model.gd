@@ -774,7 +774,8 @@ func pose(body: Fighter, dt: float) -> void:
 	aim = body.aim
 	pace = (body.velocity + Vector2(body.gust(), 0)) / UNIT
 	wall = -body.wall if body.wall else wall
-	figure.climb = body.grip_time
+	# Nobody runs up a wall any more, so the pose starts where they hang on it.
+	figure.climb = 0.32 + body.grip_time
 	# It rears up for a pounce the way others wind up a punch.
 	windup = 0.0 if undead else maxf(body.windup, body.heave)
 	strain = -1.0

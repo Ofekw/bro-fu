@@ -23,9 +23,8 @@ var _gust := 0.0
 var _fall := 0.0
 var _weight := 0.0
 var _stands := false
-# Whether they'd hold on to a wall they run into, and how long they've done that.
+# Whether they'd hold on to a wall they run into.
 var _grips := false
-var _gripped := 0.0
 
 
 func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
@@ -36,7 +35,6 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	_fall = body.velocity.y * body.down
 	_weight = Fighter.GRAVITY * body.stage.gravity
 	_stands = body.ground != null
-	_gripped = body.grip_time
 	dashing = body.dash
 	spots.append(body.center())
 	var rules := body.stage.rules
@@ -46,6 +44,8 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	var curl := body.hang
 	var dives := body.diving
 	var glide := body.coast
+	# How much longer the jump off a wall carries them away from it.
+	var lock := 0.0 if seat.pressed & (Controls.LEFT | Controls.RIGHT) or (axis and signf(axis) != body._kick_axis) else body._kick_lock
 	var leaps := seat.pressed & Controls.DODGE and body.recharge <= 0.0 and knee <= 0.0 and not body.undead
 	# About to fire or catch something, they hang still. Out of a pose, a dash is the only way. A zombie rears up before
 	# it pounces.
@@ -61,11 +61,14 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	elif seat.pressed & Controls.JUMP and dashing <= 0.0 and knee <= 0.0:
 		if _stands and body.stage.station_at(body.pos, body.stage.pods) >= 0:
 			return
-		var kick := body.wall if body.wall * axis <= 0 else 0.0
+		var kick := body.hold()
+		if not kick and _fall >= 0.0 and body.wall * axis < 0.0:
+			kick = body.wall
 		if _stands or kick or body.air_jump:
 			_fall = -Fighter.JUMP_SPEED * (1.0 if _stands or kick else 0.88)
 			if kick:
 				_speed = 425.0 * kick
+				lock = Fighter.KICK_LOCK
 			_stands = false
 			curl = 0.0
 			dives = false
@@ -79,13 +82,12 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 		elif rules.boots and dashing <= 0.0 and not body.busy and not body.undead and body.room_below(Fighter.DIVE_ROOM) >= Fighter.DIVE_ROOM:
 			curl = Fighter.CURL_TIME
 			dives = true
-	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and not body.flung and dashing <= 0.0:
+	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and not body.flung and dashing <= 0.0 and lock <= 0.0:
 		_fall = -340.0
 	var run := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
 			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else 1.0)
 	if body.stage.world == Arena.Rules.World.RUSH:
 		run = minf(430.0, run * 1.3)
-	var fresh := seat.pressed & (Controls.LEFT | Controls.RIGHT) and not body.grip_time
 	var dash := dashing
 	for beat: int in ceili(seconds / BEAT):
 		var left := BEAT
@@ -118,13 +120,14 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 				dives = false
 				knee = Fighter.KNEE_TIME
 		else:
-			var push := axis if knee <= 0.0 else 0.0
+			var push := axis if knee <= 0.0 and lock <= 0.0 else 0.0
 			knee = maxf(0.0, knee - left) if _stands else 0.0
 			if _speed * push < 0 and not body.undead:
 				_speed = 0.0
 				glide = 0.0
 			var pull := 620.0 if _speed * push > run else 6300.0 if _stands else 3650.0
-			var flies := body.thrown and not _stands and (not push or body.undead)
+			var flies := lock > 0.0 or (body.thrown and not _stands and (not push or body.undead))
+			lock -= left
 			var across := _speed * left if flies else _drift(push * run, pull, left)
 			if glide > 0.0:
 				var rest := 470.0 * pow(maxf(0.0, glide - left * 0.5) / Fighter.COAST_TIME, 1.5) * left
@@ -137,7 +140,7 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 				across += (gust + _gust) * 0.5 * left
 			var before := _fall
 			_fall = minf(920.0, _fall + _weight * left)
-			_grips = rules.climb and push and before >= 0.0 and (not _stands or (fresh and not beat))
+			_grips = rules.climb and push and before >= 0.0 and not _stands
 			# All through a tick they fall as fast as they do by its end, so it's a little more than the average.
 			_move(Vector2(across, minf(920.0, (before + _fall + _weight * TICK) * 0.5) * left))
 		spots.append(spots[0] + _made)
@@ -196,11 +199,9 @@ func _move(way: Vector2) -> void:
 		if _gust * way.x > 0:
 			_gust *= -Fighter.REBOUND
 		if _grips:
-			# Up the wall for a moment, and then they hang there.
-			_stands = false
-			_fall = 0.0
-			_gripped += BEAT
-			way.y = BEAT * (-192.0 if _gripped <= Fighter.CLIMB_TIME else 0.0 if _gripped <= Fighter.HANG_TIME else 54.0)
+			# They slide down it from now on, but it takes a moment to brake a fast fall.
+			_fall = minf(_fall, maxf(Fighter.SLIDE, _fall - Fighter.BRAKE * BEAT))
+			way.y = minf(way.y, _fall * BEAT)
 	if way.y < 0 and not _stands:
 		var rise := _rock.reach_y(_body.box(_made), way.y * down)
 		if rise != way.y * down:

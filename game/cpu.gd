@@ -1228,8 +1228,8 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 		seat.button(Controls.DROP, true)
 	elif body.ground and door < 0 and (_sink if _leg.is_finite() else travel.y > 60 and (blocked or absf(travel.x) < 150)):
 		seat.button(Controls.DROP, true)
-	elif _jump_time < -0.05 and (body.ground or body.wall != 0 or (body.air_jump and body.velocity.y * body.down > -65)):
-		var hop := _leap if _leg.is_finite() else travel.y < -45 or body.wall != 0 or (not seeking and _rng.randf() < 0.16)
+	elif _jump_time < -0.05 and (body.ground or body.hold() != 0 or (body.air_jump and body.velocity.y * body.down > -65)):
+		var hop := _leap if _leg.is_finite() else travel.y < -45 or body.hold() != 0 or (not seeking and _rng.randf() < 0.16)
 		if blocked or hop:
 			_jump_time = 0.34 if _leg.is_finite() or blocked or travel.y < -82 else _rng.randf_range(0.08, 0.28)
 			seat.button(Controls.JUMP, true)
