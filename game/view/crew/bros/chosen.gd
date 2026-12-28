@@ -771,6 +771,29 @@ func flip() -> void:
 
 
 # He goes under it, flat on nothing at all.
+# As stiff as a board and with his arms at his sides, as if the ground were giving him back.
+func kip() -> void:
+	dials[SPIN] = -0.5 * PI * (1.0 - smoothstep(0.10, 0.44, since))
+	hips(0.0, 0.858, 0.0, 0.45)
+	near_foot(-0.02, 0.0, 0.062, 1.1)
+	far_foot(0.03, 0.0, -0.062, 1.1)
+	torso(0.0, 0.10)
+	head(0.0, 0.40)
+	arms(Vector3(-0.08, -0.43, 0.10), Vector3(-0.10, -1, 0.25), Vector3(0.08, -0.43, -0.07), 0.6, Vector3(-1, 0, 0.3), Vector3(-1, 0, -0.3), 0.0)
+
+
+# He isn't stuck, he's waiting. The fingers of the hand he holds out say so: come on.
+func stuck() -> void:
+	var flick := maxf(0.0, sin(since * 26.0))
+	hips(-0.02, 0.850, -0.10, 0.60)
+	near_foot(-0.20, 0, 0.085)
+	far_foot(0.18, 0, -0.060)
+	dials[TOES] = 0.80
+	torso(-0.05, -0.15)
+	head(-0.32, 0.50)
+	arms(Vector3(-0.21, -0.20, 0.13), Vector3(-0.5, -1, 0.4), Vector3(0.36, 0.20 + 0.05 * flick, -0.10), 1.0 - flick, Vector3(-1, -0.4, 0.3), Vector3(0.1, -1, -0.3), 0.0)
+
+
 func slide() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var shake := 0.01 * sin(clock * 30.0)

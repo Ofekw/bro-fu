@@ -318,6 +318,12 @@ func floor_at(at: Vector2) -> float:
 	return arena.relief.under(arena.wrap_point(at))
 
 
+# How steep it is there. The floor of a pit is level.
+func slope_at(at: Vector2) -> Vector2:
+	at = arena.wrap_point(at)
+	return Vector2.ZERO if arena.relief.pit_at(at) else arena.relief.slope(at)
+
+
 # Where the ground at that place shows: what's high up shows further up.
 func shown(at: Vector2) -> Vector2:
 	return at - Vector2(0, Relief.RISE * floor_at(at)) if arena.lies else at

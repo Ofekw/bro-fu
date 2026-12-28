@@ -562,6 +562,20 @@ func flip() -> void:
 
 
 # Folded up like a camp chair: the back stays straight, and both fists are out in front of him.
+# Upright again in three clicks, and at attention all the way.
+func kip() -> void:
+	_attention(0.40)
+	dials[SPIN] = -0.5 * PI * (1.0 - (_click(since, 0.04, 0.05) + _click(since, 0.17, 0.05) + _click(since, 0.30, 0.05)) / 3.0)
+
+
+# Requesting permission to get out.
+func stuck() -> void:
+	_attention(1.05)
+	_ease(OFF_X, Vector3(0.06, (arm + fore) * 0.97, -0.05), Vector3(0.6, 0.2, -1), _click(since, 0.03, 0.06))
+	dials[OPEN] = 0.0
+	head(-0.35, 0.80)
+
+
 func slide() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	hips(-0.10 * way, 0.290, 0.0, 0.35)

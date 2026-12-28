@@ -52,6 +52,7 @@ const ACTS := {
 	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
 	Act.KNEEL: [Vector2.ZERO, 15], Act.CATCH: [Vector2.ZERO, 12], Act.FLUNG: [Vector2(18, -18), 45],
+	Act.KIP: [Vector2(8, -16), 30], Act.STUCK: [Vector2.ZERO, 21],
 }
 # How far from the middle of the hitbox a dash holds its open hand, in pixels.
 const GRASP := 26.0

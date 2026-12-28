@@ -9,6 +9,7 @@ const Head := preload("res://game/head.gd")
 const Powers := preload("res://game/powers.gd")
 const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
+const Slopes := preload("res://game/slopes.gd")
 const Sword := preload("res://game/sword.gd")
 const Ghost := preload("res://game/view/crew/ghost.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
@@ -29,7 +30,7 @@ const BODIES := [
 	preload("res://game/view/crew/acrobat.gd"),
 ]
 
-enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG, BOAST, SULK, PULL, DAZE, SQUASH, ENCORE }
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG, BOAST, SULK, PULL, DAZE, SQUASH, ENCORE, KIP, STUCK }
 
 const UNIT := 32.0
 const MIDDLE := 0.5
@@ -96,7 +97,7 @@ const TURNS := 21.0
 # And in these his hands are too busy to reach for a sword.
 const BUSY := [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH, Act.FLUNG, Act.HANG, Act.HURT, Act.PERCH, Act.BOOTS]
 # What the undead do in their own way. One that wins still dances.
-const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
+const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND, Act.KIP, Act.STUCK]
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
 const BLAST := 16.0
@@ -113,9 +114,12 @@ const EASE := {
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
 	Act.BOAST: 0.20, Act.SULK: 0.22, Act.PULL: 0.08, Act.DAZE: 0.06, Act.SQUASH: 0.02, Act.ENCORE: 0.12,
+	Act.KIP: 0.03, Act.STUCK: 0.08,
 }
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
+# How soon after coming down in a pit somebody springs straight out of it, in seconds. Later than that they've only got up.
+const SPRINGS := 0.2
 # How far into their tumble they are the moment it begins, in seconds. Nobody may look as if they'd jumped.
 const HEAD_START := 0.10
 
@@ -884,7 +888,10 @@ func _read(body: Fighter, dt: float) -> Act:
 		_land_time = 0.0
 	if not grounded:
 		var leapt := fall < -300 and fall < _was_fall - 260
-		if _was_ground:
+		if _was_ground and fall < -100 and _land_time < SPRINGS and _lies(body) and (_dazed > 0.0 or _act == Act.STUCK):
+			_air = Act.KIP
+			_air_time = 0.0
+		elif _was_ground:
 			_air = Act.LAUNCH if fall < -1050 else Act.LEAP if fall < -100 else Act.DROP if fall > 150 else Act.FALL
 			_air_time = 0.0
 		elif _was_jump and not body.air_jump:
@@ -914,7 +921,7 @@ func _read(body: Fighter, dt: float) -> Act:
 	if body.diving:
 		return Act.BOOTS
 	if body.knee > 0.0:
-		return Act.KNEEL
+		return Act.STUCK if _lies(body) and Slopes.sunk(body) else Act.KNEEL
 	_sent = 0.0 if body.catching > 0.0 else _sent + dt
 	if body.catching > 0.0:
 		return Act.CATCH
@@ -933,7 +940,7 @@ func _read(body: Fighter, dt: float) -> Act:
 		# Until they catch themselves with a jump, or on something.
 		return Act.FLUNG
 	if not grounded:
-		var over := {Act.FLIP: 0.36, Act.KICK: 0.24, Act.DROP: 0.24}
+		var over := {Act.FLIP: 0.36, Act.KICK: 0.24, Act.DROP: 0.24, Act.KIP: 0.50}
 		if _air in over and _air_time < over[_air]:
 			return _air
 		if _air == Act.LAUNCH and fall < -260:
@@ -1289,7 +1296,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	for i: int in Physique.DIALS:
 		_shown[i] = figure.dials[i]
 	# Somebody coming out of a punch is still in the air, whatever they're about to do.
-	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL, Act.BOAST, Act.SULK, Act.PULL, Act.DAZE, Act.SQUASH, Act.ENCORE]))
+	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL, Act.BOAST, Act.SULK, Act.PULL, Act.DAZE, Act.SQUASH, Act.ENCORE, Act.STUCK]))
 	# Remember where the hand really is, not what it held, so the next act eases away from there.
 	_shown[Physique.HOLD] = 0.0
 	for i: int in 3:
@@ -1648,6 +1655,8 @@ func _play(act: Act) -> void:
 		Act.BOOTS: figure.boots()
 		Act.PERCH: figure.perch()
 		Act.KNEEL: figure.kneel()
+		Act.KIP: figure.kip()
+		Act.STUCK: figure.stuck()
 		Act.BOAST: figure.boast()
 		Act.SULK: figure.sulk()
 		Act.PULL: figure.pull(figure.since)
@@ -1667,7 +1676,7 @@ func _play(act: Act) -> void:
 		if act == Act.DASH:
 			figure.pounce()
 		elif act in LIMP:
-			figure.haunt(act == Act.RUN, act in [Act.LEAP, Act.FALL, Act.DROP], rear)
+			figure.haunt(act == Act.RUN, act in [Act.LEAP, Act.FALL, Act.DROP, Act.KIP], rear)
 		elif act == Act.FLUNG:
 			figure.flail()
 			figure.dials[Physique.GAPE] = 0.8
@@ -1714,7 +1723,7 @@ func _footing(act: Act) -> Physique.Footing:
 	match act:
 		Act.IDLE, Act.LAND: return Physique.Footing.STANDING
 		Act.RUN: return Physique.Footing.RUNNING
-		Act.LEAP, Act.FALL, Act.FLIP, Act.DROP, Act.LAUNCH, Act.KICK: return Physique.Footing.ALOFT
+		Act.LEAP, Act.FALL, Act.FLIP, Act.DROP, Act.LAUNCH, Act.KICK, Act.KIP: return Physique.Footing.ALOFT
 	return Physique.Footing.BUSY
 
 

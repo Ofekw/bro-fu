@@ -1166,6 +1166,23 @@ func kneel() -> void:
 	_arrive(0.0)
 
 
+# Down in a pit there's one thing to see of him, and it says that everything's fine.
+func stuck() -> void:
+	_stand()
+	head(-0.20, 1.00)
+	_dangle()
+	var up := smoothstep(0.0, 0.10, since)
+	off(Vector3(dials[OFF_X], dials[OFF_Y], dials[OFF_Z]).lerp(Vector3(0.04, (arm + fore) * 0.97, -0.03), up), Vector3(0.3, 0.2, -1))
+	dials[OPEN] = 0.0
+	_thumb = smoothstep(0.04, 0.14, since)
+
+
+# Upright from the first tick, like something on a lift, and with his thumb still up.
+func kip() -> void:
+	leap()
+	_approve(1.0, 1.0)
+
+
 # Like a crate on an axle.
 func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)

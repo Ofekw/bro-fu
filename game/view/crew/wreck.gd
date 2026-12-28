@@ -1839,7 +1839,7 @@ func _cross(piece: Piece, dt: float) -> void:
 		piece.high += piece.rising * dt
 	elif rolls and run.length() > 26.0:
 		# Downhill it doesn't stop.
-		run -= _surfaces.arena.relief.slope(_surfaces.arena.wrap_point(here)).limit_length(1.0) * 700.0 * dt
+		run -= _surfaces.slope_at(here).limit_length(1.0) * 700.0 * dt
 		run = run.move_toward(Vector2.ZERO, 300.0 * dt)
 		if run:
 			piece.turn = (Basis(_axis(run), run.length() / piece.girth() * dt) * piece.turn).orthonormalized()

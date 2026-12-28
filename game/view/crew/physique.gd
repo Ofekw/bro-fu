@@ -1519,6 +1519,16 @@ func kneel() -> void:
 	pass
 
 
+# Straight from flat on the back out of a pit.
+func kip() -> void:
+	flip()
+
+
+# Down in a pit and on their feet again, for a moment before they get out.
+func stuck() -> void:
+	kneel()
+
+
 # After a match, on the podium: the winner's own show, over and over, and how a loser takes it.
 func boast() -> void:
 	pass
