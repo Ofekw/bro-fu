@@ -23,16 +23,21 @@ const GROWS := 0.22
 # As it lands: how many seconds the dust takes to come up, when it starts to go, how much later that is at the ends of a row,
 # and how long it takes.
 const COMES := 0.05
-const HOLDS := 0.07
-const PARTS := 0.12
-const GOES := 0.2
-# How far out it starts and how far out it ends up, for every pixel it's from the middle, and how fast it gets there.
-const ROLLS := Vector3(0.7, 1.35, 18.0)
-# The first hit throws up a ridge that is pressed wide, leans outwards and is still dark with earth: how fast that passes, how much
-# wider the heaps are at first, and how far they lean over for every pixel of height.
-const HIT := 20.0
+const HOLDS := 0.1
+const PARTS := 0.03
+const GOES := 0.16
+# The first hit throws up a ridge that is pressed wide and still dark with earth: how much of the way to the side it reaches, how
+# fast all that passes, and how much wider the heaps are at first.
+const HIT := Vector2(0.7, 20.0)
 const PRESSED := 0.9
-const LEANS := 0.9
+# Then it breaks in the middle, and each side runs off as one large swell that leans the way it goes: how far they lean over for
+# every pixel of height, and how fast they stand up again.
+const LEANS := Vector2(1.2, 3.0)
+# How far the swell on the left and the one on the right go, as the same kind of share, and how fast they get there. Then where in
+# its half the crest of it is, how broad that is and how high next to the ridge. They aren't alike, or it would look like a pattern.
+const RUNS := [[2.8, 7.0, 0.5, 0.35, 1.25], [2.2, 6.0, 0.55, 0.3, 0.8]]
+# How low everything beside a crest gets, and how fast.
+const SINKS := Vector2(0.15, 18.0)
 # How much faster sand runs after a second, in pixels.
 const SLIDE := 900.0
 # How long running sand is for every pixel it goes in a second, and at least and at most.
@@ -65,6 +70,22 @@ class Piece:
 	var goes := 0.17
 
 
+## A heap of dust in one of the rows.
+class Heap:
+	# How far to the side it was thrown up, from -1 to 1, and how it differs from the others.
+	var side: float
+	var own: float
+	# How much of it has come up, and how much has settled.
+	var up := 1.0
+	var gone := 0.0
+	# How far to the side it is by now, as a share of how tall the map is, and how high for every pixel it's meant to be.
+	var out: float
+	var high := 1.0
+	# How much of the first hit is left, and how far it leans to its side for every pixel of height.
+	var fresh := 0.0
+	var leans := 0.0
+
+
 var _pieces: Array[Piece] = []
 var _dust := Part.new(Models.heap(), 40, Look.puffs(), true)
 var _sand := Part.new(Models.stream(), 120, Look.blow(), true)
@@ -95,21 +116,30 @@ func creak(arena: Arena, soon: float, dt: float) -> void:
 
 
 ## Once a tick after it has landed so many seconds ago. A ridge stands along the line where the ground ends at once, so many maps
-## from the near edge. It turns into dust that rolls outwards and parts in the middle. "frame" is how the ground lies there.
+## from the near edge. It turns into two swells of dust that run off to either side. "frame" is how the ground lies there.
 func wave(arena: Arena, frame: Transform3D, laps: float, since: float) -> void:
-	_bank(arena, frame, laps, LANDS, func(side: float, own: float) -> Vector4:
-		var age := maxf(since - 0.008 * own - 0.012 * absf(side), 0.0)
-		return Vector4(clampf(age / COMES, 0.0, 1.0), smoothstep(0.0, GOES, age - HOLDS - PARTS * absf(side)),
-				lerpf(ROLLS.y, ROLLS.x, exp(-ROLLS.z * age)), exp(-HIT * age)))
+	_bank(arena, frame, laps, LANDS, func(heap: Heap) -> void:
+		var far := absf(heap.side)
+		var age := maxf(since - 0.008 * heap.own - 0.012 * far, 0.0)
+		var run: Array = RUNS[0 if heap.side < 0.0 else 1]
+		heap.up = clampf(age / COMES, 0.0, 1.0)
+		heap.gone = smoothstep(0.0, GOES, age - HOLDS - PARTS * far)
+		heap.out = heap.side * HIT.x * BROAD + signf(heap.side) * run[0] * (1.0 - exp(-run[1] * age))
+		heap.fresh = exp(-HIT.y * age)
+		heap.leans = LEANS.x * clampf(heap.side * 3.0, -1.0, 1.0) * exp(-LEANS.y * age)
+		var swell := lerpf(SINKS.x, run[4], exp(-pow((far - run[2]) / run[3], 2.0)))
+		heap.high = lerpf(swell, 1.0, exp(-SINKS.y * age)) * lerpf(0.8, 1.2, heap.own))
 
 
 ## Once a tick while it gets up. "up" is how much of the dust along that line has come up, and "gone" how much of it has settled.
 func bank(arena: Arena, frame: Transform3D, laps: float, up: float, gone: float) -> void:
-	_bank(arena, frame, laps, RISES, func(_side: float, own: float) -> Vector4: return Vector4(clampf(up * 1.4 - own * 0.4, 0.0, 1.0), gone, 1.0, 0.0))
+	_bank(arena, frame, laps, RISES, func(heap: Heap) -> void:
+		heap.up = clampf(up * 1.4 - heap.own * 0.4, 0.0, 1.0)
+		heap.gone = gone
+		heap.out = heap.side * BROAD)
 
 
-# Puts rows of heaps there. "state" gets how far to the side a heap is, from -1 to 1, and how it differs from the others, and says
-# how much of it has come up, how much of it has settled, how much further out it is by now and how much of the first hit is left.
+# Puts rows of heaps there. "state" says what each of them is like by now.
 func _bank(arena: Arena, frame: Transform3D, laps: float, rows: Array, state: Callable) -> void:
 	var box := _map(arena)
 	var grown := box.size.y * (1.0 + GROWS * (laps - 1.0))
@@ -122,16 +152,18 @@ func _bank(arena: Arena, frame: Transform3D, laps: float, rows: Array, state: Ca
 			var side := (i + dice.randf_range(0.25, 0.75)) / count * 2.0 - 1.0
 			var wide: float = row[1] * dice.randf_range(0.85, 1.2) * grown
 			var high: float = dice.randf_range(row[2], row[3]) * lerpf(1.0, row[5], absf(side)) * grown
-			var own := dice.randf()
-			var now: Vector4 = state.call(side, own)
-			wide *= 1.0 + PRESSED * pow(now.w, 3.0)
-			var slant := LEANS * clampf(side * 3.0, -1.0, 1.0) * pow(now.w, 0.3) * high
+			var heap := Heap.new()
+			heap.side = side
+			heap.own = dice.randf()
+			state.call(heap)
+			high *= heap.high
+			wide *= (1.0 + PRESSED * pow(heap.fresh, 3.0)) * lerpf(0.75, 1.0, minf(heap.high, 1.0))
 			# They stand upright right behind the edge, whichever way the ground leans.
-			var foot := frame * (Vector3(box.get_center().x + side * now.z * BROAD * grown, box.size.y * laps - box.end.y, 0) / UNIT)
+			var foot := frame * (Vector3(box.get_center().x + heap.out * grown, box.size.y * laps - box.end.y, 0) / UNIT)
 			foot -= Vector3(0, 0.08 * high, 0.4 * wide + row[4] * grown) / UNIT
-			var form := Basis(Vector3(wide, 0, 0) / UNIT, Vector3(slant, high, 0) / UNIT, Vector3(0, 0, wide * 0.5) / UNIT)
-			_dust.put(Transform3D(form, foot), Color(1.0, 1.0 - smoothstep(0.2, 0.9, now.w), 1.0),
-					Color(now.y, lerpf(row[7], 1.0, 1.0 - pow(1.0 - now.x, 3.0)), row[6], own + laps * 0.35))
+			var form := Basis(Vector3(wide, 0, 0) / UNIT, Vector3(heap.leans * high, high, 0) / UNIT, Vector3(0, 0, wide * 0.5) / UNIT)
+			_dust.put(Transform3D(form, foot), Color(1.0, 1.0 - smoothstep(0.2, 0.9, heap.fresh), 1.0),
+					Color(heap.gone, lerpf(row[7], 1.0, 1.0 - pow(1.0 - heap.up, 3.0)), row[6], heap.own + laps * 0.35))
 
 
 ## It starts to get up, and everything loose slides off.
