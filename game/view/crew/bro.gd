@@ -100,6 +100,8 @@ var startled := Vector2(0.65, 0.65)
 var cue := -1.0
 var tread := 0.0
 var rears := 0.0
+# How far he had drawn back for the throw he's in: that's how hard he goes after it.
+var drew := 0.0
 # How surely he has his sword.
 var _has := 1.0
 # How far he had thrown himself at somebody the last time his bones moved.
@@ -483,6 +485,7 @@ func fuss(dt: float) -> void:
 	tight = move_toward(tight, 1.0, dt / 0.06)
 	_went = nearer
 	nearer = nearer.move_toward(Vector3.ZERO, 6.5 * dt)
+	drew = move_toward(drew, 0.0, 1.5 * dt)
 	_has = move_toward(_has, armed, dt / 0.12)
 	_grips = move_toward(_grips, _wants if armed > 0.5 and not _pair else 0.0, dt / 0.08)
 	_wants = 0.0
@@ -1015,15 +1018,16 @@ static func _on_screen(at: Vector3) -> Vector2:
 	return Vector2(at.x, at.y)
 
 
-# The throw. The sword left as soon as he wanted it to, so the arm has just come over: the hand is right behind it, down at his
-# belt, and then the swing carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still
-# has never changes hands.
+# The throw. The sword left as soon as he wanted it to, so in the first picture his arm already points after it, and then the swing
+# carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still has never changes
+# hands.
 func hurl(t: float) -> void:
 	var by := 1.0 - smoothstep(0.55, 1.0, t)
-	var on := smoothstep(0.08, 0.60, t)
+	var on := smoothstep(0.0, 0.38, t)
+	var heft := lerpf(0.70, 1.35, drew)
 	var side := -1.0 if armed > 0.5 else 1.0
 	var level := absf(flat.x)
-	var swept := flat.angle() - lerpf(0.60 * level, 1.25, on)
+	var swept := flat.angle() - lerpf(0.06, 1.25, on)
 	var far := (arm + fore) * lerpf(0.99, 0.80, on)
 	dials[HOLD] *= 1.0 - by
 	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
@@ -1034,80 +1038,141 @@ func hurl(t: float) -> void:
 	else:
 		_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by)
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
-	# All of him goes after it, and the back foot comes off the ground.
-	dials[LEAN] += (0.30 + 0.16 * maxf(0.0, -aim.y) - 0.30 * maxf(0.0, aim.y)) * by
-	dials[BEND] += lerpf(0.18 + 0.22 * level, 0.40, on) * by
-	dials[NOD] -= 0.24 * level * (1.0 - on) * by
+	# All of him goes after it, further the harder he threw, and the back foot comes off the ground. Whoever has shoulders like a
+	# wardrobe stays upright, or his face would be gone behind the one he throws with. In the air he folds up over a throw downwards.
+	var under := maxf(0.0, -aim.y)
+	var folds := 0.42 if shoulder.z > BROAD else 1.0
+	dials[LEAN] += (0.38 * heft * folds + (0.16 if footed else 0.42) * under - 0.30 * maxf(0.0, aim.y)) * by
+	dials[BEND] += lerpf(0.10, 0.36 * heft, on) * folds * by
+	dials[NOD] -= lerpf(0.42, 0.20, on) * level * by
 	dials[TWIST] -= lerpf(0.60, 0.85, on) * by * side
 	if not footed or absf(speed) < 1.5:
-		dials[NEAR_X] -= 0.28 * by
-		dials[NEAR_Y] += (0.12 if footed else 0.04) * by
+		dials[NEAR_X] -= 0.28 * heft * by
+		dials[NEAR_Y] += (0.14 * heft * heft if footed else 0.04) * by
 		dials[NEAR_PITCH] += 0.9 * by
 	if not footed:
-		dials[FAR_X] += 0.12 * by
-		dials[FAR_Y] += 0.08 * by
+		dials[NEAR_Y] += 0.26 * under * by
+		dials[FAR_X] += lerpf(0.12, -0.20, under) * by
+		dials[FAR_Y] += lerpf(0.08, 0.20, under) * by
+		dials[FAR_PITCH] += 0.9 * under * by
 	elif absf(speed) < 1.5:
-		dials[HIP_X] += 0.14 * by
-		dials[HIP_Y] -= stoops * by
-		dials[FAR_X] += 0.30 * by
+		dials[HIP_X] += 0.14 * heft * by
+		dials[HIP_Y] -= stoops * heft * by
+		dials[FAR_X] += 0.30 * heft * by
 		_drag(FAR_X, by)
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.6
 
 
-# Drawing back to throw: he holds it over his head like a spear, along the line it's going to fly, and the free hand points at
-# whoever is in for it. It's meant as a threat, so everybody has to see it from across the room, and nothing else he does
-# looks like it. Without a sword it's the wind-up of a punch.
+# A sword that's drawn back. The longer he holds it, the further it's going to fly, so that has to show in all of him and
+# not one arm in three places. For a toss he stands up straight with the sword over his head. For a throw he goes up on one
+# leg like a pitcher, with his arm stretched out behind him and the sword across his chest. And for all he has he's bent over
+# backwards like a bow, with his hand down at his heels. Most throws leave on the way to the second one, so none of that is
+# rushed. Nothing else he does looks like any of them. Without a sword it's the wind-up of a punch.
 func cock(by: float, strain: float, footing: Footing) -> void:
 	if armed < 0.5:
 		super(by, strain, footing)
 		return
+	drew = strain
 	var was := dials.duplicate()
-	poise(footing)
+	poise(footing, strain)
 	for i: int in DIALS:
 		dials[i] = lerpf(was[i], dials[i], by)
+	var on := _drawn(strain)
+	var whole := arm + fore
 	var fly := pictured(Vector3(flat.x, flat.y, 0))
-	var shake := 0.010 * sin(clock * 60.0) * strain
 	var side := -1.0 if _pair else 1.0
+	dials[TWIST] += lerpf(lerpf(0.40, 0.80, on.x), 1.0, on.y) * by * side
 	# Seen from in front or from behind, over his head would be across his face, so there it's beside him.
 	var over := (pictured(Vector3(-flat.y, flat.x, 0)) * pow(cos(bearing), 2) + Vector3(0, 0, side) * absf(sin(bearing))).normalized()
-	var back := (over - fly * lerpf(0.35, 0.60, strain)).normalized() * (arm + fore) * 0.98
+	# From over his head to below his chin in a moment, because in between it's across his face. Steep upwards it stays behind him, and
+	# beside him if he's seen from in front or from behind, so there it can take its time.
+	var falls := smoothstep(0.03, 0.17, strain)
+	var level := smoothstep(0.35, 0.55, absf(flat.x))
+	var first := lerpf(2.0, 1.15, level)
+	var second := lerpf(0.90, -0.50, level)
+	var third := lerpf(lerpf(1.20, 0.35, absf(sin(bearing))), -0.30, level)
+	var round := lerpf(lerpf(first, second, lerpf(on.x, falls, level)), third, on.y)
+	var back := (over * sin(round) - fly * cos(round)) * whole * lerpf(0.80, 0.98, falls)
 	if not _pair:
-		# Aimed downwards it would lie across his face, so then he holds it lower and it passes in front of his chest.
-		var low := over * clears - fly * lerpf(0.78, 0.96, strain) * (arm + fore)
-		back = back.lerp(low + Vector3(0, 0, 0.08), smoothstep(0.15, 0.36, -flat.y) * pow(cos(bearing), 2))
-	_ease(OFF_X if _pair else GUN_X, back + over * shake + Vector3(0, 0, 0.05 * side), over * 0.3 - fly + Vector3(0, 0, 0.9 * side), by)
-	_ease(GUN_X if _pair else OFF_X, fly * (arm + fore) * 0.97, Vector3(0, -1, -0.3 * side), by)
-	_point(fly, by, TWIN_X if _pair else BLADE_X)
+		# Aimed downwards it comes from above his shoulder and passes in front of his chest.
+		var low := over * clears - fly * lerpf(0.35, 0.98, on.x) * whole
+		back = back.lerp(low, smoothstep(0.15, 0.36, -flat.y) * pow(cos(bearing), 2))
+	if footing in [Footing.STANDING, Footing.RUNNING]:
+		back = _off_the_floor(back, side, 0.09 + 0.12 * absf(fly.y))
+	# With all he has he can hardly hold it any longer.
+	var shake := 0.040 * sin(clock * 70.0) * smoothstep(0.8, 1.0, strain) * by
+	var near := pictured(Vector3(0, 0, side)) * falls
+	_ease(OFF_X if _pair else GUN_X, back + over * shake + Vector3(0, 0, 0.05 * side) + near * 0.10, over * 0.3 - fly + Vector3(0, 0, 0.9 * side), by)
+	_ease(GUN_X if _pair else OFF_X, fly * whole * lerpf(0.78, 0.97, on.x) - over * shake, Vector3(0, -1, -0.3 * side), by)
+	_point(fly if _pair else fly + near * 0.22, by, TWIN_X if _pair else BLADE_X)
 	if _pair:
 		_point(fly * 0.6 + over, by)
 	_wants = 0.0
 	dials[HOLD] *= 1.0 - by
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
-	dials[TWIST] += 0.70 * by * side
+	dials[HIP_X] += 0.3 * shake
+	dials[BEND] += shake
+	dials[NOD] += 1.5 * shake
 	if by > 0.4:
-		scowl = 0.5
+		scowl = lerpf(0.4, 1.0, strain)
 		mouth = GRIN
 
 
-# What the rest of him does for that. On the floor the weight goes back over one leg and the other foot comes forward, in the air
-# he's bent like a bow, and whoever is running or on a wall has no leg to spare.
-func poise(footing: Footing) -> void:
+# An arm behind him that would go through the floor lies along it instead, just as long.
+func _off_the_floor(back: Vector3, side: float, clear: float) -> Vector3:
+	var from := dials[HIP_Y] + _bend(0.0).y.y * loin + _bend(0.5).y.y * trunk + (_bend(1.0) * (shoulder * Vector3(1, 1, side))).y
+	var low := clear - from
+	if back.y >= low:
+		return back
+	var out := Vector3(back.x, 0, back.z)
+	out = out.normalized() if out.length() > 0.01 else Vector3.LEFT
+	return out * sqrt(maxf(0.0, back.length_squared() - low * low)) + Vector3(0, low, 0)
+
+
+# What the rest of him does for that. Whoever is running or on a wall has no leg to spare, and in the air it's his heels that
+# go up behind him. On the ground he doesn't lean back as far for somebody below him.
+func poise(footing: Footing, strain: float) -> void:
+	var on := _drawn(strain)
+	var tips := 1.0 - 0.6 * smoothstep(0.1, 0.8, -flat.y)
 	match footing:
 		Footing.STANDING:
-			hips(-0.12, _by_leg(0.585), -0.24, 0.40)
-			near_foot(-0.32, 0, 0.10, 0.25)
-			far_foot(0.32, 0.03, -0.06, -0.40)
-			torso(-0.14, 0.0)
+			var body := Vector4(-0.02, 0.985, -0.08, -0.06).lerp(Vector4(-0.10, 0.985, -0.36, -0.22), on.x).lerp(Vector4(0.16, 0.60, -0.75, -0.45), on.y)
+			var near := Vector4(-0.15, 0, 0.09, 0).lerp(Vector4(-0.12, 0, 0.05, 0), on.x).lerp(Vector4(-0.20, 0, 0.10, 0.6), on.y)
+			var far := Vector4(0.17, 0, -0.08, 0).lerp(Vector4(0.32, 0.46, -0.06, 0.35), on.x).lerp(Vector4(0.16 + 0.85 * stands, 0.02, -0.06, -0.55), on.y)
+			hips(body.x, stands * body.y, body.z * tips, 0.40)
+			near_foot(near.x, near.y, near.z, near.w)
+			far_foot(far.x, far.y, far.z, far.w)
+			torso(body.w * tips, 0.0)
 			head(-0.05 - aim.angle() * 0.5, 0.40)
 		Footing.ALOFT:
-			dials[LEAN] = dials[LEAN] * 0.4 - 0.20
-			near_foot(-0.26, 0.16, 0.09, 1.0)
-			far_foot(0.28, 0.36, -0.06, 0.1)
-			torso(-0.24, 0.0)
+			var body := Vector4(0, 0, -0.06, -0.10).lerp(Vector4(0.02, 0, -0.26, -0.26), on.x).lerp(Vector4(0.12, 0, -0.42, -0.62), on.y)
+			var near := Vector4(-0.16, 0.10, 0.09, 0.8).lerp(Vector4(-0.26, 0.20, 0.09, 1.2), on.x).lerp(Vector4(-0.46, 0.46, 0.09, 1.9), on.y)
+			var far := Vector4(0.16, 0.24, -0.06, 0.4).lerp(Vector4(0.30, 0.46, -0.06, 0.3), on.x).lerp(Vector4(-0.34, 0.34, -0.06, 1.7), on.y)
+			# For somebody right below him that knee would be in the way, so he arches for it all the more, with both heels up behind him.
+			var dives := smoothstep(0.35, 0.8, -flat.y) * on.x * (1.0 - on.y)
+			near = near.lerp(Vector4(-0.40, 0.34, 0.09, 1.7), dives)
+			far = far.lerp(Vector4(-0.26, 0.24, -0.06, 1.5), dives)
+			body = body.lerp(Vector4(0.10, 0, -0.40, -0.46), dives)
+			dials[HIP_X] += body.x
+			dials[LEAN] = dials[LEAN] * 0.4 + body.z
+			near_foot(near.x, near.y, near.z, near.w)
+			far_foot(far.x, far.y, far.z, far.w)
+			torso(body.w, 0.0)
 		Footing.RUNNING:
-			dials[LEAN] -= 0.12
+			var body := Vector4(0, 0, -0.10, -0.06).lerp(Vector4(0.03, -0.02, -0.50, -0.24), on.x).lerp(Vector4(0.14, -0.15, -1.00, -0.56), on.y)
+			dials[HIP_X] += body.x
+			dials[HIP_Y] += body.y
+			dials[LEAN] += body.z * tips
+			dials[BEND] += body.w * tips
+		Footing.WALLED:
+			dials[BEND] -= lerpf(lerpf(0.04, 0.16, on.x), 0.36, on.y)
+
+
+# How far that has come: to the second of those bodies, and from there to the third.
+static func _drawn(strain: float) -> Vector2:
+	return Vector2(minf(strain * 2.0, 1.0), smoothstep(0.5, 1.0, strain))
 
 
 # Pulling it out of the rock with both hands, heels dug in. The blade is where he aims: in a wall he leans away from it,

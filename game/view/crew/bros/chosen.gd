@@ -623,15 +623,17 @@ func _stop(hand: Vector3, blade: Vector3, palm_at: Vector3) -> void:
 	shown = 1.3
 
 
-# He throws like a crane: one knee up, and for as long as he waits he stands on the other leg, not quite steady.
-func poise(footing: Footing) -> void:
-	super(footing)
+# He throws like a crane, not quite steady on his one leg. And with all he has he bends back so far that nobody else would get
+# up again.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
 	if footing == Footing.STANDING:
 		var sway := 0.03 * sin(clock * 5.0)
-		hips(-0.08 + sway, 0.860, -0.14 + sway, 0.45)
-		near_foot(-0.10, 0, 0.05)
-		far_foot(0.26, 0.46, -0.06, 0.6)
-		torso(-0.10 - sway, 0.0)
+		var under := _drawn(strain).y
+		dials[HIP_X] += sway + 0.08 * under
+		dials[LEAN] += sway - 0.26 * under
+		dials[BEND] -= sway + 0.22 * under
+		dials[NOD] -= 0.30 * under
 
 
 # He doesn't pull. He holds out a hand, as if somebody were bringing him his coat, and isn't even standing on the ground for it.
