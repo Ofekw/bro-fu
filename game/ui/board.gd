@@ -117,7 +117,7 @@ func open_map() -> void:
 	if series.map == 1:
 		# Nobody has a point yet, so the match's name can have that room.
 		_fold = 1.0
-		say(Icon.mode(series.mode, series.rules.swords) + " " + series.rules.mode_name(series.mode), ready)
+		say(Icon.mode(series.mode) + " " + series.rules.mode_name(series.mode), ready)
 	elif series.arena.lies:
 		say(Rules.world_name(Rules.World.TILT), ready)
 	elif series.to_win:

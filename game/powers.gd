@@ -61,10 +61,6 @@ static func tempo(power: int) -> float:
 		_: return 1.0
 
 
-static func interval(power: int) -> float:
-	return INTERVALS[family(power)] + (0.16 if pattern(power) == Pattern.STACK else 0.0)
-
-
 static func title(power: int) -> String:
 	if power == 0:
 		return HEROES[0]

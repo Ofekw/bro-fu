@@ -205,21 +205,6 @@ func bared() -> Resource:
 	return bare
 
 
-# What everyone holds at the start of a map. Early in a match, Warm Up keeps the suit and
-# its effect but fires one big shot per press. "other" is the second gun that whoever was out first can choose.
-func starting_power(seed_key: int, early := false, other := false) -> int:
-	if not start_form:
-		return 0
-	var roll := posmod(seed_key + 79, Powers.COUNT)
-	if start_form != RANDOM_FORM:
-		roll += start_form - 1 - roll % Powers.FAMILIES
-	elif other:
-		roll = Powers.unlike(roll + 1, seed_key) - 1
-	if early and warm_up:
-		roll += Powers.FAMILIES * (Powers.Pattern.HEAVY - Powers.pattern(roll + 1))
-	return roll + 1
-
-
 ## Whether an effect turns the whole map. The fight waits while it does, and there's always a warning.
 static func turns(effect: int) -> bool:
 	return effect >= World.SWING or (upends and effect == World.FLIP)

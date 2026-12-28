@@ -261,8 +261,8 @@ func _open_map() -> void:
 		arena.start_lying()
 	else:
 		arena.wind(timed, _plan == Plan.FALL)
-	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
-		job = Objective.new(arena, mode)
+	if mode == Mode.PAY:
+		job = Objective.new(arena)
 	intermission = INTERMISSION
 	fighters.clear()
 	swords.clear()
@@ -279,7 +279,7 @@ func _open_map() -> void:
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
-	if job and job.sword:
+	if job:
 		swords.append(job.sword)
 	_framing = Framing.new(arena, fighters, controls) if rules.dynamic_camera else null
 	phase = Phase.READY
@@ -456,7 +456,7 @@ func step(dt: float) -> void:
 			_end_map(_leader(job.points if job else map_kos))
 			return
 		if job and before != job.stop:
-			event.emit(&"move", -1, -1, job.target, 0)
+			event.emit(&"move", -1, -1, job.cash, 0)
 		return
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
@@ -554,7 +554,7 @@ func _wind_down(dt: float) -> void:
 	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
 	if job:
-		job.drift(dt)
+		job.drift()
 	if rules.swords:
 		for sword: Sword in swords:
 			sword.tick(dt)
@@ -627,7 +627,7 @@ func _scout(body: Fighter) -> void:
 	if not job and not rival:
 		return
 	var paths := arena.paths()
-	var goal := job.target - Vector2(0, Fighter.HALF_HEIGHT * arena.down) if job else rival.center()
+	var goal := job.cash - Vector2(0, Fighter.HALF_HEIGHT * arena.down) if job else rival.center()
 	paths.ask(paths.node_at(body.center()), paths.node_at(goal), true)
 
 
@@ -1126,7 +1126,7 @@ func _fence(dt: float) -> void:
 		event.emit(&"touch", sword.by, rival.id, rival.center(), int(kills))
 	_fly_swords(dt, true)
 	_fetch()
-	if job and job.sword:
+	if job:
 		_take_gold(job.sword)
 	if perks:
 		perks.step(dt)

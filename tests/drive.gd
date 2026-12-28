@@ -1078,7 +1078,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.xy = [roundi(at.x), roundi(at.y)]
 			report.screen = [roundi(spot.x), roundi(spot.y)]
 	if match_now.job and kind in [&"go", &"move"]:
-		var stop := match_now.job.target
+		var stop := match_now.job.cash
 		report.goal = [roundi(stop.x), roundi(stop.y)]
 	print(JSON.stringify(report))
 
