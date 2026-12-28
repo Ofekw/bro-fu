@@ -38,7 +38,7 @@ const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
 	&"ko": [KICK, DOWN],
-	&"hit": [TAP, KICK],
+	&"burst": [TAP, KICK],
 	&"clash": [KNOCK, KNOCK],
 	&"slash": [TAP, NOTHING],
 	&"touch": [TAP, TAP],

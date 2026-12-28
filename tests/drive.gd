@@ -765,7 +765,7 @@ func _parse() -> bool:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
 					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords", &"gets_up"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords", &"gets_up", &"consoles", &"one", &"keeps"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
@@ -1041,9 +1041,13 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		report.seed = match_now.arena.map_seed
 		if match_now.arena.get(&"lies"):
 			report.lies = true
+		if kind == &"go":
+			report.shields = match_now.fighters.filter(func(body: Fighter) -> bool: return body.shielded).map(func(body: Fighter) -> int: return body.id + 1)
 	elif kind in [&"result", &"done"]:
 		report.winner = _side(actor)
 		report.score = _scores()
+		if match_now.perks:
+			report.kits = match_now.perks.kits.values().map(func(kit: Array) -> int: return kit.size())
 		if match_now.job:
 			report.points = match_now.job.points
 	else:
@@ -1071,7 +1075,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.arrived = data == 1
 		if kind == &"clash":
 			report.how = [&"punch", &"slash", &"sword"][data]
-		if kind in [&"ko", &"absorb", &"perfect"] and match_now.how:
+		if kind in [&"ko", &"absorb", &"perfect", &"burst"] and match_now.how:
 			report.how = match_now.how
 		if detail:
 			var spot := match_now.arena.on_screen(at)

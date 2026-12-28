@@ -1,0 +1,20 @@
+{
+ "on": "arm",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tools\\comeback.py",
+   "OUT\\duel",
+   "--event=burst",
+   "--find=702=stands-slash+stands-stomp+lies-slash,703=stands-slash+stands-sword+lies-slash,706=stands-slash+stands-stomp",
+   "--seats=guest,guest",
+   "--rules=handicap:2",
+   "--wide",
+   "--before=48",
+   "--every=4",
+   "--count=24"
+  ]
+ ],
+ "revs": {}
+}

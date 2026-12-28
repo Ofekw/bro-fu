@@ -107,6 +107,8 @@ var swords: Array[Sword] = []
 var perks: Perks
 ## How much longer everything stands still.
 var freeze := 0.0
+# Trial: which sides have been so far behind that they get a shield until they've caught up.
+var _helped := {}
 # The slashes that have just got to somebody: whose sword, whom, and whether it's going to kill them.
 var _touches: Array[Array] = []
 # Whose beam is out, one bit each.
@@ -276,6 +278,7 @@ func _open_map() -> void:
 			controls.seats[id].release()
 		var start := arena.spawns[_start_of(i)]
 		var body := Fighter.new(id, side_of(id), start, arena)
+		body.shielded = lags(id)
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
@@ -1269,14 +1272,22 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		return Fighter.Hit.ABSORB
 	if not way:
 		way = by.swing if means == &"slash" else sword.velocity.normalized()
-	if only_disarms() and rival.hp > 0 and rival.sword.in_hand():
+	if only_disarms() and rival.hp > 0 and not rival.shielded and rival.sword.in_hand():
 		if _holds_on(sword, rival, by, means):
 			return Fighter.Hit.CLONK
 		return _disarm(sword, rival, by, means, way)
 	var hit := rival.strike(0, way)
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
-	if hit == Fighter.Hit.KO:
+	if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 		freeze = CUT_FREEZE
+	if hit == Fighter.Hit.HURT:
+		if means == &"slash":
+			# A shield throws them apart like two swords that meet.
+			var apart := arena.delta(by.center(), rival.center()).normalized()
+			by.lock_blades(-apart)
+			rival.lock_blades(apart)
+		elif means == &"sword" and not sword.called and not (perks and perks.rebound(sword, rival)):
+			_bounce(sword)
 	return hit
 
 
@@ -1633,6 +1644,8 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 		if hit == Fighter.Hit.KO and not body.tow:
 			event.emit(&"stomp", body.id, rival.id, arena.wrap_point(head), 0)
 		_impact(hit, rival, body, 0, &"ram" if body.tow else &"stomp")
+		if hit == Fighter.Hit.HURT:
+			freeze = CUT_FREEZE
 		if hit == Fighter.Hit.KO:
 			freeze = CUT_FREEZE
 			if perks:
@@ -1655,7 +1668,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			if target.precise:
 				event.emit(&"perfect", target.id, source, target.center(), power)
 		Fighter.Hit.HURT:
-			event.emit(&"hit", source, target.id, target.center(), power)
+			event.emit(&"burst", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			target.ko_how = way
 			if timed:
@@ -1945,8 +1958,23 @@ func _end_map(side: int) -> void:
 		if controls.seats[body.id].source == Controls.CPU:
 			controls.seats[body.id].release()
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
-	if perks and not _over():
+	if perks and not _over() and rules.consoles:
 		perks.console(side)
+
+
+## Whether somebody is so far behind that they start the next round with a shield.
+func lags(id: int) -> bool:
+	var side := side_of(id)
+	var behind: int = scores.max() - scores[side]
+	if mode != Mode.LAST or not rules.handicap:
+		return false
+	if behind <= 0:
+		_helped.erase(side)
+	elif behind >= rules.handicap:
+		_helped[side] = true
+	if rules.one and pairs and id / 2 != map % 2:
+		return false
+	return _helped.has(side) if rules.keeps else behind >= rules.handicap
 
 
 func _leader(points: Array[int]) -> int:
