@@ -55,6 +55,13 @@ var crouches := 0.61
 var stoops := 0.075
 # How far below his shoulder he holds a blade that he's about to throw downwards. Any higher and it would lie across his face.
 var clears := 0.10
+# Where the fist with his sword is while he waits, from the middle of his chest: when he stands, when he runs and in the air. Then
+# which way that elbow goes, how much of the way his head goes along when he looks up or down, and how far his chest is turned to
+# us then. Any less, and a broad one's shoulder is in front of his face.
+var waits: Array[Vector3] = [Vector3(-0.08, -0.14, 0.16), Vector3(0.04, -0.14, 0.16), Vector3(0.0, -0.10, 0.16)]
+var tucks := Vector3(-1, -0.2, 0.3)
+var nods := 0.45
+var fronts := 1.0
 # How far he stretches the arm in a slash, less than all the way for somebody who's too close.
 var tight := 1.0
 # Half profiles of his head, chin at 0: a height and seven corners on the side of the camera, from the middle of the face
@@ -674,9 +681,9 @@ func _fetch(bone: int, at: Vector3, pole: Vector3, by: float) -> void:
 
 
 # A direction that follows the aim up and down, but not all the way. Whoever runs towards the eye or away from it holds his
-# blade up, because pointed at us there would be nothing left of it to see.
+# blade up, because pointed at us there would be nothing left of it to see. Once he points somewhere, that's left to point_out().
 func along(calm: Vector3, follow := 0.5) -> Vector3:
-	var way := calm.rotated(Vector3.BACK, aim.angle() * follow)
+	var way := calm.rotated(Vector3.BACK, aim.angle() * follow * (1.0 - minf(1.0, points.length())))
 	return way.lerp(Vector3(0, way.length(), 0.4 * signf(calm.z)), 0.65 * absf(sin(bearing)))
 
 
@@ -791,6 +798,127 @@ func _brandish(footing: Footing, by: float) -> void:
 	_ease(OFF_X, far[0], Vector3(0.2, -1, -0.4), by)
 	_point(along(near[1], 0.25), by)
 	_point(along(far[1], 0.25), by, TWIN_X)
+
+
+# How high above his feet something on his chest is.
+func _above(at: Vector3) -> float:
+	return dials[HIP_Y] + _bend(0.0).y.y * loin + _bend(0.5).y.y * trunk + (_bend(1.0) * at).y
+
+
+# Between two slashes his sword already lies along the line of the next one, because nothing else on the screen says where that one
+# goes. His fist stays close to him and his arm is bent: with a straight one everybody would take it for the slash.
+func point_out(free: float, footing: Footing, lying: float) -> void:
+	if free < 0.01 or points == Vector2.ZERO or footing in [Footing.BUSY, Footing.FLYING]:
+		return
+	var way := points.normalized()
+	var walled := footing == Footing.WALLED
+	if walled and way.x * grip > 0.0:
+		# That way there's only rock.
+		way.x = -way.x
+	peer(way, free * (1.0 - lying), footing)
+	# From above, his sword shoulder comes forward for whatever is below him, or his own leg would hide the light.
+	dials[TWIST] *= 1.0 - free * lying * maxf(0.0, -way.y)
+	if armed < 0.5:
+		dials[GUN_Y] += 0.16 * way.y * free
+		dials[OFF_Y] += 0.16 * way.y * free
+		return
+	var by := free * _has
+	var grounded := footing in [Footing.STANDING, Footing.RUNNING] and lying < 0.5
+	if (_double or _giant) and not _pair and not walled:
+		_lay(way, grounded, lying, by)
+		return
+	var at := _waits_at(way, footing)
+	if walled:
+		at.x = -absf(at.x) * signf(grip)
+	_hold_along(GUN_X, BLADE_X, at, way, 1.0, grounded, lying, by)
+	if _pair and not walled:
+		# Side by side. On its way from below to above, the other one passes behind this one.
+		var turn := lerpf(1.0, -1.0, smoothstep(0.05, 0.35, way.y)) * 0.20
+		at += Vector3(0.20 * absf(way.x) - way.y * turn, way.x * turn, -0.05)
+		_hold_along(OFF_X, TWIN_X, at, way, -1.0, grounded, lying, by)
+
+
+# His head looks there. For whatever is above or below him his chest comes round as well, as far as it can without hiding his face,
+# and he forgets his jokes. Whoever hangs on a wall only has his head for it.
+func peer(way: Vector2, by: float, footing: Footing) -> void:
+	var steep := absf(way.y)
+	var looks := by * smoothstep(0.1, 0.6, steep)
+	dials[NOD] = lerpf(dials[NOD], -nods * asin(way.y), looks)
+	dials[GAZE] = lerpf(dials[GAZE], clampf(dials[GAZE], 0.6, 0.85), looks)
+	dials[COCK] *= 1.0 - looks
+	if footing == Footing.WALLED:
+		return
+	# Both hands only get to one hilt from there anyway.
+	var turns := (fronts - dials[YAW] - dials[TWIST]) * by * (maxf(steep, 0.8) if (_double or _giant) and not _pair else steep)
+	dials[YAW] += 0.4 * turns
+	dials[TWIST] += 0.6 * turns
+	dials[LEAN] += (0.04 if way.y < 0.0 else -0.12) * steep * by
+	sober(looks, footing)
+
+
+# Where the fist with the sword waits in the picture, from the middle of his chest: in a place of its own for whatever is on a level
+# with him, and ahead of him for the rest, so that the light never crosses his face. A broad one's arm wouldn't be bent any more if
+# it was as far ahead as a slender one's.
+func _waits_at(way: Vector2, footing: Footing) -> Vector3:
+	var level := waits[0 if footing == Footing.STANDING else 1 if footing == Footing.RUNNING else 2]
+	if footing == Footing.RUNNING:
+		var step := TAU * stride * (1.0 if speed >= 0.0 else -1.0)
+		level += Vector3(0.03 * cos(step), 0.012 * cos(2.0 * step), 0)
+	else:
+		level.y += 0.008 * sin(clock * 2.2)
+	var ahead := Vector3(0.30 - 0.55 * shoulder.z, 0.06 if way.y > 0.0 else -0.02, 0.02 + 0.8 * shoulder.z)
+	return level.lerp(ahead, absf(way.y))
+
+
+# One fist and its sword along a line in the picture. Up or down, his elbow hangs, as if he was leaning on a stick. On the canyon's
+# back he shows us his front or his back if that goes down or up, and then it's beside him, or his own legs or his head would be in
+# front of it.
+func _hold_along(hand: int, blade: int, at: Vector3, way: Vector2, side: float, grounded: bool, lying: float, by: float) -> void:
+	var whole := (arm + fore) * 0.97
+	var from := shoulder * Vector3(1, 1, side)
+	var fist := pictured(at) - _bend(1.0) * from
+	var aside := _bend(1.0) * Vector3(0, 0, side)
+	var beside := pictured(Vector3(0, -0.02, 0.02) if way.y > 0.0 else Vector3(0, -0.74 * whole, 0.20)) + Vector3(aside.x, 0, aside.z).normalized() * 0.13
+	fist = fist.lerp(beside, lying * absf(way.y)).limit_length(whole)
+	if grounded:
+		# The light ends above the rock. His fist goes up a little for that, and then the sword leans.
+		var length := Hilts.MOUTH + _end.x
+		var high := _above(from) - 0.04
+		fist.y += clampf(-way.y * length - high - fist.y, 0.0, 0.10)
+		if high + fist.y < -way.y * length:
+			way.y = -maxf(0.0, high + fist.y) / length
+			way.x = sqrt(1.0 - way.y * way.y)
+	var hangs := Vector3(-0.45, -1, 0.25).lerp(Vector3(-1, 0.3, 0.45), lying * maxf(0.0, -way.y))
+	_ease(hand, fist, tucks.lerp(hangs, absf(way.y)) * Vector3(1, 1, side), by)
+	_point(pictured(Vector3(way.x, way.y, 0)), by, blade)
+
+
+# What he does with his face and his free hand for fun, and stops doing by this much.
+func sober(by: float, _footing: Footing) -> void:
+	dials[HOLD] *= 1.0 - by
+
+
+# The same with both hands on it, in front of his belly, or over his shoulder for whoever shows us his back. One that's too long to
+# stand on its end leans.
+func _lay(way: Vector2, grounded: bool, lying: float, by: float) -> void:
+	var at := Vector3(0.16, -0.17, 0.02).lerp(Vector3(0.24, -0.02, 0.0), absf(way.y))
+	at = at.lerp(Vector3(0.12, 0.26, 0.12), lying * maxf(0.0, way.y))
+	if grounded:
+		# What's below his hands: the light if he points down, and the lower one, if there is one, if he points up.
+		var half := _width() * 0.5
+		var tail := Hilts.GAP * (Hilts.HEFTY.x if _giant else 1.0) + _end.x - Hilts.MOUTH - half if _double else 0.2
+		var deep := maxf(-way.y * (half + Hilts.MOUTH + _end.x), way.y * tail)
+		var high := _above(at) - 0.04
+		var lift := clampf(deep - high, 0.0, 0.14)
+		at.y += lift
+		if high + lift < deep:
+			way.y *= (high + lift) / deep
+			way.x = sqrt(1.0 - way.y * way.y)
+	var fly := pictured(Vector3(way.x, way.y, 0))
+	if _double and (_bend(1.0) * Vector3.BACK).dot(fly) < -0.3:
+		# It's the same at both ends, so he needn't cross his arms for it.
+		fly = -fly
+	_both_on(at, fly, by)
 
 
 # Without his sword he runs with his elbows.

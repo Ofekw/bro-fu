@@ -134,6 +134,10 @@ func _init() -> void:
 	crouches = 0.670
 	stoops = 0.140
 	hip = 0.068
+	# From the hip, like everything he has ever fired.
+	waits = [Vector3(-0.12, -0.13, 0.24), Vector3(0.02, -0.14, 0.26), Vector3(-0.05, -0.10, 0.26)]
+	tucks = Vector3(-1, 0.1, 0.3)
+	nods = 0.45
 	toe = 0.150
 	heel = 0.084
 	sole = Vector3(0.160, 0.092, 0.144)
@@ -1079,6 +1083,18 @@ func _at_rest(give := 0.0) -> void:
 	arms(Vector3(-0.12, 0.05 + 0.10 * give, 0.16), along(Vector3(-0.05, 1, 0.05), 0.3), Vector3(0.03 + 0.12 * give, -0.435 + 0.22 * give, 0.09), 0.0, Vector3(0, -1, -0.1), Vector3(0.7, 0.1, -0.6), 0.0)
 	_across(1.0 - _has, 1.0 - _has)
 	_roll = 0.0 if _double or _giant else 1.0
+
+
+func sober(by: float, footing: Footing) -> void:
+	super(by, footing)
+	_pop *= 1.0 - by
+	_flex *= 1.0 - by
+	_yearn *= 1.0 - by
+	_bow *= 1.0 - by
+	if by > 0.5:
+		_lips = PLAIN
+	if footing == Footing.STANDING:
+		_ease(OFF_X, Vector3(0.03, -0.435, 0.09), Vector3(0.7, 0.1, -0.6), by)
 
 
 # Look at these.

@@ -112,6 +112,7 @@ func _initialize() -> void:
 		_call_back(which, problems)
 		_flattened(which, problems)
 		_lie(which, problems)
+		_point_it_out(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
 		_go_on(which, problems)
@@ -2041,6 +2042,86 @@ func _loose(who: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
+# Nothing else on the screen tells where a bro would slash, so his sword lies along that line while he waits, whatever is on it, and
+# in the very next picture or nearly. A long one may lean where he stands, because none of them ends in the floor. But his arm
+# stays bent, or everybody would dodge a slash that isn't one.
+func _point_it_out(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	# How far off that line in the first picture and in the third, how far one that's too long to stand on its end leans, and how far
+	# the second fist is off it.
+	var most := Vector4.ZERO
+	var lowest := INF
+	var farthest := 0.0
+	for kit: Array in [[], [Perk.GIANT], [Perk.DOUBLE], [Perk.GIANT, Perk.DOUBLE], [Perk.TWIN]]:
+		var both := not kit.is_empty() and Perk.TWIN not in kit
+		var model: Node3D = Model.build(1, 0, which)
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		body.kit = kit
+		perks._fit(body.sword, kit)
+		if Perk.TWIN in kit:
+			body.other = Sword.new(1, arena)
+			perks._fit(body.other, kit)
+		model.equip(kit, body.other != null)
+		# He has just got that sword, and first he's glad about it.
+		for tick: int in 40:
+			model.pose(body, STEP)
+		for lain: float in [0.0, 1.0]:
+			model.lain = lain
+			for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL]:
+				var stands: bool = act in [Act.IDLE, Act.RUN] and lain == 0.0
+				for angle: int in [-90, -45, 0, 45, 90]:
+					var way := Vector2.from_angle(deg_to_rad(angle))
+					var before := Act.RUN if act == Act.RUN else Act.IDLE
+					model.aim = Vector2.RIGHT
+					model.pace = ACTS[before][0]
+					for tick: int in 12:
+						model.perform(before, STEP, model.pace * STEP)
+					model.aim = way
+					model.pace = way * 10.1 if lain > 0.0 and act == Act.RUN else ACTS[act][0]
+					var off := Vector2.ZERO
+					for tick: int in 3:
+						model.perform(act, STEP, model.pace * STEP)
+						var line: Vector3 = model.hilts()[0].basis.x
+						var astray := absf(Vector2(line.x, -line.y).angle_to(way))
+						off[mini(tick, 1)] = minf(astray, PI - astray) if Perk.DOUBLE in kit else astray
+					var title := "%s with %s aims at %d degrees in %s%s" % [name, "+".join(kit.map(func(perk: int) -> String: return Perk.keys()[perk])),
+						angle, Act.keys()[act], " in Tilt World" if lain > 0.0 else ""]
+					most.x = maxf(most.x, off.x)
+					if both and stands:
+						most.z = maxf(most.z, off.y)
+					else:
+						most.y = maxf(most.y, off.y)
+					if off.x > (1.0 if both and stands else 0.44) or off.y > (1.0 if both and stands else 0.17):
+						problems.append("%s, but his sword is %.2f rad off that at first and %.2f two pictures later" % [title, off.x, off.y])
+					if both:
+						var gap := _off_hilt(model)
+						most.w = maxf(most.w, gap)
+						if gap > 0.06:
+							problems.append("%s with one hand, the other is %.2f away" % [title, gap])
+					var hilt: Transform3D = model.hilts()[0]
+					if kit.is_empty():
+						var reached: Vector3 = model.spot(Physique.HAND) - model.spot(Physique.ARM)
+						var out: float = Vector2(reached.x, -reached.y).dot(way) / (model.figure.arm + model.figure.fore)
+						farthest = maxf(farthest, out)
+						if out > 0.9:
+							problems.append("%s with his arm %d%% stretched, as if he was slashing already" % [title, roundi(100.0 * out)])
+					if stands:
+						var low: float = (hilt * model._beam_end()).y
+						if Perk.DOUBLE in kit:
+							low = minf(low, (hilt * model._beam_end(true)).y)
+						lowest = minf(lowest, low)
+						if low < -0.04:
+							problems.append("%s, and his light ends %.2f below the floor" % [title, -low])
+		model.free()
+	print("%s points where he'd slash: %.2f rad off at most in the next picture, %.2f two later, %.2f if it's long and he stands. The second fist is %.2f away, his arm is %d%% stretched at most, and the light ends %.2f above the floor"
+		% [name, most.x, most.y, most.z, most.w, roundi(100.0 * farthest), lowest])
+
+
 # On the canyon's back he turns to where he runs, but his blade is still where the rules have it: a slash ends as far round on the
 # map as anywhere else, and he's about to throw along the line it's going to fly. Up and down is a hop there, not a fall.
 func _lie(which: int, problems: PackedStringArray) -> void:
@@ -2059,10 +2140,12 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 	for angle: int in range(0, 360, 30):
 		var way := Vector2.from_angle(deg_to_rad(angle))
 		body.sword.state = Sword.State.HAND
-		body.aim = way
-		body.velocity = way * 300.0
-		for tick: int in 30:
-			model.pose(body, STEP)
+		# First the other way, so that he has to turn all the way round.
+		for side: float in [-1.0, 1.0]:
+			body.aim = way * side
+			body.velocity = way * side * 300.0
+			for tick: int in 30:
+				model.pose(body, STEP)
 		if model._act != Model.Act.RUN:
 			problems.append("%s doesn't run at %d degrees on the canyon's back" % [name, angle])
 		var front: Vector3 = model.spot(Physique.HIPS, Vector3.RIGHT) - model.spot(Physique.HIPS, Vector3.ZERO)

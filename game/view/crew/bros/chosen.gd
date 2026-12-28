@@ -123,6 +123,10 @@ func _init() -> void:
 	startled = Vector2(1.45, 1.45)
 	stoops = 0.140
 	clears = 0.04
+	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15)]
+	tucks = Vector3(-1, -0.35, 0.3)
+	nods = 0.50
+	fronts = 0.70
 	leans = -0.10
 	# Nothing of him is wide enough to cover his face.
 	averts = 0.35
@@ -621,6 +625,12 @@ func _stop(hand: Vector3, blade: Vector3, palm_at: Vector3) -> void:
 	off(palm_at.lerp(Vector3(0.33 - beckon, 0.01 + beckon * 0.6, 0.00), low), Vector3(0.3, -1, -0.3))
 	dials[OPEN] = 1.0
 	shown = 1.3
+
+
+# The hand that tells everybody to stop would be in the way of a sword that goes up or down. It waits behind his back.
+func sober(by: float, footing: Footing) -> void:
+	super(by, footing)
+	_ease(OFF_X, Vector3(-0.20, -0.24, -0.08), Vector3(-0.8, -0.6, -0.6), by * _has)
 
 
 # He throws like a crane: one knee up, and for as long as he waits he stands on the other leg, not quite steady.

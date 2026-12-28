@@ -238,6 +238,7 @@ func _enter(who: int, power := 0, bro := -2) -> Node3D:
 	var place := maxi(0, _numbers("who", "0,1,2,3").find(float(who)))
 	var model: Node3D = Model.build(who, power, int(bros[place % bros.size()]) if bro < -1 else bro)
 	_view.add_child(model)
+	model.wary = "calm" not in _args
 	_beats = 0
 	_dress(model, "night" in _args)
 	return model

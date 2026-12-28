@@ -73,6 +73,11 @@ func _init() -> void:
 	marches = true
 	startled = Vector2(2.0, 2.0)
 	clears = 0.194
+	# He's a plank: his back doesn't bend for anybody.
+	# Everything of him is at a right angle, so this is too.
+	waits = [Vector3(0.02, -0.06, 0.26), Vector3(0.08, -0.04, 0.26), Vector3(0.06, -0.06, 0.26)]
+	tucks = Vector3(-0.4, -1, 0.1)
+	nods = 0.40
 	stoops = 0.095
 	leans = 0.0
 	strides = 0.205

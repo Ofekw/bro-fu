@@ -110,6 +110,10 @@ func _init() -> void:
 	magnet = true
 	stoops = 0.155
 	clears = 0.217
+	# His arm just hangs there, and only his wrist does something.
+	waits = [Vector3(-0.08, -0.20, 0.22), Vector3(0.04, -0.10, 0.24), Vector3(-0.06, -0.18, 0.22)]
+	tucks = Vector3(-1, -0.3, 0.2)
+	nods = 0.45
 	thigh = 0.372
 	shin = 0.372
 	hip = 0.098
@@ -1260,6 +1264,15 @@ func boast() -> void:
 		maxf(_during(line, -0.30, -0.06, 0.95, 1.05), _during(t, 1.7, 2.1, 4.0, 4.3)))
 	dials[OFF_X] += 0.08 * said
 	dials[OFF_Z] += 0.10 * said
+
+
+# No thumb and no lamp for anybody then.
+func sober(by: float, footing: Footing) -> void:
+	super(by, footing)
+	_thumb *= 1.0 - by
+	_flare *= 1.0 - by
+	if footing == Footing.STANDING:
+		_ease(OFF_X, Vector3(0.050, -0.474, 0.060), Vector3(0.8, 0.0, -0.6), by)
 
 
 # The steel fist goes up beside his head, and then the thumb.

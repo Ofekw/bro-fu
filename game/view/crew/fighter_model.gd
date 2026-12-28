@@ -112,6 +112,8 @@ const TURNS := 21.0
 const BUSY := [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH, Act.FLUNG, Act.HANG, Act.HURT, Act.PERCH, Act.BOOTS]
 # What the undead do in their own way. One that wins still dances.
 const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
+# When a bro's sword lies along the line where he would slash with it.
+const POINTS := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.FLIP, Act.CLING, Act.KICK, Act.DROP, Act.LAUNCH, Act.LAND]
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
 const BLAST := 16.0
@@ -256,6 +258,8 @@ var _side := 1.0
 var _turn := 1.0
 # Which way on the map they face, how much of a turn that is for what they're doing, and how far they turn to the camera anyway.
 var _front := 0.0
+# While they turn half way round: 1 or -1, for which way.
+var _way_round := 0.0
 var _upright := 1.0
 var _cheat := 0.0
 var _was_height := 0.0
@@ -353,6 +357,11 @@ var pixel := Basis.from_scale(Vector3.ONE / (UNIT * 1.35))
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
 # open hand and the boot that grow around them, and how far those have grown.
 var _raised := 0.0
+# Whether he's in a fight. Then his sword always points where he'd slash. In a picture for a menu he stands as he likes.
+var wary := false
+# Where it points, y down like his aim, and whether that has just changed.
+var _points := Vector2.ZERO
+var _veers := false
 var _bare := 0.5
 var _bare_palm := 0.5
 var _barefoot := 0.5
@@ -680,6 +689,7 @@ static func _bare_handed(body: Fighter) -> bool:
 
 
 func pose(body: Fighter, dt: float) -> void:
+	wary = true
 	# Rock is climbed in small steps; "settle" is what smooths them out.
 	var center := body.center() + Vector2(0, body.settle)
 	var up: Variant = body.get(&"arm")
@@ -718,6 +728,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_shot_time = 1.0
 		_throw_time = 1.0
 		_raised = 0.0
+		_points = Vector2.ZERO
 		_balled = 0.0
 		_open = 0.0
 		_soled = 0.0
@@ -1371,10 +1382,12 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if _robbed <= 0.0:
 		# The game stands still on this very moment, so he has to be all the way there.
 		_carry_left = 0.0
-	if swipe >= 0.0:
-		# The blade is where it cuts, whatever he was doing a moment ago.
-		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two else 0)):
+	var pointing := wary and _spare(act) > 0.5
+	if swipe >= 0.0 or pointing and _veers:
+		# The blade is where it cuts, whatever he was doing a moment ago. And on a keyboard the same key jumps and points up.
+		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two or pointing else 0)):
 			_carry[i] = 0.0
+	if swipe >= 0.0 or pointing:
 		for i: int in 6 if _two else 3:
 			_carry[Physique.BLADE_X + i] = 0.0
 	if _carry_left > 0:
@@ -1810,6 +1823,7 @@ func _play(act: Act) -> void:
 			figure.lengthen(0.32 * exp(-figure.since * 9.0))
 	if bro >= 0:
 		figure.bear(_footing(act))
+		figure.point_out(_spare(act), _footing(act), 1.0 if act == Act.FLIP else lain * _upright)
 	if undead:
 		if act == Act.DASH:
 			figure.pounce()
@@ -1865,6 +1879,16 @@ func _footing(act: Act) -> Physique.Footing:
 	return Physique.Footing.BUSY
 
 
+# How much of a bro isn't busy with a sword, and can point.
+func _spare(act: Act) -> float:
+	if undead or _head or _hailed > 0.0 or hefts or swipe >= 0.0 or act not in POINTS or _robbed < ROBBED:
+		return 0.0
+	var free := (1.0 - minf(1.0, _raised)) * (1.0 - smoothstep(0.0, 1.0, _spent)) * (1.0 - minf(1.0, _begs))
+	for left: float in [_parted / PARTED, _seized / SEIZED, _regained / REGAINED]:
+		free *= smoothstep(0.5, 1.0, left)
+	return free
+
+
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
@@ -1881,6 +1905,13 @@ func _face(act: Act, dt: float) -> void:
 	upright = upright.rotated(-keel)
 	figure.flat = Vector2(upright.x * hand, upright.y).normalized()
 	figure.aim = figure.flat
+	# There in the very next picture, or nearly, whichever way it was before.
+	var pointed := _points
+	_points = _points.lerp(aim.normalized(), 1.0 - exp(-dt / 0.012)) if wary else Vector2.ZERO
+	if wary and _points.length() < 0.2:
+		_points = aim.normalized()
+	_veers = absf(pointed.angle_to(_points)) > 0.1
+	figure.points = _seen(_points)
 	figure.bearing = 0.0
 	figure.swerve = 0.0
 	if lain > 0.0:
@@ -1910,8 +1941,8 @@ func _face(act: Act, dt: float) -> void:
 
 
 # On the canyon's back there's more than left and right. They turn to where they run, and to whoever they're fighting as soon as
-# they do. Half way round they come past the camera. They change hands a little late, or they'd do it all the time on the way
-# straight up or down.
+# they do. From one side to the other they come past the camera, and from up to down or back on the side where they are. They
+# change hands a little late, or they'd do it all the time on the way straight up or down.
 func _turn_to(act: Act, dt: float) -> void:
 	var flat := act in FLAT
 	_upright = clampf(_upright + (-dt / 0.03 if flat else dt / 0.06), 0.0, 1.0)
@@ -1922,8 +1953,12 @@ func _turn_to(act: Act, dt: float) -> void:
 		_front = goal.angle()
 	else:
 		var off := wrapf(goal.angle() - _front, -PI, PI)
-		if absf(off) > 2.6:
-			off = PI if cos(_front) >= 0.0 else -PI
+		if absf(off) < 2.6:
+			_way_round = 0.0
+		elif _way_round == 0.0:
+			_way_round = signf(cos(_front)) if absf(cos(_front)) > 0.5 else -_side * signf(sin(_front))
+		if _way_round != 0.0:
+			off = PI * _way_round
 		_front = wrapf(_front + clampf(off, -TURNS * dt, TURNS * dt), -PI, PI)
 	# Not if a wreck moves them, though: the parts that came off already stay as they were.
 	if not _frantic and cos(_front) * _side < (-0.12 if flat else -0.35):
