@@ -80,6 +80,19 @@ jobs:
           sed -i 's|<head>|<head><script src="guns.js"></script>|' dist/web/guns/index.html
           grep -q 'src="guns.js"' dist/web/guns/index.html
 
+      # Sounds to choose from, at /listen/ beside the game. They have a branch of their own, so they never weigh on the game or its history.
+      # These two steps and the branch go once the choice is made.
+      - name: Get the sounds to choose from
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: listen
+          path: dist/web/listen
+          persist-credentials: false
+
+      - name: Leave their history out
+        run: rm -rf dist/web/listen/.git
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/web
