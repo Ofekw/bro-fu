@@ -195,6 +195,7 @@ func _launch_pad() -> void:
 			arena.pods.append(Stage.MIDDLE)
 			arena.throws.append(Vector2(-180, 1150))
 			arena.set_world(world)
+			arena.flipped = INF
 			body = Fighter.new(0, 0, Stage.MIDDLE, arena)
 			seat = Controls.Seat.new()
 			seat.button(Controls.JUMP, true)
@@ -524,6 +525,7 @@ func _drop_dash() -> void:
 		else:
 			_walled(208, 408)
 		arena.set_world(world)
+		arena.flipped = INF
 		for away: int in [-1, 1]:
 			for delay: int in [0, 1, 6]:
 				body = Fighter.new(0, 0, _face(away), arena)
