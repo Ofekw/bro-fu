@@ -1789,6 +1789,8 @@ func _hold_back(which: int, problems: PackedStringArray) -> void:
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER
 	rules.perks = 0
+	# Nobody gets him back up.
+	rules.revive = 0
 	var series := Series.new(inputs, 108 + which, Series.Mode.LAST, rules)
 	var gore := Gore.new()
 	gore.show_match(series)
