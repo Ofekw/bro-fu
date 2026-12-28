@@ -70,9 +70,9 @@ const LOOSE := 0.36
 const HAS := 0.62
 const GOES := 0.8
 const PAUSE := 1.3
-# Where he draws it back, and where he throws it out of the picture.
-const DRAWS := 12.3
-const THROWS := 14.9
+# Where he draws it back, and where he throws it out of the picture. That's on the first half of the U, where nothing hides him.
+const DRAWS := 7.3
+const THROWS := 10.4
 
 # 3: where he steps off the O, how fast he's going up then, where he comes down on the sword and how far that is from the wound, how
 # far it gives way, how long that takes, how long it takes to snap back, and how high above the letters it throws him.
@@ -173,6 +173,10 @@ func _hire() -> void:
 	add_child(runner)
 	if hyphen == 2:
 		runner.equip([Rays.Blade.Perk.GIANT])
+		# No line round him while his hands are empty.
+		FighterModel.band = FighterModel.Band.NEVER
+	if hyphen > 0:
+		_grasp()
 	if old:
 		runner.visible = old.visible
 		old.queue_free()
@@ -232,7 +236,12 @@ func _advance(dt: float) -> void:
 
 
 func _run(dt: float) -> void:
-	if hyphen == 2 and (_waits() or _fetches(dt)) or hyphen == 3 and _springs(dt):
+	if hyphen == 2:
+		var waits := _waits()
+		runner.visible = not waits
+		if waits or _fetches(dt):
+			return
+	elif hyphen == 3 and _springs(dt):
 		return
 	var before := _at
 	_going = minf(1.0, _going + dt * 7.0)
@@ -425,12 +434,12 @@ func _fly(dt: float) -> void:
 	elif _state == COMES:
 		var share := ease(clampf((_calls - LOOSE) / (HAS - LOOSE), 0.0, 1.0), 1.4)
 		var palm := runner.transform * runner.palm()
-		# Up out of the gap first, and then over to him, with the hilt in front.
-		var over := Vector3(at.origin.x + 0.4, LINE + 2.2, 0.5)
+		# Up out of the gap first, and then over to him, with the hilt in front. All of it stays in front of the letters.
+		var over := Vector3(at.origin.x + 0.4, LINE + 2.2, 1.8)
 		var goes := (over - at.origin).lerp(palm - over, share)
 		var angle := lerp_angle(0.0, Vector2(-goes.x, -goes.y).angle(), smoothstep(0.0, 0.4, share))
 		var spot := at.origin.lerp(over, share).lerp(over.lerp(palm, share), share)
-		at = Transform3D(Basis(Vector3.BACK, angle) * Basis(Vector3.UP, SKEW * (1.0 - share)), spot)
+		at = Transform3D(Basis(Vector3.BACK, angle) * Basis(Vector3.UP, SKEW * (1.0 - smoothstep(0.0, 0.25, share))), spot)
 		big = lerpf(BIG, RUNNER, share)
 	elif _state == LEAVES:
 		big = RUNNER
@@ -442,6 +451,8 @@ func _fly(dt: float) -> void:
 		at.basis = Basis(Vector3.BACK, 0.05 * minf(1.0, (_calls - CALLS) / 0.15) * sin(_clock * 90.0)) * at.basis
 	_sword.visible = _state != HELD
 	_tail.visible = _state in [ARRIVES, LEAVES]
+	# What it leaves behind it starts at his hand.
+	_tail.scale.x = clampf(SPEED * _since / (5.0 * RUNNER), 0.01, 1.0) if _state == LEAVES else 1.0
 	_grip.scale = Vector3(Hilts.HEFTY.x, stout, stout).lerp(Hilts.HEFTY, (BIG - big) / (BIG - RUNNER))
 	_sword.transform = Transform3D(at.basis * Basis.from_scale(Vector3.ONE * big), at.origin + _struck.position - _stands)
 
@@ -449,8 +460,6 @@ func _fly(dt: float) -> void:
 # The hyphen as a sword: a hilt, the light of a giant one, a glow round it, and what it leaves behind it in the air.
 func _forge() -> void:
 	var color := _color()
-	_grip = Hilts.build(kind if kind >= 0 else Roster.LIST[FighterModel.bro_of(0)].hilt if hyphen == 2 else Hilts.ENGINE)
-	_sword.add_child(_grip)
 	var light := Hilts.beam(color, [Rays.Blade.Perk.GIANT])
 	light.position.x = Hilts.MOUTH * Hilts.HEFTY.x
 	_sword.add_child(light)
@@ -466,6 +475,14 @@ func _forge() -> void:
 			streak.add_vertex(corner[0])
 	_tail = canyon.add(streak.commit(), Vector3(0, 0, -0.05), _halo, _sword)
 	_shot.add_child(_sword)
+
+
+# Its hilt, which is his own if he's the one who throws it.
+func _grasp() -> void:
+	if _grip:
+		_grip.free()
+	_grip = Hilts.build(kind if kind >= 0 else Roster.LIST[FighterModel.bro_of(0)].hilt if hyphen == 2 else Hilts.PATROL)
+	_sword.add_child(_grip)
 
 
 func _color() -> Color:
