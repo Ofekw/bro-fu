@@ -619,7 +619,7 @@ func _tunes() -> void:
 # top waits for the beat that's theirs.
 func _closes() -> void:
 	const FROZEN := 6
-	const LONG := 300
+	const LONG := 530
 	var top := 0
 	# The map, where in a phrase it opens, after how many ticks the end begins, and whether there's a cut right before the top.
 	for story: Array in [[2, 0, 101, false], [2, 0, 101, true], [3, 8, 480, false]]:
@@ -652,9 +652,9 @@ func _closes() -> void:
 						_fail("The end begins on beat %.2f with the layers at %s" % [beat, _layers(music)])
 				back.append(i)
 		var least := top - 4 + FROZEN + Music.DIP_TIME / STEP if cut else tight + (Music.PICKUP - BEATS) / BEATS
-		if stuck.is_empty() or back.is_empty() or stuck[0] != tight or back[-1] != tight + LONG - 1 or stuck.size() + back.size() < LONG - 3:
-			_fail("The last seconds begin on tick %d%s, the song is stuck from %s and back from %s" % [
-				tight, " and somebody is cut on %d" % (top - 4) if cut else "", stuck.slice(0, 1), back.slice(0, 1)])
+		if stuck.is_empty() or back.is_empty() or stuck[0] != tight or back[-1] != tight + LONG - 1 or stuck.size() + back.size() < LONG - 3 or stuck[-1] > back[0]:
+			_fail("The last seconds begin on tick %d%s, the song is stuck from %s to %s and back from %s" % [
+				tight, " and somebody is cut on %d" % (top - 4) if cut else "", stuck.slice(0, 1), stuck.slice(-1), back.slice(0, 1)])
 		elif back[0] < least - 2 or back[0] > least + (Music.PICKUP + 1.0) / BEATS + 2:
 			_fail("The last seconds begin on tick %d, and everybody is back on %d instead of %d or later" % [tight, back[0], least])
 		else:
@@ -2299,7 +2299,8 @@ func _guide() -> void:
 		for group: Array in sound.get(&"_groups").values():
 			voices += group
 		for one: Array in [
-			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
+			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"],
+			[&"cling", 0, "cling"], [&"scrape", 0, "scrape"], [&"kick", 0, "kick"],
 			[&"dive", 0, "dive"], [&"thud", 0, "thud"], [&"punch", 0, "punch"], [&"sock", 0, "sock"], [&"boop", 0, "boop"],
 			[&"dash", -1, "dash rush_up"], [&"dash", 1, "dash rush_down"], [&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
 			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"],
@@ -2319,6 +2320,13 @@ func _guide() -> void:
 			for voice: AudioStreamPlayer2D in voices:
 				if not sound.get(&"_held").has(voice):
 					voice.stop()
+		# The hand on the wall is quiet as soon as they jump off it.
+		for kind: StringName in [&"scrape", &"kick"]:
+			sound.act(kind, id, Vector2(640, 400), 0)
+			for i: int in 6:
+				sound.tick(STEP, null)
+		if _heard(sound, &"wall"):
+			_fail("P%d has jumped off the wall in the guide, but their hand still scrapes down it" % [id + 1])
 		sound.free()
 
 

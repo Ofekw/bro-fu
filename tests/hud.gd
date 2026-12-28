@@ -2087,7 +2087,7 @@ func _tried_out_loud() -> void:
 		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 	for one: Array in [
 		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash clash slash cut"],
-		[_key.bind(KEY_W), "jump flip land jump kick land jump land"], [slashes, "slash slash disarm lost stick slash cut", true],
+		[_key.bind(KEY_W), "jump flip land jump cling scrape scrape scrape scrape scrape kick land jump land"], [slashes, "slash slash disarm lost stick slash cut", true],
 		[_key.bind(KEY_S), "jump land land jump dive stomp land"], [_key.bind(KEY_SPACE), "dash land sling dash dodge"],
 		[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
 	]:

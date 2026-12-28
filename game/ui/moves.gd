@@ -17,14 +17,14 @@ const Shape = preload("res://game/view/shape.gd")
 const Act = Cast.Act
 const Move = Drill.Move
 
-# A fighter does what a player has just tried, at a point on the screen. The kinds are those of Series.event. The
-# value of a dash is whether it goes up (-1), level (0) or down (1).
+# A fighter does what a player has just tried, at a point on the screen. The kinds are those of Series.event, plus cling
+# and scrape for a hand on a wall. The value of a dash is whether it goes up (-1), level (0) or down (1).
 signal acted(kind: StringName, id: int, at: Vector2, value: int)
 
 # What players hear when an act begins. The others are quiet.
 const HEARD := {
 	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.KICK: &"kick", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash",
-	Act.LUNGE: &"punch",
+	Act.LUNGE: &"punch", Act.CLING: &"cling",
 }
 # How many pixels tall the fighters are in each move, and in the numbers below. Those grow along with them. When somebody jumps
 # they're smaller, because nobody should do that behind the signs up there.
@@ -123,6 +123,8 @@ const FACE := 2.15
 const HOLD := FACE - 0.75
 const PILLAR := Vector2(0.85, 5.4)
 const GRIPPED := 0.32
+# When their hand scrapes down it, which is as often as in a match.
+const SCRAPES := [1.75, 1.97, 2.19, 2.41, 2.63]
 # The ledge to reach from there: how high its top is, and where they stand on it.
 const LEDGE := 2.75
 const LEDGED := -2.4
@@ -371,6 +373,8 @@ func _act(move: int, dt: float) -> void:
 				drill.next = JUMP[0][0]
 			elif beat >= GRIPS[0][0] and beat < GRIPS[1][0]:
 				drill.next = GRIPS[1][0]
+			if SCRAPES.any(func(at: float) -> bool: return Demo.passes(at, beat, dt)):
+				_say(&"scrape", _at(_spot + Vector2(0, WAIST * _k)))
 			var actor := cast.hire(_id)
 			if actor.act == Act.CLING:
 				actor.model.figure.climb = GRIPPED + actor.into

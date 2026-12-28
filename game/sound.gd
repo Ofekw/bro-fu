@@ -617,8 +617,9 @@ func stone(at: Vector2, wide: float) -> void:
 func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 	_tries[id] = kind
 	match kind:
-		# This lasts until that player does the next thing.
+		# These last until that player does the next thing. Feet are louder here than in a match, and the hand on a wall keeps up.
 		&"dive": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB)
+		&"scrape": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB - FEET_DB)
 		&"dash":
 			_soon(kind, at, GUIDE_DB)
 			_soon([&"rush_up", &"rush_level", &"rush_down"][value + 1], at, GUIDE_DB, 1.0, Fighter.LATE_WAY)
