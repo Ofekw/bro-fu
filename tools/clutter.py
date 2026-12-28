@@ -223,6 +223,7 @@ def truth(match, last):
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
             "gold": [f"P{one['player']}" for one in end["fighters"] if one["golden"]],
             "left": {f"P{one['player']}": one["left"] for one in end["fighters"] if one["up"] and "left" in one},
+            "shields": [f"P{one['player']}" for one in end["fighters"] if one["up"] and one.get("shield")],
             "changes": sorted(changes)}
 
 
