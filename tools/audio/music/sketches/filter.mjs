@@ -4,16 +4,17 @@ import { both, chorus } from "../desk.mjs";
 import { crush, growl, knob, machine, phaser, robot, stack, strings } from "../electro.mjs";
 import { RATE, add, clamp, filter, level, mix } from "../../dsp.mjs";
 import { grid, pitch } from "../score.mjs";
-import { BELOW, FANFARE, FANFARE_BELOW, FORM, ROAD, TEMPO, TUNE, filmed as straight, rhythm, sung } from "./theme.mjs";
+import { BELOW, FANFARE, FANFARE_BELOW, FORM, ROAD, TEMPO, TUNE, filmed as straight, rhythm, sung } from "../theme.mjs";
 
 /** Every second sixteenth comes a touch late. That's what makes hips move. */
-const filmed = notes => straight(notes.map(note => Math.abs(note.at * 4 % 2) === 1 ? { ...note, at: note.at + 0.036 } : note));
+export const swung = notes => notes.map(note => Math.abs(note.at * 4 % 2) === 1 ? { ...note, at: note.at + 0.036 } : note);
+const filmed = notes => straight(swung(notes));
 
 const up = (notes, steps) => notes.map(note => ({ ...note, pitch: note.pitch + steps }));
 const voiced = text => text.split(" ").map(pitch);
 
 /** The chords of the theme, dressed for a night out: [beat, notes, beats]. */
-const VOICES = ["D4 F#4 G4 B4", "A3 D4 E4 F#4", "B3 D4 F#4 A4", "C4 E4 G4 B4", "B3 D4 E4 G4", "E4 G4 B4 D5", "F#4 A4 C5 E5", "E4 G#4 B4 E5"].map(voiced);
+export const VOICES = ["D4 F#4 G4 B4", "A3 D4 E4 F#4", "B3 D4 F#4 A4", "C4 E4 G4 B4", "B3 D4 E4 G4", "E4 G4 B4 D5", "F#4 A4 C5 E5", "E4 G#4 B4 E5"].map(voiced);
 const RECORD = [
   [FORM.intro, VOICES[6], 4], ...VOICES.map((notes, i) => [i * 4, notes, 4]), [FORM.again, VOICES[0], 4], [FORM.again + 4, VOICES[1], 4],
   [FORM.fanfare, VOICES[0], 2], [FORM.fanfare + 2, voiced("D4 F#4 A4 E5"), 2], [FORM.fanfare + 4, voiced("E4 G#4 B4 D#5"), 4], [FORM.end, voiced("E4 G#4 B4 E5"), 3],
@@ -21,19 +22,20 @@ const RECORD = [
 const played = make => RECORD.flatMap(([at, notes, beats]) => make(notes, at, beats));
 const cut = (text, at, beats) => rhythm(text, at).filter(hit => hit.at < at + beats);
 
-const stabs = played((notes, at, beats) => at === FORM.end || at === 28 ? notes.map(p => ({ at, long: beats * 0.9, pitch: p, loud: 0.95 }))
-  : cut("X..x..X...x.X.x.", at, beats).flatMap(hit => notes.map(p => ({ at: hit.at, long: Math.min(hit.gap, 0.75) * 0.8, pitch: p, loud: hit.loud }))));
-const chank = played((notes, at, beats) => at === 28 || at === FORM.end ? [] : cut("--X-xo-X--x-Xo-x", at, beats).flatMap(hit => notes.slice(1).map((p, i) => ({
-  at: hit.at, long: hit.loud < 0.4 ? 0.05 : 0.16, pitch: p + 12, loud: hit.loud, string: i, order: i, mute: hit.loud < 0.4 ? 0.95 : 0.25 }))));
+export const stab = (notes, at, beats) => cut("X..x..X...x.X.x.", at, beats).flatMap(hit => notes.map(p => ({ at: hit.at, long: Math.min(hit.gap, 0.75) * 0.8, pitch: p, loud: hit.loud })));
+const stabs = played((notes, at, beats) => at === FORM.end || at === 28 ? notes.map(p => ({ at, long: beats * 0.9, pitch: p, loud: 0.95 })) : stab(notes, at, beats));
+export const scratch = (notes, at, beats) => cut("--X-xo-X--x-Xo-x", at, beats).flatMap(hit => notes.slice(1).map((p, i) => ({
+  at: hit.at, long: hit.loud < 0.4 ? 0.05 : 0.16, pitch: p + 12, loud: hit.loud, string: i, order: i, mute: hit.loud < 0.4 ? 0.95 : 0.25 })));
+const chank = played((notes, at, beats) => at === 28 || at === FORM.end ? [] : scratch(notes, at, beats));
 const bows = played((notes, at, beats) => [0, 12].map(steps => ({ at, long: beats * 0.96, pitch: notes.at(-1) + steps, loud: steps ? 0.7 : 0.9 })));
 
 const slap = ROAD.flatMap(([at, chord, beats]) => (at === 28 || at === FORM.end ? cut("X...", at, beats) : cut(at % 8 === 4 ? "X.xO.xO.X.xO.OxO" : "X.xO.xO.X.xO.xO.", at, beats)).map(hit => ({
   at: hit.at, long: at === 28 ? 2.2 : at === FORM.end ? 3 : Math.min(hit.gap, 0.5) * 0.8, pitch: chord.bass - 12 + (hit.sign === "O" ? 12 : 0), loud: hit.loud, open: hit.sign === "O" ? 0.9 : 0.5 })));
 
 /** What the robot sings. It's the only thing it knows. */
-const WORDS = "bro | fu go go oh bro | fu go go oh bro | fu go go oh bro | fu go go yeah | go go go bro fu yeah | go go go bro fu yeah | go go go go go bro | fu".replaceAll("|", " ").split(/\s+/);
+export const WORDS = "bro | fu go go oh bro | fu go go oh bro | fu go go oh bro | fu go go yeah | go go go bro fu yeah | go go go bro fu yeah | go go go go go bro | fu".replaceAll("|", " ").split(/\s+/);
 const CHEER = "fu go go oh bro | go go go fu | fu".replaceAll("|", " ").split(/\s+/);
-const said = (notes, words) => notes.map((note, i) => ({ ...note, say: words[i] }));
+export const said = (notes, words) => notes.map((note, i) => ({ ...note, say: words[i] }));
 /** The robot's mouth, sound by sound: three resonances in Hz each. Found by trying some 1300 mouths on a speech recogniser. */
 const MOUTH = { shut: [269, 982, 2000], r: [385, 1081, 1655], o: [473, 1060, 2403], O: [330, 742, 2403], f: [388, 1635, 2480], u: [323, 945, 2368], g: [302, 2300, 2332] };
 const VOICE = { mouth: MOUTH, hiss: 0.7, lips: 1.43, air: 0.1, bright: 4.3, wide: 1.13, pace: 0.93, push: 1.03 };
@@ -72,7 +74,7 @@ export default {
     record: {
       level: -17.5, hall: -20, pump: { depth: 0.8, hold: 0.035, back: 0.24 }, eq: [[480, -2.5, 0.8], [2700, 3, 0.7]],
       notes: filmed([...stabs.map(n => ({ ...n, on: "stabs" })), ...chank.map(n => ({ ...n, on: "chank" })), ...bows.map(n => ({ ...n, on: "bows" })), ...loop.map(n => ({ ...n, on: "loop" }))]),
-      play: (random, notes, seconds) => {
+      play: (random, notes, seconds, { open = opened, whistle = b => b < 8 ? mix(0.5, 0.3, clamp(b / 8, 0, 1)) : b > 24 && b < 32 ? 0.55 : 0.18, turns = 0.18 } = {}) => {
         const on = name => notes.filter(note => note.on === name), beat = 60 / TEMPO;
         const old = kit(random, { kick: 58, snare: 190 });
         const band = [
@@ -81,8 +83,8 @@ export default {
         ];
         const loudest = side => Math.sqrt(side.reduce((sum, x) => sum + x * x, 0) / side.length) + 1e-9, out = [0, 1].map(() => new Float64Array(Math.round(seconds * RATE)));
         for (const [sound, db] of band) { const gain = level(db - 20) / loudest(sound[0]); sound.forEach((side, i) => add(out[i], side, 0, gain)); }
-        const swirl = phaser(crush(out, { bits: 12 }), { rate: 0.18, wet: 0.45 });
-        return knob(swirl, t => clamp(opened(t / beat + FORM.intro), 120, 16000), t => { const b = t / beat + FORM.intro; return b < 8 ? mix(0.5, 0.3, clamp(b / 8, 0, 1)) : b > 24 && b < 32 ? 0.55 : 0.18; });
+        const swirl = phaser(crush(out, { bits: 12 }), { rate: turns, wet: 0.45 });
+        return knob(swirl, t => clamp(open(t / beat + FORM.intro), 120, 16000), t => whistle(t / beat + FORM.intro));
       },
     },
     robot: { level: -15, hall: -15, echo: -15, notes: filmed(voices), ride: beat => beat >= FORM.again - FORM.intro - 1 ? 1.5 : 0, play: (random, notes, seconds) => robot(random, notes, seconds, { ...VOICE, under: [[0, 1], [12, 0.43], [-12, 0.92]] }) },

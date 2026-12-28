@@ -3,7 +3,7 @@ import { drummer } from "../band.mjs";
 import { both } from "../desk.mjs";
 import { brass, choir, crowd, growl, machine, parade, riff, solo } from "../electro.mjs";
 import { grid } from "../score.mjs";
-import { BELOW, CHORDS, FANFARE, FANFARE_BELOW, FORM, ROAD, TEMPO, TUNE, filmed, rhythm, sung } from "./theme.mjs";
+import { BELOW, CHORDS, FANFARE, FANFARE_BELOW, FORM, ROAD, TEMPO, TUNE, filmed, rhythm, sung } from "../theme.mjs";
 
 const up = (notes, steps) => notes.map(note => ({ ...note, pitch: note.pitch + steps }));
 const bars = make => ROAD.flatMap(([at, chord, beats]) => make(chord, at, beats));
@@ -29,7 +29,7 @@ const low = bars((chord, at, beats) => {
 });
 
 /** In the chant everybody plays short, so that there's room for a HEY! after the last note of each bar. */
-const clipped = notes => notes.map(note => CHANT(note.at) ? { ...note, long: note.long * ((note.at % 4) === 3 ? 0.42 : 0.62) } : note);
+export const clipped = notes => notes.map(note => CHANT(note.at) ? { ...note, long: note.long * ((note.at % 4) === 3 ? 0.42 : 0.62) } : note);
 
 /** The trumpets tell the story once. The second time they leave it to the guitars and only punch along, and then they bring it home. */
 const calls = [0, 1].flatMap(bar => rhythm("X..X ..X. .... ....", FORM.again + bar * 4).flatMap(hit => CHORDS[bar].notes.map(pitch => ({ at: hit.at, long: 0.42, pitch: pitch + 12, loud: 0.7 }))));

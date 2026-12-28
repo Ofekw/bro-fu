@@ -1,5 +1,5 @@
-// The tune every sketch plays, and the chords under it. Times are in beats, and GO is beat 0.
-import { line, pitch } from "../score.mjs";
+// The hero's tune, and the chords under it. Times are in beats, and GO is beat 0.
+import { line, pitch } from "./score.mjs";
 
 export const TEMPO = 126, BEAT = 60 / TEMPO;
 
@@ -14,6 +14,13 @@ export const TUNE = line(`E4*2 |
 export const BELOW = line(`B3*2 |
   G4*6 F#4*2 G4*2 B4*4 B4*2 | F#4*6 E4*2 F#4*2 G4*4 D4*2 | G4*6 F#4*2 G4*2 B4*4 B4*2 | A4*6 G4*2 A4*2 C5*4 -*2 |
   G4*3 G4*3 G4*2 F#4*2 G4*2 B4*4 | G4*3 G4*3 G4*2 G4*2 G4*2 C5*4 | A4*3 A4*3 A4*2 A4*2 A4*2 D5*4 | B4*8`, { at: -0.5, fills: 30.5, ...sixteenths });
+
+/** A match goes round the eight bars again and again. */
+export const ROUND = 32;
+
+/** In a match the tune takes its run-up twice: into the first bar, and into the chant at beat 16, where a round can start as well. */
+const turning = ([first, ...rest], before) => [...rest, { ...first, at: 15.5, pitch: pitch(before) }, { ...first, at: ROUND - 0.5 }].sort((a, b) => a.at - b.at);
+export const turned = tune => turning(tune, "E4"), turnedBelow = tune => turning(tune, "C4");
 
 const chord = (bass, notes) => ({ bass: pitch(bass), notes: notes.split(" ").map(pitch) });
 
@@ -56,6 +63,18 @@ export const ROAD = [
 export const sung = (tune, fanfare) => [
   ...tune, ...tune.filter(note => note.at < ENCORE - 0.6).map(note => ({ ...note, at: note.at + FORM.again })), ...fanfare.map(note => ({ ...note, at: note.at + FORM.fanfare })),
 ];
+
+/** What a part of a film plays between two moments, in beats from GO. The times are counted from the first of them. */
+export const stretch = (notes, from, to) => notes.filter(note => note.at >= from - FORM.intro && note.at < to - FORM.intro).map(note => ({ ...note, at: note.at + FORM.intro - from }));
+
+/**
+ * Makes the parts of a match out of those of a film: `part("drums", {...})` goes round the film's eight bars, or plays the `notes`
+ * it's given, and has the film's fanfare for the `winner`. Faders that move with the film stay behind.
+ */
+export const fromFilm = film => (name, changes = {}) => {
+  const { ride, ...part } = film.parts[name];
+  return { ...part, notes: stretch(part.notes, 0, ROUND), winner: stretch(part.notes, FORM.fanfare, FORM.over), ...changes };
+};
 
 /** A song starts at 0, and the film's first bar comes before GO. */
 export const filmed = notes => notes.map(note => ({ ...note, at: note.at - FORM.intro })).sort((a, b) => a.at - b.at);

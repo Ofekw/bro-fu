@@ -1,5 +1,5 @@
 // Plays a song from songs/ into a sound file.
-//   node tools/audio/music/play.mjs first-light OUT.wav [--only=guitar,bass] [--notes=OUT.json] [--kept=FOLDER]
+//   node tools/audio/music/play.mjs anthem OUT.wav [--only=guitar,bass] [--notes=OUT.json] [--kept=FOLDER]
 //
 // --only plays just those parts, --notes writes down what was played, and --kept saves each part in a
 // folder so that changing the mix, or one part, doesn't play all of them again.
@@ -7,8 +7,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RATE, add, level, mix, samples, seeded, tilt, wav } from "../dsp.mjs";
-import { buried, echo, hall, master, masters, overall, pair, pump, report, send } from "./desk.mjs";
+import { RATE, blend, filter, level, mix, rise, samples, scale, seeded, sum, tilt, wav } from "../dsp.mjs";
+import { buried, echo, hall, limiter, master, masters, overall, pair, pump, report, send } from "./desk.mjs";
+import { knob } from "./electro.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -40,14 +41,14 @@ const kicks = song => (song.parts.drums?.notes ?? []).filter(hit => hit.drum ===
 
 /**
  * Sends each part to the mix, the hall and the echo. `sound(name)` gives a part and its fader in dB,
- * `beat(seconds)` says where in the song a moment is, and `ducks` are the times of the kicks.
+ * `beat(seconds)` says where in the song a moment is, for faders that move, and `ducks` are the times of the kicks.
  */
 function mixed(song, names, seconds, { sound: heard, beat, ducks }) {
   const out = pair(seconds), toHall = pair(seconds), toEcho = pair(seconds);
   for (const name of names) {
     const part = song.parts[name];
     let [sound, fader] = heard(name);
-    if (part.ride) sound = sound.map(side => side.map((x, i) => x * level(part.ride(beat(i / RATE)))));
+    if (part.ride && beat) sound = sound.map(side => side.map((x, i) => x * level(part.ride(beat(i / RATE)))));
     if (part.pump) sound = pump(sound, ducks, part.pump);
     send(sound, [[out, fader], ...(part.hall === undefined ? [] : [[toHall, fader + part.hall]]), ...(part.echo === undefined ? [] : [[toEcho, fader + part.echo]])]);
   }
@@ -76,66 +77,98 @@ export function perform(song, { only, kept, finish = song.master } = {}) {
   return finish === false ? out : master(out, finish);
 }
 
-const RUN_IN = 0.125, SETTLE = 10, RING = 5;
+const RUN_IN = 0.125, SETTLE = 10, RING = 5, LEAD = 0.02;
+const LOUD = -18; // The band and the tune together, in LUFS. The winner gets a little more.
 
-/** The notes inside some stretches of a song, [from, to] in beats, with the stretches joined up. */
-function inside(notes, beats) {
-  let before = 0;
-  return beats.flatMap(([from, to]) => {
-    const some = notes.filter(note => note.at >= from && note.at < to).map(note => ({ ...note, at: note.at - from + before }));
-    before += to - from;
-    return some;
+/** How far behind its wall the calm music is: [beat, Hz]. The filter comes and goes, and shuts in time for the bar before a GO. */
+const WALL = [[0, 640], [6, 2600], [10, 1500], [12, 170], [15.4, 620], [16, 640]];
+const wall = beat => {
+  const next = WALL.findIndex(([at]) => at > beat), [a, from] = WALL[next - 1], [b, to] = WALL[next];
+  return from * (to / from) ** ((beat - a) / (b - a));
+};
+
+/** How a beat stutters: [where in it a piece starts, how long it is, how loud]. The pieces get shorter towards the next beat. */
+const STUTTER = [[0, 0.25, 1], [0.25, 0.25, 1], [0.5, 0.125, 0.9], [0.625, 0.125, 0.8], [0.75, 0.125, 0.9], [0.875, 0.125, 1]];
+
+/** Every beat's first moment over and over until the next beat, without its bass, which belongs to the kill, and without its treble, where the blade cuts. */
+function stuttered(sound, beats, { thin = 210, dull = 2500, gain = 0.7 } = {}) {
+  const beat = sound[0].length / RATE / beats;
+  return sound.map(side => {
+    const out = new Float64Array(side.length), k = 1 - Math.exp(-2 * Math.PI * thin / RATE);
+    for (let b = 0; b < beats; b++) {
+      const from = Math.round(b * beat * RATE);
+      for (const [at, long, loud] of STUTTER) {
+        const start = Math.round((b + at) * beat * RATE), count = Math.round((b + at + long) * beat * RATE) - start;
+        for (let i = 0; i < count; i++) {
+          const shape = rise(i / RATE, 0.0015) * mix(1, 0.3, rise(i / count - 0.55, 0.3)) * rise((count - i) / RATE, 0.002);
+          out[(start + i) % out.length] = side[(from + i) % side.length] * shape * loud * gain;
+        }
+      }
+    }
+    let a = 0, c = 0; // Two high-passes in a row. Everything goes round once before it counts, because this is a loop.
+    const pass = x => { a += (x - a) * k; const y = x - a; c += (y - c) * k; return y - c; };
+    const twice = new Float64Array(side.length * 2);
+    twice.set(out);
+    twice.set(out, side.length);
+    return filter(twice.map(pass), "low", dull).slice(side.length);
   });
 }
 
-/** Where in the song a beat of those stretches comes from. */
-function origin(at, beats) {
-  for (const [from, to] of beats) {
-    if (at < to - from) return from + at;
-    at -= to - from;
-  }
-  return beats[0][0];
-}
-
 /**
- * Bars that go round and round in the game, as layers that always run together. One of `song.loops` is
- * {beats, loud, layers: {name: [parts]}}, where `beats` lists the stretches of the song it's made of. It can
- * bring `parts` of its own, which aren't in the song. Every time round is the same performance, so the last
- * notes ring on into the first bar just as they do in the song.
+ * The music of a match. The song's `layers` name the parts of its `band`, which plays all the time, its `tune`, and what comes on
+ * top when it gets `close`. They go round and round together, and the rest is made of them:
+ *   calm     the band and the tune behind a wall, for menus and for the time between two rounds
+ *   under    the band from under a canyon, for when it has fallen on them. The pebbles come down a `hop` after each kick
+ *   stutter  each beat stuck in its first moment, for the picture that stands still at a kill
+ *   fanfare  what the parts play for the `winner`, once, `bow` dB louder than before. It starts LEAD seconds before its first beat
  *
- * With a `hop`, in beats, there's one more layer, "under": the band from under a canyon, for when it has fallen on them.
- *
- * Each layer starts with RUN_IN seconds of its own ending, and the loop goes back to just after that.
- * A browser gets each file with two silent samples in front, which would click if the loop held them.
+ * Every time round is the same performance, so the last notes ring on into the first bar. Each loop starts with RUN_IN seconds of
+ * its own ending, and goes back to just after that. A browser gets each file with two silent samples in front, which would click
+ * if the loop held them.
  */
-export function loop(song, { beats, loud, layers, parts, hop }, { kept } = {}) {
-  if (parts) song = { ...song, parts };
-  const beat = 60 / song.tempo, count = beats.reduce((sum, [from, to]) => sum + to - from, 0);
-  const length = Math.round(count * beat * RATE), round = length / RATE, runIn = samples(RUN_IN);
-  const seconds = SETTLE + round + 0.5, turns = [-1, 0, 1].map(turn => SETTLE + turn * round);
-  const heard = name => {
-    const part = song.parts[name];
-    const fader = part.level - overall(shaped(part, played(song, name, whole(song), kept)));
-    const notes = inside(part.notes, beats).map(note => ({ ...note, at: note.at + 1 }));
-    const once = shaped(part, played(song, name, beat + round + RING, kept, notes)), sound = pair(seconds);
-    for (const at of turns) once.forEach((side, i) => add(sound[i], side, at - beat));
-    return [sound, fader];
+export function match(song, { kept } = {}) {
+  const beat = 60 / song.tempo, length = Math.round(song.beats * beat * RATE), round = length / RATE, seconds = SETTLE + round + 0.5;
+  const turns = [-1, 0, 1].map(turn => SETTLE + turn * round), faders = {};
+  const once = (name, notes, long) => shaped(song.parts[name], played(song, name, long, kept, notes.map(note => ({ ...note, at: note.at + 1 }))));
+  const going = name => {
+    const { notes, level: loud } = song.parts[name], turn = once(name, notes, (song.beats + 1) * beat + RING), sound = pair(seconds);
+    faders[name] = loud - overall(turn);
+    for (const at of turns) blend(sound, turn, at - beat);
+    return [sound, faders[name]];
   };
-  const ducks = turns.flatMap(at => inside(kicks(song), beats).map(kick => at + kick.at * beat));
-  const mixes = Object.values(layers).map(names => mixed(song, names, seconds, {
-    sound: heard, ducks, beat: t => origin((((t - SETTLE) % round + round) % round) / beat, beats),
-  }));
-  const start = samples(SETTLE), blend = samples(0.05), names = Object.keys(layers), mastered = masters(mixes, { ...song.master, loud });
-  if (hop) {
-    names.push("under");
-    mastered.push(buried(seeded(`${song.title} under`), mastered[names.indexOf("band")], { kicks: ducks, hop: hop * beat }));
+  const ducks = turns.flatMap(at => kicks(song).map(kick => at + kick.at * beat));
+  let layers = Object.values(song.layers).map(names => mixed(song, names, seconds, { sound: going, ducks, beat: t => ((t - SETTLE) / beat % song.beats + song.beats) % song.beats }));
+  const last = Math.max(...Object.values(song.parts).flatMap(part => (part.winner ?? []).map(note => note.at + note.long)));
+  const long = (last + 1) * beat + 2.2, winners = Object.keys(song.parts).filter(name => song.parts[name].winner?.length);
+  let fanfare = mixed(song, winners, long, {
+    sound: name => [once(name, song.parts[name].winner, long), faders[name] + (song.parts[name].bow ?? 0)],
+    ducks: song.parts.drums.winner.filter(hit => hit.drum === "kick" && hit.loud > 0.5).map(kick => (kick.at + 1) * beat),
+  });
+  const together = list => [0, 1].map(side => sum(...list.map(layer => layer[side])));
+  if (song.finish) {
+    const all = together(layers), gain = 0.22 / Math.sqrt(all.reduce((power, side) => power + side.reduce((a, x) => a + x * x, 0) / side.length, 0) / 2);
+    [fanfare, ...layers] = [fanfare, ...layers].map(layer => song.finish(layer.map(side => scale(side, gain))));
   }
-  const finished = mastered.map(layer => layer.map(side => {
-    const once = side.slice(start, start + length); // The hall is never still, so the end eases into the start.
-    for (let i = 0; i < blend; i++) once[i] = mix(side[start + length + i], once[i], i / blend);
-    return Float64Array.from({ length: runIn + length }, (_, i) => once[(i - runIn + length) % length]);
-  }));
-  return Object.fromEntries(names.map((name, i) => [name, finished[i]]));
+  layers = masters(layers, song.master);
+  const gain = level(LOUD - overall(together(layers.slice(0, 2))));
+  const [band, tune, close] = layers.map(layer => layer.map(side => scale(side, gain)));
+  fanfare = limiter(masters([fanfare], { ...song.master, loud: LOUD + 1.5 })[0]);
+
+  const behind = together([band, tune.map(side => scale(side, 0.6))]), start = samples(SETTLE), ease = samples(0.05), runIn = samples(RUN_IN);
+  const calm = knob(behind, t => wall(((t - SETTLE) / beat % 16 + 16) % 16), () => 0.3);
+  const under = buried(seeded(`${song.title} under`), band, { kicks: ducks, hop: song.hop * beat });
+  const turn = layer => layer.map(side => { // The hall is never still, so the end eases into the start.
+    const round = side.slice(start, start + length);
+    for (let i = 0; i < ease; i++) round[i] = mix(side[start + length + i], round[i], i / ease);
+    return round;
+  });
+  const looped = layer => layer.map(side => Float64Array.from({ length: runIn + length }, (_, i) => side[(i - runIn + length) % length]));
+  const from = samples(beat - LEAD), rounds = { calm, band, close, under, tune };
+  return {
+    ...Object.fromEntries(Object.entries(rounds).map(([name, layer]) => [name, looped(turn(layer))])),
+    stutter: looped(stuttered(turn(together([band, tune])), song.beats)),
+    fanfare: fanfare.map(side => side.slice(from).map((x, i, all) => x * rise(i / RATE, 0.008) * rise((all.length - i) / RATE, 1.2))),
+  };
 }
 
 export const load = async name => (await import(pathToFileURL(join(HERE, "songs", `${name}.mjs`)))).default;

@@ -4,7 +4,7 @@ import { both, each, glue } from "../desk.mjs";
 import { choir, chop, crush, flatten, growl, machine, pipes, solo, stack, strings } from "../electro.mjs";
 import { RATE, add, drive, filter, level, seeded } from "../../dsp.mjs";
 import { grid } from "../score.mjs";
-import { BEAT, FANFARE, FORM, ROAD, TEMPO, TUNE, filmed, rhythm, sung } from "./theme.mjs";
+import { BEAT, FANFARE, FORM, ROAD, TEMPO, TUNE, filmed, rhythm, sung } from "../theme.mjs";
 
 const up = (notes, steps) => notes.map(note => ({ ...note, pitch: note.pitch + steps }));
 const cut = (text, at, beats) => rhythm(text, at).filter(hit => hit.at < at + beats);
@@ -24,7 +24,7 @@ const mass = ROAD.flatMap(([at, chord, beats]) => [chord.bass + 12, ...chord.not
  * How the church is cut up, a letter for every sixteenth: X its first moment, x the one that would be next, m the middle of
  * the chord, b backwards into the next beat, and t two halves of a sixteenth.
  */
-const KNIFE = { 0: "X.xX.xXX.xm.X.bb", 1: "X.xX.xX.ttX.xXtt", 2: "X.xX.xXX.xm.Xmbb", 3: "X..X..X.ttttttt.", 4: "X..X..X.X.X.X.tt", 5: "X..X..X.X.X.X.tt", 6: "X..X..X.X.X.tttt" };
+export const KNIFE = { 0: "X.xX.xXX.xm.X.bb", 1: "X.xX.xX.ttX.xXtt", 2: "X.xX.xXX.xm.Xmbb", 3: "X..X..X.ttttttt.", 4: "X..X..X.X.X.X.tt", 5: "X..X..X.X.X.X.tt", 6: "X..X..X.X.X.tttt" };
 const pieces = ROAD.flatMap(([at, , beats]) => {
   if (at === 28 || at === FORM.end) return [{ at, from: at, long: at === 28 ? 1.4 : 3.2 }];
   const text = at === FORM.intro ? "X.xX.xX........." : at >= FORM.fanfare + 4 ? "X..X..X.X.ttttt." : KNIFE[(at / 4) % 8] ?? KNIFE[0];

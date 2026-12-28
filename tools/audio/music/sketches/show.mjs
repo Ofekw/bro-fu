@@ -8,7 +8,7 @@ import { RATE, blank, clamp, level, mix, read, rise, wav } from "../../dsp.mjs";
 import { master, report } from "../desk.mjs";
 import { knob } from "../electro.mjs";
 import { perform } from "../play.mjs";
-import { BEAT, FORM } from "./theme.mjs";
+import { BEAT, FORM } from "../theme.mjs";
 
 const flags = Object.fromEntries(process.argv.slice(2).filter(word => word.startsWith("--")).map(word => { const at = word.indexOf("="); return at < 0 ? [word.slice(2), true] : [word.slice(2, at), word.slice(at + 1)]; }));
 const [name, out] = process.argv.slice(2).filter(word => !word.startsWith("--"));
