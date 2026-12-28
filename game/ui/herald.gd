@@ -189,6 +189,9 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 			_announce(value if value else _arena.world, actor, at, not value)
 		&"world" when arrow:
 			_gone = 0.0
+		&"perk" when _brought and _compares():
+			_show(actor, _sign_of(value), Perks.NAMES[value])
+			_line_up(actor)
 		&"perk":
 			gifts.assign(gifts.filter(func(old: Gift) -> bool: return old.id != actor))
 			_show(actor, _sign_of(value), Perks.NAMES[value])
@@ -205,26 +208,34 @@ func _show(id: int, icon: String, words: String) -> Gift:
 	return gift
 
 
-# Before a duel goes on, each of the two sees what the other one carries, in a row beside their number. Whoever has nothing gets
-# something in that moment, and that shows anyway. With more people it would be too much to read.
+# Before a duel goes on, each of the two sees what the other one carries, in a row beside their number. With more people it would be
+# too much to read.
 func _bring_along() -> void:
 	if _brought or _series.phase != Series.Phase.READY or _series.clock < BRINGS:
 		return
 	_brought = true
-	if not _series.perks or _series.players.size() != 2:
-		return
-	for id: int in _series.players:
-		if gifts.any(func(old: Gift) -> bool: return old.id == id):
-			continue
-		var row := 0.0
-		var signs: Array[Gift] = []
-		for perk: int in _series.perks.kits[id]:
-			signs.append(_show(id, _sign_of(perk), Perks.NAMES[perk]))
-			signs[-1].old = true
-			signs[-1].past = row
-			row += signs[-1].wide * SMALL / 100.0 + CLOSE * 2.0
-		for sign: Gift in signs:
-			sign.row = row
+	if _compares():
+		for id: int in _series.players:
+			_line_up(id)
+
+
+func _compares() -> bool:
+	return _series.perks and _series.players.size() == 2 and _series.phase == Series.Phase.READY
+
+
+# Everything they carry, the oldest first. What they've only just got has a sign already, and that goes to the end of the row.
+func _line_up(id: int) -> void:
+	var row := 0.0
+	var signs: Array[Gift] = []
+	for perk: int in _series.perks.kits[id]:
+		var i := gifts.find_custom(func(gift: Gift) -> bool: return gift.id == id and gift.words == Perks.NAMES[perk])
+		var sign := gifts[i] if i >= 0 else _show(id, _sign_of(perk), Perks.NAMES[perk])
+		sign.old = sign.old or i < 0
+		sign.past = row
+		signs.append(sign)
+		row += sign.wide * SMALL / 100.0 + CLOSE * 2.0
+	for sign: Gift in signs:
+		sign.row = row
 
 
 ## Where the sign for a turn is on the screen, once it has found a place.

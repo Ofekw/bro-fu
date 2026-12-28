@@ -2802,6 +2802,8 @@ func _end_map(side: int) -> void:
 		if remote.holder >= 0 and controls.seats[remote.holder].source != Controls.CPU:
 			intermission = maxf(INTERMISSION, Remote.LEAST - remote.held)
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
+	if perks and not _over():
+		perks.console(side)
 	if bets and not _over():
 		for id: int in bets.backed:
 			if side_of(bets.backed[id]) == side:

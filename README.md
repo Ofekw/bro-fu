@@ -78,7 +78,7 @@ The white sign on a dark disc is a prize, and it shows what that does to a sword
 
 With **First Cut Disarms** on, a sword that's knocked out of a hand just drops and hurts nobody, whatever is on it. Only one with BLAST still blows up a little later, and gives you just enough time to run.
 
-From the second round on, everybody without a power-up gets one for free during the countdown. You race for all the others: the first comes up right after GO, where whoever has the fewest gets to it a little sooner, and the second comes later. Nothing comes up any more once somebody is out. About one in four is a square card with a toy canyon on it instead: it's not for your sword, it [turns the canyon](#the-canyon-moves).
+Whoever loses a round gets one for the next, until they carry three: the score says so in the middle of the screen, right after the winners' new point. You race for all the others: the first comes up right after GO, where whoever has the fewest gets to it a little sooner, and the second comes later. Nothing comes up any more once somebody is out. About one in four is a square card with a toy canyon on it instead: it's not for your sword, it [turns the canyon](#the-canyon-moves).
 
 ## The canyon moves
 

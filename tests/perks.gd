@@ -50,7 +50,7 @@ func _initialize() -> void:
 	_check_heeds()
 	_check_carrying()
 	_check_prizes()
-	_check_gifts()
+	_check_presents()
 	_check_behind()
 	_check_turns()
 	_check_share()
@@ -665,6 +665,7 @@ func _check_carrying() -> void:
 	var plain := Sword.new(0, _game.arena)
 	if not is_equal_approx(body.sword.reach, plain.reach * Perks.NEEDLE_REACH) or body.sword.arc != plain.arc or body.sword.pace != plain.pace:
 		_fail("What they've lost still counts")
+	perks.give(1, Perk.GIANT)
 	_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
 	for tick: int in 400:
 		_ticks(1)
@@ -672,6 +673,8 @@ func _check_carrying() -> void:
 			break
 	if _game.map != 2 or _game.fighters[0].kit != [Perk.HOOK, Perk.BOUNCE, Perk.PIERCE]:
 		_fail("Power-ups last into the next round: %s" % _names(_game.fighters[0].kit))
+	if _game.fighters[1].kit.size() != 2 or _game.fighters[1].kit[0] != Perk.GIANT:
+		_fail("Whoever has lost the round has one more now: %s" % _names(_game.fighters[1].kit))
 
 
 # There's one from the start, the next comes five seconds after it's taken, and none once somebody is out.
@@ -727,29 +730,43 @@ func _check_prizes() -> void:
 	_game.perks._deal(null)
 
 
-# From the second round on, everybody who has nothing gets one before it starts.
-func _check_gifts() -> void:
+# Whoever hasn't won the round gets one more before the next, until they have three, and it's one they don't have yet. What that is
+# is settled at once, for the score to show. Each case is how many everybody carries, who won, how many they carry then, and which
+# power-ups there are.
+func _check_presents() -> void:
+	const HOOKS := 1 << Perk.HOOK
+	const FEW := HOOKS | 1 << Perk.BLAST
 	for case: Array in [
-		[1, [0, 0, 0, 0], [0, 0, 0, 0]],
-		[2, [0, 1, 0, 2], [1, 1, 1, 2]],
-		[2, [1, 1, 2, 3], [1, 1, 2, 3]],
-		[4, [0, 1, 2, 3], [1, 1, 2, 3]],
-		[3, [2, 2, 2, 2], [2, 2, 2, 2]],
-		[3, [3, 3, 3, 3], [3, 3, 3, 3]],
+		[[0, 0, 0, 0], 0, [0, 1, 1, 1], Rules.SWORD_PERKS],
+		[[0, 1, 0, 2], 3, [1, 2, 1, 2], Rules.SWORD_PERKS],
+		[[2, 1, 2, 3], 1, [3, 1, 3, 3], Rules.SWORD_PERKS],
+		[[2, 1, 2, 0], -1, [3, 2, 3, 1], Rules.SWORD_PERKS],
+		[[3, 3, 3, 3], 2, [3, 3, 3, 3], Rules.SWORD_PERKS],
+		[[0, 0, 0, 0], 0, [0, 1, 1, 1], HOOKS],
+		[[1, 1, 0, 0], 3, [1, 1, 1, 0], HOOKS],
+		[[1, 1, 1, 0], 3, [2, 2, 2, 0], FEW],
+		[[0, 0, 0, 0], 0, [0, 0, 0, 0], Rules.ALL_PERKS & ~Rules.SWORD_PERKS],
 	]:
 		_match(57, 4)
 		var perks := _game.perks
-		_game.map = case[0]
+		var pool := range(Perk.size()).filter(func(perk: int) -> bool: return case[3] & (1 << perk))
+		_game.rules.perks = case[3]
+		perks._deck.clear()
+		_ticks(68)
 		for id: int in 4:
-			for perk: int in case[1][id]:
-				perks.give(id, (perk * 3 + id) % Perk.size() as Perk)
-		perks.open()
-		_said.clear()
-		while _game.phase == Series.Phase.READY:
+			for i: int in case[0][id]:
+				perks.give(id, pool[(i * 3 + id) % pool.size()] as Perk)
+		_game._end_map(case[1])
+		var due := perks.presents.duplicate()
+		var new := due.all(func(present: Vector2i) -> bool: return present.y not in perks.kits[present.x])
+		for tick: int in 300:
 			_ticks(1)
+			if _game.map == 2 and _game.phase == Series.Phase.PLAY:
+				break
 		var have := [0, 1, 2, 3].map(func(id: int) -> int: return perks.kits[id].size())
-		if have != case[2]:
-			_fail("Round %d with %s each starts with %s" % [case[0], case[1], have])
+		var came := due.all(func(present: Vector2i) -> bool: return perks.kits[present.x][-1] == present.y)
+		if have != case[2] or not new or not came or perks.presents:
+			_fail("With %s each and round one won by %d, %s was due, and round two starts with %s" % [case[0], case[1], due, perks.kits])
 
 
 # It comes up where whoever has the fewest gets to it first, and of those whoever has won least.

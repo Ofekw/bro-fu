@@ -120,7 +120,7 @@ func _hand_out(turn: int) -> Array[Array]:
 	if perks:
 		perks.prize = null
 		perks._to_come = 0
-		perks._gifts.clear()
+		perks.presents.clear()
 		for body: Series.Fighter in _match.fighters:
 			perks.kits[body.id] = kits[body.id].duplicate()
 			perks.outfit(body)

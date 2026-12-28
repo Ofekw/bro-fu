@@ -97,7 +97,7 @@ const FLING := 820.0
 const PRIZES := 2
 const NEXT := 5.0
 const FIRST := 1.0
-# From the second round on, some get one for free while everybody waits for GO. How long after the map has opened each of them
+# Whoever has lost a round gets one for free while everybody waits for the next GO. How long after the map has opened each of them
 # does: with the wooden blocks that count down, see game/sound.gd.
 const GIFTS: Array[float] = [0.15, 0.36, 0.51, 0.69]
 ## How far above the floor a prize hangs, how close somebody has to come, and how long everybody can see it first.
@@ -204,6 +204,8 @@ class Walk:
 ## What everyone carries, the oldest first, by player. It lasts until the match is over.
 var kits: Dictionary[int, Array] = {}
 var prize: Prize
+## Who gets which one for the next round because they've lost this one, as player and power-up, until they have it.
+var presents: Array[Vector2i] = []
 var fuses: Array[Fuse] = []
 var _rides: Array[Ride] = []
 # The match holds on to this, so this can't hold on to the match.
@@ -213,8 +215,7 @@ var _dice := RandomNumberGenerator.new()
 var _deck: Array[int] = []
 var _trips: Dictionary[Sword, Trip] = {}
 var _to_come := 0
-# Who gets one for free this round, and how many of them have theirs already.
-var _gifts: Array[int] = []
+# How many of those have theirs already.
 var _given := 0
 var _next_in := 0.0
 # The search for the next prize's place: whether it has begun, everybody's ways from where they are, the steps of the map that
@@ -269,10 +270,7 @@ func open() -> void:
 	_rides.clear()
 	_put_back()
 	_to_come = PRIZES
-	_gifts.clear()
 	_given = 0
-	if bout.map > 1:
-		_gifts = _empty_handed()
 	_world = bout.arena.world
 	_steady = STEADY
 	_plan_next(FIRST)
@@ -280,6 +278,15 @@ func open() -> void:
 		_next_in = FIRST_CARD
 	for body: Fighter in bout.fighters:
 		outfit(body)
+
+
+## This side has won the round, or nobody has if it's -1, and the match goes on. Everybody else gets a power-up for the next one, until
+## they carry all they can. A round is over so soon that there's hardly time to race for them.
+func console(won: int) -> void:
+	presents.clear()
+	for body: Fighter in _bout().fighters:
+		if body.side != won and kits[body.id].size() < MOST and _lacks(body):
+			presents.append(Vector2i(body.id, _deal(body)))
 
 
 ## Give somebody a power-up. One they have already counts as new again.
@@ -864,11 +871,10 @@ func _offer(dt: float) -> void:
 	var only_turns: bool = bout.rules.only_turns()
 	if not (bout.rules.perks or only_turns) or stage.turn:
 		return
-	if bout.rules.perks & Rules.SWORD_PERKS and _given < _gifts.size() \
-			and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
-		var lucky := _gifts[_given]
+	if presents and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
+		var present: Vector2i = presents.pop_front()
 		_given += 1
-		give(lucky, _deal(_body(lucky)))
+		give(present.x, present.y as Perk)
 	if not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
 		# Whoever is out must not miss anything.
 		_put_back()
@@ -967,24 +973,16 @@ func _taker() -> Fighter:
 
 # The next one that whoever is behind doesn't have yet. Each is there only once until all of them are out.
 func _deal(needy: Fighter) -> Perk:
-	if _deck.is_empty():
+	var new := func(perk: int) -> bool: return not needy or perk not in kits[needy.id]
+	if _deck.is_empty() or (_lacks(needy) and not _deck.any(new)):
 		_shuffle(_bout().rules.perks)
-	var chosen := _deck[0]
-	for perk: int in _deck:
-		if not needy or perk not in kits[needy.id]:
-			chosen = perk
-			break
-	_deck.erase(chosen)
-	return chosen as Perk
+	return _deck.pop_at(maxi(0, _deck.find_custom(new))) as Perk
 
 
-# Everybody who has nothing.
-func _empty_handed() -> Array[int]:
-	var poor: Array[int] = []
-	for body: Fighter in _bout().fighters:
-		if not kits[body.id]:
-			poor.append(body.id)
-	return poor
+# Whether there's any power-up that they don't have yet.
+func _lacks(body: Fighter) -> bool:
+	var pool: int = _bout().rules.perks & Rules.SWORD_PERKS
+	return range(NAMES.size()).any(func(perk: int) -> bool: return pool & (1 << perk) and (not body or perk not in kits[body.id]))
 
 
 # Whoever carries least, and of those whoever has won least, so that nobody goes a whole match with an ordinary sword. Someone
