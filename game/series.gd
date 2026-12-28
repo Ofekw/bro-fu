@@ -1308,6 +1308,11 @@ func _lock(one: Fighter, other: Fighter) -> void:
 
 func _parry(body: Fighter, sword: Sword) -> void:
 	body.sword.met = true
+	if sword.spare:
+		# The light ones that SPLIT makes are gone. With all three on their way back nobody could get out of the way.
+		sword.hot = false
+		event.emit(&"clash", body.id, sword.owner, sword.pos, 2)
+		return
 	var sender := fighters[players.find(sword.by)]
 	var way := Slopes.towards(body, sender).normalized()
 	var gap := arena.delta(body.center(), sender.center())

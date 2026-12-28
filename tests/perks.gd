@@ -174,6 +174,23 @@ func _check_split() -> void:
 	_ticks(80)
 	if _said.count("ricochet 0") != 1 or _said.count("stick 0") != 2:
 		_fail("SPLIT and BOUNCE: %s" % [_said])
+	# If somebody sends it back, only one comes at whoever threw it.
+	var sent := 0
+	for late: int in range(8, 22):
+		_pair(300, [Perk.SPLIT])
+		_throw(0, Vector2.RIGHT)
+		var most := 0
+		for tick: int in 40:
+			if tick == late:
+				_aim(1, Vector2.LEFT)
+				_press(1, Controls.ATTACK)
+			_ticks(1)
+			most = maxi(most, _game.swords.filter(func(sword: Sword) -> bool: return sword.hot and sword.by == 1).size())
+		if most > 1:
+			_fail("P2 sends a throw with SPLIT back, and %d swords come: %s" % [most, _said])
+		sent += most
+	if not sent:
+		_fail("Nobody can send a throw with SPLIT back")
 	# All three cut, wherever they are a little later.
 	var spots: Array[Vector2] = []
 	for which: int in 6:
