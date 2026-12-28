@@ -17,11 +17,13 @@ const FADE := 0.12
 # How long it stays for somebody who doesn't come down once the rock has turned.
 const LINGERS := 0.8
 # How far apart two of them stay that come down in the same place.
-const APART := 46.0
-# How far the ring reaches to either side, how flat it looks from the front, and how thick it is.
-const REACH := 21.0
+const APART := 52.0
+# How far the ring reaches to either side, how flat it looks from the front, how wide it is on the sides, and how far the dark
+# shows round it. It lies on the ground like paint, so in front it's as much narrower as the whole is flatter.
+const REACH := 24.0
 const FLAT := 0.4
-const THICK := 6.5
+const THICK := 6.0
+const SHADOW := 3.0
 # How far the arrow stays above the ring, how far it bobs, and how far below somebody's feet it is if nothing stops them.
 const ABOVE := 9.0
 const BOB := 5.0
@@ -125,20 +127,20 @@ func paint(canvas: CanvasItem, arena: Arena, spots: Callable, still: bool) -> vo
 		var high := Relief.RISE * arena.relief.at(mark.at) if mark.lies else 0.0
 		for at: Vector2 in spots.call(mark.at + Vector2(mark.aside, -high), REACH * 3.0):
 			if mark.lands:
-				_ring(canvas, at, tint, rim, 1.0 if mark.lies else FLAT)
+				_ring(canvas, at, tint, Color(Look.CREW[mark.id][1], mark.shade), rim, 1.0 if mark.lies else FLAT)
 			# In the warning the ring is enough. Whoever has none has to see the way they go.
 			var seen := 1.0 - _warns if mark.lands else 1.0
 			if seen > 0.0:
 				_arrow(canvas, at - Vector2(0, ABOVE + bob), Color(tint, tint.a * seen), Color(rim, rim.a * seen))
 
 
-func _ring(canvas: CanvasItem, middle: Vector2, tint: Color, rim: Color, flat: float) -> void:
-	var edge := PackedVector2Array()
-	for i: int in 33:
-		edge.append(middle + Vector2.from_angle(TAU * i / 32.0) * Vector2(REACH, REACH * flat))
-	canvas.draw_colored_polygon(edge.slice(1), Color(rim, rim.a * 0.55))
-	canvas.draw_polyline(edge, rim, THICK + RIM * 1.5, true)
-	canvas.draw_polyline(edge, tint, THICK, true)
+func _ring(canvas: CanvasItem, middle: Vector2, tint: Color, fill: Color, rim: Color, flat: float) -> void:
+	for disc: Array in [[REACH + SHADOW, rim], [REACH, tint], [REACH - THICK, fill]]:
+		var edge := PackedVector2Array()
+		for i: int in 33:
+			edge.append(middle + Vector2.from_angle(TAU * i / 32.0) * Vector2(1.0, flat) * (disc[0] as float))
+		canvas.draw_colored_polygon(edge.slice(1), disc[1] as Color)
+		canvas.draw_polyline(edge, disc[1] as Color, 1.0, true)
 
 
 func _arrow(canvas: CanvasItem, tip: Vector2, tint: Color, rim: Color) -> void:

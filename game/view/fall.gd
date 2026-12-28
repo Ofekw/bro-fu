@@ -60,6 +60,10 @@ const PREY := Vector2(28.0, 1.8)
 const PALER := 0.25
 const LIT := 26.0
 const BLINK := 0.08
+# Where they come down can change all at once, such as when a hop gets over high ground. How far a ring goes at most in a tick
+# without sliding, in pixels, and how many seconds it takes for most of the way when it does.
+const SKIPS := 12.0
+const SLIDES := 0.04
 # Whoever is this much faster upwards than a tick ago has jumped off anew, in pixels a second.
 const LEAPS := 60.0
 
@@ -84,6 +88,9 @@ var slams := false
 class Aim:
 	var at := Vector2.ZERO
 	var pit: Relief.Pit
+	## Where that is in the picture, and how far from there it still shows, because it slides.
+	var spot := Vector2.ZERO
+	var slip := Vector2.ZERO
 	## How much of it shows, how much of the way down is behind them, and whether it's on somebody's head, all from 0 to 1. And
 	## whether it's lit.
 	var shows := 0.0
@@ -383,13 +390,20 @@ func _aim(flat: Overlay, dt: float) -> void:
 			aim.prey = minf(aim.prey + dt / BLINK, 1.0) if prey >= 0 else 0.0
 		elif lands:
 			aim.full = 1.0
+		var fresh := aim.shows <= 0.0
 		# The light comes and goes at once, because it says when to press.
 		aim.shows = move_toward(1.0 if aim.lit else 0.0 if was_lit else aim.shows, float(aim.lit or is_finite(low)), dt / BLINK)
 		if aim.shows > 0.0:
+			var under := relief.under(aim.at)
+			var spot := aim.at - Vector2(0, Relief.RISE * under)
+			var step := _arena.delta(aim.spot, spot)
+			aim.spot = spot
+			aim.slip = Vector2.ZERO if fresh or aim.pit else (aim.slip - step + step.limit_length(SKIPS)) * exp(-dt / SLIDES)
+			var at := aim.at + aim.slip
 			var ink: Color = Look.CREW[body.id][0]
 			var wide := LIT if aim.lit else lerpf(AIM.x, PREY.x, aim.prey)
-			rings.append(Vector4(aim.at.x, aim.at.y, -wide if aim.pit else wide, aim.shows))
-			fills.append(Vector4(relief.under(aim.at), aim.full, aim.prey, float(aim.lit)))
+			rings.append(Vector4(at.x, at.y, -wide if aim.pit else wide, aim.shows))
+			fills.append(Vector4(under, aim.full, aim.prey, float(aim.lit)))
 			colors.append(Color(ink.lerp(Color.WHITE, PALER * (1.0 - aim.prey)), lerpf(AIM.y, PREY.y, aim.prey)))
 		else:
 			aim.prey = 0.0
