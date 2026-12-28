@@ -8,6 +8,7 @@ extends Node3D
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const Bro := preload("res://game/view/crew/bro.gd")
+const Look := preload("res://game/view/look.gd")
 const Machine := preload("res://game/view/crew/bros/sunburn.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Encore := preload("res://game/view/crew/encore.gd")
@@ -41,6 +42,8 @@ const STAY := 5.0
 const SINK := 0.9
 # On the canyon's back they lie on bright ground, where nothing dark would sink into the background. So they go sooner.
 const STAY_THERE := 2.2
+# How much of the ground's colour they take on there once they're done.
+const DUST := 0.42
 # How long after the last piece came to rest its cloth has settled too.
 const SETTLE := 1.5
 # In pixels: how far back a flying piece may drift, because the rock is right behind the fight.
@@ -68,9 +71,9 @@ const COOLS := 0.55
 const STANDS := Vector2(0.3, 0.5)
 # How often half of somebody slips off an edge before it stays where it is.
 const SLIPS := 2
-# Halves that go on as if nothing had happened don't fade meanwhile. They're as bright as this many seconds after they came apart,
-# up to that many seconds after the blow.
-const SHOWS := 0.5
+# Halves that go on as if nothing had happened don't fade all the way meanwhile. They're as dim as this many seconds after they came
+# apart, up to that many seconds after the blow, so that nobody takes them for somebody who still plays.
+const SHOWS := 0.72
 const LATEST := 3.5
 # How far whoever still moves may draw in what he stood on, in one tick, in pixels. Any more, and there's nothing under him.
 const SINKS := 16.0
@@ -406,6 +409,9 @@ func _fade(share: float) -> void:
 	_faded = share
 	# Some have to be known at once, and by more than their shape.
 	paint(&"cold", 0.0 if _lies else lerpf(0.0 if _vivid else DULL, 1.0, share))
+	if _lies:
+		var ground := (Look.hour.lying.low as Color).darkened(0.2)
+		paint(&"cutout", Vector4(ground.r, ground.g, ground.b, DUST * share))
 	# And nobody gets any bloodier while he's only just being cut in two.
 	if style != Style.CUT or _slid > 0.0:
 		paint(&"gore", lerpf(_smeared, 0.5, share))

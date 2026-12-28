@@ -913,7 +913,10 @@ func _squirt(gush: Gush, at: Vector2, share: float) -> void:
 	if _lay:
 		for i: int in ROUND:
 			var way := Vector2.from_angle(TAU * (i + _dice.randf_range(0.2, 0.8)) / ROUND) * Vector2(1.0, 0.8)
-			gush.jets.append(Jet.new(at + way * EDGE, way.normalized(), share * 0.18, 0.75 * way.length()))
+			# Never as much to every side, or it would look like a star.
+			var much := lerpf(0.4, 1.9, pow(_dice.randf(), 2.0))
+			gush.jets.append(Jet.new(at + way * EDGE, way.normalized(), share * 0.18 * much, way.length() * lerpf(0.55, 0.85, _dice.randf())))
+			_strokes.append([_clock + 0.02, at + way * EDGE * _dice.randf_range(0.1, 0.9), _dice.randf_range(12, 20), Vector2.ZERO])
 		return
 	for squirt: Array in SQUIRTS:
 		for side: float in [-1.0, 1.0]:
@@ -1088,11 +1091,11 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		var age := wreck.clock - spout.born
 		# The neck and the waist gush. An arm or a leg only drips.
 		var trunk := spout.joint <= Physique.SKULL
-		var flow := maxf(0.0, 1.0 - age / 0.75)
+		var flow := maxf(0.0, 1.0 - age / 0.5)
 		var pumps := trunk and wreck.pumping(spout)
 		if pumps:
-			# The heart hasn't noticed yet either.
-			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0)
+			# The heart hasn't noticed yet either. In legs without anybody on them it does after two beats.
+			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0) * (1.0 if wreck.uncorked() else 1.0 - smoothstep(0.4, 0.75, age))
 		if flow <= 0.0:
 			continue
 		# A fountain goes along with a bro who runs on without his head.
@@ -1184,8 +1187,8 @@ func _touch(flight: Surfaces.Flight) -> void:
 	var quick := flight.dice >= 1.0
 	if landing.flat:
 		if flight.wide >= (5.0 if quick else 8.5) or _dice.randf() < 0.25:
-			# Out of a cut they're thin and long, or so many of them would paint the ground red.
-			_stamp(landing.at, flight.wide * (0.45 if quick else 0.7), Vector2(flight.go.x, flight.south))
+			# Out of a cut they're thin and long, or so many of them would paint the ground red. And most of them are small.
+			_stamp(landing.at, flight.wide * (0.45 if quick else 0.7) * lerpf(0.55, 1.35, pow(_dice.randf(), 2.0)), Vector2(flight.go.x, flight.south))
 		if flight.wide >= THICK:
 			# Some of it bounces.
 			_over = landing.at.y
