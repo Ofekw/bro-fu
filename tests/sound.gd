@@ -214,6 +214,7 @@ func _run() -> void:
 	_fanfares()
 	_volumes()
 	_song()
+	_title()
 	_soundtrack()
 	_slow()
 	_rumbles()
@@ -2609,33 +2610,73 @@ func _fanfares() -> void:
 			_fail("The fanfare begins on tick %d instead of %.1f. The calm layer goes to %.2f before tick %d, on beat %.2f, and to %.2f after it" % [
 				began, due, calm.slice(12, over - 2).max(), over, beats[over], calm[over + 12]])
 		var next := Duel.new(root, 600)
-		for i: int in 20:
-			duel.ears.tick(STEP, next.game)
-		if fanfare.playing:
-			_fail("A fanfare goes on in the next match")
+		for leaves: bool in [false, true]:
+			fanfare.play()
+			fanfare.volume_linear = 1.0
+			music.call(&"win")
+			for i: int in 20:
+				duel.ears.tick(STEP, null if leaves else next.game)
+			if fanfare.playing or music.get(&"_won") > 0.0:
+				_fail("A fanfare goes on in the %s" % ("menus" if leaves else "next match"))
 		next.ears.free()
 		duel.ears.free()
 
 
 # The song has all of its clips. Every layer is cut to the tempo and has as many phrases as the others, or they'd slip out of step
-# as they loop.
+# as they loop. The song of the menus has as many as it likes.
 func _song() -> void:
-	var sound := Sound.new()
-	root.add_child(sound)
-	for i: int in Music.LAYERS.size() + 1:
+	var sound := _sound()
+	var music: Node = sound.get(&"_music")
+	while music.get(&"_cold"):
 		sound.tick(STEP, null)
-	var clips: Dictionary = sound.get(&"_music").get(&"_clips")
-	var loop: int = sound.get(&"_music").get(&"_loop")
-	var long := Music.RUN_IN + loop * 60.0 / Music.TEMPO
-	if loop < 2 * Music.PHRASE or loop % Music.PHRASE:
-		_fail("The song loops after %d beats" % loop)
-	for layer: String in Music.LAYERS + ["fanfare"]:
+	var clips: Dictionary = music.get(&"_clips")
+	for layer: String in Music.LAYERS + [Music.MENU, "fanfare"]:
 		var clip: AudioStreamOggVorbis = clips[layer]
+		var beats := (clip.get_length() - Music.RUN_IN) * Music.TEMPO / 60.0
 		var loops := layer != "fanfare"
+		var loop := roundi(beats / Music.PHRASE) * Music.PHRASE if layer == Music.MENU else music.get(&"_loop") as int
 		if clip.loop != loops:
 			_fail("The %s layer %s" % [layer, "loops" if clip.loop else "stops after one time"])
-		elif absf(clip.get_length() - long) > 0.001 if loops else clip.get_length() < Music.LEAD + Music.FANFARE * 60.0 / Music.TEMPO:
+		elif not loops and clip.get_length() < Music.LEAD + Music.FANFARE * 60.0 / Music.TEMPO:
 			_fail("%s is %f s long" % [clip.resource_path, clip.get_length()])
+		elif loops and (absf(beats - loop) > 0.002 or loop < 2 * Music.PHRASE or loop % Music.PHRASE):
+			_fail("%s loops after %f beats" % [clip.resource_path, beats])
+	sound.free()
+
+
+# The menus have a song of their own. It's there on the first tick, and whoever comes back from a match gets it with its first beat
+# and at full volume at once. It plays all by itself, and a match, even one that's paused, only has its own.
+func _title() -> void:
+	const LEAVES := 9 # In ticks. The old song has this long to go, and it's at its loudest in a pause.
+	const AHEAD := 0.003 # In seconds. Godot unpacks a little of a clip before it plays, and counts that as played.
+	var sound := _sound()
+	var music: Node = sound.get(&"_music")
+	var duel := Duel.new(root, 600)
+	AudioServer.lock() # Nobody gets any further than where they start.
+	for place: String in ["title", "match", "pause", "menus", "match", "menus"]:
+		var solo := place in ["title", "menus"]
+		for i: int in 40:
+			sound.tick(STEP, null if solo else duel.game, place == "pause")
+			var plays := []
+			var loudest := 0.0
+			for voice: AudioStreamPlayer in music.get(&"_sets")[0] + music.get(&"_sets")[1]:
+				if voice.playing:
+					plays.append(voice.stream.resource_path.get_file().get_basename().trim_prefix("anthem_"))
+					loudest = maxf(loudest, voice.volume_linear)
+			plays.sort()
+			var wanted: Array = [Music.MENU] if solo else Music.LAYERS.duplicate()
+			wanted.sort()
+			if i < (0 if place == "title" else LEAVES):
+				continue
+			if plays != wanted or solo and loudest != 1.0:
+				_fail("%d ticks into the %s there's %s to hear, at %.2f" % [i, place, plays, loudest])
+				break
+			var at: float = music.get(&"_sets")[music.get(&"_live")][Music.CALM].get_playback_position()
+			if solo and (at < Music.RUN_IN or at > Music.RUN_IN + AHEAD):
+				_fail("In the %s the song starts at %f s, and its first beat is at %f s" % [place, at, Music.RUN_IN])
+				break
+	AudioServer.unlock()
+	duel.ears.free()
 	sound.free()
 
 

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RATE, blend, filter, level, mix, rise, samples, scale, seeded, sum, tilt, wav } from "../dsp.mjs";
 import { buried, echo, hall, limiter, master, masters, overall, pair, pump, report, send } from "./desk.mjs";
-import { knob } from "./electro.mjs";
+import { chop, knob } from "./electro.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -49,6 +49,7 @@ function mixed(song, names, seconds, { sound: heard, beat, ducks }) {
     const part = song.parts[name];
     let [sound, fader] = heard(name);
     if (part.ride && beat) sound = sound.map(side => side.map((x, i) => x * level(part.ride(beat(i / RATE)))));
+    if (part.opens) sound = knob(sound, t => part.opens(beat(t)), () => 0.35);
     if (part.pump) sound = pump(sound, ducks, part.pump);
     send(sound, [[out, fader], ...(part.hall === undefined ? [] : [[toHall, fader + part.hall]]), ...(part.echo === undefined ? [] : [[toEcho, fader + part.echo]])]);
   }
@@ -114,6 +115,68 @@ function stuttered(sound, beats, { thin = 210, dull = 2500, gain = 0.7 } = {}) {
   });
 }
 
+/** What a song's `finish` wants to hear: everything at once, at the same strength for every song. */
+const steady = sound => 0.22 / Math.sqrt(sound.reduce((power, side) => power + side.reduce((a, x) => a + x * x, 0) / side.length, 0) / 2);
+const together = layers => [0, 1].map(side => sum(...layers.map(layer => layer[side])));
+
+/**
+ * A song that goes round and round. Every time round is the same performance, so the last notes ring on into the first bar.
+ * `layer` plays some of its parts, with SETTLE seconds of the last time round in front, and `turn` cuts one time round out of that.
+ */
+function circling(song, kept) {
+  const beat = 60 / song.tempo, length = Math.round(song.beats * beat * RATE), round = length / RATE, seconds = SETTLE + round + 0.5;
+  const turns = [-1, 0, 1].map(turn => SETTLE + turn * round), start = samples(SETTLE), ease = samples(0.05), faders = {};
+  const once = (name, notes, long) => shaped(song.parts[name], played(song, name, long, kept, notes.map(note => ({ ...note, at: note.at + 1 }))));
+  const going = name => {
+    const { notes, level: loud, cuts } = song.parts[name], sound = pair(seconds);
+    let turn = once(name, notes, (song.beats + 1) * beat + RING);
+    faders[name] = loud - overall(turn);
+    if (cuts) turn = recut(turn, cuts.map(([at, from, ...rest]) => [at + 1, from + 1, ...rest]), beat);
+    for (const at of turns) blend(sound, turn, at - beat);
+    return [sound, faders[name]];
+  };
+  const ducks = turns.flatMap(at => kicks(song).map(kick => at + kick.at * beat));
+  return {
+    beat, faders, once, ducks,
+    layer: names => mixed(song, names, seconds, { sound: going, ducks, beat: t => ((t - SETTLE) / beat % song.beats + song.beats) % song.beats }),
+    turn: layer => layer.map(side => { // The hall is never still, so the end eases into the start.
+      const round = side.slice(start, start + length);
+      for (let i = 0; i < ease; i++) round[i] = mix(side[start + length + i], round[i], i / ease);
+      return round;
+    }),
+  };
+}
+
+/**
+ * Each loop starts with RUN_IN seconds of its own ending, and goes back to just after that. A browser gets each file with two
+ * silent samples in front, which would click if the loop held them.
+ */
+const looped = layer => layer.map(side => {
+  const runIn = samples(RUN_IN);
+  return Float64Array.from({ length: runIn + side.length }, (_, i) => side[(i - runIn + side.length) % side.length]);
+});
+
+/** Cuts a sound up. The `cuts` of a song, or of one of its parts, are [at, from, long, loud], in beats: what plays at `at` instead is what was at `from`. */
+function recut(sound, cuts, beat, fade = 0.002) {
+  const pieces = cuts.map(([at, from, long, loud = 1]) => ({ at: at * beat, from: from * beat, long: long * beat, loud })), spans = [];
+  for (const { at, long } of pieces) {
+    if (spans.length && at - spans.at(-1)[1] < 1e-6) spans.at(-1)[1] = at + long; else spans.push([at, at + long]);
+  }
+  const instead = chop(sound, pieces, sound[0].length / RATE, { fade });
+  const there = t => spans.reduce((most, [from, to]) => Math.max(most, rise(t - from, fade) * rise(to - t, fade)), 0);
+  return sound.map((side, ear) => side.map((x, i) => x * (1 - there(i / RATE)) + instead[ear][i]));
+}
+
+/** The music of the menus: one loop with everybody in it, as loud as the band and the tune are in a match. */
+export function loop(song, { kept, only } = {}) {
+  const { beat, layer, turn } = circling(song, kept);
+  let all = layer(Object.keys(song.parts).filter(name => !only || only.includes(name)));
+  const gain = steady(all);
+  all = masters([song.finish(all.map(side => scale(side, gain)))], song.master)[0];
+  const cut = recut(turn(all), song.cuts, beat);
+  return looped(cut.map(side => scale(side, level(LOUD - overall(cut)))));
+}
+
 /**
  * The music of a match. The song's `layers` name the parts of its `band`, which plays all the time, its `tune`, and what comes on
  * top when it gets `close`. They go round and round together, and the rest is made of them:
@@ -121,32 +184,18 @@ function stuttered(sound, beats, { thin = 210, dull = 2500, gain = 0.7 } = {}) {
  *   under    the band from under a canyon, for when it has fallen on them. The pebbles come down a `hop` after each kick
  *   stutter  each beat stuck in its first moment, for the picture that stands still at a kill
  *   fanfare  what the parts play for the `winner`, once, `bow` dB louder than before. It starts LEAD seconds before its first beat
- *
- * Every time round is the same performance, so the last notes ring on into the first bar. Each loop starts with RUN_IN seconds of
- * its own ending, and goes back to just after that. A browser gets each file with two silent samples in front, which would click
- * if the loop held them.
  */
 export function match(song, { kept } = {}) {
-  const beat = 60 / song.tempo, length = Math.round(song.beats * beat * RATE), round = length / RATE, seconds = SETTLE + round + 0.5;
-  const turns = [-1, 0, 1].map(turn => SETTLE + turn * round), faders = {};
-  const once = (name, notes, long) => shaped(song.parts[name], played(song, name, long, kept, notes.map(note => ({ ...note, at: note.at + 1 }))));
-  const going = name => {
-    const { notes, level: loud } = song.parts[name], turn = once(name, notes, (song.beats + 1) * beat + RING), sound = pair(seconds);
-    faders[name] = loud - overall(turn);
-    for (const at of turns) blend(sound, turn, at - beat);
-    return [sound, faders[name]];
-  };
-  const ducks = turns.flatMap(at => kicks(song).map(kick => at + kick.at * beat));
-  let layers = Object.values(song.layers).map(names => mixed(song, names, seconds, { sound: going, ducks, beat: t => ((t - SETTLE) / beat % song.beats + song.beats) % song.beats }));
+  const { beat, faders, once, ducks, layer, turn } = circling(song, kept);
+  let layers = Object.values(song.layers).map(layer);
   const last = Math.max(...Object.values(song.parts).flatMap(part => (part.winner ?? []).map(note => note.at + note.long)));
   const long = (last + 1) * beat + 2.2, winners = Object.keys(song.parts).filter(name => song.parts[name].winner?.length);
   let fanfare = mixed(song, winners, long, {
     sound: name => [once(name, song.parts[name].winner, long), faders[name] + (song.parts[name].bow ?? 0)],
     ducks: song.parts.drums.winner.filter(hit => hit.drum === "kick" && hit.loud > 0.5).map(kick => (kick.at + 1) * beat),
   });
-  const together = list => [0, 1].map(side => sum(...list.map(layer => layer[side])));
   if (song.finish) {
-    const all = together(layers), gain = 0.22 / Math.sqrt(all.reduce((power, side) => power + side.reduce((a, x) => a + x * x, 0) / side.length, 0) / 2);
+    const gain = steady(together(layers));
     [fanfare, ...layers] = [fanfare, ...layers].map(layer => song.finish(layer.map(side => scale(side, gain))));
   }
   layers = masters(layers, song.master);
@@ -154,15 +203,9 @@ export function match(song, { kept } = {}) {
   const [band, tune, close] = layers.map(layer => layer.map(side => scale(side, gain)));
   fanfare = limiter(masters([fanfare], { ...song.master, loud: LOUD + 1.5 })[0]);
 
-  const behind = together([band, tune.map(side => scale(side, 0.6))]), start = samples(SETTLE), ease = samples(0.05), runIn = samples(RUN_IN);
+  const behind = together([band, tune.map(side => scale(side, 0.6))]);
   const calm = knob(behind, t => wall(((t - SETTLE) / beat % 16 + 16) % 16), () => 0.3);
   const under = buried(seeded(`${song.title} under`), band, { kicks: ducks, hop: song.hop * beat });
-  const turn = layer => layer.map(side => { // The hall is never still, so the end eases into the start.
-    const round = side.slice(start, start + length);
-    for (let i = 0; i < ease; i++) round[i] = mix(side[start + length + i], round[i], i / ease);
-    return round;
-  });
-  const looped = layer => layer.map(side => Float64Array.from({ length: runIn + length }, (_, i) => side[(i - runIn + length) % length]));
   const from = samples(beat - LEAD), rounds = { calm, band, close, under, tune };
   return {
     ...Object.fromEntries(Object.entries(rounds).map(([name, layer]) => [name, looped(turn(layer))])),
@@ -186,7 +229,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const parts = Object.fromEntries(Object.entries(song.parts).map(([part, { notes }]) => [part, notes]));
     writeFileSync(flags.notes, JSON.stringify({ title: song.title, tempo: song.tempo, beats: song.beats, bar: song.bar ?? 4, sections: song.sections, chords: song.chords, parts }));
   }
-  const sound = perform(song, { only: flags.only?.split(","), kept: flags.kept });
+  const sound = (song.layers ? perform : loop)(song, { only: flags.only?.split(","), kept: flags.kept });
   writeFileSync(out, wav(sound));
   console.log(`${song.title}: ${(sound[0].length / RATE).toFixed(1)} s, ${report(sound)}, played in ${((performance.now() - started) / 1000).toFixed(0)} s`);
 }

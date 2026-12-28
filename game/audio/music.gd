@@ -1,6 +1,7 @@
 extends Node
-# Plays the soundtrack: one song, in layers that loop in step. In menus and between fights all of it plays behind a filter,
-# which opens up just before a fight, and on "go" the band drops in without one.
+# Plays the soundtrack. The menus have a song of their own, and a match has one on the same tune, in layers that loop in step.
+# Between fights and in a pause all of that one plays behind a filter, which opens up just before a fight, and on "go" the band
+# drops in without one.
 # Most rounds are over within a few bars, so the song doesn't start over for each of them. With the last blow it goes on from
 # about where it is, but so that the next "go" falls on half a phrase. The tune comes and goes by the phrase, so in every other
 # round it only hits its first note at the start. When it's nearly over everybody plays. For anything big they go back to the top of
@@ -18,8 +19,9 @@ const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
-# The files are game/audio/anthem_<layer>.ogg: see tools/audio/music/pack.mjs.
+# The files are game/audio/anthem_<layer>.ogg: see tools/audio/music/pack.mjs. What the menus play has no other layers.
 const LAYERS := ["calm", "band", "close", "under", "tune", "stutter"]
+const MENU := "menu"
 # In beats a minute.
 const TEMPO := 126.0
 # In beats. A song loops after a whole number of phrases, and a round opens on either half of one.
@@ -95,7 +97,9 @@ var _from := 0.0
 var _fanfare: AudioStreamPlayer
 var _clips := {}
 var _cold: Array[String] = []
-# How many beats the song has before it loops. The clips know.
+# Which clip plays all by itself, instead of the layers.
+var _solo := ""
+# How many beats the song of a match has before it loops. The clips know.
 var _loop := 2 * PHRASE
 # Where the song has got to, and how many beats ago it last started from the top of a phrase or with a fight. Until it does, that's
 # below zero. A new start keeps count but stays silent until the old song is gone.
@@ -144,7 +148,7 @@ func _ready() -> void:
 		for layer: String in LAYERS:
 			voices.append(_voice())
 	_fanfare = _voice()
-	for layer: String in LAYERS + ["fanfare"]:
+	for layer: String in [MENU] + LAYERS + ["fanfare"]:
 		_cold.append(layer)
 	if DisplayServer.get_name() != "headless" and not OS.has_feature("movie"):
 		clock = Time.get_ticks_usec
@@ -241,6 +245,10 @@ func toll(seconds: float) -> void:
 
 
 func tick(dt: float, series: Series, paused: bool) -> void:
+	while _cold:
+		_clip(_cold.pop_front())
+		if not series:
+			break # One at a time keeps the title moving. A match can't start without them.
 	var passed := _passed(dt)
 	_dip = maxf(0.0, _dip - passed)
 	_hush = maxf(0.0, _hush - passed)
@@ -253,12 +261,6 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		room = REST_DB
 		_rest -= passed
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Music"), volume * db_to_linear(LEVEL + room))
-	if _cold:
-		_clip(_cold.pop_front())
-		if _clips.size() < LAYERS.size():
-			return
-		if _clips.size() == LAYERS.size():
-			_start(0)
 	var pace := TEMPO / 60.0 * _speed
 	var beats := passed * pace
 	_beat = fposmod(_beat + beats, _loop)
@@ -273,8 +275,13 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_open()
 	elif series and series.phase == Series.Phase.RESULT and series.freeze <= 0.0001 and not _leads:
 		_lead()
+	elif not series and not _solo:
+		_solo = MENU
+		_stutters = false
+		_won = 0.0
+		_start(0)
 	var over := not series or series.phase == Series.Phase.DONE
-	_honour(over, passed)
+	_honour(series and over, passed)
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
 	if fight and _stop > 0.0:
@@ -306,7 +313,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var knocks := stuck or under and not (_fell and _dug < KNOCK)
 	var below := db_to_linear(STUCK_DB) if stuck else 1.0
 	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
-	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight else 0.0)
+	var calm := 1.0 if _solo else db_to_linear(MENU_DB if menu else FLOAT_DB if fight else 0.0)
 	if stuck or over and _won > 0.0:
 		calm = 0.0
 	if turn and hits < GONE or fight and (_stop > 0.0 or _holds()):
@@ -351,7 +358,11 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	for voice: AudioStreamPlayer in _sets[1 - _live]:
 		_leave(voice, dt / 0.08)
 	if _waiting and not _sets[1 - _live].any(func(voice: AudioStreamPlayer) -> bool: return voice.playing):
-		_play()
+		if _solo:
+			_beat = 0.0 # It answers a button, and that's with its first beat.
+			_play([_calm, 0.0, 0.0, 0.0, 0.0, 0.0])
+		else:
+			_play()
 	if _waiting:
 		return
 	# A slow frame can last longer than JOIN, and then the beat comes before the next one. Whoever joins in after a kill waits for
@@ -398,6 +409,7 @@ func _open() -> void:
 		_start_round(_beat + left if _map else 0.0, _series.map, left)
 	_leads = left > 0.0
 	_map = _series.map
+	_solo = ""
 	_in = false
 	_tight = false
 	_top = false
@@ -529,14 +541,14 @@ func _let_in(layer: int, wanted: bool, near: bool, dt: float, full := 1.0) -> vo
 func _clip(layer: String) -> AudioStreamOggVorbis:
 	if not _clips.has(layer):
 		var clip: AudioStreamOggVorbis = load("res://game/audio/anthem_%s.ogg" % layer)
-		clip.loop = layer in LAYERS
+		clip.loop = layer != "fanfare"
 		clip.loop_offset = RUN_IN
 		if OS.has_feature("web"):
 			AudioServer.register_stream_as_sample(clip)
 		_clips[layer] = clip
-		if clip.loop:
+		if layer in LAYERS:
 			_loop = roundi((clip.get_length() - RUN_IN) * TEMPO / 60.0)
-		else:
+		elif layer == "fanfare":
 			_fanfare.stream = clip
 	return _clips[layer]
 
@@ -559,16 +571,20 @@ func _start_round(beat: float, map: int, beats := 0.0) -> void:
 	_sung = 3 * PHRASE + half % PHRASE if map % 2 == 0 else PHRASE - half % PHRASE
 
 
-# Every layer plays from here on, whether it can be heard yet or not.
+# Every layer plays from here on, whether it can be heard yet or not. What plays by itself takes the first one's voice.
 func _play(loud: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) -> void:
 	_waiting = false
-	_late = _sets[_live].duplicate()
+	_late = []
 	_from = RUN_IN + _beat * 60.0 / TEMPO
 	for layer: int in LAYERS.size():
-		var voice: AudioStreamPlayer = _late[layer]
-		voice.stream = _clip(LAYERS[layer])
+		var voice: AudioStreamPlayer = _sets[_live][layer]
 		voice.volume_linear = loud[layer]
 		voice.pitch_scale = _speed
+		if _solo and layer:
+			voice.stop()
+		else:
+			voice.stream = _clip(_solo if _solo else LAYERS[layer])
+			_late.append(voice)
 
 
 # Starts whoever hasn't yet, or only those who can be heard by now, and if that's nobody, one of the others.
