@@ -7,13 +7,16 @@ import { shake } from "../voices.mjs";
 
 // --- Getting about ---
 
+// How long the sole takes, where its scuff starts and ends, and how low and how loud the cloth is.
+const JUMPS = [[0.045, 900, 2600, 480, 1.2], [0.053, 1300, 3300, 620, 0.8], [0.036, 700, 2100, 390, 1.6], [0.066, 1000, 2300, 560, 1.4], [0.041, 1900, 2900, 440, 1]];
+
 /** A sole scuffs off sandstone, and the cloth follows it up. */
 function jump(random, i) {
-  const sole = new Filter(), cloth = new Filter(), grit = shake(random, 420), long = 0.045 + 0.004 * i;
-  return make(0.14, t => {
+  const [long, from, to, low, loud] = JUMPS[i], sole = new Filter(), cloth = new Filter(), grit = shake(random, 420);
+  return make(0.15, t => {
     const x = random.noise();
-    return sole.step(x, mix(900, 2600, clamp(t / long, 0, 1)), 1.1).band * (0.5 + 0.7 * Math.abs(grit())) * rise(t, 0.003) * rise(long - t, 0.012) * 1.4
-      + cloth.step(x, 480, 1).band * Math.sin(Math.PI * clamp((t - 0.03) / 0.09, 0, 1)) ** 2 * 1.2;
+    return sole.step(x, mix(from, to, clamp(t / long, 0, 1)), 1.1).band * (0.5 + 0.7 * Math.abs(grit())) * rise(t, 0.003) * rise(long - t, 0.012) * 1.4
+      + cloth.step(x, low, 1).band * Math.sin(Math.PI * clamp((t - 0.6 * long) / 0.09, 0, 1)) ** 2 * loud;
   });
 }
 
@@ -59,12 +62,15 @@ function kick(random, i) {
   return add(out, snaps(random, { count: 10, spread: 0.16, low: 1200, high: 4200, dry: 0.0025 }), 0.04, 0.3);
 }
 
+// How far the second foot is behind, how loud it is, and what the ground under them sounds like.
+const LANDS = [[0.018, 0.65, 205], [0.031, 0.8, 226], [0.013, 0.85, 184], [0.044, 0.55, 214], [0.024, 1.1, 170]];
+
 /** Two feet come down hard, one just behind the other. */
 function land(random, i) {
-  const out = blank(0.16);
-  for (const [at, gain] of [[0, 1], [0.018, 0.65]]) {
-    add(out, slap(random, { low: 260, high: 2600, tau: 0.012 }), at, gain);
-    add(out, ring(0.08, [[205 + 9 * i, 0.012, 1], [102 + 5 * i, 0.016, 0.7]]), at, 0.3 * gain);
+  const out = blank(0.18), [behind, second, hz] = LANDS[i];
+  for (const [at, gain] of [[0, 1], [behind, second]]) {
+    add(out, slap(random, { low: 1.27 * hz, high: 12.7 * hz, tau: 0.012 }), at, gain);
+    add(out, ring(0.08, [[hz, 0.012, 1], [hz / 2, 0.016, 0.7]]), at, 0.3 * gain);
   }
   return add(out, snaps(random, { count: 8, spread: 0.09, low: 1500, high: 4600, dry: 0.002 }), 0.008, 0.25);
 }
@@ -305,7 +311,7 @@ function crunch(random, i) {
 const dull = true;
 
 export default [
-  ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("cling", 3, cling, { dull }), ...takes("scrape", 4, scrape, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
+  ...takes("jump", JUMPS.length, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("cling", 3, cling, { dull }), ...takes("scrape", 4, scrape, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", LANDS.length, land, { dull }),
   ...takes("dash", 3, dash, { dull }),
   ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
   ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, revive, { dull }),

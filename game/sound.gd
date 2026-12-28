@@ -93,7 +93,7 @@ const MIX := {
 	&"gleam": [&"prize", -11.0, 0.0],
 	&"shed": [&"prize", -12.0, 0.03],
 	&"whirl": [&"sword", -14.0, 0.03],
-	&"heft": [&"sword", -8.0, 0.03],
+	&"heft": [&"sword", -9.5, 0.03],
 	&"fan": [&"sword", -12.0, 0.0],
 	&"ricochet": [&"sword", -9.0, 0.0],
 	# When sudden death starts, every sword that's lying about flies home at once.

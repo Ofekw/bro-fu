@@ -43,10 +43,13 @@ function double(random) {
   return place(out, slap(random, { low: 420, high: 3600, tau: 0.007 }), at + 0.012, 0.8);
 }
 
+// How many ends go by, how far apart, how much later each time, and whether the light one is first.
+const WHIRLS = [[5, 0.046, 1, 0], [5, 0.05, 1, 0], [6, 0.06, 0.84, 1], [4, 0.042, 1.3, 1]];
+
 /** The same baton going round once, on top of a slash. */
 function whirl(random, i) {
-  const out = pair(0.42);
-  for (let n = 0; n < 5; n++) place(out, whip(random, n % 2, 0.021), n * [0.046, 0.05][i], fall(n, 5), n % 2 ? 0.8 : -0.8);
+  const out = pair(0.46), [ends, gap, slower, light] = WHIRLS[i];
+  for (let n = 0, at = 0; n < ends; at += gap * slower ** n++) place(out, whip(random, (n + light) % 2, 0.021), at, fall(n, 5), n % 2 ? 0.8 : -0.8);
   return out;
 }
 
@@ -103,11 +106,16 @@ function giant(random) {
 
 const LANDS = 0.03; // Sword.LANDS
 
+const HEFTS = [
+  { up: 1, notes: [40, 47, 52] }, { up: 0.9, notes: [40, 47, 52] },
+  { up: 1.2, notes: [43, 50, 55], after: 0.034 }, { up: 0.76, notes: [35, 42, 47], after: 0.056 },
+];
+
 /** Something that size doesn't swish. It's there as soon as any other sword, and then it takes its time to go by. */
 function heft(random, i) {
-  const out = blank(0.5), up = [1, 0.9][i];
-  add(out, air(random, { low: 230 * up, high: 1900 * up, q: 0.9, fast: LANDS + 0.004, after: 0.042 }), 0, 1.9);
-  add(out, brass(random, 0.34, [[40, 1], [47, 0.8], [52, 0.8]], { bite: 2300, lips: 34 }), 0.012, 0.6);
+  const out = blank(0.5), { up, notes, after = 0.042 } = HEFTS[i];
+  add(out, air(random, { low: 230 * up, high: 1900 * up, q: 0.9, fast: LANDS + 0.004, after }), 0, 1.9);
+  add(out, brass(random, 0.34, notes.map((pitch, n) => [pitch, n ? 0.8 : 1]), { bite: 2300, lips: 34 }), 0.012, 0.6);
   return add(out, thump(0.2, { floor: 92, drop: 260, sag: 50, hold: 0.008, tau: 0.032, push: 4, lean: 0.4 }), LANDS - 0.008, 0.6);
 }
 
@@ -288,7 +296,7 @@ const perk = (name, build, options = {}) => ({ name: `perk_${name}_1`, make: ran
 export default [
   perk("double", double, { dull }), perk("twin", twin), perk("giant", giant, { dull }), perk("split", split, { dull }),
   perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
-  ...[0, 1].map(i => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("heft", 2, heft, { dull }), ...takes("fan", 2, fan, { dull }),
+  ...WHIRLS.map((_, i) => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("heft", HEFTS.length, heft, { dull }), ...takes("fan", 2, fan, { dull }),
   ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
   ...Object.entries(HUMS).flatMap(([name, seconds]) => takes(name, 1, () => charge(seconds), { dull })),
   ...[0, 1].map(i => ({ name: `bulb_${i + 1}`, make: random => bulb(random, i) })), ...[1, 2].map(n => ({ name: `boom_${n}`, make: random => burst(random, { big: 1 }), dull })),

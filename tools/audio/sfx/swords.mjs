@@ -215,8 +215,8 @@ function fly_hot(random) {
 
 /** A hand closes round the grip, and the leather gives a little. */
 function draw(random, i) {
-  const grip = new Filter(), rub = shake(random, 90);
-  const out = make(0.09, t => grip.step(random.noise(), mix(900, [2700, 3100][i], rise(t, 0.03)), 2).band * (0.6 + 0.4 * rub(t)) * rise(t, 0.0015) * fall(t, 0.026));
+  const grip = new Filter(), rub = shake(random, 90), [from, to, slow] = [[900, 2700, 1], [900, 3100, 1], [900, 1900, 0.7], [1500, 4000, 0.8]][i];
+  const out = make(0.11, t => grip.step(random.noise(), mix(from, to, rise(t, 0.03)), 2).band * (0.6 + 0.4 * rub(t)) * rise(t, 0.0015) * fall(t, 0.026 * slow));
   return add(out, slap(random, { low: 520, high: 3600, tau: 0.004 }), 0, 0.7);
 }
 
@@ -239,13 +239,17 @@ const full = (blade, up) => random => {
 
 const wind_gold = random => wind((random, seconds, { up, long }) => even(tine(random, seconds, FOUR[1] * up, long)), 1)(random);
 
+// How fast and how bright the arm is, where the shoulder's weight comes from and goes to, and how high it flies off and for how long.
+const SLINGS = [[0.032, 3000, 240, 84, 3600, 1], [0.024, 4300, 190, 104, 5200, 0.75], [0.042, 2300, 290, 68, 2500, 1.3], [0.036, 3400, 150, 92, 3900, 1.15]];
+
 /** An arm goes all the way round, and lets go. */
 function sling(random, i) {
-  const out = blank(0.42), gone = new Filter();
+  const out = blank(0.46), gone = new Filter(), sleeve = shake(random, 34), [fast, high, drop, floor, away, long] = SLINGS[i];
   add(out, crack(random, { low: 1200, high: 5600, tau: 0.0022, click: 0.6 }), 0, 0.8);
-  add(out, air(random, { low: 420, high: [3000, 3400][i], q: 0.9, fast: 0.032, after: 0.02 }), 0, 1.5);
-  add(out, thump(0.2, { floor: 84, drop: 240, sag: 50, hold: 0.006, tau: 0.03, push: 3, lean: 0.5 }), 0.001, 0.38);
-  return add(out, make(0.34, t => gone.step(random.noise(), mix(3600, 900, rise(t, 0.3)), 1.4).band * rise(t, 0.02) * fall(t, 0.075)), 0.03, 1.1);
+  add(out, air(random, { low: 420, high, q: 0.9, fast, after: 0.02 }), 0, 1.5);
+  add(out, thump(0.2, { floor, drop, sag: 50, hold: 0.006, tau: 0.03, push: 3, lean: 0.5 }), 0.001, 0.38);
+  // The last one's sleeve flaps.
+  return add(out, make(0.42, t => gone.step(random.noise(), mix(away, away / 4, rise(t, 0.3)), 1.4).band * rise(t, 0.02) * fall(t, 0.075 * long) * (i === 3 ? 0.4 + 0.9 * Math.abs(sleeve(t)) : 1)), 0.03, 1.1);
 }
 
 /** The whole body is behind this one, and the air it leaves behind falls shut. It goes on top of a sling. */
@@ -337,7 +341,7 @@ export default [
   ...takes("slash_glass", 3, slash(glass, { low: 1900, high: 7600, wind: 0.9, weight: 0.3, loud: 1, long: 0.5 })),
   ...takes("slash_steel", 3, slash(steel, { low: 700, high: 3900, wind: 1.9, weight: 0.6, loud: 0.8, long: 0.4 })),
   ...takes("slash_hot", 3, slash(hot, { low: 700, high: 4000, weight: 0.6, loud: 0.95, long: 0.8 })),
-  ...takes("draw", 2, draw, { dull }), ...takes("sling", 2, sling, { dull }), ...takes("whoosh", 2, whoosh, { dull }),
+  ...takes("draw", 4, draw, { dull }), ...takes("sling", 4, sling, { dull }), ...takes("whoosh", 2, whoosh, { dull }),
   ...takes("wind_deep", 1, wind(deep, 1), { dull }), ...takes("wind_glass", 1, wind(glass, 0.5), { dull }),
   ...takes("wind_steel", 1, wind(steel, 0.5), { dull }), ...takes("wind_hot", 1, wind(hot, 0.5), { dull }), ...takes("wind_gold", 1, wind_gold, { dull }),
   ...takes("full_deep", 1, full(deep, 4), { dull }), ...takes("full_glass", 1, full(glass, 2)),

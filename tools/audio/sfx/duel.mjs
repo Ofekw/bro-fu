@@ -19,13 +19,26 @@ import { along, horn, shake, throat } from "../voices.mjs";
 
 // --- The blade ---
 
+// No two of them go through the same way: `edge` is where its hiss starts and ends, `again` is when it comes out on the other
+// side, and `cloth` is how many threads of a jacket it takes along.
+const CUTS = [
+  { up: 1 }, { up: 1.1 }, { up: 0.92 },
+  { up: 1.18, again: 0.021 },
+  { up: 0.84, edge: [9500, 2100], slow: 1.7 },
+  { up: 1.04, edge: [8600, 2400], slow: 1.4, cloth: 6 },
+];
+
 /** Through, and out on the other side before anybody has noticed. It's thin and dry: everything heavy comes after it. */
 function cut(random, i) {
-  const out = blank(0.14), edge = new Filter(), up = [1, 1.1, 0.92][i];
-  add(out, crack(random, { low: 2600, high: 11000, tau: 0.0022, click: 0.25 }), 0, 1.6);
-  add(out, make(0.06, t => edge.step(random.noise(), up * mix(2600, 9500, fall(t, 0.011)), 2.6).band * rise(t, 0.0006) * fall(t, 0.013)), 0, 2.6);
+  const { up, edge = [9500, 2600], slow = 1, again = 0, cloth = 0 } = CUTS[i], out = blank(0.16);
+  for (const [at, size] of again ? [[0, 1], [again, 0.8]] : [[0, 1]]) {
+    const hiss = new Filter(), [from, to] = edge;
+    add(out, crack(random, { low: 2600, high: 11000, tau: 0.0022, click: 0.25 }), at, 1.6 * size);
+    add(out, make(0.08, t => hiss.step(random.noise(), up * mix(to, from, fall(t, 0.011 * slow)), 2.6).band * rise(t, 0.0006) * fall(t, 0.013 * slow)), at, 2.6 * size);
+  }
+  for (let n = 0, at = 0.007; n < cloth; n++, at += 0.0085 * 0.9 ** n) add(out, crack(random, { low: 1900 + 260 * n, high: 8000, tau: 0.0011, click: 0.3 }), at, 0.9 ** n);
   // Whatever it went through rings for a moment, like the rim of a glass.
-  return add(out, ring(0.13, [[3150, 0.022, 1], [4720, 0.018, 0.8, 1], [7180, 0.012, 0.7, 2], [9900, 0.007, 0.5, 3]].map(([hz, ...rest]) => [hz * up, ...rest])), 0, 0.32);
+  return add(out, ring(0.13, [[3150, 0.022, 1], [4720, 0.018, 0.8, 1], [7180, 0.012, 0.7, 2], [9900, 0.007, 0.5, 3]].map(([hz, tau, ...rest]) => [hz * up, tau * slow, ...rest])), 0, cloth ? 0.3 : 0.32);
 }
 
 // --- Two blades ---
@@ -185,7 +198,7 @@ function stomp_pop(random, i) {
 const dull = true;
 
 export default [
-  ...takes("cut", 3, cut),
+  ...takes("cut", CUTS.length, cut),
   ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
   ...takes("parry", 3, parry), ...takes("disarm", 3, disarm),
   ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),

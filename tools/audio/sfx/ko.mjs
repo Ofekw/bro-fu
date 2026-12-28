@@ -1,27 +1,31 @@
 // A fighter comes apart. This is the sound the game is built around: one hit ends a life, so it plays
 // more than any other that matters. It has to land in the chest, burst, and never repeat exactly.
 //
-// The blow and the burst are separate clips. The game plays one of each, so 4 and 6 of them make 24
+// The blow and the burst are separate clips. The game plays one of each, so 6 and 6 of them make 36
 // kills, and it can send the burst to one side while the bass stays in the middle.
 import { add, blank, bubble, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
 import { clunk, crack, gurgle, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
 
-const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037 };
+const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037, ribs: [196, 297, 440, 641] };
 const BLOWS = [
   {},
-  { floor: 47, drop: 190, sag: 40, tau: 0.066, knock: 0.044 },
-  { floor: 58, drop: 135, sag: 30, tau: 0.052, push: 2.6, knock: 0.031 },
-  { floor: 50, drop: 215, sag: 52, hold: 0.028, tau: 0.062, push: 2.4, knock: 0.04 },
+  { floor: 47, drop: 190, sag: 40, tau: 0.066, knock: 0.052, ribs: [158, 238, 372, 590] },
+  { floor: 58, drop: 135, sag: 30, tau: 0.052, push: 2.6, knock: 0.028, ribs: [262, 383, 560, 905] },
+  { floor: 50, drop: 215, sag: 52, hold: 0.028, tau: 0.062, push: 2.4, knock: 0.04, ribs: [185, 332, 518, 760] },
+  { floor: 65, drop: 105, sag: 16, hold: 0.022, tau: 0.044, push: 3, knock: 0.021, ribs: [312, 471, 742, 1180] }, // A fist on a door
+  { floor: 44, drop: 250, sag: 66, hold: 0.03, tau: 0.07, push: 2.2, knock: 0.034, ribs: [214, 325, 486, 688], again: 0.052 }, // One rib after the other
 ];
 
 function blow(random, take) {
-  const { knock, ...weight } = { ...BLOW, ...take };
+  const { knock, ribs, again, ...weight } = { ...BLOW, ...take };
   const out = add(blank(0.36), thump(0.36, { ...weight, lean: 0.4 }));
   // Ribs: the part of the blow a laptop can play.
-  const f = weight.floor;
-  const ribs = ring(0.3, [[f * 3.7, knock, 0.55], [f * 5.6, knock * 0.65, 0.42], [f * 8.3, knock * 0.37, 0.34], [f * 12.1, knock * 0.21, 0.25]]);
-  add(out, drive(shape(ribs, t => rise(t, 0.0008)), 1.8, 0.3), 0, 0.89);
-  return [add(out, crack(random), 0, 0.31)];
+  const bones = drive(shape(ring(0.3, ribs.map((hz, i) => [hz, knock * [1, 0.65, 0.37, 0.21][i], [0.55, 0.42, 0.34, 0.25][i]])), t => rise(t, 0.0008)), 1.8, 0.3);
+  for (const [at, size] of again ? [[0, 1], [again, 0.7]] : [[0, 1]]) {
+    add(out, bones, at, 0.89 * size);
+    add(out, crack(random), at, 0.31 * size);
+  }
+  return [out];
 }
 
 // What bursts, layer by layer. Each take leans on a different one.
