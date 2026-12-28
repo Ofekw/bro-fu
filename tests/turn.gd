@@ -518,7 +518,7 @@ func _check_restless(mode: Series.Mode, flip := Rules.Flip.OFF) -> void:
 		if story != wanted or arena.world != kind or arena.world_left != INF:
 			_fail("Seed %d: left alone, the canyon should turn once and stay like that, but %s" % [key, told])
 			continue
-		if arena.down != (-1.0 if flip == Rules.Flip.UP else 1.0) or bool(arena.ground.upended) != (flip == Rules.Flip.OVER):
+		if arena.down != (-1.0 if flip == Rules.Flip.UP else 1.0) or bool(arena.ground.upended) != (kind == FLIP and flip != Rules.Flip.UP):
 			_fail("Seed %d: with flip %d, down is %d and the canyon on its head: %s" % [key, flip, arena.down, arena.ground.upended])
 		kinds[kind] = true
 		# The match clock stops for a turn.
@@ -529,7 +529,7 @@ func _check_restless(mode: Series.Mode, flip := Rules.Flip.OFF) -> void:
 			_fail("Seed %d: the canyon says it rolls the way it didn't grow" % key)
 		if not told[0][5] and flip != Rules.Flip.UP:
 			_fail("Seed %d: the side the canyon turns to was still growing when it said so" % key)
-	if kinds.has(FLIP) != (flip != Rules.Flip.OFF) or kinds.size() != (1 if flip else Arena.STIRS.size()) or kinds.has(NORMAL):
+	if not kinds.has(FLIP) or kinds.size() != (1 if flip else Arena.STIRS.size()) or kinds.has(NORMAL):
 		_fail("Left alone, the canyon only makes these turns: %s" % [kinds.keys()])
 
 
@@ -570,8 +570,8 @@ func _check_patience() -> void:
 		_fail("The other side takes %.2f s to grow, and the canyon waited %.2f s for it" % [growing, early.elapsed])
 
 
-# Without the rule only people turn the rock, and nothing else about the match changes. With only one of the two turns
-# left on it's always that one, and with neither there's none.
+# Without the rule only people turn the rock, and nothing else about the match changes. With only one of the turns left on it's
+# always that one, and with none of them it doesn't turn at all.
 func _check_switched_off() -> void:
 	var played := []
 	for restless: bool in [false, true]:

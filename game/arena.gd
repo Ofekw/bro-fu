@@ -43,11 +43,9 @@ const STANDS := 0.9
 # landing throws them there after that.
 const AFLOAT := 0.12
 const THROW := 14.0
-# The turns the canyon makes by itself, with nobody taking a prize for them. Those are for good: it stays that way until the
-# round is over.
-const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL]
-# The ones that show another side of it when a prize brings them. It never flips by itself.
-const BROUGHT: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP]
+# The turns that show another side of the canyon. It makes them by itself, with nobody taking a prize for them, and those are for
+# good: it stays that way until the round is over. A prize can bring any of them too.
+const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP]
 # How long everybody hangs in the air after a flip before they fall the other way, and how long it takes after that until
 # they have all of their weight again.
 const WEIGHTLESS := 0.25
@@ -1070,14 +1068,12 @@ func _wind(wait: Vector2) -> void:
 		_stir = turns[_restless.randi_range(0, turns.size() - 1)]
 
 
-# The turns that the canyon can make by itself.
+# The turns to another side that this match has.
 func _quarter_turns() -> Array:
-	return [Rules.World.FLIP] if rules.flip else _allowed(STIRS)
-
-
-func _allowed(turns: Array[Rules.World]) -> Array:
+	if rules.flip:
+		return [Rules.World.FLIP]
 	var off := Rules.ALL_WORLDS & ~rules.worlds
-	return turns.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
+	return STIRS.filter(func(effect: Rules.World) -> bool: return Rules.turns(effect) and not off & (1 << (effect - 1)))
 
 
 ## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow. If this is
@@ -1110,13 +1106,9 @@ func primed(effect: Rules.World) -> bool:
 
 
 ## The turn to another side for a prize to bring: the one that's ready first because that side has grown already or is about to, or
-## else any. A flip would hardly ever be the first, so it gets its share before that. NORMAL if the rules don't allow any.
+## else any. NORMAL if the rules don't allow any.
 func handy_turn(dice: RandomNumberGenerator) -> Rules.World:
-	var turns := _allowed(BROUGHT).filter(rules.brings)
-	if Rules.World.FLIP in turns:
-		if dice.randi_range(1, turns.size()) == 1:
-			return Rules.World.FLIP
-		turns.erase(Rules.World.FLIP)
+	var turns := _quarter_turns().filter(rules.brings)
 	for effect: Rules.World in [_stir] + _sides.keys() + _surveys.keys():
 		if effect in turns:
 			return effect
