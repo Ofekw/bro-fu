@@ -82,9 +82,16 @@ var volume := 1.0
 # this is what keeps count of the beat. Without it ticks are all there is, as in tests, which run faster than any
 # song, and in recordings.
 var clock: Callable
+# In a browser it takes a few milliseconds to start a layer. All of them at once would cost the game a frame, and that just as a
+# fight starts. So there only those start at once who can be heard, and the others follow one by one. The page puts them in step:
+# see html/head_include in export_presets.cfg.
+var in_turns := OS.has_feature("web")
 # Two sets of voices, one per layer: a new start takes the spare set while the other one fades out.
 var _sets: Array[Array] = [[], []]
 var _live := 0
+# Who hasn't started yet, and where in the clips everybody does.
+var _late := []
+var _from := 0.0
 var _fanfare: AudioStreamPlayer
 var _clips := {}
 var _cold: Array[String] = []
@@ -162,6 +169,7 @@ func _exit_tree() -> void:
 
 func _page_hidden(_args: Array) -> void:
 	var hidden: bool = JavaScriptBridge.get_interface("document").hidden
+	_begin(true) # Whoever came later than this couldn't be put in step any more.
 	# A paused voice in a browser holds its last value, which would click. Muting hides that.
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Music"), hidden)
 	for voice: AudioStreamPlayer in _sets[0] + _sets[1] + [_fanfare]:
@@ -362,6 +370,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	_let_in(TUNE, sings and (early or open and (_played >= 0.0 or near)), early or near or there, dt, _hard())
 	var stuck_at := 0.0 if near or paused or not _stutters else db_to_linear(AFTER_DB) if _quiet else 1.0
 	_fade(_sets[_live][STUTTER], stuck_at, 1.0 if stuck_at == 1.0 else dt / JOIN)
+	if _late:
+		_begin(not in_turns)
 
 
 # The fanfare for whoever has won the match. The song waits behind its filter until it's over.
@@ -552,12 +562,22 @@ func _start_round(beat: float, map: int, beats := 0.0) -> void:
 # Every layer plays from here on, whether it can be heard yet or not.
 func _play(loud: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) -> void:
 	_waiting = false
+	_late = _sets[_live].duplicate()
+	_from = RUN_IN + _beat * 60.0 / TEMPO
 	for layer: int in LAYERS.size():
-		var voice: AudioStreamPlayer = _sets[_live][layer]
+		var voice: AudioStreamPlayer = _late[layer]
 		voice.stream = _clip(LAYERS[layer])
 		voice.volume_linear = loud[layer]
 		voice.pitch_scale = _speed
-	AudioServer.lock() # So that every layer starts on the same sample.
-	for voice: AudioStreamPlayer in _sets[_live]:
-		voice.play(RUN_IN + _beat * 60.0 / TEMPO)
+
+
+# Starts whoever hasn't yet, or only those who can be heard by now, and if that's nobody, one of the others.
+func _begin(all: bool) -> void:
+	var now := _late.filter(func(voice: AudioStreamPlayer) -> bool: return all or voice.volume_linear > 0.0)
+	if not now:
+		now = _late.slice(0, 1)
+	AudioServer.lock() # So that they all start on the same sample.
+	for voice: AudioStreamPlayer in now:
+		voice.play(_from)
+		_late.erase(voice)
 	AudioServer.unlock()

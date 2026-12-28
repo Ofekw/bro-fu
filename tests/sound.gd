@@ -184,6 +184,7 @@ func _run() -> void:
 	_closes()
 	_joins()
 	_flows()
+	_in_turns()
 	_rocks()
 	_roofs()
 	_dives()
@@ -798,6 +799,40 @@ func _flows() -> void:
 	if places.size() < 3:
 		_fail("However long a round takes, the next one opens on beat %s" % [places.keys()])
 	duel.ears.free()
+
+
+# In a browser only those start at once who can be heard, and the others follow one by one. They all do from the same place, because
+# that tells the page who belongs together. Anywhere else everybody starts at once.
+func _in_turns() -> void:
+	for web: bool in [true, false]:
+		var duel := Duel.new(root, 600)
+		var music: Node = duel.ears.get(&"_music")
+		music.set(&"in_turns", web)
+		AudioServer.lock() # Nobody gets any further than where they start.
+		duel.start(1, 0)
+		var before := []
+		var late := 0
+		for i: int in 300:
+			if i == 60:
+				duel.game.cut(duel.game.fighters[0].sword, duel.game.fighters[1], &"slash")
+				duel.game._end_map(-1)
+			if i:
+				duel.run(1)
+			var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+			var play := voices.filter(func(voice: AudioStreamPlayer) -> bool: return voice.playing)
+			var silent := play.filter(func(voice: AudioStreamPlayer) -> bool: return voice.volume_linear == 0.0 and voice not in before)
+			late = late + 1 if play.size() < voices.size() else 0
+			if late > (5 if web else 0):
+				_fail("%d ticks into a fight the song still isn't complete" % i)
+			elif voices.any(func(voice: AudioStreamPlayer) -> bool: return voice.volume_linear > 0.0 and voice not in play):
+				_fail("%d ticks into a fight one of the layers should be heard, but it hasn't started" % i)
+			elif play.any(func(voice: AudioStreamPlayer) -> bool: return voice.get_playback_position() != play[0].get_playback_position()):
+				_fail("%d ticks into a fight the layers have started from different places" % i)
+			elif web and silent.size() > (0 if i == 0 else 1):
+				_fail("%d ticks into a fight %d layers start at once that nobody can hear" % [i, silent.size()])
+			before = play
+		AudioServer.unlock()
+		duel.ears.free()
 
 
 # How loud a new block and the music are.
