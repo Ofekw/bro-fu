@@ -67,6 +67,7 @@ class Ears extends "res://game/sound.gd":
 class Duel:
 	var game: Series
 	var ears := Ears.new()
+	var rumble: Rumble
 
 	func _init(root: Node, apart: float, kit: Array = [], mode := Series.Mode.LAST, people := 2) -> void:
 		var inputs := Controls.new()
@@ -97,7 +98,23 @@ class Duel:
 			ears.now += 1
 			game.step(STEP)
 			game.controls.end_tick()
-			ears.tick(STEP, game)
+			_listen()
+
+	func _listen() -> void:
+		ears.tick(STEP, game)
+		if rumble:
+			rumble.tick(STEP)
+
+	# How hard each pad shakes on which tick, from now on.
+	func pads() -> Array[Dictionary]:
+		var felt: Array[Dictionary] = []
+		for body: Fighter in game.fighters:
+			felt.append({})
+		rumble = Rumble.new(game.controls)
+		rumble.series = game
+		rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt[pad][ears.now] = heavy
+		game.event.connect(rumble.event)
+		return felt
 
 	# Count down to a fight on this map, which starts on this beat of the song.
 	func start(map: int, beat: int) -> void:
@@ -121,6 +138,15 @@ class Duel:
 		game.arena.relief = Relief.new(game.arena.ground)
 		game.arena.relief.finish()
 		game.arena.start_lying()
+
+	# The first one comes down on the other one's head, or flies into them on a hook.
+	func tread(towed: bool) -> void:
+		var body := game.fighters[0]
+		ears.now += 1
+		body.tow = body.sword if towed else null
+		game.call(&"_tread", body, game.fighters[1])
+		body.tow = null
+		_listen()
 
 	# Throw at the other one, wound up so that it comes down this far away. On the next tick it's in the air.
 	func throw(id: int, far: float) -> void:
@@ -171,6 +197,7 @@ func _run() -> void:
 	_mends()
 	_calls()
 	_cuts()
+	_shields()
 	_boops()
 	_pits()
 	_under_a_bang()
@@ -266,7 +293,7 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+		if cue.get_slice("_", 0) not in ["slash", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "burst", "cut", "stomp", "disarm", "sock", "ko"]:
 			continue
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
@@ -1270,11 +1297,7 @@ func _cuts() -> void:
 		duel.game.rules.respawn = 2 # So a deathmatch goes on.
 		var ears := duel.ears
 		var rival := duel.game.fighters[1]
-		var rumble := Rumble.new(duel.game.controls)
-		var felt := [{}, {}]
-		rumble.series = duel.game
-		rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt[pad][ears.now] = heavy
-		duel.game.event.connect(rumble.event)
+		var felt := duel.pads()
 		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
 		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
 		if cue == &"cut":
@@ -1287,15 +1310,9 @@ func _cuts() -> void:
 		var silent := []
 		for i: int in 60:
 			if (lying or towed) and i == 10:
-				var body := duel.game.fighters[0]
-				ears.now += 1
-				body.tow = body.sword if towed else null
-				duel.game.call(&"_tread", body, rival)
-				body.tow = null
-				ears.tick(STEP, duel.game)
+				duel.tread(towed)
 			else:
 				duel.run(1)
-			rumble.tick(STEP)
 			if duel.game.freeze > 0.0001:
 				stopped.append(ears.now)
 			if _rest(ears, false) <= Sound.SILENT_DB:
@@ -1330,20 +1347,76 @@ func _cuts() -> void:
 	duel.ears.free()
 
 	# Slashing back at the last moment breaks off what it sounded like until then.
-	for disarms: bool in [true, false]:
+	for cue: String in ["disarm", "cut", "burst_hit"]:
 		duel = Duel.new(root, 50)
-		duel.game.rules.disarms = disarms
+		duel.game.rules.disarms = cue == "disarm"
+		duel.game.fighters[1].shielded = cue == "burst_hit"
 		duel.press(0, Controls.ATTACK)
 		while not duel.game.holds() and duel.ears.now < 20:
 			duel.run(1)
-		var cue := "disarm" if disarms else "cut"
 		var started: Array = duel.ears.get(&"_groups")[&"duel"].filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, cue))
 		duel.press(1, Controls.ATTACK)
 		duel.run(12)
 		if started.size() != 1 or _plays(started[0], cue) or duel.ears.when(&"clash_bang").size() != 1:
 			_fail("Somebody slashes back at the last moment, and it sounds like %s" % duel.ears.told)
-		if duel.ears.when(&"lost_glass") or duel.ears.when(&"ko_blow") or _rest(duel.ears) <= Sound.SILENT_DB:
+		if duel.ears.when(&"lost_glass") or duel.ears.when(&"ko_blow") or duel.ears.when(&"burst") or _rest(duel.ears) <= Sound.SILENT_DB:
 			_fail("Slashing back at the last moment sounds like it was too late: %s" % duel.ears.told)
+		duel.ears.free()
+
+
+# Whatever gets to a shield, it cracks on that very tick and bursts once the picture moves on, which is also when both pads shake
+# hardest. Nobody has died or lost a sword, so nothing may sound like it, and not like two swords that meet either.
+func _shields() -> void:
+	for how: String in ["slash", "thrown sword", "pair of boots", "hook", "blast"]:
+		var blast := how == "blast"
+		var duel := Duel.new(root, 600 if blast else 240 if "sword" in how else 50, [], Series.Mode.SLAYER, 4 if blast else 2)
+		var ears := duel.ears
+		var rival := duel.game.fighters[1]
+		var felt := duel.pads()
+		rival.shielded = true
+		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
+		match how:
+			"slash": duel.press(0, Controls.ATTACK)
+			"thrown sword": duel.throw(0, 240)
+			"pair of boots": duel.hold(0, rival.center() - Vector2(0, 130))
+			"hook": duel.tread(true)
+			"blast":
+				# Their partner stands right beside them and has one too. Both together are one sound.
+				for id: int in [2, 3]:
+					duel.game.fighters[id].center_on(duel.game.fighters[id - 2].center() + Vector2(20, 0))
+				duel.game.fighters[3].shielded = true
+				var fuse := Perks.Fuse.new(duel.game.fighters[0].sword, rival.center(), Perks.BLAST)
+				fuse.left = STEP
+				duel.game.perks.fuses.append(fuse)
+		var stopped := []
+		var bursts := []
+		while ears.now < (bursts[0] + 20 if bursts else 60):
+			duel.run(1)
+			if duel.game.freeze > 0.0001:
+				stopped.append(ears.now)
+			if _rest(ears, false) <= Sound.SILENT_DB:
+				_fail("A %s gets to a shield, and on tick %d it's as silent as when somebody dies" % [how, ears.now])
+			bursts = ears.when(&"burst")
+		if bursts.size() != 1 or ears.when(&"burst_hit") != [bursts[0] - roundi(Series.CUT_FREEZE / STEP)] or bursts[0] != stopped[-1] + 1:
+			_fail("A %s gets to a shield, the picture stands still on %s, and it sounds like %s" % [how, stopped, ears.told])
+			continue
+		for pad: int in 2:
+			if felt[pad].find_key(felt[pad].values().max()) != bursts[0]:
+				_fail("A %s bursts a shield on tick %d, but pad %d feels %s" % [how, bursts[0], pad, felt[pad]])
+		for cue: StringName in ears.told:
+			if cue in [&"cut", &"disarm", &"stomp", &"strike"] or cue.get_slice("_", 0) in ["ko", "lost", "clash"]:
+				_fail("A %s bursts a shield, but it sounds like %s" % [how, cue])
+		ears.free()
+
+	# When a round starts, everybody hears that some have one. Two of them are one sound.
+	for shields: int in 3:
+		var duel := Duel.new(root, 200)
+		for id: int in shields:
+			duel.game.fighters[id].shielded = true
+		duel.game.event.emit(&"map", -1, -1, Vector2.ZERO, 0)
+		duel.run(10)
+		if duel.ears.when(&"shield").size() != mini(shields, 1):
+			_fail("A round starts with %d shields and %s" % [shields, duel.ears.told])
 		duel.ears.free()
 
 

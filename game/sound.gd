@@ -74,6 +74,10 @@ const MIX := {
 	&"lost": [&"duel", -17.0, 0.0],
 	&"clash_bang": [&"duel", -2.5, 0.02],
 	&"parry": [&"duel", -7.0, 0.0],
+	# A shield cracks for as long as the picture stands still, and then it flies apart. When it comes up, that's only a whisper.
+	&"burst_hit": [&"duel", -6.0, 0.0],
+	&"burst": [&"duel", -3.0, 0.0],
+	&"shield": [&"round", -19.0, 0.0],
 	# Boots on a head are the end too. It splutters out from under them, and once they're gone the face pops back up.
 	&"stomp": [&"duel", -4.0, 0.03],
 	&"stomp_pop": [&"duel", -7.0, 0.04],
@@ -392,6 +396,8 @@ var _awe := 0.0
 var _quiet := false
 # What the slashes that have just got to somebody sounded like. What comes of them shows a little later, and then it's silent.
 var _touched: Array[StringName] = []
+# Where shields have been hit. They burst once the picture moves on.
+var _cracked: Array[Vector2] = []
 # How much longer the clock has the word.
 var _clear := 0.0
 # How loud the loudest of what has just been played still is, and how much softer whatever is happening right now is.
@@ -644,7 +650,7 @@ func set_volumes(music: float, effects: float) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	# Whoever could be heard being knocked down can be heard landing, and after a canyon that falls over everybody can.
-	var kills := kind in [&"ko", &"stomp"] or kind == &"touch" and value
+	var kills := kind in [&"ko", &"stomp", &"burst"] or kind == &"touch" and value
 	var soft := not kills and _aloft <= 0.0 and not _down.has(actor) and _among_computers(actor, target, at)
 	_soft = AMONG_DB if soft else 0.0
 	if not soft or kind not in UNSEEN:
@@ -720,7 +726,11 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				var word := _last_word()
 				_soon(word, at, 0.0, 1.0, COUGHS if word == &"how_blast" else LAST_WORD)
 			_clap(actor, target)
-		&"map": _forget()
+		&"map":
+			_forget()
+			for body: Fighter in _series.fighters if _series else []:
+				if body.shielded:
+					_soon(&"shield", body.center())
 		&"go":
 			play(&"go")
 			_music.go()
@@ -872,10 +882,16 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
 			_boom = CRASH_TIME
 		&"touch":
-			_touched.append(&"cut" if value else &"disarm")
+			var shielded := _fighter(target).shielded
+			_touched.append(&"burst_hit" if shielded else &"cut" if value else &"disarm")
 			_soon(_touched[-1], at)
-			if not value:
+			if shielded or not value:
 				_make_way()
+		&"burst":
+			if &"burst_hit" not in _touched: # A slash got to it a moment ago, anything else only now.
+				_make_way()
+				_soon(&"burst_hit", at)
+			_cracked.append(at)
 		# If they slash back at the last moment, that breaks off what it sounded like until then.
 		&"clash" when value:
 			if value == 1:
@@ -1210,6 +1226,7 @@ func _forget() -> void:
 	_awe = 0.0
 	_quiet = false
 	_touched.clear()
+	_cracked.clear()
 	_top = SILENT_DB
 	_pieces = 0
 	_boom = 0.0
@@ -1441,6 +1458,9 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_quiet = _quiet and not moved
 		if moved:
 			_touched.clear()
+			for at: Vector2 in _cracked:
+				_soon(&"burst", at)
+			_cracked.clear()
 		_hush = maxf(0.0, _hush - dt)
 		if not _quiet:
 			_thaw()

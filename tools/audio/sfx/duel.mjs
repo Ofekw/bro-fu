@@ -1,10 +1,12 @@
-// What two people with swords do to each other. There are seven kinds of hit, and nobody may ever mix them up, so each
+// What two people with swords do to each other. There are eight kinds of hit, and nobody may ever mix them up, so each
 // is made of something else:
 //
 // - The blade kills. One clean cut, a breath of nothing, and then the blow and the burst in ko.mjs. That's all wet.
 // - The blade gets their sword first. That's metal: one dead clank, all at once. In swords.mjs it flies off, and nothing
 //   else ever sounds like that.
 // - Two blades clash. One bang, and it throws both of them back. Everybody lives.
+// - A shield takes the hit. That's glass, with a lot of air in it: it holds just long enough to crack all over, and then it
+//   goes in a thousand pieces. Whoever was in there lives.
 // - A fist is leather, and the head it meets is hollow. It smacks, it knocks, and there's no note in it that lasts.
 // - A rock that falls on a head is brass. It's one note, and a silly one. Fists and rocks only make people look silly:
 //   they'll be back on their feet in a second, and it sounds like it.
@@ -12,7 +14,7 @@
 //   comes out at the sides. Once the boots are gone the face pops back up out of all that.
 // - Whoever flies to their hook runs people over. That's wood: a set of pins, and they all go. It's in hook.mjs.
 import {
-  TAU, add, blank, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, shape, tape, turning,
+  TAU, add, blank, drive, fall, filter, Filter, hertz, make, mix, pair, place, ring, rise, shape, tape, turning,
 } from "../dsp.mjs";
 import { crack, mush, slap, splat, squelch, takes, thump } from "../parts.mjs";
 import { along, horn, shake, throat } from "../voices.mjs";
@@ -59,6 +61,47 @@ function clash_bang(random, i) {
     place(out, tape(half, t => 1 - (side < 0 ? 0.24 : 0.17) * rise(t, 0.4)), 0.0006 * (side + 1), 0.52, side * 0.75);
     const air = new Filter();
     place(out, make(0.42, t => air.step(random.noise(), mix(3400, 480, rise(t, 0.36)), 1.7).band * rise(t, 0.03) * fall(t, 0.11)), 0.012, 1.3, side);
+  }
+  return out;
+}
+
+const STILL = 0.1; // How long the picture stands still after a hit. See CUT_FREEZE in series.gd.
+
+/** "Tock! Crrrrk..." It's as thick as the bottom of a bottle, so the blow stops dead on it. Then the cracks run all the way round, and
+ *  each one is in more of a hurry than the last. */
+function burst_hit(random, i) {
+  const out = pair(0.2), up = [1, 1.09, 0.92][i];
+  place(out, crack(random, { low: 1100, high: 9000, tau: 0.0024, click: 1 }), 0, 1.7);
+  place(out, thump(0.09, { floor: 120, drop: 260, sag: 40, hold: 0.004, tau: 0.018, push: 3, lean: 0.5 }), 0, 0.6);
+  place(out, ring(0.09, [[415, 0.024, 1], [968, 0.017, 0.9], [1720, 0.012, 0.8], [2910, 0.009, 0.7], [4630, 0.006, 0.5]].map(([hz, ...rest], k) => [hz * up, ...rest, k])), 0, 0.5);
+  for (let at = 0.014, gap = 0.015, k = 0; at < STILL + 0.02; at += gap, gap = Math.max(gap * 0.84, 0.0026), k++) {
+    const share = Math.min(1, at / STILL), side = (k % 2 ? 1 : -1) * share * 0.9, hz = up * random.octaves(1500, 2600) * mix(1, 2, share);
+    place(out, crack(random, { low: mix(1500, 3200, share), high: 11000, tau: 0.0016, click: 0.3 }), at, mix(0.8, 1.5, share), side);
+    place(out, ring(0.03, [[hz, 0.006, 1, k], [hz * 1.62, 0.004, 0.7, 2 * k]]), at, mix(0.22, 0.42, share), side);
+  }
+  return out;
+}
+
+// What the splinters land on, from the first to the last: down through E minor.
+const SPLINTERS = [100, 98, 95, 93, 91, 88, 86, 83];
+
+/** "KRRSSSH!" All the air that was in there gets out at once, and it takes the glass along. Every splinter is a small bell, and they come
+ *  down on both sides, lower and lower: whatever kept somebody alive is gone. */
+function burst(random, i) {
+  const out = pair(1), up = [1, 1.09, 0.92][i], bowl = new Filter();
+  place(out, thump(0.34, { floor: 74, drop: 280, sag: 90, hold: 0.012, tau: 0.05, push: 5, lean: 0.6 }), 0, 0.5);
+  place(out, thump(0.3, { floor: 210, drop: 620, sag: 150, hold: 0.02, tau: 0.055, push: 2.5, lean: 0.4 }), 0, 0.3);
+  place(out, make(0.5, t => bowl.step(random.noise(), up * mix(320, 1150, fall(t, 0.06)), 0.9).band * rise(t, 0.001) * fall(Math.max(0, t - 0.03), 0.085)), 0, 3.4);
+  place(out, slap(random, { low: 600, high: 10000, tau: 0.018 }), 0, 2.1);
+  for (const side of [-1, 1]) {
+    const wash = new Filter();
+    place(out, make(0.5, t => wash.step(random.noise(), mix(2800, 8200, fall(t, 0.12)), 0.8).band * rise(t, 0.001) * mix(0.6, 1, rise(t, 0.07)) * fall(t, 0.1)), 0, 1.2, side * 0.8);
+  }
+  for (let k = 0; k < 44; k++) {
+    const late = random() ** 1.9, hz = hertz(SPLINTERS[Math.min(SPLINTERS.length - 1, Math.floor(late * 5 + random() * 3.2))]) * random.between(0.994, 1.006);
+    const tau = random.between(0.014, 0.045) * mix(0.8, 1.6, late);
+    const piece = ring(0.24, [[hz, tau, 1, random() * TAU], [hz * 2.76, tau * 0.4, 0.5, random() * TAU], [hz * 5.4, tau * 0.18, 0.3, random() * TAU]].filter(([one]) => one < 15000));
+    place(out, piece, 0.012 + 0.6 * late, random.between(0.2, 0.5) * (1 - 0.7 * late) * mix(0.6, 1, rise(late, 0.12)), random.noise());
   }
   return out;
 }
@@ -195,11 +238,24 @@ function stomp_pop(random, i) {
   return out;
 }
 
+/** "Ooooo." The shells swell around whoever is far behind: three glasses with a finger on the rim, each higher than the last. Nobody
+ *  has to look up for it. */
+function shield() {
+  const out = blank(0.62);
+  for (const [k, note] of [76, 83, 88].entries()) {
+    const hz = hertz(note), rim = t => Math.sin(TAU * hz * t) + 0.5 * Math.sin(TAU * hz * 1.004 * t) + 0.12 * Math.sin(TAU * hz * 2 * t);
+    add(out, make(0.44, t => rim(t) * rise(t, 0.08) * fall(Math.max(0, t - 0.1), 0.075) * rise(0.44 - t, 0.05)), 0.09 * k, 1 - 0.22 * k);
+  }
+  return out;
+}
+
 const dull = true;
 
 export default [
   ...takes("cut", CUTS.length, cut),
   ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
+  ...[burst_hit, burst].flatMap(build => [0, 1, 2].map(i => ({ name: `${build.name}_${i + 1}`, make: random => build(random, i) }))),
+  { name: "shield_1", make: () => [shield()] },
   ...takes("parry", 3, parry), ...takes("disarm", 3, disarm),
   ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),
   ...takes("boop", 3, boop, { dull }), ...takes("boop_up", 2, boop_up, { dull }),

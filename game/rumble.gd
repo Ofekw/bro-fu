@@ -38,7 +38,7 @@ const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
 	&"ko": [KICK, DOWN],
-	&"burst": [TAP, KICK],
+	&"burst": [KNOCK, KICK],
 	&"clash": [KNOCK, KNOCK],
 	&"slash": [TAP, NOTHING],
 	&"touch": [TAP, TAP],
@@ -81,8 +81,8 @@ var _controls: Controls
 var _due := {}
 # Per pad, the steps left of its jolt, the running one first, and how long that one still runs.
 var _running := {}
-# Who has cut whom, or come down on their head. The blow comes once the picture moves on.
-var _cuts: Array[Vector2i] = []
+# Who has killed whom with a sword or their boots, or burst their shield. The blow comes once the picture moves on.
+var _blows: Array[Array] = []
 # Who's flat.
 var _flat: Array[int] = []
 # How often everyone's wind-up has clicked so far.
@@ -108,12 +108,12 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"recall" when value: _feel(actor, PULL)
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)
-		&"ko" when series and series.how in [&"slash", &"sword", &"stomp", &"ram"]:
-			# They've felt a slash already, when it got to them, and so they have the boots.
-			if series.how in [&"sword", &"ram"]:
+		&"ko", &"burst" when series and (kind == &"burst" or series.how in [&"slash", &"sword", &"stomp", &"ram"]):
+			# They've felt a slash already, when it got to them, and so they have the boots, unless those came down on a shield.
+			if series.how != &"slash" and (kind == &"burst" or series.how != &"stomp"):
 				_feel(actor, TAP)
 				_feel(target, TAP)
-			_cuts.append(Vector2i(actor, target))
+			_blows.append([kind, actor, target])
 			return
 		&"world": _banged = false
 		# When the whole canyon falls over, it hits the ground before it has finished turning, and it locks upright before
@@ -150,11 +150,11 @@ func sample(pad: int) -> void:
 
 
 func tick(dt: float) -> void:
-	if _cuts and series.freeze <= 0.0001:
-		for cut: Vector2i in _cuts:
-			_feel(cut.x, FELT[&"ko"][0])
-			_feel(cut.y, FELT[&"ko"][1])
-		_cuts.clear()
+	if _blows and series.freeze <= 0.0001:
+		for blow: Array in _blows:
+			_feel(blow[1], FELT[blow[0]][0])
+			_feel(blow[2], FELT[blow[0]][1])
+		_blows.clear()
 	for id: int in _flat.duplicate():
 		var fights := series.phase == Series.Phase.PLAY and series.fighters[id].hp > 0
 		if fights and series.fighters[id].daze > POP[0][2]:
