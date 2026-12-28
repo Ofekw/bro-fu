@@ -48,6 +48,20 @@ const STUB := 0.45
 # everything else while the game stands still for it.
 const SLIPS := 0.05
 const IN_FRONT := 0.35
+# How near somebody his sword isn't hitting has to be for its light to pass behind them, how many pixels before their outline it's there
+# already, and how far behind them. And how many pixels past his own outline it still isn't.
+const AROUND := 170.0
+const SPARES := 6.0
+const PASSES := 0.65
+const EDGE := 3.0
+# The middle of a body in the picture, in pixels from its feet and y up, and how far away from there all of it is.
+const TRUNK := Vector2(0, 35)
+const BULK := 70.0
+# How far the light always comes out of whoever it's hitting, past their middle.
+const THROUGH := 16.0
+# What light.gdshader calls "level" and "fronts", for a light that's all where he has it himself.
+const HERE := [-1.0, Vector4.ZERO]
+const FAR_OUT := 1000.0
 const PARTED := 0.40
 const REGAINED := 0.42
 const ROBBED := 0.60
@@ -251,6 +265,10 @@ var _does := 0
 # hit so far, and how old it was in the last moment. Then how far the blade is ahead of the rules because it has shown the last
 # hit, and how far it was at first.
 var _struck: Array[Array] = []
+# Everybody around him his sword isn't hitting, each with where their feet are from here in the picture, in pixels and y up. And how far
+# its light gets to either side of its middle.
+var _unhurt: Array[Array] = []
+var _wide := 0.0
 var _cut := 0
 var _aged := INF
 # Whether he was slashing a moment ago, and whether he still is although the rules have stopped him.
@@ -263,9 +281,11 @@ var _unhanded := 10.0
 # Where his chest was when he died, in this node's space: when his killer asks, he may already have his next body.
 var _heart := Vector3.ZERO
 var _fore := 0.0
-# How far in front of the fight his light can hang, and whether it does.
+# How far in front of the fight he stands and the way of a slash hangs. And where the light in either hand passes behind somebody, the way
+# HERE has it.
+var stands := 0.0
 var _back := -1.0
-var _behind := false
+var _passes: Array[Array] = [HERE, HERE]
 var _swept := -1.0
 var _parted := 1.0
 var _regained := 1.0
@@ -529,6 +549,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_join(body)
 		# Whoever he was slashing at when the last round ended isn't there any more.
 		_struck.clear()
+		_unhurt.clear()
 		swipe = -1.0
 		soaked.erase(body.id)
 		_center = center
@@ -808,6 +829,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_regained += dt
 	_spent = maxf(0.0, _spent - dt / SPENT)
 	_struck.clear()
+	_unhurt.clear()
 	_rests = body.sword.in_hand() and (body.sword.rest > 0.0 or body.dash > 0.0 or body.daze > 0.0)
 	var age := _slash_age(body, dt)
 	if age >= 0.0:
@@ -852,6 +874,8 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_left = left
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
+	if age >= 0.0 or body.sword.in_hand():
+		_find_unhurt(body, age)
 	_beckon(body, act, dt)
 	if _robbed < ROBBED:
 		_shoved = body.impact
@@ -919,9 +943,15 @@ func _slash_age(body: Fighter, dt: float) -> float:
 
 
 # Whether his slash has hit this one since the last moment. It gets to them first and stands still there, and if they die of it,
-# that's another hit.
+# that's another hit. The rules look at everybody once, also at somebody who can't be hurt just then, but that's no hit.
 func _strikes(body: Fighter, rival: Fighter) -> bool:
-	return not _cut & _mark(rival) and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival])
+	return not _cut & _mark(rival) and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival]) \
+		and not _is_safe(rival)
+
+
+# Whether nothing can hurt them just now: in a dash, when they've only just come in, or after their shield has saved them.
+static func _is_safe(rival: Fighter) -> bool:
+	return rival.guards() or rival.entry > 0.0 or rival.protection > 0.0
 
 
 static func _mark(rival: Fighter) -> int:
@@ -946,10 +976,31 @@ func _find_struck(body: Fighter, age: float, dt: float) -> void:
 		if not _strikes(body, rival):
 			continue
 		_cut |= _mark(rival)
-		var way := body.stage.delta(body.center(), rival.center())
-		# The rules don't care who's jumping there, but it's a long way in the picture.
-		var high := Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
-		_struck.append([rival, Vector2(way.x, high - way.y) / UNIT, absf(high) / UNIT])
+		_struck.append([rival, _away(body, rival) / UNIT, absf(_above(body, rival)) / UNIT])
+
+
+# Everybody around him his sword isn't hitting just now. Between two slashes that's everyone, and whoever a slash is just about to get is
+# as good as hit.
+func _find_unhurt(body: Fighter, age: float) -> void:
+	for rival: Fighter in _crowd:
+		if rival == body or rival.hp <= 0 or rival.stage != body.stage or not is_instance_valid(_crowd[rival]) \
+				or _struck.any(func(one: Array) -> bool: return one[0] == rival):
+			continue
+		var away := _away(body, rival)
+		if away.length() < AROUND and (age < 0.0 or age >= Sword.LANDS or rival.side == body.side or _is_safe(rival) or rival.over(body) \
+				or not body.cuts(rival.center() + (rival.velocity - body.velocity) * (Sword.LANDS - age))):
+			_unhurt.append([rival, away])
+
+
+# Where somebody's feet are from his in the picture, in pixels and y up. The rules don't care who's jumping on the canyon's back, but it's
+# a long way there.
+static func _away(body: Fighter, rival: Fighter) -> Vector2:
+	var way := body.stage.delta(body.center(), rival.center())
+	return Vector2(way.x, _above(body, rival) - way.y)
+
+
+static func _above(body: Fighter, rival: Fighter) -> float:
+	return Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
 
 
 # The game stands still when a slash has hit somebody, and everybody looks. So that's where the blade is, right across their belly,
@@ -989,15 +1040,141 @@ func _bring_forward(share: float) -> void:
 			(layer.material_override as ShaderMaterial).set_shader_parameter(&"fore", share)
 
 
-# How far he leans back says how far he'll throw. A sword lies across him like a line and hides none of that, and behind him it
-# would hardly show. The light of a giant one is as wide as he is, so that's behind him while he winds up.
-func _set_behind(behind: bool) -> void:
-	if behind == _behind:
-		return
-	_behind = behind
-	for light: Node3D in [_lights[0], _lights[1]]:
-		for layer: MeshInstance3D in light.get_children():
-			(layer.material_override as ShaderMaterial).set_shader_parameter(&"level", _back if behind else -1.0)
+# If the light of a sword goes through somebody, that's a hit. So where it gets to anybody else it's behind them.
+func _pass_behind() -> void:
+	for i: int in 2:
+		var passes := _passing(i)
+		var fresh := passes != _passes[i]
+		_passes[i] = passes
+		for part: int in _lights[i].get_child_count():
+			# A glint and the rays aren't as long as the blade, so all of them are where their middle is.
+			var whole := part > 3
+			if fresh or whole and _gilt and passes[0] >= 0.0:
+				var at := (_lights[i].get_child(part) as MeshInstance3D).position.x
+				var fronts: Vector4 = passes[1]
+				var here := at > fronts.x and at < fronts.y or at > fronts.z and at < fronts.w
+				var layer: ShaderMaterial = (_lights[i].get_child(part) as MeshInstance3D).material_override
+				layer.set_shader_parameter(&"level", -1.0 if whole and here else passes[0])
+				layer.set_shader_parameter(&"fronts", Vector4.ZERO if whole else fronts)
+
+
+# How one of his lights passes behind somebody: how far in front of the fight it is there, and the two pieces of it that aren't. That's from
+# his hand to where somebody begins, to either side for one that goes both ways, and where he himself is in front of it. Whoever stands
+# in front of him hides it anyway, unless it has been brought forward because it's hitting somebody else. That one it always goes
+# right through.
+func _passing(which: int) -> Array:
+	# How far he leans back says how far he'll throw. A sword lies across him like a line and hides none of that, and behind him it
+	# would hardly show. The light of a giant one is as wide as he is, so that's behind him while he winds up.
+	if windup > 0.0 and Perk.GIANT in _kit:
+		return [_back, Vector4.ZERO]
+	if _unhurt.is_empty() or not _lights[which].visible:
+		return HERE
+	var level := INF
+	var fronts := Vector4(-FAR_OUT, FAR_OUT, 0, 0)
+	var seen := Transform3D(pixel.inverse(), Vector3.ZERO) * _inner.transform * _lights[which].transform
+	var from := Vector2(seen.origin.x, seen.origin.y)
+	var room := SPARES + _wide * Rays.thick(_kit, _full) / pixel.x.length()
+	for lower: bool in [false, true] if Perk.DOUBLE in _kit else [false]:
+		var end := _beam_end(lower)
+		var there := seen * end
+		var to := Vector2(there.x, there.y)
+		var until := 1.0
+		for one: Array in _unhurt:
+			var rival: Node3D = _crowd[one[0]]
+			if _struck or rival.stands < stands:
+				var covered: PackedVector2Array = rival.covers(from - one[1], to - one[1], room)
+				if covered:
+					until = minf(until, covered[0].x)
+					level = minf(level, rival.stands - PASSES)
+		if until == 1.0:
+			continue
+		until = maxf(until, _takes(from, to - from))
+		for own: Vector2 in covers(from, to, EDGE):
+			if own.x <= until:
+				until = maxf(until, own.y)
+			elif own.y - own.x > (fronts.w - fronts.z) / absf(end.x):
+				fronts.z = end.x * (own.y if lower else own.x)
+				fronts.w = end.x * (own.x if lower else own.y)
+		if until < 1.0:
+			fronts[0 if lower else 1] = end.x * until
+	return [level, fronts] if level < INF else HERE
+
+
+# How much of a way through the picture it takes to go right through everybody he's hitting. "from" is where it begins, in pixels from his
+# feet and y up.
+func _takes(from: Vector2, way: Vector2) -> float:
+	var most := 0.0
+	for one: Array in _struck:
+		most = maxf(most, ((TRUNK + one[1] * UNIT - from).dot(way) / way.length() + THROUGH) / way.length())
+	return minf(most, 1.0)
+
+
+# Where a line in the picture is this close to him: from which share of it to which, one piece after the other. Both of its ends are in
+# pixels from his feet and y up. What only dangles from him doesn't count.
+func covers(from: Vector2, to: Vector2, room: float) -> PackedVector2Array:
+	var pieces := PackedVector2Array()
+	if not _inner.visible or Geometry2D.get_closest_point_to_segment(TRUNK, from, to).distance_to(TRUNK) > BULK + room:
+		return pieces
+	var seen := Transform3D(pixel.inverse(), Vector3.ZERO) * _inner.transform
+	for part: MeshInstance3D in [_parts[0], _parts[1]]:
+		if part.visible and part.mesh:
+			var boxes: Array[AABB] = part.mesh.get_meta(&"boxes")
+			for bone: int in _firm(part.mesh):
+				var at := seen * figure.bones[bone]
+				var middle := at * boxes[bone].get_center()
+				var spot := Vector2(middle.x, middle.y)
+				# Most of him isn't anywhere near it.
+				if Geometry2D.get_closest_point_to_segment(spot, from, to).distance_to(spot) < (at.basis.get_scale() * boxes[bone].size).length() * 0.5 + room * 1.5:
+					var piece := _box_covers(at, boxes[bone], from, to - from, room)
+					if piece.x < piece.y:
+						pieces.append(piece)
+	# The first one begins first, and those that touch are one.
+	pieces.sort()
+	var joined := PackedVector2Array()
+	for piece: Vector2 in pieces:
+		if joined and piece.x <= joined[-1].y:
+			joined[-1].y = maxf(joined[-1].y, piece.y)
+		else:
+			joined.append(piece)
+	return joined
+
+
+# The bones of a mesh that carry a part of his body.
+func _firm(mesh: Mesh) -> PackedInt32Array:
+	if not mesh.has_meta(&"firm"):
+		var owners := figure.pieces()
+		var boxes: Array = mesh.get_meta(&"boxes")
+		var firm := PackedInt32Array()
+		for bone: int in boxes.size():
+			if boxes[bone].size and owners[bone] < Physique.LOOSE:
+				firm.append(bone)
+		mesh.set_meta(&"firm", firm)
+	return mesh.get_meta(&"firm")
+
+
+# From where to where a box is on this way through the picture, as shares of it, or nothing. A box looks like a hexagon there, so that's
+# where the way is between all of its three pairs of sides. The upright rectangle around it is quicker to check, so that comes first.
+static func _box_covers(seen: Transform3D, box: AABB, from: Vector2, way: Vector2, room: float) -> Vector2:
+	var middle := seen * box.get_center()
+	var off := from - Vector2(middle.x, middle.y)
+	var half := box.size * 0.5
+	var sides: Array[Vector2] = [Vector2(seen.basis.x.x, seen.basis.x.y) * half.x, Vector2(seen.basis.y.x, seen.basis.y.y) * half.y,
+		Vector2(seen.basis.z.x, seen.basis.z.y) * half.z]
+	var enter := 0.0
+	var leave := 1.0
+	for across: Vector2 in [Vector2.RIGHT, Vector2.UP, sides[0].orthogonal(), sides[1].orthogonal(), sides[2].orthogonal()]:
+		var far := absf(across.dot(sides[0])) + absf(across.dot(sides[1])) + absf(across.dot(sides[2])) + room * across.length()
+		var at := across.dot(off)
+		var speed := across.dot(way)
+		if absf(speed) < 0.0001:
+			if absf(at) > far:
+				return Vector2.ZERO
+			continue
+		enter = maxf(enter, (-far * signf(speed) - at) / speed)
+		leave = minf(leave, (far * signf(speed) - at) / speed)
+		if enter >= leave:
+			return Vector2.ZERO
+	return Vector2(enter, leave)
 
 
 # Where his light goes through whoever it has hit: that's where they come apart.
@@ -1207,7 +1384,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_flag()
 	_swoosh(dt)
 	_bring_forward(IN_FRONT if _struck else 0.0)
-	_set_behind(windup > 0.0 and Perk.GIANT in _kit)
+	_pass_behind()
 	if _struck:
 		_wound()
 	_upload()
@@ -1341,6 +1518,7 @@ func equip(kit: Array, both := false) -> void:
 		return
 	_look = look
 	_kit = kit.duplicate()
+	_wide = Rays.wide(kit)
 	# So far a slash gets with them. Where there's no simulation nobody else says so.
 	var plain := Sword.new(0, null)
 	Perks._fit(plain, kit)

@@ -118,6 +118,15 @@ static func tip(kit: Array) -> Vector3:
 	return _tips[which]
 
 
+# How far it gets to either side of its middle at most, with half of how thick it is.
+static func wide(kit: Array) -> float:
+	var most := 0.0
+	for line: PackedVector3Array in Blade.strokes(kit):
+		for point: Vector3 in line:
+			most = maxf(most, absf(point.y) + point.z)
+	return most * REACH
+
+
 # "gap" is how far apart both ends of the hilt are, for a beam at either of them.
 static func mesh(kit: Array, gap: float) -> ArrayMesh:
 	var which := key(kit)
