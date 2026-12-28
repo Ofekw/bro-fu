@@ -950,9 +950,10 @@ func _check_fall() -> void:
 		var zoom := arena.view.x.x
 		while arena.turn:
 			_ticks(1)
-			# Up to then they only come in from the side of the picture.
+			# Up to then they only come in from the edges of the picture.
 			if arena.tilt < Arena.SLAM and _game.fighters.any(func(body: Fighter) -> bool:
-					return arena.delta(arena.turn.hung[body.id], body.center()).length() > Arena.WHOLE + 0.01):
+					var off := arena.delta(arena.turn.hung[body.id], body.center()).abs()
+					return maxf(off.x, off.y) > Arena.WHOLE + 0.01):
 				_fail("Seed %d: they fly off before it has landed" % key)
 				break
 		for body: Fighter in _game.fighters:
@@ -992,7 +993,7 @@ func _check_fall() -> void:
 		while arena.turn.progress < Slopes.LIFT_OFF:
 			_ticks(1)
 		for body: Fighter in _game.fighters:
-			if absf(body.height - arena.relief.at(body.center()) - Slopes.DROP) > 0.01:
+			if absf(body.height - minf(arena.relief.at(body.center()) + Slopes.DROP, arena.headroom(body.center()))) > 0.01:
 				_fail("Seed %d: it gets up while P%d still stands on it" % [key, body.id + 1])
 		while arena.turn:
 			_ticks(1)

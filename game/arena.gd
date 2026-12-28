@@ -68,12 +68,12 @@ const AFTERSHOCK := 0.3
 const DUEL_FALL := Vector2(1.2, 2.5)
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
-# Whoever hangs nearer than NEARLY to the side of the picture while the canyon turns comes in from there, the nearer the further.
+# Whoever hangs nearer than NEARLY to an edge of the picture while the canyon turns comes in from there, the nearer the further.
 # They end up at least WHOLE away from it, so it doesn't cut anybody in two.
 const NEARLY := 60.0
 const WHOLE := 36.0
-## How much of a turn that takes.
-const COMES_IN := 0.4
+## How long that takes, in seconds.
+const COMES_IN := 0.2
 # How long after a round stone gets going its way is worked out for before that, in seconds.
 const ROLL_AHEAD := 1.2
 # What a swing can turn each kind of canyon to: the ones with the least ground in the same places.
@@ -252,7 +252,7 @@ class Turn:
 	## How long it takes, in seconds, and how much of it is over: from 0 to 1 at a steady rate.
 	var length := TURN_TIME
 	var progress := 0.0
-	## The middle of each fighter as it started, how far each comes in from the side of the picture, and how far each moves
+	## The middle of each fighter as it started, how far each comes in from the edge of the picture, and how far each moves
 	## altogether, to be clear of the rock as well. When it falls onto its back, it's the landing that throws them there.
 	var hung: Array[Vector2] = []
 	var inward: Array[Vector2] = []
@@ -763,12 +763,22 @@ func paths() -> Paths:
 	return _paths
 
 
-## How far somebody who hangs here comes in from the side of the picture while the canyon turns.
+## How far somebody who hangs here comes in from the edge of the picture while the canyon turns.
 func inward(place: Vector2) -> Vector2:
 	var shown := view.affine_inverse() * frame()
-	var off := nearest(place).x - shown.position.x
-	var near := clampf(minf(off, shown.size.x - off) / NEARLY, 0.0, 1.0)
-	return Vector2(WHOLE * (1.0 - near) * (1.0 if off < shown.size.x * 0.5 else -1.0), 0)
+	var off := nearest(place) - shown.get_center()
+	var near := ((shown.size * 0.5 - off.abs()) / NEARLY).clamp(Vector2.ZERO, Vector2.ONE)
+	return -off.sign() * WHOLE * (Vector2.ONE - near)
+
+
+## How high up somebody who hangs here can be, seen from above, before the top of the picture cuts them.
+func headroom(place: Vector2) -> float:
+	return maxf(0.0, nearest(place).y - (view.affine_inverse() * frame()).position.y - WHOLE) / Relief.RISE
+
+
+## Whether none of the edges of the picture cuts somebody who hangs here in two.
+func shows_whole(place: Vector2) -> bool:
+	return frame().grow(1.0 - WHOLE * view.x.x).has_point(on_screen(place))
 
 
 ## Make room for somebody the rock has turned onto, dig them a way out if they need one, and return

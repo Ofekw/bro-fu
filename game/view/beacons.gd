@@ -77,14 +77,14 @@ func tick(dt: float, eye: Vector3) -> void:
 
 
 func _light_up(body: Fighter) -> void:
-	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), STANDS):
+	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), _flat.reach(body, STANDS)):
 		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), STANDS, at), Color(_inks[body.id], SOFT))
 
 
 # Whoever has the golden sword stands in its light, because everybody is after them.
 func _gild(body: Fighter) -> void:
 	var size := GILDS * (1.0 if _flat.still else 1.0 + SWELL * 0.6 * sin(_clock * TAU / BREATH))
-	for at: Vector2 in _flat.spots(body.center() - Vector2(0, 8 * body.down) + Fall.shift(body), size):
+	for at: Vector2 in _flat.spots(body.center() - Vector2(0, 8 * body.down) + Fall.shift(body), _flat.reach(body, size)):
 		_glows.put(Hang.at(Basis.IDENTITY, size, at), Color(GOLDEN, 1.0))
 
 

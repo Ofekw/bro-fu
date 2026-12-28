@@ -582,10 +582,10 @@ static func into_sight(stage: Arena, place: Vector2) -> Vector2:
 	return spot - place
 
 
-## Lift them off while it gets up. share is how much of that this tick is.
-static func lift(body: Fighter, share: float) -> void:
-	var under := body.stage.relief.at(body.center())
-	body.height = minf(under + DROP, maxf(body.height, under) + DROP * share / LIFT_OFF)
+## Lift them off while it gets up, to DROP above the place they hang at from then on, or as far as the top of the picture lets
+## them. share is how much of what's left of that this tick is.
+static func lift(body: Fighter, place: Vector2, share: float) -> void:
+	body.height = lerpf(body.height, minf(body.stage.relief.at(place) + DROP, body.stage.headroom(place)), share)
 
 
 ## Which way somebody is as it looks on the screen. That's how swords fly, so it's how to aim as well. They go straight over

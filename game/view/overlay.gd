@@ -170,6 +170,12 @@ func spots(point: Vector2, reach: float) -> Array[Vector2]:
 	return copies
 
 
+## How close to an edge of the picture somebody has to be to show again past the far one. Nobody does while the canyon turns once
+## they hang whole in the picture, or the tip of a sword over there would look like another one.
+func reach(body: Fighter, far: float) -> float:
+	return 0.0 if arena.turn and arena.thrown <= 0.0 and arena.shows_whole(body.center()) else far
+
+
 # The same for a point of the map. On the canyon's back everything shows as high up as the ground there, or as far down, and so
 # it's over an edge sooner.
 func _images(point: Vector2, reach: float) -> Array[Vector2]:
@@ -206,7 +212,7 @@ func _draw() -> void:
 	# Across the edges of the map, the player on this side is in front of what shows of the others past the far one.
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			for at: Vector2 in _images(body.center() + Vector2(0, body.settle), 72).slice(1):
+			for at: Vector2 in _images(body.center() + Vector2(0, body.settle), reach(body, 72)).slice(1):
 				_fighter(body, at.round())
 	for body: Fighter in series.fighters:
 		if body.hp > 0:

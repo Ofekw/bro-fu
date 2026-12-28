@@ -660,7 +660,7 @@ func _uproot() -> void:
 		job.turn()
 
 
-# Everyone hangs where they are while the rock goes round. Anyone the side of the picture would cut in two comes in from there
+# Everyone hangs where they are while the rock goes round. Anyone the edge of the picture would cut in two comes in from there
 # first, and anyone the rock would land on is moved clear of it on the way. When it falls onto its back, the landing throws them.
 func _turn(dt: float) -> void:
 	var turn := arena.turn
@@ -672,7 +672,7 @@ func _turn(dt: float) -> void:
 		event.emit(&"bang", -1, -1, turn.pivot, arena.world)
 	var falls := arena.world == Rules.World.TILT
 	var share := arena.thrown if falls else smoothstep(0.35, 0.85, turn.progress)
-	var comes := smoothstep(0.0, Arena.COMES_IN, turn.progress)
+	var comes := ease(turn.progress * turn.length / Arena.COMES_IN, 0.5)
 	for i: int in fighters.size():
 		if not turn.aside[i] and not turn.inward[i]:
 			continue
@@ -685,8 +685,9 @@ func _turn(dt: float) -> void:
 			sword.last = sword.pos
 	if turn.kind == Rules.World.TILT and not arena.lies:
 		# They lift off first, so the wall can come up under them.
-		for body: Fighter in fighters:
-			Slopes.lift(body, dt / turn.length)
+		var lifts := minf(1.0, (turn.progress - before) / maxf(0.001, Slopes.LIFT_OFF - before))
+		for i: int in fighters.size():
+			Slopes.lift(fighters[i], fighters[i].center() + turn.inward[i] * (1.0 - comes), lifts)
 		for sword: Sword in swords:
 			sword.over = minf(Slopes.DROP, sword.over + Slopes.DROP * dt / turn.length / Slopes.LIFT_OFF)
 	_wait(dt, (1.0 - turn.progress) * turn.length <= EARLY)
