@@ -1,8 +1,9 @@
 extends Node3D
 ## Where somebody lies whose partner can bring them back by standing on them: a bar in the ground in their own colour, just as wide as what
-## counts. It fills up while the partner stands there, and stays as full as it is if they have to leave. On the canyon's back it's a ring
-## on the ground that closes.
+## counts. It fills up while the partner stands there, and stays as full as it is if they have to leave. On the canyon's back it
+## lies right under their feet.
 
+const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Hang = preload("res://game/view/hang.gd")
 const Look = preload("res://game/view/look.gd")
@@ -84,13 +85,17 @@ func _lay(body: Fighter, dt: float) -> void:
 		return
 	elif body.hp > 0:
 		bed.full = 1.0
-	var lies := _series.arena.lies
-	var middle := bed.at + Vector2(0, (-Fighter.HALF_HEIGHT if lies else BELOW) * _series.arena.down)
 	var wide := Series.BESIDE.x * ROOM
-	for at: Vector2 in _flat.spots(middle, wide):
-		if lies:
-			at.y -= Relief.RISE * _series.arena.relief.under(middle)
-		_part.put(Hang.at(Basis.from_scale(Vector3(bed.wide, 1, 1)), wide, at), Color(Look.CREW[body.id][0], bed.there), Color(bed.full, float(lies), bed.lit, 0.5 + 0.5 * sin(_time * BREATHES)))
+	for at: Vector2 in _flat.spots(middle(bed.at, _series.arena), wide):
+		_part.put(Hang.at(Basis.from_scale(Vector3(bed.wide, 1, 1)), wide, at), Color(Look.CREW[body.id][0], bed.there), Color(bed.full, bed.lit, 0.5 + 0.5 * sin(_time * BREATHES)))
+
+
+## Where the middle of the bar is drawn on the map for somebody who lies here.
+static func middle(at: Vector2, arena: Arena) -> Vector2:
+	if not arena.lies:
+		return at + Vector2(0, BELOW * arena.down)
+	var ground := at - Vector2(0, Fighter.HALF_HEIGHT * arena.down)
+	return ground + Vector2(0, BELOW - Relief.RISE * arena.relief.under(ground))
 
 
 static func _square() -> ArrayMesh:

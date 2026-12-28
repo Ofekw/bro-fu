@@ -6,6 +6,7 @@ extends Node2D
 const Arena = preload("res://game/arena.gd")
 const Badge = preload("res://game/ui/badge.gd")
 const Controls = preload("res://game/controls.gd")
+const Beds = preload("res://game/view/beds.gd")
 const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -46,8 +47,11 @@ const BIG := 1.6
 const DOWN := 1.1
 # How long it says who did it if they get up again, because then it isn't the end.
 const NAMED := 0.6
-# How long the skull of somebody who can be brought back stays away after the last one was there.
-const HIDES := 0.4
+# In how many seconds the skull of somebody who can be brought back goes to the left end of their bar, how big it still is there, and
+# how far it is past that end, in pixels of the map.
+const SETTLES := 0.25
+const SMALL := 0.7
+const PAST := 11.0
 const ASIDE := 110.0
 const HIGH := 190.0
 const CLEAR := 6.0
@@ -366,7 +370,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, TALL)
 	mark.lone = true
-	mark.hides = 0.0
+	mark.sits = 0.0
 	mark.taken = 0.0
 	mark.gone = 0.0
 	mark.rim = true
@@ -687,14 +691,15 @@ func tick(dt: float) -> void:
 	queue_redraw()
 
 
-# The skull of whoever is out goes after a moment. But if their partner can bring them back it stays over the place for that.
+# The skull of whoever is out goes after a moment. But if their partner can bring them back it stays, and says whose bar that is.
 func _wait_for(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.stays = series.waits(body)
+	mark.sits = move_toward(mark.sits, float(mark.stays and mark.by < 0), 1.0 if still else dt / SETTLES)
 	if not mark.stays:
 		return
 	mark.feet += arena.delta(mark.feet, _feet(body)) * (1.0 - exp(-dt * 6.0))
 	if mark.gone > NAMED and mark.by >= 0:
-		# That's long enough to read who did it. The skull stays where it is, and from there it goes to its place.
+		# That's long enough to read who did it. The skull stays where it is, and from there it goes to their bar.
 		mark.by = -1
 		mark.aside.x += Marker.APART.y * mark.zoom
 
@@ -755,7 +760,7 @@ func _near() -> float:
 
 func _size(mark: Mark, dt := INF) -> void:
 	mark.zoom = lerpf(FAR, 1.0, _near()) * _popped(mark) * lerpf(1.0, Marker.SNUG, mark.tight) \
-		* lerpf(1.0, NEWS, smoothstep(0.0, SHRINK, mark.news))
+		* lerpf(1.0, NEWS, smoothstep(0.0, SHRINK, mark.news)) * lerpf(1.0, SMALL, mark.sits)
 	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, SHRINK, mark.named))
 	mark.measure(dt)
 
@@ -865,7 +870,7 @@ func _place(dt: float) -> void:
 		if mark.tight > 0.0:
 			mark.near = _way_to(body, mark)
 		mark.waits = LINGERS if _in_way(mark.box(), ways) else maxf(0.0, mark.waits - dt)
-		var whole := 0.0 if mark.late else 1.0 if mark.exposed else 0.0 if mark.waits > 0.0 else _room_for(body, mark.box(), blows)
+		var whole := 0.0 if mark.late else 1.0 if mark.exposed or mark.sits else 0.0 if mark.waits > 0.0 else _room_for(body, mark.box(), blows)
 		var warned := whole == FAINT
 		if warned:
 			whole = FAINT_STONE
@@ -882,19 +887,16 @@ func _place(dt: float) -> void:
 			var hang := _hang(mark)
 			mark.out = 1 if hang.y > 1.0 else -1
 			_put_down(mark, hang + mark.aside)
-			if mark.stays and mark.by < 0:
-				# It says whose place that is, so it hangs right over it. As soon as anybody is there it's gone, and it doesn't blink.
-				mark.aside = mark.aside.lerp(Vector2.ZERO, 1.0 if still else 1.0 - exp(-dt * SLIP))
-				mark.hides = HIDES if anyone_in(mark.box()) else maxf(0.0, mark.hides - dt)
-				hides = mark.hides > 0.0
-				least = 0.0
-			else:
+			if not mark.sits:
 				hides = _slip(mark, dt)
 			if hides and mark.news > 0.0 and mark.seen <= BEHIND + 0.05 and fmod(mark.told, TRIES) < dt:
 				_find_room(mark)
-			if hides and least > 0.0:
+			if hides:
 				least = BEHIND
 			_put_down(mark, hang + mark.aside)
+			if mark.sits:
+				var end := Beds.middle(body.pos, arena) - Vector2((Series.BESIDE.x if arena.lies else body.berth) + PAST, 0)
+				mark.at = mark.at.lerp(pin(end), smoothstep(0.0, 1.0, mark.sits))
 			# Markers don't dim a skull, because they lie on top.
 			hides = hides or series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))
 		# In front of a warning only the stone stays, and what somebody has become.

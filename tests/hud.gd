@@ -888,8 +888,8 @@ func _brought_along() -> void:
 			_fail("Once the fight is on, nothing of that should be left")
 
 
-# Somebody whose partner can bring them back lies on a bar in their own colour, and their skull stays right over it. While their
-# partner stands there the skull makes room, and the bar fills up. Once they're back all of it is gone.
+# Somebody whose partner can bring them back lies on a bar in their own colour, with their skull at its left end, whoever is standing there.
+# While their partner does the bar fills up. Once they're back all of it is gone.
 func _brought_back() -> void:
 	_open_air()
 	var bout := game.series
@@ -904,14 +904,15 @@ func _brought_back() -> void:
 	var strip := _around(out.pos + Vector2(0, 12), Vector2(Series.BESIDE.x, 10))
 	var empty := await _as_it_is()
 	var lit := _painted(empty, strip, Main.Ui.Look.CREW[1][0], 90)
-	if lit < 60 or not marks._is_there(skull) or skull.seen < 1.0 or absf(skull.at.x - strip.get_center().x) > 12.0:
-		_fail("P2 lies there, with %d pixels of their colour on the ground and their skull at %s, not over %s" % [lit, skull.at, strip])
+	var beside := func() -> bool: return marks._is_there(skull) and skull.seen == 1.0 and strip.grow(14).has_point(skull.at) and skull.at.x < strip.position.x
+	if lit < 60 or not beside.call():
+		_fail("P2 lies there, with %d pixels of their colour on the ground and their skull at %s, not on the left of %s" % [lit, skull.at, strip])
 	bout.fighters[3].center_on(out.center())
 	bout.fighters[3].ground = null # Or they'd still be standing on what they stood on before.
 	_ticks(roundi(bout.rules.revive * 60 * 0.7))
 	var filled := _changed(empty, await _as_it_is(), strip)
-	if skull.seen > 0.0 or filled < 150:
-		_fail("While P4 stands on them, the skull should be gone and the bar should fill up (%d pixels)" % filled)
+	if not beside.call() or filled < 150:
+		_fail("While P4 stands on them, the skull should stay where it is, at %s, and the bar should fill up (%d pixels)" % [skull.at, filled])
 	_ticks(45)
 	if bout.fighters[1].hp <= 0 or game.stage.beds._beds:
 		_fail("P2 should be back by now, with nothing left where they lay: %d hp, %.2f s to go, %d places" % [
