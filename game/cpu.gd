@@ -830,7 +830,15 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	var here := paths.node_at(body.center())
 	var there := paths.node_at(goal)
 	# Someone far away can move a few steps before it changes which way to go.
-	var search := paths.ask(here, there, dig, mini(paths.apart(here, there) / 4, 4))
+	var slack := mini(paths.apart(here, there) / 4, 4)
+	if paths.tough[here] and not dig and not (_last_leg.is_finite() and _straight(stage, body, _last_leg)):
+		# They only just fit in where they are, so no way leads from there. It starts at the nearest open step.
+		var out := _open_beside(paths, body, here)
+		if out != here:
+			paths.ask(out, there, dig, slack)
+			_leg = paths.point(out)
+			return stage.delta(body.center(), _leg)
+	var search := paths.ask(here, there, dig, slack)
 	if search and search.goal != there and search.cost[here] >= Paths.NONE:
 		# That there's no way to a step beside it says nothing about this one.
 		search = paths.ask(here, there, dig)
@@ -896,6 +904,20 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		for i: int in mini(2, nodes.size()):
 			_sink = _sink or paths.rise(here, nodes[i]) < 0
 	return stage.delta(body.center(), _leg)
+
+
+# The nearest open step to either side that they can walk to without bumping their head, or this one if there's none.
+func _open_beside(paths: Paths, body: Fighter, here: int) -> int:
+	var stage := body.stage
+	var head := body.center() - Vector2(0, 7 * stage.down)
+	for far: int in range(1, 7):
+		for side: int in [-1, 1]:
+			for up: int in [0, -1, 1]:
+				var node := posmod(here / paths.columns + up, paths.rows) * paths.columns + posmod(here % paths.columns + far * side, paths.columns)
+				var across := Vector2(stage.delta(body.center(), paths.point(node)).x, 0)
+				if not paths.tough[node] and stage.ground.sweep(head, across, Vector2(6, 8)).x > 1:
+					return node
+	return here
 
 
 # With no jump left that gets us up there, make for the nearest wall that we can still catch hold of on the way down.
