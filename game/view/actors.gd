@@ -65,6 +65,7 @@ func show_match(flat: Overlay) -> void:
 func dress(night: bool) -> void:
 	for id: int in _models:
 		_models[id].dress(night)
+		_models[id].sunlit = not night
 
 
 func _event(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:

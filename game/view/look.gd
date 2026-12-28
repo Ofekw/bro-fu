@@ -82,8 +82,8 @@ static func along(stops: Array, t: float) -> Color:
 # it gets over lit faces, over shaded ones and at the horizon. Fade is how far off that last one
 # begins and how slowly it builds up, so every row of rock is paler than the one before it. Mist is
 # what lies in the valley, and veil how much of it there is over the nearest rock. Hush is laid
-# over the scenery close behind each player: by day green and yellow need shade
-# behind them, and red and blue light. Somebody all in black needs light at any hour, whoever plays
+# over the scenery close behind each player: by day everybody needs shade there, red and blue the most,
+# because rock and sky are close to those. Somebody all in black needs light at any hour, whoever plays
 # him. Glow is how strong the light round what burns is, and how much of what's behind it hides.
 #
 # Everything behind the fight keeps to a calm range: pastels in a lilac haze by day, cobalt and
@@ -119,7 +119,7 @@ const DAY := {
 	"veil": 0.58,
 	"mist": Color("a88cf6", 0.62),
 	"mist_reach": Vector2(-60, -6),
-	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
+	"hush": [Color("5a34e4", 0.42), Color("5a34e4", 0.6), Color("5a34e4", 0.6), Color("5a34e4", 0.42)],
 	"hush_black": Color("fff4f0", 0.55),
 	"glow": Vector2(1.0, 0.6),
 	# What the light of a blow does to the rock beside it: how much it brings out of the rock's own colours,

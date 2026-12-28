@@ -121,11 +121,32 @@ func _initialize() -> void:
 		_hold_back(which, problems)
 		_unhead(which, problems)
 		_litter(which, which, problems)
+		_line_up(which, problems)
 	for which: int in range(-1, Roster.LIST.size()):
 		_spill(which, problems)
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
+
+
+# In a match by day everybody has a line round them in their player's colour, sword or no sword, because nobody sees the light of a
+# sword from across the screen then. By night only somebody without one has it, and it's thinner.
+func _line_up(which: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(1, 0, which)
+	var wide := {}
+	for day: bool in [false, true]:
+		model.sunlit = day
+		for armed: bool in [true, false]:
+			model.figure.armed = float(armed)
+			model.perform(Act.IDLE, STEP)
+			var shows: bool = model._banded > 0.0
+			if shows != (day or not armed):
+				problems.append("%s %s a sword %s a line round him %s" % [Roster.LIST[which].name, "with" if armed else "without",
+					"has" if shows else "has no", "by day" if day else "by night"])
+		wide[day] = model._material.get_shader_parameter(&"band").x
+	if wide[true] <= wide[false]:
+		problems.append("The line round %s has to be wider by day: %s" % [Roster.LIST[which].name, wide])
+	model.free()
 
 
 # What they do on the podium goes round and round. No limb may sink into the rock, and nothing may jump where it
