@@ -3,7 +3,7 @@
 //
 // The blow and the burst are separate clips. The game plays one of each, so 6 and 6 of them make 36
 // kills, and it can send the burst to one side while the bass stays in the middle.
-import { RATE, add, blank, bubble, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
+import { RATE, add, blank, bubble, drive, fall, filter, mix, place, ring, rise, shape, tape, tilt } from "../dsp.mjs";
 import { clunk, crack, gurgle, mush, slap, snaps, splat, spray, squelch, takes, thump } from "../parts.mjs";
 
 const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037, ribs: [196, 297, 440, 641] };
@@ -65,21 +65,43 @@ const BURSTS = [
   },
 ];
 
-function burst(random, take) {
+/** `drag` is what happens to everything that comes after the hit. */
+function burst(random, take, drag = sides => sides) {
   const part = Object.fromEntries(Object.entries(BURST).map(([name, base]) => [name, { ...base, ...take[name] }]));
-  const out = [blank(1), blank(1)];
-  place(out, slap(random, part.slap), 0, part.slap.gain);
+  const hit = slap(random, part.slap), torn = [blank(1), blank(1)];
   // Two of these a few milliseconds apart, one each side, tear wider than one in the middle.
   for (const side of [-1, 1]) {
     const late = side > 0 ? 0.0035 : 0;
-    place(out, mush(random, part.mush), 0.002 + late, part.mush.gain, side * 0.7);
-    place(out, splat(random, part.flaps), 0.003 + late, part.flaps.gain, side * 0.6);
+    place(torn, mush(random, part.mush), 0.002 + late, part.mush.gain, side * 0.7);
+    place(torn, splat(random, part.flaps), 0.003 + late, part.flaps.gain, side * 0.6);
   }
-  place(out, snaps(random, part.bones), part.bones.at, part.bones.gain, random.between(-0.2, 0.2));
-  place(out, gurgle(random, part.gulp), part.gulp.at, part.gulp.gain, random.between(-0.4, 0.4));
-  place(out, squelch(random, part.pull), part.pull.at, part.pull.gain, random.between(-0.3, 0.3));
-  spray(random, part.drops).forEach((side, i) => add(out[i], side, 0, part.drops.gain));
+  place(torn, snaps(random, part.bones), part.bones.at, part.bones.gain, random.between(-0.2, 0.2));
+  place(torn, gurgle(random, part.gulp), part.gulp.at, part.gulp.gain, random.between(-0.4, 0.4));
+  place(torn, squelch(random, part.pull), part.pull.at, part.pull.gain, random.between(-0.3, 0.3));
+  spray(random, part.drops).forEach((side, i) => add(torn[i], side, 0, part.drops.gain));
+  const out = place(drag(torn), hit, 0, part.slap.gain);
   return out.map(side => drive(tilt(filter(side, "high", 130), "highshelf", 3000, take.shine ?? 5), 2.15, 0.2));
+}
+
+// The cut that decides a round goes on in slow motion, and the one that decides the match does for longer: see SLOW, SLOW_FINAL and
+// pace() in game/series.gd. If the sound got as slow as the picture, a small speaker couldn't play it any more.
+const SLOW = 0.6, SLOW_FINAL = 0.9, SLOWEST = 0.35, PICKS_UP = 0.6;
+const pace = long => t => mix(SLOWEST, 1, rise(t - PICKS_UP * long, (1 - PICKS_UP) * long));
+
+/** The hit is as sharp as ever. Then it drags, flap by flap and drop by drop, until time picks up again. */
+const slowly = (random, take, long) => burst(random, take, torn => torn.map(side => tape(side, pace(long), long + 0.75)));
+
+/** The blow that goes with it goes down and down, like a drum as big as a house. */
+function sink(random, take, long) {
+  const out = blank(long + 0.3);
+  const [struck] = blow(random, take);
+  add(out, struck);
+  const tone = thump(0.6, { floor: 74, drop: 60, sag: 40, hold: 0.09, tau: 0.13, push: 2.6, lean: 0.4 });
+  const bones = drive(ring(0.5, [[212, 0.11, 0.6], [318, 0.09, 0.42], [477, 0.07, 0.3], [715, 0.05, 0.2]]), 1.8, 0.3);
+  const down = t => 0.5 + 0.5 * fall(t, 0.12);
+  add(out, tape(shape(tone, t => rise(t, 0.02)), down, long + 0.3), 0, 0.8);
+  add(out, tape(shape(bones, t => rise(t, 0.01)), down, long + 0.3), 0, 0.5);
+  return [out];
 }
 
 /** A piece of someone hits the ground hard. */
@@ -155,6 +177,9 @@ function mend(random, i) {
 export default [
   ...BLOWS.map((take, i) => ({ name: `ko_blow_${i + 1}`, make: random => blow(random, take), dull: true })),
   ...BURSTS.map((take, i) => ({ name: `ko_burst_${i + 1}`, make: random => burst(random, take) })),
+  ...BURSTS.map((take, i) => ({ name: `ko_slow_${i + 1}`, make: random => slowly(random, take, SLOW) })),
+  ...[1, 3].map((take, i) => ({ name: `ko_last_${i + 1}`, make: random => slowly(random, BURSTS[take], SLOW_FINAL) })),
+  ...[0, 1, 3].map((take, i) => ({ name: `ko_sink_${i + 1}`, make: random => sink(random, BLOWS[take], SLOW), dull: true })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true, light: true })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true, light: true })),
   ...[0, 1, 2].map(i => ({ name: `ko_head_${i + 1}`, make: random => head(random, i), dull: true })),
