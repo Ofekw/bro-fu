@@ -118,14 +118,6 @@ static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
 
 
-# How far somebody has wound up for a throw, 0 to 1.
-static func charge(light: Node3D, share: float) -> void:
-	for i: int in LAYERS.size():
-		var more: Vector2 = LAYERS[i][1]
-		more.x += CHARGED[i] * share
-		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", more)
-
-
 # A deeper shade of the player's colour, because pale green gets lost against the sky.
 static func _deep(ink: Color) -> Color:
 	return Color.from_hsv(ink.h, minf(1.0, ink.s * 1.25), ink.v * 0.94)
@@ -185,9 +177,12 @@ static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: flo
 	into.surface_end()
 
 
-# Makes the glow of a light so much wider than it usually is.
-static func kindle(light: Node3D, by: float) -> void:
-	((light.get_child(0) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", LAYERS[0][1] * by)
+# Makes the glow of a light "by" times as wide as it usually is. "share" is how far somebody has wound up for a throw, 0 to 1.
+static func kindle(light: Node3D, by: float, share: float) -> void:
+	for i: int in LAYERS.size():
+		var more: Vector2 = LAYERS[i][1] * (by if i == 0 else 1.0)
+		more.x += CHARGED[i] * share
+		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", more)
 
 
 static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:

@@ -106,6 +106,7 @@ func _initialize() -> void:
 		_fence(which, problems)
 		_strike(which, problems)
 		_cross(which, problems)
+		_show_at_once(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
@@ -668,7 +669,7 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 				problems.append("%s: the way of a slash is still there long after it" % name)
 	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off, and it begins %.2f to %.2f from where he aims" % [
 			name, near, far, off, early, late])
-	if early < 0.9 or late > 2.2:
+	if early < 0.45 or late > body.sword.arc + 0.05:
 		problems.append("%s: the blade begins a slash %.2f to %.2f from where he aims" % [name, early, late])
 	if off > 0.5:
 		problems.append("%s: the blade ends a slash %.2f away from where the rules have it" % [name, off])
@@ -775,7 +776,7 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 						if turn % 8 < 4:
 							rival.pose(other, STEP)
 					model.pose(body, STEP)
-					if tick == 0 and Perk.DOUBLE not in kit and (model._arcs[0].x < 0.6 or model._arcs[0].x > 2.4):
+					if tick == 0 and Perk.DOUBLE not in kit and (model._arcs[0].x < 0.3 or model._arcs[0].x > 1.4):
 						problems.append("%s with %s: the blade begins a slash %.2f from where he aims" % [name, kit, model._arcs[0].x])
 					if model._arcs[0].x > left_over:
 						problems.append("%s with %s: the way of a slash is still to come again at tick %d, %.2f of what had been swept" % [name, kit, tick, model._arcs[0].x - left_over])
@@ -847,7 +848,7 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 				model.pose(body, STEP)
 				if model._lights[2].visible:
 					problems.append("%s with %s: the way of his slash is still there while his blade is locked" % [name, kit])
-				if model.swipe < 0.15 or model.swipe > 0.36:
+				if model.swipe < 0.0 or model.swipe > Sword.LANDS / Sword.SLASH_TIME:
 					problems.append("%s with %s: his blade is at %.2f of a slash while it's locked with the one that has stopped it at %.2f" % [name, kit, model.swipe, hit])
 				body.lock -= STEP
 			body.lock = 0.0
@@ -857,6 +858,107 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 				problems.append("%s with %s: his slash goes on at %.2f after their blades were locked" % [name, kit, model.swipe])
 	rival.free()
 	model.free()
+
+
+# Whatever he does with his sword is all there in the very first picture after the button, no matter what he was doing a moment ago.
+# A button that shows nothing for a few pictures feels like a broken one.
+func _show_at_once(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var model: Node3D = Model.build(1, 0, which)
+	var lines := PackedStringArray()
+	for press: String in ["slashes", "winds up", "throws", "clashes", "is thrown back"]:
+		var alone := PackedVector2Array()
+		var late := 0.0
+		for before: String in ["idling", "a slash", "picking it up", "a catch", "a clash", "a dash"]:
+			var body := Fighter.new(1, 0, arena.spawns[1], arena)
+			body.entry = 0.0
+			body.aim = Vector2.RIGHT
+			body.swing = Vector2.RIGHT
+			var floor := body.ground
+			_pass(model, body, 60)
+			var idle := _limbs(model)
+			match before:
+				"a slash":
+					body.sword.slash()
+					for tick: int in 10:
+						body.sword.age = tick * STEP
+						_pass(model, body, 1)
+					body.sword.state = Sword.State.HAND
+					_pass(model, body, 2)
+				"picking it up":
+					body.sword.state = Sword.State.FLYING
+					_pass(model, body, 40)
+					body.sword.state = Sword.State.HAND
+					_pass(model, body, 2)
+				"a catch":
+					body.sword.call_home(true)
+					body.sword.pos = arena.wrap_point(body.center() + Vector2(200, 0))
+					_pass(model, body, 12)
+					body.sword.home()
+					_pass(model, body, 2)
+				"a clash":
+					body.lock_blades(Vector2.LEFT)
+					# Whoever slashes in the air looks different.
+					body.ground = floor
+					_pass(model, body, 2)
+					body.lock = 0.0
+					_pass(model, body, 3)
+					body.reel = 0.0
+				"a dash":
+					body.dash = Fighter.DASH_WINDOW
+					_pass(model, body, 3)
+					body.dash = 0.0
+			match press:
+				"slashes":
+					body.sword.slash()
+				"winds up":
+					body.drawn = STEP / Fighter.DRAW_TIME
+				"throws":
+					body.drawn = 1.0
+					_pass(model, body, 4)
+					body.drawn = 0.0
+					body.sword.state = Sword.State.FLYING
+				"clashes":
+					body.lock_blades(Vector2.LEFT)
+				"is thrown back":
+					body.lock_blades(Vector2.LEFT)
+					_pass(model, body, 2)
+					body.lock = 0.0
+			_pass(model, body, 1)
+			var shown := _limbs(model)
+			if alone.is_empty():
+				alone = shown
+				var moved := 0.0
+				for i: int in idle.size():
+					moved = maxf(moved, idle[i].distance_to(shown[i]))
+				if moved < 0.4:
+					problems.append("%s %s, and in the first picture nothing has moved more than %.2f" % [name, press, moved])
+				continue
+			for i: int in alone.size():
+				var off := alone[i].distance_to(shown[i])
+				late = maxf(late, off)
+				if off > 0.15:
+					problems.append("%s %s right after %s, and in the first picture his %s is still %.2f from where it is out of nothing" % [name, press, before, ["hand", "other hand", "head", "middle"][i], off])
+			late = minf(late, 0.15)
+		lines.append("%s %.2f" % [press, late])
+	print("%s: how far the first picture is from what it should be when he %s" % [name, ", ".join(lines)])
+	model.free()
+
+
+func _pass(model: Node3D, body: Fighter, ticks: int) -> void:
+	for tick: int in ticks:
+		model.pose(body, STEP)
+
+
+# Where his hands, his head and his hips are in the picture.
+func _limbs(model: Node3D) -> PackedVector2Array:
+	var spots := PackedVector2Array()
+	for bone: int in [Physique.HAND, Physique.OFF_HAND, Physique.HEAD, Physique.HIPS]:
+		spots.append(_flat(model.spot(bone)))
+	return spots
 
 
 # A bro with power-ups on his sword. Both hands are on one that's too long or too heavy for one, whether he stands, runs, jumps

@@ -10,6 +10,7 @@ const Powers := preload("res://game/powers.gd")
 const Perks := preload("res://game/perks.gd")
 const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
+const Slopes := preload("res://game/slopes.gd")
 const Sword := preload("res://game/sword.gd")
 const Ghost := preload("res://game/view/crew/ghost.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
@@ -46,6 +47,10 @@ const THROW := 0.18
 # met throw the hands up, and how long a sword is held up high once it's back.
 const HURL := 0.36
 const SPENT := 0.12
+# How far a slash has come round when another blade stops it, as a share of the way to where it kills.
+const LOCKS := 0.33
+# How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
+const LOCKS_TWO := 0.2
 # How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of
 # everything else while the game stands still for it.
 const SLIPS := 0.05
@@ -269,6 +274,8 @@ var _throw_time := 1.0
 var swipe := -1.0
 # What's left of one afterwards, from 1 to 0, and how long ago two blades met and a lost sword came back.
 var _spent := 0.0
+# Which of all the things he can do with a sword he's doing, to tell when it's a new one.
+var _does := 0
 # Whoever this slash has only just hit, where their feet are from here and how much higher up one of the two is, everybody it has
 # hit so far, and how old it was in the last moment. Then how far the blade is ahead of the rules because it has shown the last
 # hit, and how far it was at first.
@@ -315,9 +322,8 @@ var _look := -1
 var _two := false
 # Whether the one in his hand is the golden one.
 var _gilt := false
-# How far he has wound up for a throw in an arc, and how far that shows on his light already.
+# How far he has wound up for a throw in an arc.
 var _charge := 0.0
-var _charged := 0.0
 # The way of his slash: where he aims in the picture, how far it goes to either side of that and how many pixels out, and which
 # side the blade comes from. How far along it the ends of the lights have been and where they came from, the upper and the lower
 # one of his sword and then of the other one, as Rays.route() wants it, and where they are now. And how much of it hasn't faded yet.
@@ -326,8 +332,8 @@ var _way := 1.0
 var _arcs: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 var _ends: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _lingers := 0.0
-# How wide his light glows, and whether he has to wait before he can slash again.
-var _kindled := 1.0
+# How wide his light glows and how much longer the wind-up makes it, and whether he has to wait before he can slash again.
+var _kindled := Vector2.RIGHT
 var _rests := false
 # How a pixel of the picture lies in this node's own space, for whoever stands upright as large as in the fights. The stage says so
 # for everybody else.
@@ -934,7 +940,8 @@ func _read(body: Fighter, dt: float) -> Act:
 		return _floor(body)
 	_dazed = 0.0
 	if body.lock > 0.0:
-		return _act
+		# Blade against blade, whatever he was doing until then.
+		return Act.IDLE
 	if body.lunge > 0.0 or beam > 0.0:
 		return Act.LUNGE
 	if body.hang > 0.0:
@@ -946,7 +953,7 @@ func _read(body: Fighter, dt: float) -> Act:
 	_sent = 0.0 if body.catching > 0.0 else _sent + dt
 	if body.catching > 0.0:
 		return Act.CATCH
-	if _hurt_time < 0.2 or body.reel > 0.0:
+	if (_hurt_time < 0.2 or body.reel > 0.0) and not body.slashing() and body.drawn <= 0.0:
 		return Act.HURT
 	if body.dash > 0 and _heading(body):
 		return Act.DASH
@@ -1001,7 +1008,8 @@ func _floor(body: Fighter) -> Act:
 	return Act.DAZE if body.ground else Act.FLUNG
 
 
-# What he does with his sword on top of everything else. The arm comes back from a slash in a moment, unless he turns round.
+# What he does with his sword on top of everything else. After a slash he stays down there until he can slash again, so everybody
+# can see that he can't, and then the arm comes back in a moment. Unless he turns round.
 func _fence(body: Fighter, act: Act, dt: float) -> void:
 	swipe = -1.0
 	_parted += dt
@@ -1015,17 +1023,28 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_route = Vector3(_route.x, body.sword.arc, body.sword.reach + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
 		_find_struck(body, age, dt)
 		_facing = body.swing
-		_spent = 1.0
+		_spent = 1.0 + maxf(0.0, body.sword.rest) / SPENT
+		_parted = PARTED
+		_seized = SEIZED
 		_regained = REGAINED
 	elif body.lock > 0.0:
-		# Blade to blade, straight in front, and both of them push.
-		swipe = (0.21 if Perk.DOUBLE in _kit and not _two else 0.31) + 0.02 * sin(body.lock * 200.0)
+		# Blade across blade, before it could get to the other one, and both of them push.
+		swipe = LOCKS_TWO if Perk.DOUBLE in _kit else LOCKS * Sword.LANDS / Sword.SLASH_TIME
+		swipe += 0.02 * sin(body.lock * 200.0)
 		_slip = 0.0
 		_facing = body.swing
 		_spent = 0.0
 		_parted = 0.0
 	elif act in [Act.DAZE, Act.SQUASH, Act.FLUNG, Act.LUNGE, Act.DASH] or (_facing.dot(aim) if lain > 0.0 else _facing.x * aim.x) < 0.0:
 		_spent = 0.0
+	# Whatever he does next shows at once, no matter how much is left of what he did before.
+	if windup > 0.0 or act in [Act.LUNGE, Act.DASH]:
+		_spent = 0.0
+		_parted = PARTED
+		_seized = SEIZED
+		_regained = REGAINED
+	if swipe >= 0.0 or windup > 0.0 or act in [Act.LUNGE, Act.DASH]:
+		_throw_time = maxf(_throw_time, HURL)
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
 	if bro >= 0:
@@ -1188,7 +1207,7 @@ func _heading(body: Fighter) -> Vector2:
 # A slash without a simulation behind it, over any act: how long ago it began.
 func swing(since: float) -> void:
 	swipe = since / Sword.SLASH_TIME if since < Sword.SLASH_TIME else -1.0
-	_spent = clampf(1.0 - (since - Sword.SLASH_TIME) / SPENT, 0.0, 1.0)
+	_spent = maxf(0.0, 1.0 + (Sword.REST - since) / SPENT)
 
 
 # His sword leaves his hand without a simulation behind it: how long ago, and with y down which way that pushed him and where
@@ -1254,11 +1273,12 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	# The undead keep both hands open. It's all they have.
 	var spread := grabs or undead
 	# Nearly all the way back within a few ticks. It's the only warning anybody gets. Nobody has a fist to spare with
-	# a shot in their hands.
-	var back := 0.0 if catching else 1.0 - pow(1.0 - windup, 5.0)
+	# a shot in their hands. A sword is up at once, and with swords so is most of a fist.
+	var fenced := bro >= 0 and figure.armed > 0.5
+	var back := 0.0 if catching or windup <= 0.0 else 1.0 if fenced else lerpf(0.0 if bro < 0 else 0.6, 1.0, 1.0 - pow(1.0 - windup, 5.0))
 	_raised = 0.0 if punching or catching else maxf(back, _raised - dt * 10.0)
 	# Whoever has a sword draws that back, not a fist.
-	var fist_back := 0.0 if bro >= 0 and figure.armed > 0.5 else back
+	var fist_back := 0.0 if fenced else back
 	_balled = 1.0 if punching else maxf(fist_back, _balled - dt / (0.05 if grabs else FOLLOW))
 	_open = minf(1.0, _open + dt / 0.03) if spread else maxf(0.0, _open - dt / BRAKE)
 	_both = minf(1.0, _both + dt / 0.03) if undead or catching and figure.holder == Physique.HAND else maxf(0.0, _both - dt / BRAKE)
@@ -1293,6 +1313,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_carry_left = 0.0
 		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
+	# With swords the first picture of everything is all of it.
+	var does := 0 if bro < 0 else 1 if _parted <= 0.0 else 2 if swipe >= 0.0 else 3 if windup > 0.0 else 4 if _throw_time < HURL else 5 if _parted < PARTED else 0
+	if does and does != _does:
+		_carry_left = 0.0
+	_does = does
 	if _seized <= 0.0:
 		# The palm is where the sword comes in.
 		_carry_left = 0.0
@@ -1369,10 +1394,6 @@ func _flag() -> void:
 	_lights[0].visible = lit and figure.doused < 1.0
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
-		if _charge != _charged:
-			_charged = _charge
-			Rays.charge(_lights[0], _charge)
-			Rays.charge(_lights[1], _charge)
 		# It goes back into the hilt.
 		var left := Transform3D(Basis.from_scale(Vector3((1.0 - figure.doused) * (1.0 + Rays.STRETCHED * _charge), 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
@@ -1427,15 +1448,11 @@ func _swoosh(dt: float) -> void:
 		_lights[2].transform = _inner.transform.affine_inverse()
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
-	var by := 1.0
-	if cuts and swipe >= Sword.LANDS / Sword.SLASH_TIME:
-		by = HOT
-	elif _rests and swipe < 0.0:
-		by = COLD
-	if by != _kindled:
-		_kindled = by
+	var glows := Vector2(HOT if cuts else COLD if _rests and swipe < 0.0 and _charge <= 0.0 else 1.0, _charge)
+	if glows != _kindled:
+		_kindled = glows
 		for light: Node3D in [_lights[0], _lights[1]]:
-			Rays.kindle(light, by)
+			Rays.kindle(light, glows.x, glows.y)
 
 
 # How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody.
@@ -1733,7 +1750,7 @@ func _play(act: Act) -> void:
 	if swipe >= 0.0:
 		if _struck:
 			_meet()
-		figure.slash(clampf(swipe + _slip, 0.0, 1.0))
+		figure.slash(minf(swipe + _slip, 1.0))
 	elif _spent > 0.0:
 		figure.slash(1.0, smoothstep(0.0, 1.0, _spent))
 	elif _parted < PARTED:
@@ -1781,7 +1798,7 @@ func _face(act: Act, dt: float) -> void:
 	elif upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = 1.0 if lain > 0.0 or swipe >= 0.0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
+	_turn = 1.0 if lain > 0.0 or swipe >= 0.0 or windup > 0.0 and bro >= 0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side

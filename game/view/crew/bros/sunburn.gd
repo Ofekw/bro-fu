@@ -1077,7 +1077,7 @@ func _empty_hand(t: float) -> void:
 	_flare = 1.0 if t > 2.6 and t < 2.9 else 0.0
 
 
-# With one hand on the sword, the steel one points at whoever is in for it, and as the blade comes round it's yanked back.
+# With one hand on the sword, the steel one is yanked back like a piston, and that's what drives the blade round.
 func slash(t: float, by := 1.0) -> void:
 	var low := dials[HIP_Y]
 	super(t, by)
@@ -1086,9 +1086,7 @@ func slash(t: float, by := 1.0) -> void:
 		dials[HIP_Y] = maxf(dials[HIP_Y], minf(low, KNEELS))
 	if _pair or _double or _giant:
 		return
-	var out := pictured(Vector3(flat.x, flat.y, 0)) * 0.46
-	var back := Vector3(-0.36, -0.20, -0.12).normalized() * 0.48
-	_ease(OFF_X, out.lerp(back, smoothstep(0.08, 0.43, t)), Vector3(-0.2, -1.0, 0.3), by)
+	_ease(OFF_X, Vector3(-0.40, -0.12, -0.14).normalized() * 0.48, Vector3(-0.2, -1.0, 0.3), by)
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 

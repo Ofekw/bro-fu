@@ -9,6 +9,7 @@ extends "res://game/view/crew/physique.gd"
 # his sword with. The ones behind that, and those between TRAIL and MITT, are for whatever each of them has that swings. FREE is
 # the hilt in the other hand.
 const Hilts := preload("res://game/view/crew/hilts.gd")
+const Sword := preload("res://game/sword.gd")
 const BROW := 45
 const LID := 47
 const MOUTH := 50
@@ -31,6 +32,9 @@ const WRIST := 0.85
 const BROAD := 0.2
 # When the blade of a slash has come all the way round, as a share of the time that one takes.
 const SWEEP := 0.64
+# How far round it already is in the first picture after the button, and how far when it begins to kill.
+const STARTS := 0.30
+const ACROSS := 0.56
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
 # How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
@@ -800,24 +804,33 @@ func _pump(beat: float) -> void:
 	dials[OPEN] *= _has
 
 
-# A slash, over whatever the legs are doing. He throws the blade up behind his head, and then it comes round where the rules say
-# it does: through where he aims just as it begins to kill, and as far out on the other side. "t" goes from 0 to 1, and "by" lets
-# go of it again.
+# A slash, over whatever the legs are doing. Nobody waits for an arm to go up first: in the very first picture he has thrown all of
+# himself into it and the blade is on its way. Then it comes round where the rules say it does: through where he aims just as it
+# begins to kill, and as far out on the other side. "t" goes from 0 to 1, and "by" lets go of it again.
 func slash(t: float, by := 1.0) -> void:
 	var cut := _come_round(t)
+	var on := _along(cut)
 	var up := maxf(0.0, aim.y)
 	var under := maxf(0.0, -aim.y)
-	dials[LEAN] += (0.06 + 0.42 * under - 0.10 * up) * by
+	# Whatever his other hand was busy with has to wait.
+	dials[HOLD] *= 1.0 - by
+	dials[LEAN] += (0.20 + 0.28 * under - 0.24 * up) * by
 	var turned := _wound_up(cut)
 	dials[BEND] += turned.x * by
 	dials[TWIST] += turned.y * by
 	dials[NOD] += (0.30 * under - 0.30 * up) * by
 	if footed and absf(speed) < 1.5:
-		# Standing, he puts all of himself behind it.
-		dials[HIP_Y] -= stoops * (1.0 + up + (0.8 * under if _double else 0.0)) * by
-		dials[HIP_X] += 0.05 * cut * by
-		dials[NEAR_X] -= 0.12 * by
-		dials[FAR_X] += 0.16 * by
+		# Standing, he lunges.
+		dials[HIP_Y] -= stoops * (1.5 + 0.5 * up + (0.5 * under if _double else 0.0)) * by
+		dials[HIP_X] += lerpf(0.09, 0.13, on) * by
+		dials[NEAR_X] -= 0.24 * by
+		dials[NEAR_PITCH] += 0.45 * by
+		dials[FAR_X] += 0.26 * by
+	elif not footed:
+		dials[FAR_X] += 0.12 * by
+		dials[FAR_Y] += 0.14 * by
+		dials[NEAR_X] -= 0.18 * by
+		dials[NEAR_PITCH] += 0.5 * by
 	# In the air all of him goes along. On the ground his feet stay where they are, unless he has to jump for it.
 	var feet := Vector3(0.0, maxf(0.0, nearer.y), 0.0) if footed else nearer
 	dials[HIP_X] += nearer.x * by
@@ -825,8 +838,8 @@ func slash(t: float, by := 1.0) -> void:
 	for foot: int in [NEAR_X, FAR_X]:
 		dials[foot] += feet.x * by
 		dials[foot + 1] += feet.y * by
-		if footed and nearer:
-			_drag(foot, by * smoothstep(0.0, 0.12, nearer.length()))
+		if footed:
+			_drag(foot, by * (1.0 if absf(speed) < 1.5 else smoothstep(0.0, 0.12, nearer.length())))
 	if _pair:
 		_cut(GUN_X, BLADE_X, 1.0, t, by)
 		_cut(OFF_X, TWIN_X, -1.0, t, by)
@@ -839,7 +852,8 @@ func slash(t: float, by := 1.0) -> void:
 			_wants = 1.0
 			_below = _width()
 		else:
-			_ease(OFF_X, Vector3(-0.22, -0.04 + 0.10 * cut, -0.18), Vector3(-0.6, -0.8, -0.4), by)
+			# The other arm flies the other way.
+			_ease(OFF_X, Vector3(-0.84, 0.10 + 0.24 * on, -0.46).normalized() * (arm + fore) * 0.98, Vector3(-0.3, -0.9, -0.4), by)
 			dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
 	if by > 0.4:
 		mouth = YELL
@@ -857,18 +871,27 @@ func _drag(foot: int, by: float) -> void:
 	dials[foot] = lerpf(dials[foot], clampf(dials[foot], under - reach, under + reach), by)
 
 
-# How far round the blade has come by then. It passes whoever he aims at just as it begins to kill, so what it hits is where it is.
-# On its way there you can follow it from one picture to the next, and so you see it coming.
+# How far round the blade has come by then. It passes whoever he aims at just as it begins to kill, so what it hits is where it is,
+# and then it runs out. You can follow it from one picture to the next. Below 0 is where it would have come from.
 static func _come_round(t: float) -> float:
-	var gone := clampf(t / SWEEP, 0.0, 1.0)
-	return (gone + smoothstep(0.0, 1.0, gone)) * 0.5
+	var lands := Sword.LANDS / Sword.SLASH_TIME
+	if t < lands:
+		return maxf(0.0, lerpf(STARTS, ACROSS, t / lands))
+	var gone := clampf((t - lands) / (SWEEP - lands), 0.0, 1.0)
+	return lerpf(ACROSS, 1.0, 1.0 - (1.0 - gone) * (1.0 - gone))
+
+
+# How much of that has happened since the first picture.
+static func _along(cut: float) -> float:
+	return clampf((cut - STARTS) / (1.0 - STARTS), 0.0, 1.0)
 
 
 # How far that bends his chest and turns it.
 func _wound_up(cut: float) -> Vector2:
 	# Two swords from two sides, or both hands in front of him, and there's nothing left to turn for.
-	return Vector2(lerpf(-0.16, 0.26, cut) + 0.45 * maxf(0.0, -aim.y) - 0.25 * maxf(0.0, aim.y),
-			lerpf(0.60, -0.65, cut) * (0.3 if _pair or _double else 1.0))
+	var on := _along(cut)
+	return Vector2(lerpf(-0.12, 0.42, on) + 0.42 * maxf(0.0, -aim.y) - 0.25 * maxf(0.0, aim.y),
+			lerpf(-0.36, -1.0, on) * (0.3 if _pair or _double else 1.0))
 
 
 # One arm's share of it. "side" is 1 for the sword hand, which comes down from behind the head, and -1 for the other one, which
@@ -894,12 +917,14 @@ func _sweep(t: float, side: float) -> Array[Vector3]:
 	var there := Vector3(cos(swept), sin(swept), 0.24 * side).normalized() * far
 	var elbow := Vector3(-sin(swept) * side, -0.6, 0.8 * side)
 	if not _pair and not _giant:
-		# An arm would hide his face up there. So it goes up behind his head, and as soon as the blade points forward, it's in front
-		# of him, below his chin. When he cuts straight up, it stays behind his head and the blade goes over it.
-		var front := smoothstep(0.20, 0.45, cos(ahead)) * (1.0 - smoothstep(0.75, 0.95, aim.y))
+		# An arm would hide his face up there. So he holds it out in front of him, stretched and below his chin, wherever the blade
+		# points. Only when he cuts straight up, it goes behind his head and the blade over it.
+		var front := smoothstep(-0.50, -0.20, cos(ahead)) * (1.0 - smoothstep(0.86, 0.90, aim.y))
+		var whole := far / (1.0 - 0.30 * maxf(0.0, aim.y))
 		var raised := smoothstep(-0.10, 0.05, there.y)
-		var back := Vector3(minf(there.x, -0.10), maxf(there.y, 0.36), 0.02)
-		var out := Vector3(maxf(there.x, 0.30 * tight), minf(there.y, 0.14 - 0.7 * clears), there.z)
+		var back := Vector3(minf(there.x, -0.10), maxf(there.y, 0.36 - 0.3 * clears), 0.02)
+		var out := Vector3(0.0, minf(there.y, 0.14 - 0.7 * clears), there.z)
+		out.x = maxf(0.30 * tight, sqrt(maxf(0.0, whole * whole - out.y * out.y - out.z * out.z)))
 		there = there.lerp(back.lerp(out, front), raised)
 		elbow = elbow.lerp(Vector3(-1.0, 0.1, 0.1).lerp(Vector3(0.6, -0.8, 0.15), front), raised)
 	return [pictured(there), pictured(elbow), blade]
@@ -908,9 +933,9 @@ func _sweep(t: float, side: float) -> Array[Vector3]:
 # How far from his shoulder the fist is when the blade has come this far round. With both hands on the hilt it's only as far as the
 # other one can follow, which isn't as far for broad shoulders.
 func _outstretched(cut: float) -> float:
-	var far := (arm + fore) * lerpf(0.66, 0.97, smoothstep(0.0, 0.5, cut)) * (1.0 - 0.30 * maxf(0.0, aim.y)) * tight
+	var far := (arm + fore) * lerpf(0.66, 0.97, smoothstep(0.0, STARTS, cut)) * (1.0 - 0.30 * maxf(0.0, aim.y)) * tight
 	if _pair:
-		return far * (0.83 if shoulder.z > BROAD else 1.0)
+		return far * (0.74 if shoulder.z > BROAD else 0.96)
 	return far * (0.82 - maxf(0.0, shoulder.z - 0.14)) if _giant else far
 
 
@@ -930,7 +955,7 @@ func _propel(t: float, by: float) -> void:
 # Which way the propeller's upper end points in the picture, and where its middle is from the one of his chest. It goes round
 # evenly enough that you can follow it from one picture to the next.
 func _spun(t: float) -> Vector3:
-	var gone := clampf(t / 0.7, 0.0, 1.0)
+	var gone := lerpf(0.2, 1.0, clampf(t / 0.7, 0.0, 1.0))
 	var turned := flat.angle() + PI * (1.0 - gone - smoothstep(0.0, 1.0, gone))
 	return Vector3(cos(turned), sin(turned), 0.06).normalized()
 
@@ -942,7 +967,7 @@ func _hub(blade: Vector3) -> Vector3:
 # The moment of a slash that has the light in this spot of the picture, and if there are several, the one nearest to "t". "seen"
 # is how his own space gets into the picture. When somebody is so close that his fist would be behind them, he keeps the arm bent,
 # and when they're too far away, he throws himself at them, and farther than usual if one of them is this much higher up. He'd
-# rather do that than take the blade back, and the farther back it would have to go, the more so.
+# rather do that than take the blade back, but if it isn't enough, back it goes: whoever dies has the light across the belly.
 func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	var bent := dials[BEND]
 	var turned := dials[TWIST]
@@ -950,11 +975,10 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	if not _double:
 		var room := _on_screen(seen * bones[ARM].origin).distance_to(spot) / seen.basis.y.length()
 		tight = clampf((room - 0.20) / _outstretched(1.0), 0.45, 1.0)
-	var leap := (LUNGES + high) * seen.basis.y.length()
+	var inward := seen.basis.inverse()
 	var best := t
 	var least := INF
-	var miss := Vector2.ZERO
-	for i: int in 41:
+	for i: int in range(-10, 41):
 		var now := i / 40.0
 		var from: Vector3
 		var to: Vector3
@@ -972,16 +996,18 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 			from = bones[CHEST].origin + _bend(1.0) * shoulder + swept[0] + blade * 0.13
 			to = from + blade * _end.x + Vector3.BACK.cross(blade).normalized() * _end.y
 		var near := Geometry2D.get_closest_point_to_segment(spot, _on_screen(seen * from), _on_screen(seen * to))
-		var off := near.distance_to(spot)
-		var worth := 0.1 * maxf(off, 0.08) + 3.0 * maxf(0.0, off - leap) + (3.0 * (t - now) * (t - now) if now < t else 0.15 * (now - t))
+		# That's on top of how far he had gone when his bones got where they are.
+		var leap := _went + inward * Vector3(spot.x - near.x, spot.y - near.y, 0)
+		var far := leap.length()
+		var worth := 0.12 * maxf(far, 0.06) + 0.3 * maxf(0.0, far - LUNGES) + 300.0 * maxf(0.0, far - LUNGES - high)
+		worth += 3.0 * (t - now) * (t - now) if now < t else 0.15 * (now - t)
 		if worth < least:
 			least = worth
 			best = now
-			miss = spot - near
+			nearer = leap
 	dials[BEND] = bent
 	dials[TWIST] = turned
-	# That's on top of how far he had gone when his bones got where they are.
-	nearer = (_went + seen.basis.inverse() * Vector3(miss.x, miss.y, 0)).limit_length(LUNGES + high)
+	nearer = nearer.limit_length(LUNGES + high)
 	return best
 
 
@@ -989,15 +1015,17 @@ static func _on_screen(at: Vector3) -> Vector2:
 	return Vector2(at.x, at.y)
 
 
-# The throw. The sword left as soon as he wanted it to, so the arm has just come over: the hand points after it, and then
-# the swing carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still
+# The throw. The sword left as soon as he wanted it to, so the arm has just come over: the hand is right behind it, down at his
+# belt, and then the swing carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still
 # has never changes hands.
 func hurl(t: float) -> void:
 	var by := 1.0 - smoothstep(0.55, 1.0, t)
 	var on := smoothstep(0.08, 0.60, t)
 	var side := -1.0 if armed > 0.5 else 1.0
-	var swept := flat.angle() - 1.25 * on
+	var level := absf(flat.x)
+	var swept := flat.angle() - lerpf(0.60 * level, 1.25, on)
 	var far := (arm + fore) * lerpf(0.99, 0.80, on)
+	dials[HOLD] *= 1.0 - by
 	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
 	if side < 0.0:
 		_ease(GUN_X, Vector3(-0.25, 0.04, 0.14), Vector3(-0.5, -1, 0.4), by)
@@ -1006,9 +1034,23 @@ func hurl(t: float) -> void:
 	else:
 		_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by)
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
-	dials[LEAN] += 0.16 * by
-	dials[BEND] += lerpf(0.12, 0.36, on) * by
-	dials[TWIST] -= lerpf(0.35, 0.70, on) * by * side
+	# All of him goes after it, and the back foot comes off the ground.
+	dials[LEAN] += (0.30 + 0.16 * maxf(0.0, -aim.y) - 0.30 * maxf(0.0, aim.y)) * by
+	dials[BEND] += lerpf(0.18 + 0.22 * level, 0.40, on) * by
+	dials[NOD] -= 0.24 * level * (1.0 - on) * by
+	dials[TWIST] -= lerpf(0.60, 0.85, on) * by * side
+	if not footed or absf(speed) < 1.5:
+		dials[NEAR_X] -= 0.28 * by
+		dials[NEAR_Y] += (0.12 if footed else 0.04) * by
+		dials[NEAR_PITCH] += 0.9 * by
+	if not footed:
+		dials[FAR_X] += 0.12 * by
+		dials[FAR_Y] += 0.08 * by
+	elif absf(speed) < 1.5:
+		dials[HIP_X] += 0.14 * by
+		dials[HIP_Y] -= stoops * by
+		dials[FAR_X] += 0.30 * by
+		_drag(FAR_X, by)
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.6
@@ -1041,6 +1083,7 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	if _pair:
 		_point(fly * 0.6 + over, by)
 	_wants = 0.0
+	dials[HOLD] *= 1.0 - by
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
 	dials[TWIST] += 0.70 * by * side
 	if by > 0.4:
@@ -1086,14 +1129,24 @@ func pull(t: float) -> void:
 	scowl = 0.6 * (1.0 - out)
 
 
-# Two swords have met: both hands are thrown up and back, and so is he. "t" is in seconds.
+# Two swords have met, and that throws both of them back: arms up, head back, one foot off the ground. "t" is in seconds. It's at its
+# worst in the first picture.
 func recoil(t: float) -> void:
-	var hit := exp(-5.0 * t)
-	var by := 1.0 - smoothstep(0.22, 0.40, t)
-	dials[LEAN] -= 0.35 * hit
-	dials[TWIST] += 0.35 * hit
-	_ease(GUN_X, inside(Vector3(-0.06 - 0.12 * hit, 0.24 + 0.08 * hit, 0.12)), inside(Vector3(-0.8, 0.2, 0.6)), by)
-	_point(inside(Vector3(-0.5 - 0.4 * hit, 1.0, 0.1)), by)
+	var by := 1.0 - smoothstep(0.18, 0.36, t)
+	var hit := (1.0 - smoothstep(0.0, 0.30, t)) * by
+	dials[LEAN] -= 0.46 * hit
+	dials[BEND] -= 0.26 * hit
+	dials[NOD] -= 0.34 * hit
+	dials[TWIST] += 0.50 * hit
+	dials[HIP_X] -= 0.10 * hit
+	for foot: Vector2 in [Vector2(NEAR_X, -0.22), Vector2(NEAR_Y, 0.0), Vector2(NEAR_PITCH, 0.0), Vector2(FAR_X, 0.34), Vector2(FAR_Y, 0.30), Vector2(FAR_PITCH, -0.7)]:
+		dials[int(foot.x)] = lerpf(dials[int(foot.x)], foot.y, hit)
+	_ease(GUN_X, inside(Vector3(-0.10 - 0.16 * hit, 0.26 + 0.14 * hit, 0.14)), inside(Vector3(-0.8, 0.2, 0.6)), by)
+	_point(inside(Vector3(-0.5 - 0.6 * hit, 1.0, 0.1)), by)
+	if not _pair and not _double and not _giant:
+		dials[HOLD] *= 1.0 - hit
+		_ease(OFF_X, inside(Vector3(0.70, 0.66, -0.40)).normalized() * (arm + fore) * 0.98, inside(Vector3(0.2, -0.9, -0.5)), hit)
+		dials[OPEN] = lerpf(dials[OPEN], 1.0, hit)
 	if _pair:
 		_ease(OFF_X, inside(Vector3(-0.10 - 0.10 * hit, 0.22 + 0.06 * hit, -0.14)), inside(Vector3(-0.8, 0.2, -0.6)), by)
 		_point(inside(Vector3(-0.9 - 0.4 * hit, 0.8, -0.1)), by, TWIN_X)
