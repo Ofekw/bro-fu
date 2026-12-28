@@ -1150,10 +1150,10 @@ func _code(folder: String) -> String:
 
 
 # Whether a sword fight goes differently with the first choice for a rule than with the last. What only changes the terrain shows
-# as soon as the right map opens. For the others it takes some fighting, up to this many ticks in each of three fights.
+# as soon as the right map opens. For the others it takes some fighting, up to this many ticks in each of twelve fights.
 func _tells_apart(key: StringName, maps: int, longest: int) -> bool:
 	var choices: Array = Rules.OPTIONS[key]
-	for start: int in maps + 3:
+	for start: int in maps + 12:
 		var pair: Array[Fight] = []
 		for choice: Variant in [choices.front(), choices.back()]:
 			var rules := Rules.new()
