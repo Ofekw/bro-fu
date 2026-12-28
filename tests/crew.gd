@@ -113,6 +113,7 @@ func _initialize() -> void:
 		_flattened(which, problems)
 		_lie(which, problems)
 		_point_it_out(which, problems)
+		_hold_to_rock(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
 		_go_on(which, problems)
@@ -905,6 +906,76 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 func _pass(model: Node3D, body: Fighter, ticks: int) -> void:
 	for tick: int in ticks:
 		model.pose(body, STEP)
+
+
+# Hangs him on a wall to either side of him and has him jump off it. He holds on with a hand and a boot, points his sword at the canyon
+# and looks that way, or it's a fall, and the very next picture after the jump shows it.
+func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	# How far his hand and the nearer boot are from the rock at worst.
+	var off := Vector2.ZERO
+	var least := INF
+	for normal: float in [1.0, -1.0]:
+		var side := "right" if normal < 0.0 else "left"
+		var model: Node3D = Model.build(1, 0, which)
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		body.ground = null
+		body.facing = -normal
+		body.aim = Vector2(-normal, 0)
+		body.velocity = Vector2(0, 300)
+		# He comes falling, with the rock ahead of him.
+		_pass(model, body, 50)
+		body.velocity.y = 70
+		body.wall = normal
+		body.gripping = true
+		body.aim = Vector2(normal, 0)
+		var face := -normal * Fighter.HALF_WIDTH / 32.0
+		for tick: int in 150:
+			body.grip_time += STEP
+			_pass(model, body, 1)
+			if tick < 6:
+				continue
+			off.x = maxf(off.x, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
+			off.y = maxf(off.y, minf(absf(_flat(model.spot(Physique.FOOT)).x - face), absf(_flat(model.spot(Physique.FAR_FOOT)).x - face)))
+			var blade: Vector2 = _flat(model.spot(Physique.HAND, Vector3(0.6, 0, 0)) - model.spot(Physique.HAND))
+			var eyes: Vector2 = _flat(model.spot(Physique.HEAD, Vector3.RIGHT) - model.spot(Physique.HEAD))
+			if eyes.x * normal < 0.1:
+				problems.append("%s looks at the rock to his %s, and not at the canyon, after %d ticks: %.2v" % [name, side, tick, eyes])
+				break
+			if blade.x * normal < 0.5:
+				problems.append("%s holds on to the rock to his %s with his sword at %.2v after %d ticks" % [name, side, blade, tick])
+				break
+		var before := _limbs(model)
+		body.gripping = false
+		body.facing = normal
+		body.velocity = Vector2(425.0 * normal, -830)
+		_pass(model, body, 1)
+		var after := _limbs(model)
+		var far := 0.0
+		for limb: int in before.size():
+			far = maxf(far, before[limb].distance_to(after[limb]))
+		least = minf(least, far)
+		if model._side != normal:
+			problems.append("%s shoves off from the rock to his %s and faces it" % [name, side])
+		# Something throws him up in the open, long after he last had a wall on the other side.
+		body.wall = 0.0
+		body.velocity = Vector2(-200.0 * normal, 300)
+		_pass(model, body, 40)
+		body.facing = -normal
+		body.velocity = Vector2(-425.0 * normal, -830)
+		_pass(model, body, 1)
+		if model._side != -normal:
+			problems.append("%s is thrown up in the open and faces the other way" % name)
+		model.free()
+	print("%s holds on with his hand %.2f and a boot %.2f from the rock, and is %.2f away from there one picture after he jumps" % [name, off.x, off.y, least])
+	if off.x > 0.12 or off.y > 0.12:
+		problems.append("%s hangs on to nothing: his hand is up to %.2f from the rock and his boots are %.2f" % [name, off.x, off.y])
+	if least < 0.4:
+		problems.append("%s has hardly moved one picture after he jumps off a wall: %.2f" % [name, least])
 
 
 # Where his hands, his head and his hips are in the picture.

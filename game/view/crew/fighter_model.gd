@@ -125,8 +125,8 @@ const SCRAP := 3
 const NOWHERE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0, 0.16))
 # How long the old pose lingers when an act begins.
 const EASE := {
-	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
-	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
+	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.04,
+	Act.KICK: 0.0, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
 	Act.BOAST: 0.20, Act.SULK: 0.22, Act.PULL: 0.08, Act.DAZE: 0.06, Act.SQUASH: 0.02, Act.ENCORE: 0.12,
@@ -256,6 +256,8 @@ var _carry_time := 0.1
 var _carry_left := 0.0
 var _side := 1.0
 var _turn := 1.0
+# The side of whatever threw them up last, or 0 for the wall they hang on.
+var _kicked := 0.0
 # Which way on the map they face, how much of a turn that is for what they're doing, and how far they turn to the camera anyway.
 var _front := 0.0
 # While they turn half way round: 1 or -1, for which way.
@@ -301,6 +303,9 @@ var _slipped := 0.0
 # Where his chest was when he died, in this node's space: when his killer asks, he may already have his next body.
 var _heart := Vector3.ZERO
 var _fore := 0.0
+# How far in front of the fight his light can hang, and whether it does.
+var _back := -1.0
+var _behind := false
 var _swept := -1.0
 var _parted := 1.0
 var _regained := 1.0
@@ -669,6 +674,9 @@ func fire() -> void:
 # Throws the empty gun. Somebody with a gun for an arm fires the end of it off.
 func throw() -> void:
 	_throw_time = 0.0
+	if bro >= 0:
+		# The arm has come over with it, so there's nothing left to lower.
+		_raised = 0.0
 	if figure.puncher == Physique.OFF_HAND and bro < 0:
 		fire()
 
@@ -715,6 +723,9 @@ func pose(body: Fighter, dt: float) -> void:
 			_regrow()
 		_body = body
 		_join(body)
+		# Whoever he was slashing at when the last round ended isn't there any more.
+		_struck.clear()
+		swipe = -1.0
 		soaked.erase(body.id)
 		if body.undead:
 			soaked[body.id] = figure.stained
@@ -954,6 +965,8 @@ func _read(body: Fighter, dt: float) -> Act:
 		elif leapt and _hurt_time > 0.05:
 			_air = Act.LAUNCH if _act == Act.PERCH else Act.KICK
 			_air_time = 0.0
+			# The next wall may be close, and other things than a wall can throw them up as well.
+			_kicked = -signf(body.facing)
 	figure.airtime = -1.0
 	if hanging:
 		if not _lies(body) or body.stage.tilt < body.stage.SLAM:
@@ -1215,6 +1228,16 @@ func _bring_forward(share: float) -> void:
 			(layer.material_override as ShaderMaterial).set_shader_parameter(&"fore", share)
 
 
+# How far he leans back says how far he'll throw, so his light doesn't hide him while he does.
+func _set_behind(behind: bool) -> void:
+	if behind == _behind:
+		return
+	_behind = behind
+	for light: Node3D in [_lights[0], _lights[1]]:
+		for layer: MeshInstance3D in light.get_children():
+			(layer.material_override as ShaderMaterial).set_shader_parameter(&"level", _back if behind else -1.0)
+
+
 # Where his light goes through whoever it has hit: that's where they come apart.
 func _wound() -> void:
 	if not _lights[0].visible:
@@ -1431,6 +1454,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_flag()
 		_swoosh(dt)
 		_bring_forward(IN_FRONT if _struck else 0.0)
+		_set_behind(windup > 0.0)
 		if _struck:
 			_wound()
 	if undead:
@@ -1527,7 +1551,7 @@ func _swoosh(dt: float) -> void:
 	_swept = swipe if cuts else -1.0
 	if cuts and (_struck or not _cut):
 		_lingers = 1.0
-	elif _parted <= 0.0 or not _lights[0].visible:
+	elif _parted <= 0.0 or windup > 0.0 or not _lights[0].visible:
 		_lingers = 0.0
 	else:
 		_lingers = maxf(0.0, _lingers - dt / SWOOSH)
@@ -1543,8 +1567,10 @@ func _swoosh(dt: float) -> void:
 			Rays.kindle(light, glows.x, glows.y, glows.z)
 
 
-# How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody.
+# How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody. So does his light
+# while he winds up for a throw.
 func put_back(level: float) -> void:
+	_back = level
 	if _lights:
 		((_lights[2] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"level", level)
 
@@ -1836,7 +1862,9 @@ func _play(act: Act) -> void:
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
-		figure.cock(_raised, windup if strain < 0.0 else strain, _footing(act))
+		# Where a sword always flies the same way, that's a throw and not all he has.
+		var fenced := bro >= 0 and figure.armed > 0.5
+		figure.cock(_raised, windup * (0.5 if fenced else 1.0) if strain < 0.0 else strain, _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()
@@ -1889,16 +1917,34 @@ func _spare(act: Act) -> float:
 	return free
 
 
+# Whether his sword takes all of him: a slash, a throw or a clash.
+func _fences() -> bool:
+	return swipe >= 0.0 or _spent > 0.0 or windup > 0.0 or _throw_time < HURL or _parted < PARTED
+
+
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
 	var upright := Vector2(aim.x, -aim.y).rotated(-_tip)
+	if bro >= 0 and act == Act.CLING and not wary and aim.x:
+		# Nobody tells a menu's fighters where the rock is, but they look at it.
+		wall = signf(aim.x)
+	var rock := (_kicked if act == Act.KICK and _kicked else wall) * (1.0 if cos(_tip) >= 0.0 else -1.0)
 	if lain > 0.0:
 		_turn_to(act, dt)
+	elif bro >= 0 and act == Act.KICK:
+		# Off the rock, and with his face to where he's going, whatever he points at.
+		_side = -rock
+	elif bro >= 0 and act == Act.CLING and not _fences():
+		# It takes him a hand and both boots, so he's turned to it. Only his sword and his eyes aren't.
+		if _side != rock:
+			_side = rock
+			_turn = 1.0 - _turn
 	elif upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = 1.0 if lain > 0.0 or swipe >= 0.0 or windup > 0.0 and bro >= 0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
+	var at_once := swipe >= 0.0 or windup > 0.0 or act == Act.KICK if bro >= 0 else swipe >= 0.0
+	_turn = 1.0 if lain > 0.0 or at_once or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side
