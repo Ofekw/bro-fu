@@ -3,7 +3,7 @@
     python tools\\flipbook.py OUT --seed=204 --light=day
     python tools\\flipbook.py OUT --seed=77 --light=night --seats=guest,cpu,guest,cpu --rules=tilt:1
 
-Every round is in it from GO until a second after its end, so nobody has picked the good moments: two pictures a second,
+Every round is in it from GO until just before the next one, so nobody has picked the good moments: two pictures a second,
 twelve to a sheet, each with its round and its time. story.txt beside them tells what happened when, in the same times
 (tale.py). --rounds=3-5 makes a shorter book.
 
@@ -27,7 +27,7 @@ import tale
 GAME = Path(__file__).resolve().parent.parent
 LIGHTS = {"day": "light:1", "night": "light:2"}
 EVERY = 30  # Ticks between two pictures; there are 60 in a second.
-AFTER = 60  # How long a round goes on once it's over.
+AFTER = 140  # How long a round goes on once it's over. The break shows who gets what for the next one.
 WARM = 8  # Ticks drawn before each picture, so that trails and signs are where they belong.
 COLUMNS, ROWS = 3, 4
 CELL, GAP = (480, 270), 6
@@ -46,11 +46,12 @@ def play(flags, *engine):
 
 def spans(rounds):
     """The ticks of every round that get a picture, as (the tick of GO, all of them)."""
+    last = rounds[-1][-1]["frame"]  # The match is over there, and nothing gets drawn after that.
     for events in rounds:
         go = events[0]["frame"]
         # next() takes the first one that fits, or the default behind the comma, like FirstOrDefault.
         end = next((row["frame"] for row in events if row["event"] == "result"), events[-1]["frame"] - AFTER)
-        yield go, list(range(go, end + AFTER, EVERY))
+        yield go, list(range(go, min(end + AFTER, last), EVERY))
 
 
 def bind(pages, out):
