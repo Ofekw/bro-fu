@@ -628,9 +628,14 @@ func tick(dt: float, quiet := false) -> void:
 		var wreck := wrecks[i]
 		var up := _up(wreck)
 		var alive := up <= 1.0
-		if up > 0.0 and alive:
-			var body := _series.fighters[_series.players.find(wreck.whose())]
-			var moved := Vector2.ZERO if _lay else surfaces.arena.delta(_places.get(body.id, body.center()), body.center())
+		var body := _series.fighters[_series.players.find(wreck.whose())] if _series else null
+		var crawls := body != null and _series.rules.crawl and _series.waits(body)
+		wreck.heed(body if crawls else null)
+		if up > 0.0 and alive and (body.lifted or not crawls):
+			var moved := Vector2.ZERO if _lay and not crawls else surfaces.arena.delta(_places.get(body.id, body.center()), body.center())
+			if _lay and crawls:
+				# Uphill is further up in the picture as well.
+				moved.y -= Relief.RISE * (surfaces.floor_at(body.center() + body.rises) - surfaces.floor_at(_places.get(body.id, body.center())))
 			wreck.gather(up, dt, moved + body.rises)
 		elif alive:
 			alive = wreck.tick(dt)
@@ -642,6 +647,8 @@ func tick(dt: float, quiet := false) -> void:
 			_spray(wreck, burst[0], burst[1], burst[2], quiet, burst[3])
 		for slap: Array in wreck.slaps:
 			slapped.emit(slap[0], slap[1], slap[2])
+		for smear: Array in wreck.smears:
+			_smear(smear[0], smear[1])
 		_bleed(wreck, dt, quiet)
 		if not alive:
 			wreck.queue_free()
@@ -792,8 +799,12 @@ func _burst(left: Model.Remains) -> void:
 	_rank(wreck)
 	wrecks.append(wreck)
 	if wrecks.size() > WRECKS:
-		wrecks[0].queue_free()
-		wrecks.remove_at(0)
+		for old: Wreck in wrecks:
+			# Not somebody whose partner may still come for him.
+			if not old.waits():
+				old.queue_free()
+				wrecks.erase(old)
+				break
 	wreck.ways.append(wreck.along if wreck.along else left.impact.normalized())
 
 
@@ -1411,7 +1422,15 @@ func _start_over() -> void:
 	_dry_up()
 	_scraps.clear()
 	for i: int in range(wrecks.size() - 1, -1, -1):
-		if not wrecks[i].stays():
+		if wrecks[i].stays():
+			continue
+		var body := wrecks[i].waits()
+		if body and _series.waits(body):
+			# He's still down there, so something of him has to be.
+			_places[body.id] = body.center()
+			wrecks[i].resettle(Actors.SIZE * (Actors.TALLER if _lay else 1.0))
+			_rank(wrecks[i])
+		else:
 			wrecks[i].queue_free()
 			wrecks.remove_at(i)
 
@@ -1900,6 +1919,17 @@ func _let_go(stain: Stain) -> void:
 # A spot on the face of the rock under a stain, "aside" from its middle or in from the edge of its wall.
 func _foot(stain: Stain, aside: float, low: float) -> Vector2:
 	return _where(stain) + (Vector2(aside, 0) if stain.facing.y else -stain.facing * aside) + Vector2(0, low * surfaces.down)
+
+
+# Somebody drags the open end of himself over the ground.
+func _smear(at: Vector2, way: Vector2) -> void:
+	if _lay:
+		_stamp(at, _dice.randf_range(4.5, 7.5), way * 3.0)
+		return
+	var down := surfaces.down
+	var to := surfaces.move(at - Vector2(0, 6.0 * down), Vector2(0, 12.0 * down), 2.0, 2.0)
+	if surfaces.landed:
+		_splat(to + Vector2(0, 2.0 * down), Vector2(0, -down), surfaces.ledge, _dice.randf_range(7, 11), 0.0, 0.0, 2.5)
 
 
 # Feet that have been in fresh blood leave prints until they run out of it.

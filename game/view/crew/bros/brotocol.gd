@@ -69,6 +69,7 @@ func _init() -> void:
 	fore = 0.220
 	head_size = 0.70
 	stands = 0.770
+	hauls = Vector3(20.0, 0.40, 0.62)
 	lasts = Vector2(0.9, 0.9)
 	marches = true
 	startled = Vector2(2.0, 2.0)
@@ -654,6 +655,26 @@ func encore() -> void:
 	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
 	shown = 2.7
 	tread = 1.75
+
+
+# One arm out, the other one back, and both in one click, like a soldier somebody has wound up. As long as he has to lie still, he goes
+# on looking left and right as he was told to.
+func drag() -> void:
+	var clicks := smoothstep(hauls.y, hauls.z, fposmod(stroke, 1.0))
+	var pulls := Vector2(lerpf(0.32, -0.18, clicks), -0.10)
+	var swings := Vector2(lerpf(-0.18, 0.32, clicks), -0.10 + 0.12 * sin(PI * clicks))
+	var odd := stroke >= 1.0
+	var near := pulls if odd else swings
+	var far := swings if odd else pulls
+	var t := fmod(rests, 3.0)
+	var looks := _click(t, 0.6) - _click(t, 1.3) - _click(t, 1.8) + _click(t, 2.6)
+	_sprawl()
+	torso(-0.06, (0.24 if odd else -0.24) * (clicks - 0.5) * hauling)
+	rears = lerpf(0.20, 0.28, hauling)
+	head(lerpf(-0.75, -0.95, hauling), 0.45 * seen + 0.55 * looks * (1.0 - hauling))
+	_lay_hands(
+		_prone(near.x, near.y, 0.10), _prone(far.x, far.y, -0.10),
+		_prone(0.22, -0.10, 0.12), _prone(0.22, -0.10, -0.12))
 
 
 # On the podium he does what goes with his line: a turn of the wrist, another one, another one, the holster, and then "Bro."

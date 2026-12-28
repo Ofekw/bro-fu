@@ -118,6 +118,7 @@ func _init() -> void:
 	head_size = 0.88
 	shoulder = Vector3(0, 0.135, 0.112)
 	stands = 0.840
+	hauls = Vector3(26.0, 0.0, 1.0)
 	finale = Finale.HANGS
 	lasts = Vector2(0.72, 0.8)
 	startled = Vector2(1.45, 1.45)
@@ -925,3 +926,19 @@ func encore() -> void:
 	brows = Vector2(0.010, 0.010) * looks
 	if falls > 0.5:
 		mouth = YELL
+
+
+# A front crawl, and in no hurry: every other time he turns his face out of the water. As long as he has to lie still, he props his
+# chin on his hands, as if he were waiting for a bus.
+func drag() -> void:
+	var rolls := sin(PI * stroke) * hauling
+	var near := _paddle(1.0, 0.36, -0.32, 0.34, -0.09)
+	var far := _paddle(0.0, 0.36, -0.32, 0.34, -0.09)
+	_sprawl()
+	torso(-0.12, 0.22 * rolls)
+	rears = lerpf(0.30, 0.22, hauling)
+	head(lerpf(-1.10, -0.95, hauling), (0.50 + 0.45 * rolls) * seen)
+	_lay_hands(
+		_prone(near.x, near.y, 0.12), _prone(far.x, far.y, -0.12),
+		_prone(0.17, -0.02, -0.10), _prone(0.17, -0.02, 0.10))
+	drowsy = 0.5 * (1.0 - flails)

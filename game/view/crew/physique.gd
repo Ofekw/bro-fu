@@ -958,6 +958,11 @@ func encore() -> void:
 	win()
 
 
+# How he drags himself along by his arms when his upper half is all that's left of him.
+func drag() -> void:
+	encore()
+
+
 # What he looks like once somebody has jumped on his head, before he gets squashed flat: see pancake.gd.
 func pancake() -> void:
 	stomp(0.0)

@@ -119,6 +119,15 @@ var startled := Vector2(0.65, 0.65)
 var cue := -1.0
 var tread := 0.0
 var rears := 0.0
+# How he drags himself to his partner by the arms: how far one pull takes him, in pixels, and from when to when in it he really gets
+# anywhere. Then what he's told about it, see crawl.gd: how far he is in two pulls, from 0 to 2, how much he's at it, for how long he
+# has been lying still, how much he's falling, and on which side of him we are.
+var hauls := Vector3(24.0, 0.30, 0.95)
+var stroke := 0.0
+var hauling := 0.0
+var rests := 0.0
+var flails := 0.0
+var seen := 1.0
 # How far he had drawn back for the throw he's in: that's how hard he goes after it.
 var drew := 0.0
 # How surely he has his sword.
@@ -1774,6 +1783,53 @@ func pancake() -> void:
 	palm = 1.0
 	mouth = YELL
 	brows = Vector2.ONE * 0.010
+
+
+# --- What's left of him drags itself along ------------------------------------------------------
+
+
+# Lying on his belly with his front up that far, what's up for him is ahead, and what's in front of him is the ground.
+func _prone(ahead: float, up: float, side: float) -> Vector3:
+	return Vector3(ahead * sin(rears) - up * cos(rears), ahead * cos(rears) + up * sin(rears), side)
+
+
+# What's below his waist doesn't show any more, but his coat still asks where it is.
+func _sprawl() -> void:
+	hips(0.0, stands, leans, 0.0)
+	near_foot(-strides, 0, 0.090)
+	far_foot(strides, 0, -0.060)
+	dials[TOES] = 0.30
+	dials[SPLAY] = 0.45
+
+
+# An arm that does every pull: how far ahead of his shoulder the hand is, and how high. It reaches out until "hauls" says that he's
+# getting somewhere, and then the ground holds it.
+func _heave(front: float, back: float, lifts: float, ground: float) -> Vector2:
+	var at := fposmod(stroke, 1.0)
+	if at < hauls.y:
+		return Vector2(lerpf(back, front, smoothstep(0.0, 1.0, at / hauls.y)), ground + lifts * sin(PI * at / hauls.y))
+	return Vector2(lerpf(front, back, smoothstep(hauls.y, hauls.z, at)), ground)
+
+
+# The same for arms that take turns. "late" is how many pulls this one is behind.
+func _paddle(late: float, front: float, back: float, lifts: float, ground: float) -> Vector2:
+	var at := fposmod(stroke + late, 2.0)
+	if at < 1.0:
+		return Vector2(lerpf(front, back, smoothstep(hauls.y, hauls.z, at)), ground)
+	return Vector2(lerpf(back, front, smoothstep(0.0, 1.0, at - 1.0)), ground + lifts * sin(PI * (at - 1.0)))
+
+
+# Both hands while he pulls, and where they are once he lies still. If there's nothing under him any more, they row through the air.
+func _lay_hands(hand: Vector3, free: Vector3, calm: Vector3, other: Vector3) -> void:
+	var rows := clock * 22.0
+	hand = calm.lerp(hand, hauling).lerp(Vector3(-0.05 + 0.20 * cos(rows), 0.26 + 0.12 * sin(rows), 0.14), flails)
+	free = other.lerp(free, hauling).lerp(Vector3(-0.05 - 0.20 * cos(rows), 0.26 - 0.12 * sin(rows), -0.14), flails)
+	arms(hand, along(Vector3(-0.35, -1, 0.1), 0.3), free, 1.0, _prone(-0.6, 0.2, 0.8), _prone(-0.6, 0.2, -0.8), 0.0)
+	palm = 1.0
+	shown = 0.9
+	if flails > 0.5:
+		mouth = YELL
+		brows = Vector2.ONE * 0.012
 
 
 # Jumped on: flat as an accordion until just before he can move again, and then he pops up. "up" is how far he has done that. As

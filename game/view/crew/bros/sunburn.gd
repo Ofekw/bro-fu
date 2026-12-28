@@ -102,6 +102,7 @@ func _init() -> void:
 	mitt = STEEL
 	super()
 	stands = 0.775
+	hauls = Vector3(28.0, 0.35, 0.95)
 	finale = Finale.CRAWLS
 	lasts = Vector2(1.2, 0.7)
 	startled = Vector2(1.9, 0.3)
@@ -1274,9 +1275,24 @@ func pancake() -> void:
 	_dark = 1.0 if cue > 0.55 or fmod(cue, 0.18) > 0.12 else 0.0
 
 
-# Lying on his belly with his front up that far, what's up for him is ahead, and what's in front of him is the ground.
-func _prone(ahead: float, up: float, side: float) -> Vector3:
-	return Vector3(ahead * sin(rears) - up * cos(rears), ahead * cos(rears) + up * sin(rears), side)
+# The same haul once more, for as long as it takes. Lying still, the light in his eye flickers, and his thumb goes up: he'll be back.
+func drag() -> void:
+	var at := fposmod(stroke, 1.0)
+	var by := clampf((at - hauls.y) / (hauls.z - hauls.y), 0.0, 1.0)
+	var bent := smoothstep(hauls.y, hauls.z, at) if at >= hauls.y else 1.0 - smoothstep(0.0, hauls.y, at)
+	var up := (1.0 - hauling) * _during(fmod(rests, 4.0), 0.9, 1.3, 2.6, 2.9)
+	_sprawl()
+	torso(-0.12, 0.10)
+	rears = lerpf(0.14, 0.34 + 0.14 * sin(PI * by), hauling)
+	head(lerpf(-0.60, -1.15, hauling), 0.35 * seen)
+	_lay_hands(
+		_prone(-0.30, -0.32, -0.02), _prone(lerpf(0.42, -0.12, bent), -0.10, lerpf(-0.14, 0.02, bent)),
+		_prone(-0.16, -0.16, 0.10), _prone(0.18, lerpf(-0.10, 0.20, up), -0.10))
+	# It would take more than this to change his face.
+	mouth = FLAT
+	brows = Vector2.ZERO
+	_thumb = up
+	_dark = 1.0 if hauling < 0.5 and fmod(rests, 1.7) > 1.45 and fmod(rests, 0.12) > 0.05 else 0.0
 
 
 # His one word, with the thumb held out to us. Then the pressure comes off in one long hydraulic breath. Later he does the thumb

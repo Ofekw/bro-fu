@@ -127,6 +127,7 @@ func _init() -> void:
 	loin = 0.095
 	trunk = 0.165
 	stands = 0.727
+	hauls = Vector3(30.0, 0.30, 0.95)
 	leans = -0.05
 	yields = 0.8
 	strides = 0.275
@@ -1366,6 +1367,28 @@ func encore() -> void:
 	_breath = 0.6
 	_pop = Vector2.ONE * absf(sin(t * 9.0))
 	mouth = YELL if t < 0.25 else GRIN
+
+
+# Butterfly, because one arm at a time is for recruits. Both of them fly out in front of him, and then he heaves himself after them with
+# a roar. As long as he has to lie still, he hammers on the ground with his fist.
+func drag() -> void:
+	var at := fposmod(stroke, 1.0)
+	var pull := clampf((at - hauls.y) / (hauls.z - hauls.y), 0.0, 1.0)
+	var reach := _heave(0.40, -0.28, 0.26, -0.10)
+	var beat := fmod(rests, 1.9)
+	var knock := absf(sin(PI * beat / 0.24)) if beat < 0.72 else 0.0
+	_sprawl()
+	torso(-0.12)
+	rears = lerpf(0.14, 0.26 + 0.24 * sin(PI * pull), hauling)
+	head(lerpf(-0.25, -1.25, hauling), 0.35 * seen)
+	_lay_hands(
+		_prone(reach.x, reach.y, 0.14), _prone(reach.x, reach.y, -0.14),
+		_prone(0.24, -0.10 + 0.26 * knock, 0.12), _prone(0.16, -0.10, -0.16))
+	palm = maxf(hauling, flails)
+	_breath = 0.6
+	scowl = 1.0
+	if at > hauls.y and hauling > 0.5:
+		mouth = YELL
 
 
 # Flat, and still flexing.

@@ -12,6 +12,8 @@ const Look := preload("res://game/view/look.gd")
 const Machine := preload("res://game/view/crew/bros/sunburn.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Encore := preload("res://game/view/crew/encore.gd")
+const Crawl := preload("res://game/view/crew/crawl.gd")
+const Fighter := preload("res://game/fighter.gd")
 const Pancake := preload("res://game/view/crew/pancake.gd")
 const Relief := preload("res://game/relief.gd")
 const HALF := preload("res://game/view/crew/bro_cut.gdshader")
@@ -83,6 +85,18 @@ const STEEL := [Vector3(0.95, 0.99, 1.0), Vector3(0.40, 0.46, 0.58), Vector3(0.8
 const MACHINES := [1, 3]
 # How fast that place moves if his partner walks over to it, in pixels a second.
 const SHIFTS := 500.0
+# Whoever waits for his partner comes down this far beside where the rules have him, next to his legs. From any further than that he
+# goes there by himself. How fast he gets there in the air and on the ground, and how quickly he's up a step.
+const BESIDE := 24.0
+const WITHIN := 32.0
+const SWERVES := 400.0
+const CATCHES := 120.0
+const CLIMBS := 14.0
+# How far his arms and what's left of his waist are from his middle there, in pixels.
+const ENDS := 12.0
+# After how many pixels he leaves blood on the ground again, and how fast he has to be to come down with a smack.
+const SMEARS := 7.0
+const SMACKS := 120.0
 # What flies off a bro and was on his face until then, by his number: the glasses. See scraps.gd.
 const SHED := {0: Physique.FACE}
 # Where the limbs are that went with the other half.
@@ -216,6 +230,8 @@ var spouts: Array[Spout] = []
 var thuds: Array[Array] = []
 var bursts: Array[Array] = []
 var slaps: Array[Array] = []
+# Where he has just dragged his open end over the ground, and how fast.
+var smears: Array[Array] = []
 var severed := 0
 var root: Vector2
 # The line of the map its body is over, while the canyon lies on its back.
@@ -295,6 +311,19 @@ var _soft: Array[int] = []
 # from where he was cut they're going to.
 var _strewn: Array[Array] = []
 var _aside := Vector2.ZERO
+# Who it was, while his partner can still bring him back, and how he drags himself there. Where the rules had him on the last tick, how
+# far beside that he is and how high above it, how fast he's coming down from there, how fast he was falling, and how far he has gone
+# since he last left some blood.
+var _waits: Fighter
+var _crawl: Crawl
+var _stood := Vector2.ZERO
+var _astray := Vector2.ZERO
+var _above := INF
+var _comes := 0.0
+var _fell := 0.0
+var _bled := 0.0
+# How far along his partner was already when he came back to put him together. He starts from where they are by now.
+var _began := 0.0
 
 
 func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNumberGenerator, how: Style) -> void:
@@ -907,6 +936,7 @@ func _rouse() -> void:
 		# Straight up, to where he can see what he left behind.
 		top.hangs = _encore.length()
 		top.go *= Vector3(0.2, 1, 0.2)
+	_astray = Vector2(top.go.x, top.go.z if _lies else 0.0).normalized() * BESIDE
 	if legs.stands > 0.0:
 		legs.acts = true
 		legs.stands = _encore.waits()
@@ -919,11 +949,31 @@ func _rouse() -> void:
 func _go_on(dt: float) -> void:
 	var top := pieces[0]
 	var legs := pieces[1]
+	if _crawl and not _waits:
+		# Nobody is coming for him any more.
+		_crawl = null
+		_finish(top)
+	elif _waits and top.acts and not _crawl:
+		if not top.lying:
+			_aim(top)
+		elif _waits.crawls or top.stands <= 0.0:
+			_creep()
 	for piece: Piece in pieces:
 		if piece.acts and not piece.lying:
 			piece.stands -= dt
-		if piece.acts and (piece.gone or piece.lying and piece.stands <= 0.0):
+		if piece.acts and not (_waits and piece == top) and (piece.gone or piece.lying and piece.stands <= 0.0):
 			_finish(piece)
+	if _crawl:
+		_crawl.step(dt, _catch_up(dt), _waits.drops)
+		_encore.step(dt, Vector2(top.go.x, top.go.z if _lies else top.go.y) * dt / Model.UNIT, _surfaces.down, Model.Act.DRAG)
+		_encore.dress(top.bones, top.still, true)
+		if not laden and bro in SHED:
+			top.still[SHED[bro]].basis *= 0.001
+		top.turn = _encore.turned(_crawl.lay(_surfaces.down))
+		_show_cut(top, TURNED)
+		# His arms may reach down past the edge of what he lies on.
+		_feel(top, _trunk)
+		return
 	if not top.acts and not legs.acts:
 		return
 	_broke = maxf(_broke, minf(clock, LATEST) - SHOWS)
@@ -971,10 +1021,10 @@ func _show_cut(piece: Piece, by: float) -> void:
 	piece.hem = Vector3(flush.x, flush.y, 0).normalized() * piece.turn
 
 
-# What it can touch, now that it has moved.
-func _feel(piece: Piece) -> void:
+# What it can touch, now that it has moved, or only these bones of it.
+func _feel(piece: Piece, bones := piece.bones) -> void:
 	piece.corners.clear()
-	for bone: int in piece.bones:
+	for bone: int in bones:
 		var box := _boxes[bone]
 		var at := piece.still[bone]
 		if bone in _soft or not box.has_volume() or at.basis.x.length_squared() < 0.0001:
@@ -1011,12 +1061,14 @@ func _enter(piece: Piece) -> void:
 	if piece.part == Physique.PELVIS:
 		return
 	if _encore.hangs():
-		_finish(piece)
+		if not _waits:
+			_finish(piece)
 		return
 	if _encore.begun():
 		return
 	_encore.begin()
-	piece.stands = _encore.length()
+	# Whoever waits only crawls when he's told to.
+	piece.stands = _encore.length() if _encore.sits() or not _waits else 0.0
 	piece.toppling = 1.0
 	# Whoever has crawled is lying already, and only settles.
 	piece.leans = _over.z if _encore.sits() else 0.0
@@ -1178,7 +1230,9 @@ func uproot() -> void:
 	for piece: Piece in pieces:
 		if piece == _puppet or piece.gone:
 			continue
-		if _surfaces.buried(piece.at):
+		if _waits and piece.acts and piece == pieces[0]:
+			_creep()
+		elif _surfaces.buried(piece.at):
 			_lose(piece)
 		elif piece.lying:
 			_drop(piece)
@@ -1233,6 +1287,180 @@ func whose() -> int:
 	return _id
 
 
+# --- Waiting for his partner --------------------------------------------------------------------
+
+
+# Who it was, for as long as his partner can bring him back. Until then he doesn't go away, and drags himself there: see crawl.gd.
+func heed(body: Fighter) -> void:
+	_waits = body
+
+
+func waits() -> Fighter:
+	return _waits
+
+
+# The canyon has fallen over or got up again under somebody who's still waiting. He's back where the rules have him by then, "size" as
+# large as everybody is there, and drags himself on. His legs only turn up again once his partner puts him together.
+func resettle(size: float) -> void:
+	_lies = _surfaces.arena.lies
+	_size = size
+	_ppu = Model.UNIT * size
+	_stay = STAY_THERE if _lies else STAY
+	_down = _surfaces.down
+	over = _waits.center().y
+	root = _surfaces.shown(_waits.center()) if _lies else _waits.pos
+	_place = Vector3(root.x, -root.y, 0) / Model.UNIT
+	_strewn.clear()
+	if not _lies:
+		paint(&"cutout", Vector4.ZERO)
+	_fade(_faded)
+	for piece: Piece in pieces:
+		piece.at = root
+		piece.over = over
+		piece.high = _surfaces.floor_at(_waits.center()) if _lies else 0.0
+		piece.depth = 0.0
+	var top := pieces[0]
+	if style != Style.CUT or not top.acts:
+		return
+	top.gone = false
+	top.small = 0.0
+	top.full = 1.12
+	top.born = clock
+	_creep()
+
+
+# Where the rules have him: on the ground, or on the map if the canyon lies on its back.
+func _lair() -> Vector2:
+	return _waits.center() if _lies else _waits.pos
+
+
+# His upper half comes down right beside his legs, because that's where his partner goes.
+func _aim(piece: Piece) -> void:
+	var down := -Surfaces.SKY if _lies else Vector3.DOWN * _down
+	var pull := absf(_surfaces.pull)
+	var gap := _surfaces.arena.delta(Vector2(piece.at.x, piece.over) if _lies else piece.at, _lair())
+	var falls := piece.high - _surfaces.floor_at(_lair()) if _lies else gap.y * _down
+	falls -= piece.reach(down)
+	var rises := piece.rising if _lies else -piece.go.y * _down
+	var left := maxf(0.0, piece.hangs)
+	if _waits.crawls and piece.hangs > 0.0:
+		# He has seen enough.
+		piece.hangs = 0.0
+	if rises > 0.0:
+		left += rises / pull
+		falls += rises * rises / (2.0 * pull)
+		rises = 0.0
+	left += (rises + sqrt(rises * rises + 2.0 * PLUNGE * pull * maxf(0.0, falls))) / (PLUNGE * pull)
+	var beside := _astray if _lies else Vector2(clampf(_astray.x, 4.0 - _waits.berth, _waits.berth - 4.0), 0.0) if _waits.berth > 4.0 else Vector2.ZERO
+	var go := ((gap + beside) / maxf(left, 0.05)).limit_length(SWERVES)
+	piece.go.x = go.x
+	if _lies:
+		piece.go.z = go.y
+
+
+# He's done with whatever he was doing and gets on his belly. So are his legs, because the two halves share one pose.
+func _creep() -> void:
+	var top := pieces[0]
+	var legs := pieces[1]
+	if legs.acts:
+		_finish(legs)
+	top.hangs = 0.0
+	top.stands = 0.0
+	top.leans = 0.0
+	top.rising = 0.0
+	top.spin = Vector3.ZERO
+	top.tread = Vector2.ZERO
+	_crawl = Crawl.new(_figure as Bro, _lies, _encore.drawn(top.turn), _waits.crawls)
+	_stood = _lair()
+	_astray = _surfaces.arena.delta(_stood, Vector2(top.at.x, top.over) if _lies else top.at) * Vector2(1.0, 1.0 if _lies else 0.0)
+	_above = INF
+
+
+# How fast he gets along in the picture. He has come down a bit beside where the rules have him, and catches up once he's on his way,
+# but never turns back for it.
+func _catch_up(dt: float) -> Vector2:
+	var crawls := _waits.crawls
+	var place := _lair()
+	var jump := _surfaces.arena.delta(_stood, place) - crawls * dt
+	_stood = place
+	if _lies:
+		_astray -= jump if jump.length() > 2.0 else Vector2.ZERO
+	else:
+		_astray.x -= jump.x if absf(jump.x) > 2.0 else 0.0
+		# What moves with him on it takes him along at once, and only a step takes him a moment.
+		_above += jump.y * _down if _waits.drops <= 0.0 and absf(jump.y) > 3.0 else 0.0
+	var speed := 0.0
+	if crawls or _astray.length() > WITHIN:
+		speed = CATCHES if _astray.dot(crawls) <= 0.0 else minf(CATCHES, 0.6 * crawls.length())
+	var step := _astray.limit_length(speed * dt)
+	_astray -= step
+	return crawls - step / dt
+
+
+# Instead of flying or lying about he's where the rules have him, and lies on what's under him there.
+func _drag(piece: Piece, dt: float) -> void:
+	var arena := _surfaces.arena
+	var off := _astray + _crawl.ahead()
+	var place := _lair() + off
+	var was := Vector2(piece.at.x, piece.over if _lies else piece.at.y)
+	var low := piece.reach(-Surfaces.SKY if _lies else Vector3.DOWN * _down)
+	var eases := 1.0 - exp(-CLIMBS * dt)
+	var bed := _surfaces.floor_at(place) if _lies else 0.0
+	var lies := Vector2.ZERO if _lies or _waits.drops > 0.0 else _slopes(off.x)
+	if is_inf(_above):
+		_comes = 0.0
+		_above = piece.high - low - bed if _lies else arena.delta(piece.at, place).y * _down - low
+	if _above > lies.x:
+		_comes += PLUNGE * absf(_surfaces.pull) * dt
+		_above = maxf(lies.x, _above - _comes * dt)
+	else:
+		_above = lerpf(_above, lies.x, eases)
+		_comes = 0.0
+	_crawl.climbs = lerpf(_crawl.climbs, lies.y, eases)
+	piece.lying = true
+	piece.flat = false
+	if _lies:
+		piece.at.x = place.x
+		piece.over = place.y
+		piece.high = bed + low + _above
+	else:
+		piece.at = place - Vector2(0, (low + _above) * _down)
+		piece.depth = lerpf(piece.depth, 0.0, eases)
+	var went := arena.delta(was, Vector2(piece.at.x, piece.over if _lies else piece.at.y)) / dt
+	piece.go = Vector3(went.x, 0.0 if _lies else went.y, went.y if _lies else 0.0)
+	if _lies:
+		_show(piece, dt)
+	_smear(piece, place, went, dt)
+
+
+# How high the ground is in the middle of him if he lies across what's under both his ends, and how steep that is the way he's headed.
+func _slopes(off: float) -> Vector2:
+	var ends := Vector2.ZERO
+	for i: int in 2:
+		var step := Vector2(off + (ENDS if i else -ENDS), -Fighter.STEP * _down)
+		var room := _waits.room_below(2.0 * Fighter.STEP, step)
+		if room < 2.0 * Fighter.STEP and not _surfaces.arena.ground.hits(_waits.box(step)):
+			ends[i] = Fighter.STEP - room
+	return Vector2((ends.x + ends.y) * 0.5, atan2((ends.y - ends.x) * signf(cos(_crawl.heading)), 2.0 * ENDS))
+
+
+# What he leaves on the ground, and what that sounds like when he comes down on it.
+func _smear(piece: Piece, place: Vector2, went: Vector2, dt: float) -> void:
+	var gash := _spot(piece, piece.cut)
+	var on := Vector2(gash.x, gash.y + Relief.RISE * _surfaces.floor_at(place)) if _lies else Vector2(gash.x, place.y)
+	if _fell > SMACKS and _waits.drops <= 0.0:
+		_surfaces.move(on - Vector2(0, 6.0 * _down), Vector2(0, 12.0 * _down), 2.0, 2.0)
+		thuds.append([on, Vector2(0, -_down), _surfaces.ledge, _fell])
+		slaps.append([piece.at, _fell, false])
+	_fell = _waits.drops
+	if _fell > 0.0 or _above > 4.0:
+		return
+	_bled += went.length() * dt
+	if _bled >= SMEARS * (2.5 if _lies else 1.0):
+		_bled = 0.0
+		smears.append([on, went])
+
+
 # Instead of a tick: all of him goes back to where it was on him, from 0, where it lies, to 1, slowly at first.
 # He'll stand this far from where he was cut. Somebody who's flat stays that way until he's up.
 func gather(share: float, dt: float, aside: Vector2) -> void:
@@ -1240,6 +1468,7 @@ func gather(share: float, dt: float, aside: Vector2) -> void:
 	thuds.clear()
 	bursts.clear()
 	slaps.clear()
+	smears.clear()
 	_down_for = 0.0
 	if _pancake:
 		return
@@ -1247,9 +1476,11 @@ func gather(share: float, dt: float, aside: Vector2) -> void:
 		_collapse(0.4, 0.0)
 	_aside = _aside.move_toward(aside, SHIFTS * dt) if _strewn else aside
 	if not _strewn:
+		_began = share if _waits else 0.0
 		for piece: Piece in pieces:
-			_strewn.append([piece.at, piece.depth, Quaternion(piece.turn.orthonormalized()), piece.size, piece.press, piece.lag])
+			_strewn.append([piece.at, piece.depth, Quaternion(piece.turn.orthonormalized()), piece.size, piece.press, piece.lag, piece.over])
 	var arena := _surfaces.arena
+	share = (share - _began) / maxf(0.001, 1.0 - _began)
 	# For the last moment he's whole again, and only the cut still glows.
 	var near := pow(minf(1.0, share / 0.92), 1.6)
 	for i: int in pieces.size():
@@ -1263,6 +1494,10 @@ func gather(share: float, dt: float, aside: Vector2) -> void:
 		piece.size = lerpf(was[3], 1.0, near)
 		piece.press = (was[4] as Vector3).lerp(Vector3.ONE, near)
 		piece.lag = lerpf(was[5], 0.0, near)
+		if _lies:
+			# In case he's dropped again.
+			piece.over = lerpf(was[6], over + _aside.y, near)
+			piece.high = (piece.over - piece.at.y) / Relief.RISE
 	_fade(minf(_faded, 1.0 - share))
 	if style == Style.CUT:
 		# The cut closes, and glows as it did when it was made.
@@ -1276,7 +1511,14 @@ func _let_go() -> void:
 	_strewn.clear()
 	_slid = 1.0
 	for piece: Piece in pieces:
-		_drop(piece)
+		if piece.gone:
+			# It had only begun to grow back.
+			piece.small = piece.size
+			piece.born = clock
+		elif _waits and piece.acts and piece == pieces[0]:
+			_creep()
+		else:
+			_drop(piece)
 
 
 # --- Every tick ---------------------------------------------------------------------------------
@@ -1290,6 +1532,7 @@ func tick(dt: float) -> bool:
 	thuds.clear()
 	bursts.clear()
 	slaps.clear()
+	smears.clear()
 	if not _driver and not _encore and not _pancake:
 		_figure.clock += dt
 	var moving := _puppet != null or _holding
@@ -1299,7 +1542,7 @@ func tick(dt: float) -> bool:
 		_fade(fade)
 	if _down != _surfaces.down:
 		for piece: Piece in pieces:
-			if piece.acts:
+			if piece.acts and not (_waits and piece == pieces[0]):
 				_finish(piece)
 		_down = _surfaces.down
 		for piece: Piece in pieces:
@@ -1315,6 +1558,7 @@ func tick(dt: float) -> bool:
 			_rouse()
 	elif _encore:
 		_go_on(dt)
+		stirring = stirring or _crawl != null
 	elif _pancake and _pancake.stirs():
 		_knead(dt, false)
 		stirring = true
@@ -1325,7 +1569,9 @@ func tick(dt: float) -> bool:
 			continue
 		var from := piece.at
 		var deep := piece.depth
-		if _lies:
+		if _crawl and piece == pieces[0]:
+			_drag(piece, dt)
+		elif _lies:
 			_cross(piece, dt)
 		elif piece.lying:
 			_lie(piece, dt)
@@ -1346,7 +1592,9 @@ func tick(dt: float) -> bool:
 		piece.at = wrapped
 	if _puppet:
 		_hurtle(dt)
-	if _sinks:
+	if _waits:
+		_down_for = 0.0
+	elif _sinks:
 		_down_for = maxf(_stay, _down_for) + dt * 2.0
 	else:
 		_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
@@ -1699,6 +1947,7 @@ func vanish(dt: float) -> void:
 	thuds.clear()
 	bursts.clear()
 	slaps.clear()
+	smears.clear()
 	for piece: Piece in pieces:
 		piece.size = lerpf(piece.small, piece.full, clampf((clock - piece.born) / 0.16, 0.0, 1.0))
 	_pose()

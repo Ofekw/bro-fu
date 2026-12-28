@@ -80,16 +80,30 @@ func ahead() -> Vector3:
 
 
 # One step on. "shift" is how far his upper half goes in it, in units and y down, because his clothes notice.
-func step(dt: float, shift: Vector2, down: float) -> void:
+func step(dt: float, shift: Vector2, down: float, act := Model.Act.ENCORE) -> void:
 	clock += dt
 	if begun():
 		_bro.cue += dt
 	_bro.tread = 0.0
 	_bro.rears = 0.0
-	_model.stagger(Model.Act.ENCORE, dt, shift, 0.0, down)
+	_model.stagger(act, dt, shift, 0.0, down)
 	for bone: int in _now.size():
 		_now[bone] = _leant * _model.limb(bone)
 	_waist = _now[Physique.WAIST].orthonormalized()
+
+
+# How he's turned in the picture if his upper half is turned like this, and the other way round. Both leave out how he bends.
+func drawn(by: Basis) -> Basis:
+	return by * _seat.basis * _waist.basis.inverse() * _stance()
+
+
+func turned(drawn_like: Basis) -> Basis:
+	return drawn_like * _stance().inverse() * _waist.basis * _seat.basis.inverse()
+
+
+# How whoever goes on in here stands. Facing left he's mirrored.
+func _stance() -> Basis:
+	return (_now[Physique.WAIST] * _bro.bones[Physique.WAIST].affine_inverse()).basis.orthonormalized()
 
 
 # Where these bones are by now, or, with "held", where they are as seen from his waist if that hasn't moved.
