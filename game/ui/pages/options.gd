@@ -4,12 +4,14 @@ extends RefCounted
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Card = preload("res://game/view/card.gd")
 const Controls = preload("res://game/controls.gd")
 const GuidePage = preload("res://game/ui/pages/guide.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Perks = preload("res://game/perks.gd")
 const Rules = preload("res://game/rules.gd")
 const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
@@ -132,11 +134,20 @@ static func _rule(on: CanvasItem, settings: Settings, i: int, pointer: Vector2) 
 	var tint := Look.LILAC
 	if settings.page == Settings.Page.FORMS and i:
 		tint = Look.POWER[i]
-	if settings.page == Settings.Page.PERKS and i:
+	var card := settings.card(i)
+	if card == 0:
+		# These aren't for a sword. They turn the canyon, for everybody.
+		on.draw_rect(Rect2(row.position.x + 16, row.position.y - (Settings.APART + 4.0) * 0.5 - 1.0, row.size.x - 32, 2), Color(Look.LILAC, 0.5))
+	if card >= 0:
+		# With its arrow it's as big as the discs above.
+		Card.paint(on, Perks.TURNS[card], Vector2(SIGN, middle), minf(Card.HALF, row.size.y * 0.43), 0.0)
+	elif settings.page == Settings.Page.PERKS and i:
 		# As it hangs in a match.
-		on.draw_circle(Vector2(SIGN, middle), DISC * 0.5 + 2.0, Look.PAPER, true, -1.0, true)
-		on.draw_circle(Vector2(SIGN, middle), DISC * 0.5, Look.INK, true, -1.0, true)
-		Type.draw(on, settings.icon(i), Vector2(SIGN, middle - PERK * 0.5), PERK, Look.PAPER, Type.MID)
+		var disc := minf(DISC, row.size.y - 2.0)
+		var sign := PERK * disc / DISC
+		on.draw_circle(Vector2(SIGN, middle), disc * 0.5 + 2.0, Look.PAPER, true, -1.0, true)
+		on.draw_circle(Vector2(SIGN, middle), disc * 0.5, Look.INK, true, -1.0, true)
+		Type.draw(on, settings.icon(i), Vector2(SIGN, middle - sign * 0.5), sign, Look.PAPER, Type.MID)
 	else:
 		Type.draw(on, settings.icon(i), Vector2(SIGN, middle - size * 0.5 - 2), size + 4, Look.INK if chosen else tint, Type.MID)
 	var small := _fit(settings.label(i), size, Settings.ARROWS[0] - NAME - 18)

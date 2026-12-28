@@ -34,6 +34,8 @@ const STEP := 18.0
 # The room for a page's rules, from the top of the first one to the end of the last.
 const TOP := 98.0
 const TALL := 396.0
+# How far the cards that turn the canyon stand apart from the power-ups for the sword above them.
+const APART := 12.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds", &"photo_finish", &"bets"],
 	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
@@ -250,8 +252,14 @@ static func sticks_rect(row: int) -> Rect2:
 
 # The rows of a short page stand further apart.
 func row_rect(i: int) -> Rect2:
-	var pitch := clampf(TALL / count(), 33.0, 52.0)
-	return Rect2(157, TOP + i * pitch, 630, pitch - 4.0)
+	var gap := APART if page == Page.PERKS else 0.0
+	var pitch := clampf((TALL - gap) / count(), 33.0, 52.0)
+	return Rect2(157, TOP + i * pitch + (gap if card(i) >= 0 else 0.0), 630, pitch - 4.0)
+
+
+# Which of the cards that turn the canyon a row is for, or -1. They come below the power-ups for the sword.
+func card(row: int) -> int:
+	return maxi(-1, row - 1 - Perks.NAMES.size()) if page == Page.PERKS else -1
 
 
 # How many cells a row's value is drawn with, or 0 if it's words.
@@ -282,7 +290,7 @@ func count() -> int:
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES.size()
 	if page == Page.PERKS:
-		return Perks.NAMES.size() + 1
+		return 1 + Perks.NAMES.size() + Perks.TURNS.size()
 	if page == Page.CONTROLS:
 		# The last button is the Bro-Fu's, and there's nothing for it to do while the rule is off. With swords it throws.
 		# One more row is for the sticks.
@@ -301,7 +309,7 @@ func label(row: int) -> String:
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES[row] if row else "ALL TWISTS"
 	if page == Page.PERKS:
-		return Perks.NAMES[row - 1] if row else "ALL POWER-UPS"
+		return Perks.TURN_NAMES[card(row)] if card(row) >= 0 else Perks.NAMES[row - 1] if row else "ALL POWER-UPS"
 	if on_sticks(row):
 		return "STICKS"
 	if page == Page.CONTROLS:
@@ -319,7 +327,7 @@ func icon(row: int) -> String:
 	if page == Page.WORLDS:
 		return Icon.world(row) if row else Icon.prize(draft.pinata)
 	if page == Page.PERKS:
-		return Icon.perk(row - 1) if row else Icon.SWORD
+		return Icon.world(Perks.TURNS[card(row)]) if card(row) >= 0 else Icon.perk(row - 1) if row else Icon.SWORD
 	if on_sticks(row):
 		return Icon.PAD
 	if page == Page.CONTROLS:
@@ -344,7 +352,9 @@ func hint() -> String:
 	if page == Page.WORLDS:
 		return twist_hint(index)
 	if page == Page.PERKS:
-		return Perks.HINTS[index - 1].trim_suffix(".") if index else "WHICH POWER-UPS CAN COME UP"
+		if not index:
+			return "WHICH POWER-UPS CAN COME UP"
+		return (Perks.TURN_HINTS[card(index)] if card(index) >= 0 else Perks.HINTS[index - 1]).trim_suffix(".")
 	var key: StringName = rows()[index]
 	if draft.swords and _sword_hint(key):
 		return _sword_hint(key)
@@ -399,11 +409,10 @@ func value(row: int) -> String:
 	if page in POOL:
 		var mask: int = draft.get(POOL[page])
 		if row:
-			return "ON" if mask & (1 << (row - 1)) else "OFF"
+			return "ON" if mask & _bit(row) else "OFF"
 		if not mask:
 			return "OFF"
-		var shown := (1 << (count() - 1)) - 1
-		return "ALL" if mask & shown == shown else "CUSTOM"
+		return "ALL" if range(1, count()).all(func(each: int) -> bool: return mask & _bit(each)) else "CUSTOM"
 	var key: StringName = rows()[row]
 	var v: Variant = draft.get(key)
 	match key:
@@ -681,11 +690,16 @@ func _controls_hint() -> String:
 	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
 
 
+# A row's switch among all of those on its page.
+func _bit(row: int) -> int:
+	return int(Rules.CARDS[Perks.TURNS[card(row)]]) if card(row) >= 0 else 1 << (row - 1)
+
+
 func _adjust(direction: int) -> void:
 	if page in POOL:
 		var mask: int = draft.get(POOL[page])
 		if index:
-			mask ^= 1 << (index - 1)
+			mask ^= _bit(index)
 		else:
 			mask = 0 if value(0) == "ALL" else int(Rules.POOLS[POOL[page]])
 		draft.set(POOL[page], mask)

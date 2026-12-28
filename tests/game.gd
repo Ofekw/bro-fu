@@ -1005,7 +1005,7 @@ func _sword_settings() -> void:
 		if each != screen.page:
 			_fail("Tab must open the pages in the order of their tabs, not %s after %s" % [screen.page, each])
 		if each != Settings.Page.CONTROLS:
-			if screen.row_rect(screen.count() - 1).end.y > Settings.TOP + Settings.TALL:
+			if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.SAVE.position.y:
 				_fail("The rows of %s don't fit on the page" % titles.back())
 			for row: int in screen.count():
 				var before := screen.value(row)
@@ -1021,6 +1021,16 @@ func _sword_settings() -> void:
 		_click(Vector2(Settings.ARROWS[1], screen.row_rect(perk + 1).get_center().y))
 		if screen.value(perk + 1) != "OFF" or screen.value(0) != "CUSTOM" or screen.label(perk + 1) != Perks.NAMES[perk]:
 			_fail("A click has to switch %s off" % Perks.NAMES[perk])
+	# Each card that turns the canyon has a row of its own below those. The last one stays off.
+	for i: int in Perks.TURNS.size():
+		var row := 1 + Perks.NAMES.size() + i
+		var arrow := Vector2(Settings.ARROWS[1], screen.row_rect(row).get_center().y)
+		_click(arrow)
+		var left := Perks.TURNS.filter(func(turn: Rules.World) -> bool: return screen.draft.brings(turn))
+		if left.size() != Perks.TURNS.size() - 1 or Perks.TURNS[i] in left or screen.value(row) != "OFF" or screen.label(row) != Perks.TURN_NAMES[i]:
+			_fail("A click has to switch off %s and no other card" % Perks.TURN_NAMES[i])
+		if i < Perks.TURNS.size() - 1:
+			_click(arrow)
 	var wanted := screen.draft.duplicate() as Rules
 	_key(KEY_ENTER)
 	_opened(folder, [])
