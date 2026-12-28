@@ -6,10 +6,8 @@ extends RefCounted
 
 const Hilts := preload("res://game/view/crew/hilts.gd")
 
-# Whose sword it is, and the line round somebody who has lost his. Nothing else in the game has these colours. With p4=violet in the
-# address the last one is VIOLET, and if that stays or goes this doesn't have to change any more.
-const VIOLET := Color("f04cff")
-static var INKS: Array[Color] = [Color("4dfaa2"), Color("ff2f58"), Color("2290ff"), Color("ffd61a")]
+# Whose sword it is, and the line round somebody who has lost his. Nothing else in the game has these colours.
+const INKS: Array[Color] = [Color("4dfaa2"), Color("ff2f58"), Color("2290ff"), Color("ffd61a")]
 
 const LIST := [
 	{name = "The Chosen Bro", body = preload("res://game/view/crew/bros/chosen.gd"), hilt = Hilts.LACQUER, voice = "chosen", dark = true},

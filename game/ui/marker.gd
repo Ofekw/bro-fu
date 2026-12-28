@@ -176,6 +176,8 @@ var _shift := 0.0
 var _start := INF
 # From the middle of the stone to the start of the shots.
 var _kit := 0.0
+# How far a crown sticks out over the stone. That belongs to the tag, so nothing else gets in its way.
+var _crest := 0.0
 var _still := false
 var _time := 0.0
 var _icon := ""
@@ -225,12 +227,14 @@ func measure(dt := INF) -> void:
 	if tells():
 		right = _culprit() + STONE * 1.2 + EDGE
 	var tall := maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL or holds == Holds.JAWS else 0.0)
+	var crest := REGAL - SITS + BOLD if holds == Holds.SWORD and Rays.crowned() else 0.0
+	_crest = crest if _still else lerpf(_crest, crest, 1.0 - exp(-dt * 25.0))
 	var size := zoom / lerpf(1.0, SNUG, tight)
-	full = Vector2(left + right, tall) * 0.5 * size
-	snug = (full if _stays() else Vector2(left, TALL * 0.5 * grow) * size) * SNUG
+	full = Vector2(left + right, tall + _crest) * 0.5 * size
+	snug = (full if _stays() else Vector2(left, (TALL * grow + _crest) * 0.5) * size) * SNUG
 	var shut := _shut()
 	right = lerpf(right, left, shut)
-	half = Vector2(left + right, lerpf(tall, TALL * grow, shut)) * 0.5 * zoom
+	half = Vector2(left + right, lerpf(tall, TALL * grow, shut) + _crest) * 0.5 * zoom
 	var start := (left - right) * 0.5
 	_shift = 0.0 if _still or is_inf(_start) else _shift + _start - start
 	_start = start
@@ -246,7 +250,7 @@ func _width() -> float:
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.SWORD:
-			return 0.0 if Rays.gold == Rays.CROWNED else SWORD
+			return 0.0 if Rays.crowned() else SWORD
 		Holds.JAWS:
 			return JAWS.x
 		Holds.DOOM:
@@ -307,7 +311,7 @@ func kit() -> Rect2:
 
 # Where the stone is on screen, and where the icon of their gun lies.
 func stone() -> Vector2:
-	return at + Vector2((_start + _shift) * zoom, 0)
+	return at + Vector2(_start + _shift, _crest * 0.5) * zoom
 
 
 func gun() -> Vector2:
@@ -357,8 +361,8 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			Type.draw(on, Icon.FIST, Vector2(-side, -fist * 0.5), fist, tint, Type.LEFT, BOLD if exposed else LINE, ink)
 			if gun_left:
 				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
-		Holds.SWORD when Rays.gold == Rays.CROWNED:
-			Type.draw(on, Icon.CROWN, Vector2(0, SITS - STONE - EDGE - REGAL), REGAL, Color(Look.GOLD[1], light.a), Type.MID, BOLD, ink)
+		Holds.SWORD when Rays.crowned():
+			Type.draw(on, Icon.CROWN, Vector2(0, SITS - (STONE + EDGE) * grow - REGAL), REGAL, Color(Look.GOLD[1], light.a), Type.MID, BOLD, ink)
 		Holds.GOLD, Holds.SWORD:
 			middle.y = 1.2 * sin(_time * 5.0)
 			on.draw_mesh(_bar() if holds == Holds.GOLD else _blade(), null, Transform2D(0, middle), light)

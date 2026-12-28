@@ -52,19 +52,33 @@ const CHARGED: Array[float] = [0.13, 0.058, 0.04]
 const STRETCHED := 0.65
 const EARLY := 0.7
 const FLASHES: Array[float] = [0.05, 0.03, 0.075]
-# What the golden sword is: a beam like everybody's, solid gold, or a beam whose holder wears a crown. It's the solid one, and the
-# others are only still there for the address. What a slash with that leaves in the air.
-enum { BEAM, METAL, CROWNED }
-const LOOKS: Array[String] = ["beam", "metal", "crown"]
+# What the golden sword is: a beam like everybody's, solid gold, a beam that makes its holder king, or both. Whoever is king has a
+# crown on their number and rays round the blade. It's both, and the others are only still there for the address. What a slash with
+# solid gold leaves in the air.
+enum { BEAM, METAL, CROWNED, ROYAL }
+const LOOKS: Array[String] = ["beam", "metal", "crown", "royal"]
 const SHEEN := Color("fff2c8")
-static var gold := METAL
+static var gold := ROYAL
 # Metal can't get fatter for a throw. All of it gets bigger, by up to this share, which is about as big as it flies. A glint waits at
 # its point, first this big and then that, and once they've wound up all the way it flares up by this much more.
 const HEAVIER := 0.3
 const GLINTS := Vector3(0.6, 1.4, 1.2)
+# It's also darker than light, and nobody may lose sight of whoever is king. So they have a pale light round it, whatever they do with
+# it: its tone, how many times as wide as the glow of a beam it is, and how much weaker it gets towards its edge.
+const AURA := [Color(1.0, 0.965, 0.86, 0.95), 3.8, 1.6]
 
 static var _made := {}
 static var _tips := {}
+
+
+## Whether the golden sword is metal instead of light.
+static func solid() -> bool:
+	return gold == METAL or gold == ROYAL
+
+
+## Whether whoever has it wears a crown.
+static func crowned() -> bool:
+	return gold == CROWNED or gold == ROYAL
 
 
 # What can be seen of these power-ups, as one number. Their order matters, because blade.gd shows the newest best. Two swords
@@ -126,11 +140,16 @@ static func _inks(ink: Color) -> Array:
 static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 	var inks: Array = GILT if golden else _inks(ink)
 	if light is MeshInstance3D:
-		var trail: Color = SHEEN if golden and gold == METAL else inks[1]
+		var trail: Color = SHEEN if golden and solid() else inks[1]
 		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", trail)
 		return
 	for i: int in LAYERS.size():
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
+	var glow := (light.get_child(0) as MeshInstance3D).material_override as ShaderMaterial
+	glow.set_shader_parameter(&"fades", LAYERS[0][2])
+	if golden and gold == ROYAL:
+		glow.set_shader_parameter(&"ink", AURA[0])
+		glow.set_shader_parameter(&"fades", AURA[2])
 
 
 # A deeper shade of the player's colour, because pale green gets lost against the sky.

@@ -38,7 +38,7 @@ const GOLD := 4
 const GOLDEN := Color("ffe996")
 const SHINE := Color("ffb01c")
 const GRAND := 1.25
-# As metal it needs no light of its own, only rays in this tone.
+# As metal its light has this tone.
 const PALE := Color("fff6dc")
 # One that its owner calls shakes this fast and this far before it sets out. At the end of its way it comes up this much to
 # their hand, which is higher than their middle, or than their feet while the canyon lies, over this many pixels.
@@ -237,7 +237,7 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
 	if sword.golden:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
-		if Rays.gold == Rays.METAL:
+		if Rays.solid():
 			_solid(kit, Transform2D(way.angle(), Vector2.ONE * size, 0, _spot(stage, sword) - way * from * size))
 			return
 	var dim := not sword.hot and sleeps(series, sword)
@@ -346,10 +346,10 @@ func _point_out(stage: Arena, sword: Sword, since: float) -> void:
 # Everybody has to see where the golden one is: it glows, and rays turn slowly round it.
 func _shine(middle: Vector2, zoom: float) -> void:
 	var swell := 1.0 + 0.12 * sin(_clock * 5.0)
-	var solid := Rays.gold == Rays.METAL
-	for far: float in [] if solid else [34.0, 25.0, 17.0]:
-		draw_circle(middle, far * swell * zoom, Color(SHINE, 0.2))
+	var solid := Rays.solid()
 	var tone := PALE if solid else GOLDEN
+	for far: float in [] if Rays.gold == Rays.METAL else [34.0, 25.0, 17.0]:
+		draw_circle(middle, far * swell * zoom, Color(PALE if solid else SHINE, 0.2))
 	for i: int in 8:
 		var way := Vector2.from_angle(_clock * 0.7 + TAU * i / 8.0)
 		var far := (44.0 if i % 2 else 34.0) * swell * zoom

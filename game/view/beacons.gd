@@ -74,7 +74,7 @@ func _shine(sword: Sword, since: float) -> void:
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
 	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
-	var gold := PALE if Rays.gold == Rays.METAL else GOLDEN
+	var gold := PALE if Rays.solid() else GOLDEN
 	var ink := gold if sword.golden else Roster.INKS[sword.owner]
 	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
 		_glows.put(Hang.at(along, size, at), Color(ink, 1.0))

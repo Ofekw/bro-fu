@@ -1282,6 +1282,7 @@ func gild(golden: bool) -> void:
 	if golden != _gilt:
 		_gilt = golden
 		_shone = 0.0
+		_kindled = Vector3.ZERO
 		for light: Node3D in _lights:
 			Rays.gild(light, golden, Roster.INKS[player])
 		_show_gold()
@@ -1289,7 +1290,7 @@ func gild(golden: bool) -> void:
 
 # Whether he holds metal instead of light.
 func _solid() -> bool:
-	return _gilt and Rays.gold == Rays.METAL
+	return _gilt and Rays.solid()
 
 
 # The golden sword takes the place of his light and of the hilt that it comes out of.
@@ -1300,7 +1301,7 @@ func _show_gold() -> void:
 		all.append_array([copy.get_child(_parts.size()), copy.get_child(_parts.size() + 1)])
 	for light: Node3D in all:
 		for i: int in light.get_child_count():
-			light.get_child(i).visible = not _solid() if i < 3 else _solid() if i < 5 else _gilt and Rays.gold == Rays.CROWNED
+			light.get_child(i).visible = not _solid() or i == 0 and Rays.crowned() if i < 3 else _solid() if i < 5 else _gilt and Rays.crowned()
 
 
 # Plays an act without a simulation behind it. Menus use this directly.
@@ -1537,6 +1538,8 @@ func _swoosh(dt: float) -> void:
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
 	var glows := Vector3(HOT if cuts else COLD if _rests and swipe < 0.0 and _charge <= 0.0 else 1.0, _charge, _flash)
+	if _solid():
+		glows.x = Rays.AURA[1]
 	if glows != _kindled:
 		_kindled = glows
 		for light: Node3D in [_lights[0], _lights[1]]:

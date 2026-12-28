@@ -1887,7 +1887,7 @@ func _signs() -> void:
 	match series.mode:
 		Series.Mode.PAY:
 			if not job.carrier and not (job.gold and job.gold.hot) and not (job.sword and job.sword.hot):
-				_goal(job.cash, Icon.GOLD if not job.sword else Icon.CROWN if Rays.gold == Rays.CROWNED else Icon.SWORD, Look.GOLD[1])
+				_goal(job.cash, Icon.GOLD if not job.sword else Icon.CROWN if Rays.crowned() else Icon.SWORD, Look.GOLD[1])
 		Series.Mode.RUN:
 			_goal(job.target, Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)

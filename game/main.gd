@@ -150,9 +150,6 @@ func _ready() -> void:
 		for i: int in Rays.LOOKS.size():
 			if _asked_for("gold=" + Rays.LOOKS[i]):
 				Rays.gold = i
-		if _asked_for("p4=violet"):
-			Look.turn_violet()
-			Roster.INKS[3] = Roster.VIOLET
 		stage = Stage.new()
 		stage.night_choice = stage_night
 		for i: int in 4:

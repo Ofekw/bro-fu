@@ -51,7 +51,7 @@ func tick(flat: Overlay, share := 1.0, close := false) -> void:
 				_alive[body.id] = flat.time
 			var left: float = 1.0 - (flat.time - _alive.get(body.id, -INF)) / LINGER
 			if left > 0:
-				var tint: Color = Look.hour.hush_black if FighterModel.is_dark(body.id) else Look.hush(body.id)
+				var tint: Color = Look.hour.hush_black if FighterModel.is_dark(body.id) else Look.hour.hush[body.id]
 				_lay(flat, body.center(), lerpf(KNOCKOUT, FIGHTER, left), Color(tint, tint.a * left))
 	multimesh.visible_instance_count = _count
 
