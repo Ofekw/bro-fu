@@ -183,8 +183,25 @@ const SPARED := 3.0
 const STRIDE := 24.0
 const ROPE_STRIDE := 100.0
 # How often to dive at somebody underneath, with a sword and without.
-const DIVES := 0.05
-const DIVES_BARE := 0.4
+const DIVES := 0.5
+const DIVES_BARE := 0.8
+# How often daring means a jump at their head, how often to try one at any other time, with a sword and without, from how far
+# off, and how much room there has to be above us.
+const VAULTS := 0.35
+const VAULTS_ARMED := 0.06
+const VAULTS_BARE := 0.3
+const VAULT := Vector2(40, 140)
+const HEADROOM := 96.0
+# How high the feet have to get to be over the head of somebody on the same ground, with a little to spare.
+const OVERHEAD := 40.0
+# How long before we'd land on somebody's head by accident to steer past it, and how far beside them that is.
+const SHY := 0.35
+const SHY_OF := 36.0
+# How long before somebody lands on our head to dash out from under them or to slash up at them, and how far beside us that
+# may be.
+const DUCK := 0.15
+const SLASH_UP := 0.11
+const BESIDE := 24.0
 # How much closer than this to a sword we needn't get: from there it jumps into our hand.
 const NEARLY := 24.0
 # After this long without our sword, a punch-up with somebody who has lost theirs too can wait.
@@ -287,11 +304,20 @@ var _lost := false
 var _lurks := false
 # Takes over while the canyon lies on its back.
 var _rover: Rover
-# When we dare to go in, whether that's with a dash, until when we keep back, and whether we'd dash through a flying sword.
+# When we dare to go in, whether that's with a dash or a jump at their head, until when we keep back, and whether we'd dash
+# through a flying sword.
 var _dare_at := INF
 var _through := false
+var _vaults := false
 var _back_until := 0.0
 var _nimble := false
+# Whose head we're jumping at, and until when. Whose boots are about to land on ours, for how long that's still the same jump,
+# and whether we've noticed.
+var _vault := -1
+var _vault_until := 0.0
+var _boots := -1
+var _boots_until := 0.0
+var _looks := false
 # Whether we'd press Throw again if the sword we've thrown misses.
 var _deft := false
 # When we've looked around for long enough, or less than zero before we've thought about it.
@@ -334,6 +360,8 @@ func reset_intent(map: int) -> void:
 	_sharp = false
 	_lost = false
 	_dare_at = INF
+	_vault = -1
+	_boots = -1
 	_back_until = 0.0
 	_nimble = false
 	_opens = -1.0
@@ -357,6 +385,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_bolt_left = 0.0
 	if fences and _eyes:
 		_eyes.close()
+	if fences and _habits.dives < 1.0 and not game.arena.lies and not game.arena.turn:
+		_shies_off(game, body, seat)
 
 
 # Everything we do, except for staying out of blasts.
@@ -373,6 +403,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_ride = -1
 		_mark = -1
 		_last_leg = Vector2.INF
+		_vault = -1
 		_jump_time = 0.0
 		_countering = false
 		_backstep = 0.0
@@ -684,6 +715,10 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_nimble = false
 		_dash_at(body, seat, -blade.velocity)
 		return
+	if _ducks(game, body, seat):
+		return
+	if _vault >= 0 and _comes_down(game, body, seat):
+		return
 	if rival and _strikes(stage, body, seat, rival):
 		return
 	if rival and body.slashing():
@@ -691,7 +726,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	if not armed and _slips_in(stage, body, seat):
 		return
-	if _keen and _overhead(game, body, not armed):
+	if _keen and _overhead(game, body):
 		_jump_time = 0.0
 		seat.button(Controls.JUMP, false)
 		seat.button(Controls.DROP, true)
@@ -712,6 +747,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if rival:
 		seat.aim = stage.delta(body.center(), rival.center()).normalized()
 		if armed and not early and _tosses(stage, body, seat, rival):
+			return
+		if not early and _habits.puzzled <= 0.0 and not body.sword.golden \
+				and _rng.randf() < (VAULTS_ARMED if armed else VAULTS_BARE) * _habits.dives and _jumps_at(stage, body, seat, rival):
 			return
 	var midpoint := stage.width * 0.5
 	var clear := (WALLS if game.closing else STANDING) * _habits.wary
@@ -771,6 +809,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if _through and _dare_at < INF and body.recharge <= 0.0 and absf(gap.x) > 50.0 and absf(gap.x) < 130.0 and absf(gap.y) < 24.0:
 			_dare_at = INF
 			_dash_at(body, seat, gap)
+			return
+		if _vaults and _dare_at < INF and _jumps_at(stage, body, seat, rival):
+			_dare_at = INF
 			return
 		travel = _trek(stage, body, _stalks(stage, body, rival), true)
 	else:
@@ -867,6 +908,7 @@ func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	if _dare_at == INF:
 		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y) * _habits.patience * (HUNT if rival.sword.golden else 1.0)
 		_through = _rng.randf() < THROUGH * _habits.through
+		_vaults = not _through and _rng.randf() < VAULTS * _habits.dives
 	return _clock < _dare_at
 
 
@@ -1577,21 +1619,133 @@ func _clears_line(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	return true
 
 
-# Whether a dive from here would come down on someone's head. Without our sword it's only worth it to get theirs out of their
-# hand.
-func _overhead(game: Series, body: Fighter, bare := false) -> bool:
+# Whether a dive from here would come down on someone's head.
+func _overhead(game: Series, body: Fighter) -> bool:
 	if body.ground or body.busy or body.dash > 0:
 		return false
 	for rival: Fighter in game.fighters:
-		if rival.side == body.side or not rival.hp or rival.entry > 0 or rival.dash > 0 or absf(rival.velocity.x) > DIVE_PACE:
-			continue
-		if bare and not rival.sword.in_hand():
+		if rival.side == body.side or not rival.hp or rival.entry > 0 or rival.protection > 0.3 or rival.dash > 0 \
+				or absf(rival.velocity.x) > DIVE_PACE or _habits.spares(rival):
 			continue
 		var gap := game.arena.delta(body.pos, rival.center())
 		var drop := gap.y * body.down
 		if drop < 40 or drop > BRAWL_RANGE or absf(gap.x) > DIVE_RANGE + DIVE_ERROR:
 			continue
 		if _misses(game.arena, body, rival) < DIVE_ERROR and _sees(game.arena, body, rival):
+			return true
+	return false
+
+
+# Jump at somebody's head, if there's room for that and they're about as high as we are. Returns whether we do.
+func _jumps_at(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
+	var gap := stage.delta(body.center(), rival.center())
+	if not body.ground or absf(gap.x) < VAULT.x or absf(gap.x) > VAULT.y or absf(gap.y) > 40.0 or rival.protection > 0.5 or _habits.spares(rival) \
+			or absf(stage.ground.reach_y(body.box(), -HEADROOM * body.down)) < HEADROOM or not _sees(stage, body, rival):
+		return false
+	_vaults = false
+	_vault = rival.id
+	_vault_until = _clock + 1.0
+	_keen = _rng.randf() < DIVES
+	_led = false
+	_bend = 0.0
+	_pad = -1
+	# Only as high as it takes to come down hard enough, because that's over soonest.
+	var pull := 2.0 * Fighter.GRAVITY
+	var rise := OVERHEAD - minf(0.0, gap.y * body.down) + (Fighter.TREAD * Fighter.TREAD - Fighter.HOP_CUT * Fighter.HOP_CUT) / pull
+	_jump_time = (Fighter.JUMP_SPEED - sqrt(maxf(0.0, Fighter.JUMP_SPEED * Fighter.JUMP_SPEED - pull * rise))) / Fighter.GRAVITY
+	seat.button(Controls.JUMP, true)
+	seat.button(Controls.LEFT, gap.x < 0.0)
+	seat.button(Controls.RIGHT, gap.x > 0.0)
+	return true
+
+
+# In the air on our way to somebody's head: stay over it until we come down. Returns whether we still are.
+func _comes_down(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var stage := game.arena
+	for rival: Fighter in game.fighters:
+		if rival.id != _vault or rival.hp <= 0 or _clock > _vault_until or body.hang > 0.0 or (body.ground and _clock > _vault_until - 0.9):
+			continue
+		if _jump_time <= 0.0 and stage.delta(body.center(), rival.center()).y * body.down < Fighter.HALF_HEIGHT:
+			# Too late, we're beside them already.
+			break
+		if _keen and _overhead(game, body):
+			_jump_time = 0.0
+			seat.button(Controls.JUMP, false)
+			seat.button(Controls.DROP, true)
+			return true
+		_leg = stage.wrap_point(rival.center() + Vector2(rival.velocity.x * 0.12, 0))
+		_hold_course(body, seat)
+		return true
+	_vault = -1
+	return false
+
+
+# About to come down on somebody's head without meaning to: steer past it.
+func _shies_off(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	if _vault >= 0 or body.ground or body.busy or body.dash > 0.0:
+		return
+	var stage := game.arena
+	for rival: Fighter in game.fighters:
+		if rival.hp <= 0 or rival.side == body.side:
+			continue
+		var gap := stage.delta(body.pos, rival.center())
+		var soon := _drops_to(stage, body, rival, gap.y * body.down - Fighter.HALF_HEIGHT)
+		gap.x += (rival.velocity.x - body.velocity.x) * soon
+		if soon > SHY or absf(gap.x) > SHY_OF:
+			continue
+		var side := -signf(gap.x) if absf(gap.x) > 2.0 else body.facing
+		if absf(stage.ground.reach_x(body.box(), side * SHY_OF)) < SHY_OF * 0.5:
+			side = -side
+		seat.button(Controls.LEFT, side < 0.0)
+		seat.button(Controls.RIGHT, side > 0.0)
+		return
+
+
+# How long it takes somebody's feet to come down to the head of somebody who's this far below them.
+func _drops_to(stage: Arena, above: Fighter, below: Fighter, far: float) -> float:
+	if far < -Fighter.SINKS:
+		return INF
+	far = maxf(0.0, far)
+	if above.diving:
+		return above.hang + far / Fighter.DIVE_SPEED
+	var pace := (above.velocity.y - below.velocity.y) * above.down
+	var pull := Fighter.GRAVITY * stage.gravity if below.ground else 0.0
+	if pull:
+		return (sqrt(pace * pace + 2.0 * pull * far) - pace) / pull
+	return far / pace if pace > 0.0 else INF
+
+
+# Somebody's boots are about to come down on our head: slash up at them, or dash out from under them. Returns whether we do.
+func _ducks(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	if body.slashing() or body.dash > 0.0:
+		return false
+	var stage := game.arena
+	for other: Fighter in game.fighters:
+		if other.hp <= 0 or other.side == body.side or other.ground or other.daze > 0.0 or other.dash > 0.0:
+			continue
+		var gap := stage.delta(body.center(), other.pos)
+		var soon := _drops_to(stage, other, body, -gap.y * body.down - Fighter.HALF_HEIGHT)
+		if soon > DUCK or absf(gap.x + (other.velocity.x - body.velocity.x) * soon) > BESIDE:
+			continue
+		var pull := Fighter.GRAVITY * stage.gravity if body.ground else 0.0
+		if not other.diving and (other.velocity.y - body.velocity.y) * body.down + pull * soon < Fighter.TREAD:
+			# That's too slow to hurt.
+			continue
+		if _boots != other.id or _clock > _boots_until:
+			_boots = other.id
+			_looks = _habits.looks()
+		_boots_until = _clock + 0.5
+		if not _looks:
+			continue
+		if body.sword.in_hand() and body.sword.rest <= 0.0:
+			if soon > SLASH_UP:
+				continue
+			seat.aim = stage.delta(body.center(), other.center()).normalized()
+			seat.button(Controls.ATTACK, true)
+			return true
+		if body.recharge <= 0.0:
+			var side := signf(-gap.x) if gap.x else body.facing
+			_dash_at(body, seat, Vector2(-side if _roped(game, body, side) else side, 0))
 			return true
 	return false
 

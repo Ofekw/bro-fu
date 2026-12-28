@@ -129,6 +129,7 @@ func _initialize() -> void:
 	_check_eyes()
 	_check_mercy()
 	_check_timing()
+	_check_heads()
 	_check_company()
 	_check_walled_in()
 	_check_cave()
@@ -1654,6 +1655,50 @@ func _meet(key: int, skill: Rules.Skill) -> Cpu:
 	brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
 	brain._opens = 0.0
 	_hold(1, Controls.LEFT)
+	return brain
+
+
+# CRACKED mostly ends up on the head of somebody who just stands there, and mostly gets out from under boots that are about to land
+# on its own. CHILLER seldom jumps at anybody, and boots get it at least every other time.
+func _check_heads() -> void:
+	var jumps: Array[int] = []
+	var lives: Array[int] = []
+	for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.CRACKED]:
+		var jumped := 0
+		var lived := 0
+		for key: int in 24:
+			_pair(110.0)
+			var brain := _cpu(0, key, skill)
+			brain._opens = 0.0
+			_game.fighters[0].sword.drop(Vector2(300, Stage.FLOOR - 40))
+			for tick: int in 240:
+				if not _dead():
+					brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+				_ticks(1)
+			jumped += int("stomp 0>1" in _said)
+			_above()
+			brain = _cpu(1, key, skill)
+			for tick: int in 24:
+				# Whoever comes down steers for them all the way.
+				var off := _game.arena.delta(_game.fighters[0].center(), _game.fighters[1].center()).x
+				_game.controls.seats[0].button(Controls.LEFT, off < -4.0)
+				_game.controls.seats[0].button(Controls.RIGHT, off > 4.0)
+				if not _dead():
+					brain.drive(STEP, _game, _game.fighters[1], _game.controls.seats[1])
+				_ticks(1)
+			lived += int(_game.fighters[1].hp > 0)
+		jumps.append(jumped)
+		lives.append(lived)
+	print("Of 24 times, CHILLER and CRACKED jump at a head %s and get away from boots %s" % [jumps, lives])
+	if jumps[0] > 7 or jumps[1] < 12 or lives[0] > 14 or lives[1] < 18:
+		_fail("Of 24 times, CHILLER and CRACKED jump at a head %s and get away from boots %s" % [jumps, lives])
+
+
+# From here on a computer plays for them.
+func _cpu(id: int, key: int, skill: Rules.Skill) -> Cpu:
+	_game.controls.seats[id].assign(Controls.CPU)
+	var brain := Cpu.new(key, id, skill)
+	brain.drive(STEP, _game, _game.fighters[id], _game.controls.seats[id])
 	return brain
 
 

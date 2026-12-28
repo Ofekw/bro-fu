@@ -102,6 +102,8 @@ const CALL_TIME := 0.15
 # straight up gets whoever comes down.
 const TREAD := 420.0
 const HOP_TREAD := 240.0
+# Letting go of Jump slows them down to this on the way up.
+const HOP_CUT := 340.0
 const SOLES := 14.0
 const SINKS := 4.0
 const UPWARD := 1.0
@@ -1524,8 +1526,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			ground = null
 			_queued_jump = 0.0
 			_ledge_grace = 0.0
-	if _jumping and velocity.y * down < -340.0 and not (seat.held & Controls.JUMP) and _kick_lock <= 0.0:
-		velocity.y = -340.0 * down
+	if _jumping and velocity.y * down < -HOP_CUT and not (seat.held & Controls.JUMP) and _kick_lock <= 0.0:
+		velocity.y = -HOP_CUT * down
 	var rail := wall if not ground else rail_normal(arena)
 	var can_grip := not ground or (fresh_steer and grip_time == 0)
 	gripping = arena.rules.climb and can_grip and rail * axis < 0.0 and grip_time < GRIP_TIME \

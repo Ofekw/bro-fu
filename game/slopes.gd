@@ -29,6 +29,9 @@ const HOMES_HIGH := 0.4
 # How hard they can turn in the air for that, and how fast they get.
 const PULL := 2200.0
 const SWOOP := 437.0
+# Later than this before they come down nobody new draws them in, because whoever is below couldn't get away any more. From then
+# on it's only the head they'd land on anyway.
+const WARNS := 0.22
 # How far above somebody's feet they aim, and how close they are when it no longer matters which way they steer.
 const HEAD := 26.0
 const CLOSE := 12.0
@@ -341,7 +344,8 @@ static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void
 		# How far they'd miss by if they did the best they can without letting go of the stick.
 		var way := steer * maxf(Fighter.SPEED, body.velocity.length()) * time
 		var miss := gap.distance_to(Geometry2D.get_closest_point_to_segment(gap, Vector2.ZERO, way))
-		miss /= minf((HOMES if steer else HOMES_IDLE) + HOMES_HIGH * above(body, low), 20.0 + 0.5 * PULL * time * time)
+		var most := minf((HOMES if steer else HOMES_IDLE) + HOMES_HIGH * above(body, low), 20.0 + 0.5 * PULL * time * time)
+		miss /= minf(most, TREAD) if time < WARNS and rival.id != last else most
 		# They don't change their mind for a few pixels.
 		if rival.id == last:
 			miss *= 0.7
@@ -361,6 +365,11 @@ static func gets(body: Fighter, rival: Fighter, share: float) -> bool:
 		return false
 	gap += rival.velocity * time
 	return gap.length() - Fighter.SPEED * time < share * (HOMES + HOMES_HIGH * maxf(0.0, body.height - rival.height))
+
+
+## Seconds until somebody who's in the air comes down on their head, or -1 if they don't.
+static func lands_in(body: Fighter, rival: Fighter) -> float:
+	return _onto(body, body.rising, rival)
 
 
 # Seconds until boots come down on somebody's head at this speed, or -1 if that's too high up for them or nobody can hit

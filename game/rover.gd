@@ -75,8 +75,8 @@ const SENDS := 110.0
 const TRAP := 1.2
 const LIKELY := 0.1
 const ROUND := 50.0
-# How often a second it hops at a head that's just right for it: when they've only just dashed and can't do it again yet, and
-# at any other time if it has no sword.
+# How often a second it hops at a head that's just right for it: when they've only just dashed and can't do it again yet, or
+# lie on their back, and at any other time if it has no sword.
 const POUNCES := 3.0
 const DIVES := 1.0
 # How often a second it goes at somebody with its fists who has a pit behind them, from this close and for so long.
@@ -112,6 +112,10 @@ const SPARED := 3.0
 const PANIC := 9.0
 # Somebody who comes running does harm this long before they're there.
 const ARM := 0.2
+# How long before boots come down on its head it slashes at whoever is in them.
+const UPWARD := 0.12
+# Whoever doesn't notice somebody hop at their head goes on the way they were going, at least this much longer every time.
+const UNAWARE := 0.04
 # How long before it comes down in a pit it presses Jump, to spring straight out again.
 const KIP := 0.05
 
@@ -151,6 +155,9 @@ var _stale := 0.0
 var _coming := Vector2.ZERO
 var _due := 0.0
 var _answer := Answer.NONE
+# Whether what's coming is boots on its head, and whether that's what it has an answer to.
+var _boots := false
+var _ducks := false
 # The pit that's in its way, and whether it hops over it.
 var _pit: Relief.Pit
 var _over := false
@@ -245,6 +252,9 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			var rest := game.arena.delta(body.center(), _goal)
 			if rest.length() < NEXT:
 				_way = rest.normalized()
+	if _habits.dives < 1.0 and _move != Move.LEAP and body.prey >= 0:
+		# It doesn't mean to come down on anybody's head.
+		_way = -body.swoop.normalized()
 	seat.motion(_skirts(body, seat), false)
 
 
@@ -505,7 +515,7 @@ func _leaps(body: Fighter, seat: Controls.Seat) -> void:
 
 # Whether it hops at its rival's head this very moment.
 func _pounces(dt: float, body: Fighter, odds := 0.0) -> bool:
-	if _rival.recharge > AIR:
+	if _rival.recharge > AIR or _rival.daze > AIR:
 		odds = maxf(odds, POUNCES)
 	return _dice.randf() < odds * _habits.dives * dt and not Slopes.sunk(_rival) and Slopes.gets(body, _rival, SURE)
 
@@ -562,13 +572,13 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 		seat.aim = gap.normalized()
 		_way = seat.aim * clampf((gap.length() - HALT) / 30.0, -0.5, 1.0)
 		return true
-	if _habits.puzzled > 0.0 or _habits.spares(_rival) or _rival.daze > 0.0 or _rival.protection > 0.0 or Slopes.sunk(_rival):
+	if _habits.puzzled > 0.0 or _habits.spares(_rival) or _rival.protection > 0.0 or Slopes.sunk(_rival):
 		return false
 	if _move == Move.SHOVE:
 		_left -= dt
-		if _left <= 0.0 or not _sends(body.center()):
+		if _left <= 0.0 or _rival.daze > 0.0 or not _sends(body.center()):
 			return false
-	elif _breath <= 0.0 and _sends(body.center()) > LIKELY and gap.length() < SHOVE and _dice.randf() < SHOVES * _habits.snatch * dt:
+	elif _breath <= 0.0 and _rival.daze <= 0.0 and _sends(body.center()) > LIKELY and gap.length() < SHOVE and _dice.randf() < SHOVES * _habits.snatch * dt:
 		_move = Move.SHOVE
 		_left = SHOVE_TIME
 	elif _pounces(dt, body, DIVES):
@@ -604,15 +614,24 @@ func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	var threat := _danger(game, body)
 	if not threat:
 		return false
-	if threat != _threat or game.elapsed > _stale:
+	if threat != _threat or _boots != _ducks or game.elapsed > _stale:
 		_threat = threat
-		_answer = _dice.rand_weighted(_habits.answers) as Answer
-		if _answer == Answer.PARRY and not _habits.fresh():
-			_answer = Answer.NONE
+		_ducks = _boots
+		if _boots:
+			_answer = Answer.NONE if not _habits.looks() else Answer.PARRY if _dice.randf() < 0.5 else Answer.DASH
+		else:
+			_answer = _dice.rand_weighted(_habits.answers) as Answer
+			if _answer == Answer.PARRY and not _habits.fresh():
+				_answer = Answer.NONE
 	_stale = game.elapsed + AGAIN
+	if _boots and _answer == Answer.NONE:
+		_look = maxf(_look, UNAWARE)
+		return false
+	if _boots:
+		return _shakes_off(body, seat, threat as Fighter)
 	match _answer:
 		Answer.HOP when body.ground:
-			if threat is Fighter and Slopes.gets(body, threat as Fighter, SURE):
+			if threat is Fighter and (_habits.dives >= 1.0 or _dice.randf() < _habits.dives) and Slopes.gets(body, threat as Fighter, SURE):
 				_rival = threat
 				_move = Move.LEAP
 				_left = 0.0
@@ -631,6 +650,20 @@ func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 			_habits.tire()
 			return true
 	return false
+
+
+# Somebody is about to land on its head: slash at them or dash away, whichever it can.
+func _shakes_off(body: Fighter, seat: Controls.Seat, from: Fighter) -> bool:
+	var quick := body.recharge <= 0.0
+	if body.sword.in_hand() and body.sword.rest <= 0.0 and (_answer == Answer.PARRY or not quick):
+		if _due > UPWARD or from.rising >= 0.0:
+			return false
+		seat.aim = -_coming
+		seat.button(Controls.ATTACK, true)
+		return true
+	if not quick or _due > 0.18:
+		return false
+	return _dashes(body, seat, _coming.orthogonal() * _round) or _dashes(body, seat, _coming.orthogonal() * -_round)
 
 
 # The way it wants to go, but not into a pit. It goes round one or hops over it. At the edge of one with its rival in it,
@@ -677,14 +710,23 @@ func _skirts(body: Fighter, seat: Controls.Seat) -> Vector2:
 	return _way
 
 
-# The sword that's about to get to it, or whoever comes at it with theirs.
+# The sword that's about to get to it, whoever is about to land on its head, or whoever comes at it with their sword.
 func _danger(game: Series, body: Fighter) -> RefCounted:
+	_boots = false
 	for sword: Sword in game.swords:
 		if sword.hot and game.side_of(sword.by) != body.side and _meets(game.arena.delta(sword.pos, body.center()), sword.velocity, 260.0):
 			return sword
 	for other: Fighter in game.fighters:
+		if other.hp > 0 and other.side != body.side and other.prey == body.id:
+			# Whether it notices is settled as soon as they take off, even if it sees them up there only a little later.
+			var soon := Slopes.lands_in(other, body)
+			_due = soon if soon >= 0.0 else INF
+			_boots = true
+			_coming = (other.velocity if other.velocity else game.arena.delta(other.center(), body.center())).normalized()
+			return other
+	for other: Fighter in game.fighters:
 		if other.hp <= 0 or other.side == body.side or not other.sword.in_hand() or other.daze > 0.0 or other.velocity.length() < 200.0 \
-				or (other.prey == body.id and not _habits.looks_up):
+				or other.prey == body.id:
 			continue
 		if _meets(game.arena.delta(other.center(), body.center()), other.velocity, 190.0 if other.dash > 0.0 else 130.0):
 			if other.dash <= 0.0:

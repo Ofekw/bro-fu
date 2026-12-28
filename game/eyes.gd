@@ -234,6 +234,7 @@ func _carry_on(who: Fighter, wait: float) -> void:
 			who.ground = who.ground if who.ground else who._perch
 		else:
 			who.height = high
+			who.rising -= Fighter.GRAVITY * wait
 		who.pos = spot + feet
 		return
 	if who.ground:

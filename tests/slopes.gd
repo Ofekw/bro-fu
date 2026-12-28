@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_check_hunt()
 	_check_detour()
 	_check_bare()
+	_check_looking_up()
 	_check_calls()
 	_check_hook()
 	_check_matches()
@@ -990,6 +991,41 @@ func _check_bare() -> void:
 			many += int(&"tumble" in _said if pit else &"stomp" in _said or &"knock" in _said)
 		if many < 6:
 			_fail("Without a sword only %d of 12 computers %s" % [many, "send somebody into the pit behind them" if pit else "get at somebody in their way"])
+
+
+# Somebody without a sword runs up to a computer that's minding its own business, and hops at its head. CRACKED mostly gets out
+# from under them or slashes up at them, TRY-HARD now and then and CHILLER hardly ever.
+func _check_looking_up() -> void:
+	var hops := [0, 0, 0]
+	var lives := [0, 0, 0]
+	for key: int in 40:
+		for skill: int in 3:
+			_pair(Vector2(-260, 0), Vector2.ZERO)
+			var jumper := _game.fighters[0]
+			var rival := _game.fighters[1]
+			var seat := _game.controls.seats[1]
+			seat.assign(Controls.CPU)
+			jumper.sword.drop(MIDDLE + Vector2(-500, 0))
+			var brain := Cpu.new(key, 1, skill)
+			var after := false
+			for tick: int in 150:
+				if _game.phase != Series.Phase.PLAY:
+					break
+				brain.drive(STEP, _game, rival, seat)
+				brain._rover._calm = INF
+				if tick > 20:
+					_steer(0, _game.arena.delta(jumper.center(), rival.center()).normalized())
+					if jumper.ground and not after and Slopes.gets(jumper, rival, 0.8):
+						_press(0, Controls.JUMP)
+				_ticks(1)
+				after = after or jumper.prey == rival.id
+				if after and jumper.ground:
+					break
+			hops[skill] += int(after)
+			lives[skill] += int(after and rival.hp > 0)
+	print("CHILLER, TRY-HARD and CRACKED get away from %s of %s hops at their heads" % [lives, hops])
+	if lives[0] > hops[0] * 0.4 or lives[1] < lives[0] or lives[2] < hops[2] * 0.6:
+		_fail("CHILLER, TRY-HARD and CRACKED get away from %s of %s hops at their heads" % [lives, hops])
 
 
 # If its throw only just misses somebody, a computer makes the sword blow up right there.

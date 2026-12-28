@@ -46,9 +46,9 @@ const TABLE := {
 	# How often they throw, and how far beside.
 	&"tosses": [0.7, 1.0, 1.0],
 	&"wild": [4.0, 2.6, 1.0],
-	# Waiting beside a lost sword, diving onto heads, dashing for things and dashing right through people.
+	# Waiting beside a lost sword, jumping onto heads, dashing for things and dashing right through people.
 	&"lurks": [0.0, 1.0, 1.0],
-	&"dives": [0.3, 1.0, 1.0],
+	&"dives": [0.05, 1.0, 1.0],
 	&"snatch": [0.3, 1.0, 1.0],
 	&"through": [0.3, 1.0, 1.0],
 	# How long they look around at the start.
@@ -67,8 +67,8 @@ const TABLE := {
 	&"jolly": [true, false, false],
 	# While the canyon lies on its back: the odds of doing nothing, hopping, dashing or hitting back at what comes at them.
 	&"answers": [[0.7, 0.15, 0.1, 0.05], [0.4, 0.2, 0.2, 0.2], [0.2, 0.25, 0.25, 0.3]],
-	# And whether they do any of that about somebody's boots over their head.
-	&"looks_up": [false, false, true],
+	# How often they notice in time that somebody is about to land on their head.
+	&"looks_up": [0.1, 0.5, 0.9],
 	# How often they press Jump just as they come down in a pit, to spring straight out of it.
 	&"kips": [0.1, 0.35, 0.9],
 	# How often they call a sword they've thrown back instead of running for it.
@@ -100,7 +100,7 @@ var heeds: float
 var ambles: bool
 var jolly: bool
 var answers: Array
-var looks_up: bool
+var looks_up: float
 var kips: float
 var recalls: float
 
@@ -173,6 +173,11 @@ func spares(rival: Fighter) -> bool:
 ## Whether they notice that a sword hums.
 func hears() -> bool:
 	return _dice.randf() < heeds
+
+
+## Whether they notice that somebody is about to land on their head.
+func looks() -> bool:
+	return _dice.randf() < looks_up
 
 
 ## Whether it's long enough since they last sent a sword back.
