@@ -137,6 +137,8 @@ func _initialize() -> void:
 		var at := pair.find("=")
 		if at > 0:
 			_args[pair.substr(2, at - 2)] = pair.substr(at + 1)
+		else:
+			_args[pair.substr(2)] = ""
 	_view = SubViewport.new()
 	_view.own_world_3d = true
 	_view.msaa_3d = Viewport.MSAA_4X

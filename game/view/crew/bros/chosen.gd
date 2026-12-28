@@ -125,7 +125,7 @@ func _init() -> void:
 	clears = 0.04
 	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15)]
 	tucks = Vector3(-1, -0.35, 0.3)
-	nods = 0.50
+	nods = 0.36
 	fronts = 0.70
 	leans = -0.10
 	# Nothing of him is wide enough to cover his face.

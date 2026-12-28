@@ -110,8 +110,8 @@ func _init() -> void:
 	magnet = true
 	stoops = 0.155
 	clears = 0.217
-	# His arm just hangs there, and only his wrist does something.
-	waits = [Vector3(-0.08, -0.20, 0.22), Vector3(0.04, -0.10, 0.24), Vector3(-0.06, -0.18, 0.22)]
+	# From the hip, like somebody who has never had to aim. His arm just hangs there, and only his wrist does something.
+	waits = [Vector3(-0.13, -0.28, 0.22), Vector3(0.02, -0.17, 0.24), Vector3(-0.10, -0.26, 0.22)]
 	tucks = Vector3(-1, -0.3, 0.2)
 	nods = 0.45
 	thigh = 0.372
