@@ -64,8 +64,6 @@ func _run() -> void:
 	await process_frame
 	if take.has("cast"):
 		FighterModel.cast.assign(take.cast.map(func(who: float) -> int: return int(who)))
-	if take.has("band"):
-		FighterModel.band = int(take.band) as FighterModel.Band
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = ""
 	game.controls_path = ""
@@ -77,7 +75,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	game.next_seed = key
 	_tap(KEY_ENTER)
-	var games := Main.Rules.modes(options.swords)
+	var games := Main.Rules.modes()
 	for i: int in posmod(games.find(MODES.find(rules)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)
