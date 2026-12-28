@@ -539,6 +539,11 @@ static func burst() -> ShaderMaterial:
 	return _material(&"burst", "res://game/view/burst.gdshader")
 
 
+# The shield round somebody.
+static func bubble() -> ShaderMaterial:
+	return _material(&"bubble", "res://game/view/bubble.gdshader")
+
+
 # The light round what burns.
 static func glow() -> ShaderMaterial:
 	return _material(&"glow", "res://game/view/glow.gdshader")

@@ -272,7 +272,7 @@ static func moved(series: Series, kind: StringName, actor: int, target: int, at:
 	var arena := series.arena
 	if arena.tilt <= 0.0 or not arena.relief:
 		return at
-	var who := target if kind in [&"ko", &"hit"] else -1 if kind in [&"dig", &"boom", &"pit"] else actor
+	var who := target if kind in [&"ko", &"burst"] else -1 if kind in [&"dig", &"boom", &"pit"] else actor
 	var place := series.players.find(who)
 	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.under(at) * arena.leant))
 

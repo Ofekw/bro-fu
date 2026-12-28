@@ -5,6 +5,7 @@ extends Node3D
 ## nothing here is white.
 
 const Arena = preload("res://game/arena.gd")
+const Bubbles = preload("res://game/view/bubbles.gd")
 const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Look = preload("res://game/view/look.gd")
@@ -179,6 +180,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_spray(at, Look.NEON_VIOLET, 12, 280)
 		&"ko":
 			_burst(_body(target), at)
+		&"burst":
+			_shatter(_body(target))
 		&"absorb":
 			_block(_body(actor))
 		&"punch":
@@ -311,6 +314,29 @@ func _block(body: Fighter) -> void:
 		blade.fade = Vector2(1, 0)
 		blade.home = body
 	_spray(body.center(), inks[0], 6, 275)
+
+
+# Somebody's shield flies apart: pieces of all sizes out of its whole shell, further on the side away from the blow, and a star where
+# that hit it.
+func _shatter(body: Fighter) -> void:
+	var middle := Bubbles.middle(body)
+	var out := Bubbles.radius(body)
+	var blow := body.impact.normalized()
+	var inks := _crew(body.id, 0.3)
+	var pale: Array[Color] = [Look.CREW[body.id][0].lerp(Look.PAPER, 0.6), inks[1]]
+	for i: int in 26:
+		var way := Vector2.from_angle(TAU * (i + _dice.randf_range(-0.4, 0.4)) / 26)
+		var force := _dice.randf_range(0.45, 1.0) * (1.0 + 0.55 * way.dot(blow))
+		var size := _dice.randf_range(0.55, 1.5)
+		var piece := _throw(_shards, middle + way * out * _dice.randf_range(0.65, 1.0), way * 560 * force, Vector2(size, size * _dice.randf_range(0.8, 1.5)),
+				pale if i % 3 == 0 else inks, _dice.randf_range(0.3, 0.6))
+		piece.drag = 2.2
+		piece.weight = 620.0 * _arena.down
+		piece.turn = _dice.randf_range(0, TAU)
+		piece.spin = _dice.randf_range(-16, 16)
+		piece.rest = 0.35
+	for i: int in 7:
+		_ray(middle - blow * out * 0.9, (-blow).angle() + (i - 3) * 0.5, 0.8 if i % 2 else 0.55, 1.0, 420.0, pale, 0.2)
 
 
 # In all directions, some further than others.
