@@ -325,7 +325,8 @@ func _block(body: Fighter) -> void:
 	_spray(body.center(), inks[0], 6, 275)
 
 
-# Somebody's shield flies apart. The blow takes most of it along as splinters, and a few fly back at whoever did it.
+# Somebody's shield flies apart. The blow takes most of it along as splinters, and a few fly back at whoever did it. They're fast and
+# soon gone: later they'd only hide who strikes next.
 func _shatter(body: Fighter) -> void:
 	var middle := Bubbles.middle(body)
 	var out := Bubbles.radius(body)
@@ -337,7 +338,7 @@ func _shatter(body: Fighter) -> void:
 		var way := (side * 0.8 + blow * 0.7).normalized()
 		var force := _dice.randf_range(0.45, 1.0) * (1.0 + 0.6 * side.dot(blow))
 		var piece := _throw(_shards, middle + side * out * _dice.randf_range(0.75, 1.0), way * 950 * force,
-				Vector2(_dice.randf_range(0.6, 2.2), _dice.randf_range(0.4, 0.95)), pale if i % 3 == 0 else inks, _dice.randf_range(0.2, 0.42))
+				Vector2(_dice.randf_range(0.6, 2.2), _dice.randf_range(0.4, 0.95)), pale if i % 3 == 0 else inks, _dice.randf_range(0.14, 0.28))
 		piece.drag = 4.0
 		piece.weight = 700.0 * _arena.down
 		piece.turn = way.angle() + _dice.randf_range(-1.2, 1.2)
