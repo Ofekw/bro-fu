@@ -137,12 +137,11 @@ const UNDER := -2.2
 const COMES := 0.62
 const STRUCK := 1.68
 # The rock to throw at, whoever comes close enough for a slash or a punch, and the one who throws at them.
-const TARGET := 4.3
+const TARGET := 8.0
 const ROCK := Vector2(0.9, 2.7)
 const BESIDE := 3.85
 const SNIPER := 8.0
-# How fast their own sword flies, and the one that comes at them.
-const FAST := 14.0
+# How fast the sword flies that comes at them.
 const SLOW := 10.0
 # How long before a dash they push that way, and how long the wind trails behind it.
 const POINTS := 0.2

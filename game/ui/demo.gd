@@ -213,7 +213,7 @@ static func passes(at: float, beat: float, dt: float) -> bool:
 
 # Takes back what an act has done to a fighter.
 static func settle(model: FighterModel) -> void:
-	model.windup = 0.0
+	model.wind(-1.0)
 	model.figure.armed = 1.0
 	model.figure.climb = 0.0
 	model.clash(INF)
@@ -221,6 +221,8 @@ static func settle(model: FighterModel) -> void:
 	model.drain(1.0)
 	model.rob(INF)
 	model.regain(INF)
+	model.beckon(0.0, Vector2.RIGHT)
+	model.seize(INF, Vector2.RIGHT)
 
 
 # Two slashes, again and again.

@@ -74,7 +74,8 @@ const STOPS := [Icon.CLASH, "SLASH AT A SWORD TO STOP IT"]
 const FLIES := [
 	[Icon.THROWN, "FLIES WHERE YOU POINT"], [Icon.THROWN, "HOLD + RIGHT STICK TO AIM"], [Icon.THROWN, "HOLD + LEFT STICK TO AIM"],
 ]
-const FETCHES := [Icon.HAND, "FETCH IT. ONLY YOU CAN"]
+const FURTHER := [Icon.THROWN, "HOLD IT LONGER, IT FLIES FURTHER"]
+const RETURNS := [Icon.HAND, "HOLD IT AGAIN TO CALL IT BACK"]
 const PUNCHES := [Icon.FIST, "NO SWORD? YOU PUNCH"]
 const DROPS := [Icon.SWORD, "THEY DROP THEIR SWORD"]
 const REGAINS := [Icon.HAND, "TOUCH YOURS TO GET IT BACK"]
@@ -188,7 +189,7 @@ static func tips(drill: Drill, rules: Rules, swapped := false) -> Array:
 			var misses := "1 MISS" if rules.battery == 1 else "%d MISSES" % rules.battery
 			return known + [[Icon.BATTERY, misses + ": YOUR SWORD GOES OUT"]]
 		Move.THROW:
-			return [FLIES[0 if drill.using == Drill.DESK else 1 + int(swapped)], FETCHES]
+			return [FLIES[0 if drill.using == Drill.DESK else 1 + int(swapped)], FURTHER, RETURNS]
 		Move.PUNCH:
 			return [PUNCHES, DROPS, REGAINS]
 		Move.JUMP:

@@ -2132,7 +2132,7 @@ func _tried_out_loud() -> void:
 	if turns.size() < 3:
 		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 	for one: Array in [
-		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash clash slash cut slash slash slash"],
+		[_key.bind(KEY_E), "sling stick recall cut fetch"], [slashes, "slash slash clash slash cut slash slash slash"],
 		[_key.bind(KEY_W), "jump flip land jump cling scrape scrape scrape scrape scrape kick land jump land"], [slashes, "slash slash disarm lost stick slash cut slash slash slash", true],
 		[_key.bind(KEY_S), "jump land land jump dive stomp land"], [_key.bind(KEY_SPACE), "dash land sling dash dodge"],
 		[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
@@ -2146,7 +2146,7 @@ func _tried_out_loud() -> void:
 	# Whoever hammers a button gets to see all of it, too: nobody throws again before they have it back, and nobody is cut in two
 	# before two swords have met or one has been lost.
 	for one: Array in [
-		[Drill.Move.SLASH, slashes, ["clash", "cut"]], [Drill.Move.THROW, _key.bind(KEY_E), ["sling", "fetch"]],
+		[Drill.Move.SLASH, slashes, ["clash", "cut"]], [Drill.Move.THROW, _key.bind(KEY_E), ["sling", "recall", "cut", "fetch"]],
 		[Drill.Move.SLASH, slashes, ["disarm", "cut"], true], [Drill.Move.PUNCH, slashes, ["sock"]],
 	]:
 		heard.clear()
@@ -2339,7 +2339,7 @@ func _falls_in_two() -> void:
 	var cast: Variant = game.hud._lobby.cast
 	var victim: Variant = game.hud._lobby.moves._victim
 	var room := Rect2(Vector2(0, _sign_of(Drill.Move.MOVE).end.y), Vector2.ZERO).expand(Arena.SCREEN)
-	for blow: Array in [["A cut", _click.bind(Vector2(640, 300))], ["A jump on the head", _key.bind(KEY_S)]]:
+	for blow: Array in [["A cut", _click.bind(Vector2(640, 300))], ["A jump on the head", _key.bind(KEY_S)], ["A sword on its way back", _key.bind(KEY_E)]]:
 		blow[1].call()
 		for i: int in 300:
 			_ticks(1)

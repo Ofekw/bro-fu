@@ -1,6 +1,6 @@
 extends "res://game/ui/moves.gd"
 ## What they do with a sword on the stage of the controls guide. One cut or a pair of boots on the head is the end of somebody,
-## unless two swords meet. A sword that was thrown has to be fetched, and whoever has none still has their fists.
+## unless two swords meet. A sword that was thrown comes back when it's called, and whoever has none still has their fists.
 
 const Fighter = preload("res://game/fighter.gd")
 const Hilts = preload("res://game/view/crew/hilts.gd")
@@ -24,8 +24,7 @@ const SHOVED := 4.6
 const RECOIL := 0.55
 const BOUNCES := 0.3
 # How long a picture without a skull shows what has just happened to somebody, and where the skull then hangs, seen from the boots
-# of whoever has been cut in two or trodden flat. Halves fly on the way the blade went, so there it keeps to the other side, above
-# the head of whoever has done it.
+# of whoever has been cut in two or trodden flat. Halves fly on the way the blade went, so there it keeps to the other side.
 const SPLASH := 0.1
 const SKULL := Vector2(-2.3, 4.3)
 const SQUASHED := Vector2(-0.6, 1.0)
@@ -52,21 +51,27 @@ const SOARS := 2.6
 const STICKS := -1.9
 const SINKS := 0.6
 const BEHIND := -1.6
-# When a thrown sword leaves the hand, when they run after it and have it again, how long all of it takes, and how deep it gets
-# into the rock.
-const FLINGS := 0.2
-const CHASES := 1.25
-const HAS := 1.5
-const HURLS := 2.8
+# When a thrown sword leaves the hand, because by then they're wound up all the way, how long it's in the air and how high its arc
+# gets. How high up it hits the rock, and how deep it gets into it.
+const FLINGS: float = CUTS[0] + Fighter.WIND_TIME + FighterModel.FLASHES
+const SAILS := 0.6
+const LOBS := 1.6
+const LODGED := 1.0
 const DEEP := 0.8
-const HURLING := [
-	[CUTS[0], Act.IDLE, Vector2.ZERO, 1.0],
-	[CHASES, Act.IDLE, Vector2.ZERO, 1.0, true],
-	[HAS, Act.RUN, Vector2(TARGET - 0.9, 0), 1.0],
-	[2.1, Act.IDLE, Vector2(TARGET - 0.9, 0), 1.0],
-	[2.35, Act.RUN, Vector2.ZERO, 1.0],
-	[HURLS, Act.IDLE, Vector2.ZERO, 1.0],
-]
+# When they hold the button again, when that has torn it loose, when it cuts whoever is in its way, when they have it, and how long
+# all of it takes.
+const CALLS := 2.2
+const LOOSE: float = CALLS + Fighter.CALL_TIME
+const KILLS: float = LOOSE + 0.28
+const HAS: float = LOOSE + 0.5
+const HURLS := 4.3
+const HURLING := [[CUTS[0], Act.IDLE, Vector2.ZERO, 1.0], [HURLS, Act.IDLE, Vector2.ZERO, 1.0]]
+# How high the shoulder is that they call it from.
+const SHOULDER := 2.4
+# Whoever is cut by a sword on its way back falls towards whoever has called it: how much of their speed the halves keep, sideways
+# and up, and how close they get.
+const NEARBY := Vector2(0.15, 0.36)
+const KEEPS := 1.3
 # How long they wind up for a punch and when it hits after that, how long whoever it hits flies and lies there, when they run to
 # their own sword and have it, and how long all of it takes. And how far a punch sends somebody, where their sword sticks,
 # in front of their boots, and how long they take back to it.
@@ -175,7 +180,7 @@ func _pose(move: int) -> float:
 		Move.SLASH:
 			return CUTS[2] + Sword.LANDS + 0.2
 		Move.THROW:
-			return 0.9
+			return FLINGS + SAILS * 0.5
 		Move.DROP:
 			return STRUCK + 0.9
 		Move.PUNCH:
@@ -214,7 +219,7 @@ func _stands(step: int) -> bool:
 func _wait(dt: float) -> void:
 	super(dt)
 	var since := drill.played + _led
-	if drill.at == Move.SLASH:
+	if drill.at in [Move.SLASH, Move.THROW]:
 		_enter(1, _put(BESIDE).x, 1.0, since, dt)
 	elif drill.at == Move.PUNCH:
 		_enter(3, _put(BESIDE).x, 1.0, since, dt)
@@ -343,36 +348,86 @@ func _duel(dt: float) -> void:
 		_say(&"cut", _chest(shoved), 0, 1)
 
 
-# It flies straight ahead and sticks in the rock, and there it stays until they've fetched it.
+# They hold the button until they're wound up all the way, and it flies over whoever stands there and sticks in the rock behind him.
+# When they hold it again, it tears itself loose and comes straight back, right through him.
 func _hurl(dt: float) -> void:
 	var beat := _walk(HURLING, dt)
-	var model := cast.hire(_id).model
-	drill.extra = int(beat >= CHASES - 0.3)
-	if beat < HAS:
+	var actor := cast.hire(_id)
+	var model := actor.model
+	var big := _tall / Cast.PIXELS
+	drill.extra = int(beat >= FLINGS) + int(beat >= CALLS - 0.1)
+	if beat >= CUTS[0] and beat < FLINGS or beat >= CALLS and beat < HAS:
+		drill.press(Move.THROW)
+	if beat >= FLINGS + SAILS and beat < CALLS:
+		drill.next = CALLS
+	elif beat < HAS:
 		# Nobody throws again before they have it back.
 		_carry_on()
+	var goal := _put(TARGET, LODGED)
+	var rises := Vector2(0, 4.0 * LOBS * _k)
+	var rests := goal - (goal - _put(0.0, WAIST) - rises).normalized() * (_reach() - DEEP)
+	var leaves := (rests - _put(0.0, WAIST) + rises).normalized()
+	var aim := leaves * Vector2(1, -1)
+	var there := (rests - _put(0.0, SHOULDER)) * Vector2(1, -1)
 	if beat >= CUTS[0] and beat < FLINGS:
-		model.windup = (beat - CUTS[0]) / (FLINGS - CUTS[0])
+		var held: float = beat - CUTS[0]
+		var full := held - Fighter.WIND_TIME
+		var wound := clampf((held - Fighter.TAP) / (Fighter.WIND_TIME - Fighter.TAP), 0.0, 1.0)
+		model.wind(wound, 1.0 - full / FighterModel.FLASHES if full >= 0.0 else 0.0)
+	if beat >= CUTS[0] and beat < FLINGS + FighterModel.HURL:
+		actor.aim = aim
 	if Demo.passes(FLINGS, beat, dt):
 		model.throw()
 		_say(&"sling", _chest(_spot))
 	if beat >= FLINGS and beat < HAS:
+		var hand := Cast.hands(_at(_put(0.0)), _tall, aim)
+		# Its hilt is in their hand when it leaves.
+		var from := Vector2(hand.x, hand.y) + leaves * Hilts.MIDDLE * big
+		var share := clampf((beat - FLINGS) / SAILS, 0.0, 1.0)
+		var middle := from.lerp(rests, share) + rises * share * (1.0 - share)
+		var angle := (rests - from + rises * (1.0 - 2.0 * share)).angle()
+		var near := -0.4
 		model.figure.armed = 0.0
-		_bare = _id
-		var from := Cast.hands(_at(_put(0.0)), _tall, Vector2.RIGHT)
-		var ends := _put(TARGET).x + DEEP - _reach()
-		var sticks := FLINGS + (ends - from.x) / (FAST * _k)
-		if beat >= sticks and beat < CHASES:
-			drill.next = CHASES
-		_lay(_id, Vector2(minf(ends, from.x + (beat - FLINGS) * FAST * _k), from.y), 0.0, -0.4)
-		if Demo.passes(sticks, beat, dt):
-			var hole := _at(Vector2(_put(TARGET).x, from.y), 0.6)
-			_say(&"stick", hole)
-			canyon.crumble(hole, 0.5 * _k, 5, true)
+		if beat < CALLS:
+			_bare = _id
+		else:
+			# The tag would hide the hand they call it with.
+			var tug := minf(1.0, (beat - CALLS) / Fighter.CALL_TIME)
+			actor.aim = there.normalized()
+			model.beckon(beat - CALLS, there, tug if beat < LOOSE else 0.0, beat - LOOSE if beat >= LOOSE else -1.0)
+			if beat < LOOSE:
+				angle += 0.06 * tug * sin(beat * 90.0)
+			else:
+				# It stops for a moment in whoever it kills, like everything else then.
+				var flown := minf(beat, KILLS) - LOOSE + maxf(0.0, beat - KILLS - Victim.STILL)
+				var back := ease(flown / (HAS - LOOSE - Victim.STILL), 1.6)
+				var open := model.transform * model.palm()
+				var palm := Vector2(open.x, open.y)
+				var trails := (rests - palm).angle()
+				# The hilt comes first.
+				angle = lerp_angle(angle, trails, smoothstep(0.0, 0.4, back))
+				middle = rests.lerp(palm + Vector2.from_angle(trails) * Hilts.MIDDLE * big, back)
+				near = lerpf(near, -0.05, back)
+		_lay(_id, middle, angle, near)
 	elif beat >= HAS:
-		model.regain(beat - HAS)
+		model.seize(beat - HAS, there)
+	var hole := _at(goal, 0.6)
+	if Demo.passes(FLINGS + SAILS, beat, dt):
+		_say(&"stick", hole)
+		canyon.crumble(hole, 0.5 * _k, 5, true)
+	if Demo.passes(LOOSE, beat, dt):
+		_say(&"recall", hole)
+		canyon.crumble(hole, 0.3 * _k, 3, true)
 	if Demo.passes(HAS, beat, dt):
 		_say(&"fetch", _chest(_spot))
+	var beside := _put(BESIDE)
+	if beat < KILLS:
+		_slain = false
+		_enter(1, beside.x, 1.0, beat + _led, dt)
+	else:
+		_slay(1, beside, -1.0, &"sword", Vector2.LEFT, beat - KILLS, 0.3)
+	if Demo.passes(KILLS, beat, dt):
+		_say(&"cut", _chest(beside), 0, 1)
 
 
 # Without a sword they punch. That only knocks somebody down, but it's time enough to get their own back.
@@ -565,9 +620,12 @@ func _slay(step: int, spot: Vector2, side: float, how: StringName, way: Vector2,
 			return
 		var model := rival.model
 		_slain = true
-		var cut := how == &"slash"
-		_head = _at(spot + (SKULL if cut else SQUASHED) * _k)
-		_victim.fall(model, id, how, way)
+		var cut := how != &"stomp"
+		_head = _at(spot + (SKULL * Vector2(signf(way.x), 1) if cut else SQUASHED) * _k)
+		if how == &"sword":
+			_victim.fall(model, id, how, way, NEARBY, Vector2(_put(KEEPS).x, Victim.ROOM.y))
+		else:
+			_victim.fall(model, id, how, way)
 		if _still:
 			# The halves have just come apart, and whoever is flat has his face back up.
 			_victim.skip(0.25 if cut else 0.5)

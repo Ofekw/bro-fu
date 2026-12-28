@@ -1094,6 +1094,15 @@ func seize(since: float, from: Vector2) -> void:
 	_there = from
 
 
+# He winds up for a throw without a simulation behind it: how far he has got, from 0 to 1, or less than nothing if he doesn't. And
+# how brightly the beam flashes because that's all he has.
+func wind(how_far: float, flash := 0.0) -> void:
+	windup = float(how_far >= 0.0)
+	strain = how_far
+	_charge = maxf(0.0, how_far)
+	_flash = flash
+
+
 # Puts the golden sword in his hand, or his own again.
 func gild(golden: bool) -> void:
 	if golden != _gilt:
