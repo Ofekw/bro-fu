@@ -1,13 +1,8 @@
 // How a round starts and ends. Wooden blocks close in on "go", the way they do before a kabuki play or a
 // sumo bout, and one great drum answers them.
-import {
-  RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, pair, ring, rise, scale, shape, sum, swing, turning,
-} from "../dsp.mjs";
+import { RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, shape, sum, swing, turning } from "../dsp.mjs";
 import { crack, outdoors, slap, takes } from "../parts.mjs";
 import { along, throat } from "../voices.mjs";
-import { grid, line, pick } from "../music/score.mjs";
-import { amp, bass, drummer, guitar, kit, lead, pad } from "../music/band.mjs";
-import { both, hall, pan, send } from "../music/desk.mjs";
 
 // --- Getting started ---
 
@@ -75,33 +70,10 @@ function five(random, i) {
   return outdoors([out], random, { gain: 0.35, seconds: 0.4, near: 0.05, slaps: 4, wash: 0.15 })[0];
 }
 
-const BEAT = 60 / 105; // First Light's.
-const timed = notes => notes.map(note => ({ ...note, at: note.at * BEAT, long: note.long * BEAT }));
-
-/** The top of First Light, by the whole band, in a hurry. It lands on beat three. Stereo. */
-function fanfare(random) {
-  const long = 2.75, out = pair(long), wet = pair(long), E = "0 7 9 9 0 0";
-  const tune = timed(line("E5*.75, F#5*.75, G#5*.5 B5*2.2!", { loud: 0.84 }));
-  const voice = sum(lead(random, tune, long, { wave: [1, 0.45, 0], open: 2300 }), scale(lead(random, tune, long, { wave: [0.2, 1, 0], open: 2000, wander: 9 }), 0.55));
-  send(both(voice), [[out, 0], [wet, -8]]);
-  const strums = timed([
-    ...pick(E, "654 . . 654 . . 654 .", { step: 0.25, loud: 0.55, mute: 0.7 }), ...pick(E, "654321! . . . . . . .", { at: 2, loud: 1 }),
-  ]);
-  send(pan(amp(guitar(random, strums, long)), -0.4), [[out, -1], [wet, -9]]);
-  send(pan(amp(guitar(random, strums, long, { pickup: 0.12 }), { push: 1.7 }), 0.4), [[out, -3], [wet, -9]]);
-  send(both(bass(random, timed(line("E2*.75 E2*.75 E2*.5 E1*3!", { loud: 0.72 })), long)), [[out, 1]]);
-  send(pad(random, timed(["E3", "B3", "E4", "G#4"].flatMap(name => line(name, { at: 2, step: 1.6, loud: 0.8 }))), long, { attack: 0.06, release: 0.5, open: 1300 }), [[out, -4], [wet, -6]]);
-  const hits = timed(grid({ kick: "o..o..o.X", snare: "o..o..xxX", tom3: "........X", crash: "........X" }));
-  send(drummer(random, kit(random), hits, long, { trim: { tom3: -1, crash: 4 } }), [[out, 1], [wet, -10]]);
-  send(hall(wet, { seconds: 1.6 }), [[out, -3]]);
-  return out.map(side => shape(side, t => rise(long - t, 1.1)));
-}
-
 const dull = true;
 const one = (name, make) => ({ name: `${name}_1`, make: random => { const sound = make(random); return Array.isArray(sound) ? sound : [sound]; }, dull });
 
 export default [
   ...takes("clack", 2, knock, { dull }), one("count", random => count(random, false)), one("count_last", random => count(random, true)), one("go", drum),
   one("win_none", balloon), ...takes("five", 2, five),
-  one("done", fanfare),
 ];

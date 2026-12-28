@@ -20,6 +20,8 @@ const Sound = preload("res://game/sound.gd")
 const Stage = preload("res://tests/stage.gd")
 const Sword = preload("res://game/sword.gd")
 const STEP := 1.0 / 60
+# How far the song gets in a tick.
+const BEATS := STEP * Music.TEMPO / 60.0
 const LONGEST := 150 * 60
 
 var failures := 0
@@ -115,6 +117,9 @@ func _run() -> void:
 	_warnings()
 	_tilts()
 	_digs()
+	_stuck()
+	_tunes()
+	_closes()
 	_rocks()
 	_roofs()
 	_dives()
@@ -137,6 +142,7 @@ func _run() -> void:
 	_guide()
 	_stones()
 	_results()
+	_fanfares()
 	_volumes()
 	_songs()
 	_soundtrack()
@@ -345,7 +351,7 @@ func _tilts() -> void:
 		var first := &"world_tilt" if there else &"stand_tilt"
 		var last := &"turned_tilt" if there else &"stood_tilt"
 		var speeds: Array[float] = []
-		var band := Vector2(float(not there), 0.0)
+		var band := Vector2(float(not there), 0.0) # The song only goes on behind its filter while they're under the rock.
 		var heard := Vector3.ZERO
 		var before := Vector3.ZERO
 		while game.arena.turn and not ears.when(last):
@@ -353,7 +359,7 @@ func _tilts() -> void:
 			heard = run.call()
 			speeds.append(music.get(&"_speed"))
 		var beat := wrapf(music.get(&"_beat"), -Music.PHRASE / 2.0, Music.PHRASE / 2.0)
-		if before != Vector3.ZERO or heard.x == 0.0 or absf(beat) > 0.05 or Vector2(heard.y, heard.z) != band:
+		if before != Vector3.ZERO or (heard.x > 0.0) != there or absf(beat) > 0.05 or Vector2(heard.y, heard.z) != band:
 			_fail("When the canyon %s, the song goes from %s to %s on beat %.2f" % ["lands" if there else "stands", before, heard, beat])
 		var slowest: float = speeds.min()
 		if slowest > 0.3 if there else slowest < 1.0:
@@ -378,7 +384,7 @@ func _tilts() -> void:
 				over = ears.now + 1
 			elif ears.now == over and not there:
 				ears.event(&"land", 0, -1, Vector2(640, 400), 0) # That's only somebody who jumped.
-			if now.x == 0.0 or Vector2(now.y, now.z) != band or music.get(&"_speed") != 1.0:
+			if (now.x > 0.0) != there or Vector2(now.y, now.z) != band or music.get(&"_speed") != 1.0:
 				_fail("%d ticks after the canyon %s, the song is at %s and %.2f" % [i + 1, "lands" if there else "stands", now, music.get(&"_speed")])
 				break
 		if ears.when(last).size() != 1:
@@ -391,11 +397,15 @@ func _tilts() -> void:
 	ears.free()
 
 
-# A band under the rock digs itself out for the last two, together with the closing layer. They wait for the beat that
-# ends the dip after a kill, and for their third bar. A pause doesn't bury them again.
+# A band under the rock digs itself out on beat 8, and then everybody plays from the top. A kill that leaves two brings on the
+# closing layer, again from the top, and one that gets in the way of a top puts it off. A pause doesn't bury them again.
 func _digs() -> void:
+	const NEAR := 0.12
 	var soft := db_to_linear(Music.CLOSE_DB)
-	for story: Array in [[2.0, 8.0], [9.3, 10.0], [11.8, 13.0]]: # The beat of the kill and the one they're back on.
+	# The beat of the kill and the ones where they start from the top.
+	for story: Array in [[INF, [8.0]], [2.0, [8.0]], [7.6, [9.0]], [9.3, [8.0, 10.0]]]:
+		var killed: float = story[0]
+		var tops: Array = story[1]
 		var inputs := Controls.new()
 		for i: int in 3:
 			inputs.seats[i].assign(i)
@@ -413,34 +423,149 @@ func _digs() -> void:
 				game.step(STEP)
 				inputs.end_tick()
 			sound.tick(STEP, game, paused)
-			var voices: Array = music.get(&"_sets")[music.get(&"_live")]
-			return Vector3(voices[1].volume_linear, voices[2].volume_linear, voices[3].volume_linear)
+			var layers := _layers(music)
+			return Vector3(layers.y, layers.z, layers.w)
 		while game.phase == Series.Phase.READY:
 			run.call(false)
-		while music.get(&"_beat") < story[0]:
+		var beats := 0.0
+		while beats < 14.0:
+			if beats < killed and beats + BEATS >= killed:
+				game.fighters[2].hp = 0
+				sound.event(&"ko", 0, 2, Vector2(640, 400), 0)
+			beats += BEATS
 			var heard: Vector3 = run.call(false)
-			if heard != Vector3(0, 0, 1):
-				_fail("On beat %.2f of a map that lies on its back, the band is at %s" % [music.get(&"_beat"), heard])
-				break
-		game.fighters[2].hp = 0
-		sound.event(&"ko", 0, 2, Vector2(640, 400), 0)
-		while music.get(&"_beat") < 14.0:
-			var heard: Vector3 = run.call(false)
-			var late: float = music.get(&"_beat") - story[1]
-			if not is_equal_approx(heard.y, minf(heard.x, soft)) or heard.x > 0.0 and late < -0.1 or heard.x < 1.0 and late > 0.1 or heard.z > 0.0 and late > -0.1:
-				_fail("With two left on beat %.1f, the band is at %s on beat %.2f" % [story[0], heard, music.get(&"_beat")])
+			var top := -INF
+			for one: float in tops:
+				top = one if beats > one - NEAR else top
+			if beats < top + NEAR or beats > killed and beats < killed + 0.3 or beats > Music.DIG - 2.0 * BEATS and beats < Music.DIG + 0.3:
+				continue
+			var plays := top > 0.0 and (killed < top or beats < killed)
+			var wanted := Vector3(float(plays), soft if plays and beats > killed else 0.0, float(beats < Music.DIG))
+			var off := wrapf(music.get(&"_beat") - (beats - top), -Music.PHRASE / 2.0, Music.PHRASE / 2.0) if plays else 0.0
+			if not heard.is_equal_approx(wanted) or absf(off) > 0.05:
+				_fail("With a kill on beat %.1f of a map that lies on its back, they're at %s on beat %.2f, and %.2f beats off" % [killed, heard, beats, off])
 				break
 		for i: int in 20:
 			run.call(true)
 		var after := Vector3.ZERO
 		for i: int in 60:
 			after = run.call(false)
-			if after.z > 0.0:
+			if after.x == 1.0 or after.z > 0.0:
 				break
-		if not after.is_equal_approx(Vector3(1, soft, 0)):
+		if not after.is_equal_approx(Vector3(1, soft if killed < INF else 0.0, 0)):
 			_fail("A pause leaves a band that had dug itself out at %s" % after)
 		sound.free()
 
+
+# With a kill the picture stands still. From the tick the blade gets to somebody until the blow comes, the song is stuck on the
+# beat it was on, and there's nothing else of it to hear. Then it stutters more quietly until the band is back, on the first beat
+# that isn't too soon, or if that was the last one standing, the calm layer. Under a bang it's quiet all along, and if there's
+# only the calm layer, that's silent for as long as the picture stands still.
+func _stuck() -> void:
+	const FROZEN := 10
+	for story: String in ["a cut", "a throw", "a bang", "the last cut", "a cut nobody plays to"]:
+		for late: int in [1, 12, 19, 25]: # The band is this many ticks past a beat. After 19 the picture moves on right on the next.
+			var duel := Duel.new(root, 600)
+			var ears := duel.ears
+			var music: Node = ears.get(&"_music")
+			var alone := story == "a cut nobody plays to"
+			duel.game.arena.world = Rules.World.FLOAT if alone else Rules.World.NORMAL
+			for i: int in 10:
+				ears.tick(STEP, duel.game)
+			music.call(&"go")
+			var before := ceili(4 / BEATS) + late
+			for i: int in before:
+				ears.tick(STEP, duel.game)
+			duel.game.freeze = (FROZEN - 0.5) * STEP
+			if story != "a throw":
+				ears.event(&"touch", 0, 1, Stage.MIDDLE, 1)
+			var back := ceilf((before + FROZEN - 1) * BEATS + Music.DIP_TIME * Music.TEMPO / 60.0) / BEATS - before
+			for i: int in 60:
+				if i == (0 if story == "a throw" else 3):
+					ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+					if story == "the last cut":
+						duel.game.phase = Series.Phase.RESULT
+				if story == "a bang":
+					ears.set(&"_boom", 1.0)
+				ears.tick(STEP, duel.game)
+				duel.game.freeze = maxf(0.0, duel.game.freeze - STEP)
+				var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+				var band := Vector2(voices[Music.BAND].volume_linear, voices[Music.TUNE].volume_linear)
+				var calm: float = voices[Music.CALM].volume_linear
+				var stutter: float = voices[Music.STUTTER].volume_linear
+				var room := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")) - Music.LEVEL
+				var frozen := i < FROZEN
+				var wrong := false
+				if alone:
+					wrong = band != Vector2.ZERO or stutter > 0.0 or (room <= Music.REST_DB + 0.1) != frozen
+				else:
+					var over := i > back
+					var level := 0.0 if over else 1.0 if frozen and story != "a bang" else db_to_linear(Music.AFTER_DB)
+					if i >= 3 and absf(i - back) > 3.0:
+						wrong = band != Vector2.ONE * float(over and story != "the last cut") or not over and calm > 0.0 or absf(room) > 0.01
+					if i >= 3 and absf(i - back) > 3.0 and absi(i - FROZEN - 1) > 2:
+						wrong = wrong or not is_equal_approx(stutter, level)
+					wrong = wrong or story == "the last cut" and i > back + 10 and calm < 1.0
+				if wrong:
+					_fail("%d ticks after %s, which came %d after a beat, the band and the tune are at %s, the stutter at %.2f, the calm layer at %.2f and all of it at %.1f dB" % [
+						i, story, late, band, stutter, calm, room])
+					break
+			ears.free()
+
+
+# The tune sings for a phrase, has a rest for two, is back for two and so on. Its first note comes half a beat before the phrase
+# does. In a map that could settle the match it never stops.
+func _tunes() -> void:
+	for last: bool in [false, true]:
+		var duel := Duel.new(root, 600)
+		var music: Node = duel.ears.get(&"_music")
+		if last:
+			duel.game.scores[0] = duel.game.to_win - 1
+		for i: int in 10:
+			duel.ears.tick(STEP, duel.game)
+		music.call(&"go")
+		for i: int in floori(82 / BEATS):
+			duel.ears.tick(STEP, duel.game)
+			var beat := i * BEATS + 0.5
+			var heard: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
+			var sings := last or beat < 16.0 or beat >= 48.0 and beat < 80.0
+			if heard != float(sings) and fmod(beat, Music.PHRASE) < Music.PHRASE - 0.15:
+				_fail("On beat %.2f of %s the tune is at %.2f" % [beat - 0.5, "a map that could settle it" if last else "a fight", heard])
+				break
+		duel.ears.free()
+
+
+# When a clock brings on the end there's no kill to hold the song up. It gets stuck all the same, until everybody plays from the
+# top, and that's only once.
+func _closes() -> void:
+	const TIGHT := 101
+	var duel := Duel.new(root, 600, [], Series.Mode.SLAYER)
+	var game := duel.game
+	var music: Node = duel.ears.get(&"_music")
+	game.rules.respawn = 2
+	game.elapsed = 1.0
+	for i: int in 10:
+		duel.ears.tick(STEP, game)
+	music.call(&"go")
+	var stuck: Array[int] = []
+	var tops: Array[int] = []
+	for i: int in 400:
+		game.elapsed = game.rules.seconds - Music.LAST_SECONDS + (i - TIGHT + 0.5) * STEP
+		var before := fmod(music.get(&"_beat"), Music.PHRASE)
+		duel.ears.tick(STEP, game)
+		var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+		if voices[Music.STUTTER].volume_linear == 1.0:
+			stuck.append(i)
+		if i and fmod(music.get(&"_beat"), Music.PHRASE) < before:
+			tops.append(i)
+			if voices[Music.BAND].volume_linear != 1.0 or voices[Music.CLOSE].volume_linear < 0.7 or voices[Music.TUNE].volume_linear != 1.0:
+				_fail("The end begins with the layers at %s" % _layers(music))
+	var wait := (tops[0] - TIGHT) * BEATS if tops else 0.0
+	if tops.size() != 1 or stuck.is_empty() or stuck[0] != TIGHT or stuck.size() != stuck[-1] - TIGHT + 1:
+		_fail("The last seconds begin on tick %d, the song is stuck on %s and starts from the top on %s" % [TIGHT, stuck, tops])
+	elif wait < Music.PICKUP - BEATS or wait > Music.PICKUP + 1.0 + BEATS or tops[0] - stuck[-1] > 4:
+		_fail("The last seconds begin on tick %d, the song is stuck until %d and starts from the top on %d" % [TIGHT, stuck[-1], tops[0]])
+	duel.ears.free()
 
 # How loud a new block and the music are.
 func _levels(sound: Sound) -> Vector2:
@@ -585,8 +710,8 @@ func _clash() -> void:
 
 
 # How loud the loudest of everything is that isn't a blade or a kill, music included.
-func _rest(sound: Sound) -> float:
-	var loudest := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
+func _rest(sound: Sound, music := true) -> float:
+	var loudest := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")) if music else Sound.SILENT_DB
 	var groups: Dictionary = sound.get(&"_groups")
 	for group: StringName in groups:
 		for voice: AudioStreamPlayer2D in groups[group] if group not in Sound.LOCKED else []:
@@ -697,8 +822,8 @@ func _calls() -> void:
 		ears.free()
 
 
-# A cut stops the picture, and until that moves on there's nothing else to hear or feel. Then comes the blow. If they only
-# lose their sword, that whirls away and nothing about it sounds like a kill.
+# A cut stops the picture, and until that moves on there's nothing else to hear or feel but a song that's stuck. Then comes the
+# blow. If they only lose their sword, that whirls away and nothing about it sounds like a kill.
 func _cuts() -> void:
 	var duel: Duel
 	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.LAST]:
@@ -720,7 +845,7 @@ func _cuts() -> void:
 			rumble.tick(STEP)
 			if duel.game.freeze > 0.0001:
 				stopped.append(ears.now)
-			if _rest(ears) <= Sound.SILENT_DB:
+			if _rest(ears, false) <= Sound.SILENT_DB:
 				silent.append(ears.now)
 		var over := mode == Series.Mode.LAST
 		if stopped.size() != roundi((Series.LAST_FREEZE if over else Series.CUT_FREEZE) / STEP) or silent != stopped:
@@ -1316,7 +1441,7 @@ func _noon() -> void:
 		ears.free()
 
 	# As long after that as between two ticks everybody is back at once, on the first beat of a phrase and on top of the rock.
-	# If the round is over by then, only the calm layer plays, and the next one doesn't have to wait for anything.
+	# If the round is over by then, only the calm layer plays, and the next one doesn't have to wait for the bell.
 	for story: String in ["nothing", "a pause", "a fall", "the end"]:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
@@ -1341,17 +1466,17 @@ func _noon() -> void:
 			beats.append(fmod(music.get(&"_beat"), Music.PHRASE))
 		var back := heard.find_custom(func(one: Vector4) -> bool: return one.y > 0.0)
 		if story == "the end":
-			if back not in range(40, 80) or not heard[39].is_equal_approx(Vector4(1, 0, 0, 0)):
+			if back not in range(40, 90) or not heard[39].is_equal_approx(Vector4(1, 0, 0, 0)):
 				_fail("A round that ends right after the bell has the layers at %s, and in the next one the band is there on tick %d" % [heard[39], back - 40])
 		elif absi(back - roundi(Sound.NOON / STEP)) > 1 or heard.slice(30, back).any(func(one: Vector4) -> bool: return one != Vector4.ZERO):
 			_fail("After the bell and %s the band is back on tick %d, and before that they're at %s" % [story, back, heard[maxi(back, 1) - 1]])
-		elif beats[back] != 0.0 or not heard[back].is_equal_approx(Vector4(1, 1, db_to_linear(Music.CLOSE_DB), 0)):
+		elif beats[back] != 0.0 or not heard[back].is_equal_approx(Vector4(0, 1, db_to_linear(Music.CLOSE_DB), 0)):
 			_fail("After the bell and %s they come back at %s on beat %.2f" % [story, heard[back], beats[back]])
 		ears.free()
 
 	# All that is for a match's first sudden death and for any that could settle it. For the others the clock taps along until
 	# the last tick, where the band takes a step back, and that and the bell are louder. After the bell it's in front again on a
-	# beat, with the closing layer and on top of the rock.
+	# beat, from the top, with the closing layer and out of the rock.
 	for story: String in ["the next one", "a fall", "match point", "a new match", "one that never came"]:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
@@ -1365,6 +1490,7 @@ func _noon() -> void:
 				game.arena.world = Rules.World.TILT
 			elif again and story == "match point":
 				game.scores[0] = game.to_win - 1
+			game.map += int(again)
 			ears.told.clear()
 			ears.lifts.clear()
 			heard.clear()
@@ -1379,7 +1505,7 @@ func _noon() -> void:
 				ears.tick(STEP, game)
 				heard.append(_layers(music))
 				dips.append(music.get(&"_dip"))
-		var all := Vector4(1, 1, 0, 0)
+		var all := Vector4(0, 1, 0, 0)
 		var lone := story in ["the next one", "a fall"]
 		var tap := Sound.TAP_DB if lone else 0.0
 		var last := Sound.LONE_DB if lone else 0.0
@@ -1391,12 +1517,14 @@ func _noon() -> void:
 		else:
 			var before := Vector4(db_to_linear(Music.FLOAT_DB), 0, 0, 1) if story == "a fall" else all
 			var front := dips.find(0.0, 180)
-			var beat: float = 60.0 / Music.TEMPOS[music.get(&"_song")] / STEP
 			var closes := heard.find_custom(func(one: Vector4) -> bool: return one.z > 0.0, 60)
-			if dips[178] or not dips[181] or front not in range(299, 302 + ceili(beat)):
+			var beat: float = fmod(music.get(&"_beat"), Music.PHRASE) - (339 - front) * BEATS
+			if dips[178] or not dips[181] or front not in range(299, 302 + ceili(1 / BEATS)):
 				_fail("Sudden death again, with %s: the band steps back too soon (%s), or until tick %d" % [story, dips[178], front])
 			elif not heard[239].is_equal_approx(before) or not heard[339].is_equal_approx(all + Vector4(0, 0, db_to_linear(Music.CLOSE_DB), 0)) or absi(closes - front) > 3:
 				_fail("Sudden death again, with %s: first %s, then %s, and the closing layer from tick %d on, not %d" % [story, heard[239], heard[339], closes, front])
+			elif absf(beat) > 0.05:
+				_fail("Sudden death again, with %s: they're back on beat %.2f of a phrase" % [story, beat])
 		ears.free()
 		other.ears.free()
 
@@ -1736,8 +1864,8 @@ func _golden() -> void:
 
 
 # The golden sword is like a cork. As long as nobody has it, the band is stuck in the rock below it, from the start and as soon
-# as somebody loses it. Whoever pulls it out lets them out on the first beat after it pops, and they never lose count. If the
-# canyon lies on them too, they need some time to dig first.
+# as somebody loses it. Whoever pulls it out lets them out on the first beat after it pops, and they never lose count. They play
+# from the top then, unless they've only just done that. If the canyon lies on them too, they need some time to dig first.
 func _corked() -> void:
 	var stuck := Vector4(0, 0, 0, db_to_linear(Music.STUCK_DB))
 	for there: bool in [false, true]:
@@ -1745,7 +1873,7 @@ func _corked() -> void:
 		var music: Node = duel.ears.get(&"_music")
 		duel.game.arena.world = Rules.World.TILT if there else Rules.World.NORMAL
 		var buried := Vector4(db_to_linear(Music.FLOAT_DB), 0, 0, 1)
-		var all := Vector4(1, 1, 0, 0)
+		var all := Vector4(0, 1, 0, 0)
 		var heard: Array[Vector4] = []
 		var beats: Array[float] = []
 		for i: int in 600:
@@ -1753,6 +1881,8 @@ func _corked() -> void:
 			if not free and not duel.game.job.carrier:
 				duel.ears.event(&"fetch", 0, -1, Stage.MIDDLE, 1)
 			duel.game.job.carrier = null if free else duel.game.fighters[0]
+			if i == 10:
+				music.call(&"go")
 			duel.ears.tick(STEP, duel.game)
 			heard.append(_layers(music))
 			beats.append(music.get(&"_beat"))
@@ -1760,18 +1890,19 @@ func _corked() -> void:
 		for i: int in songs:
 			if not heard[i].is_equal_approx(songs[i]):
 				_fail("Nobody has the golden sword until 95, from 200 to 205, 310 to 400 and 404 to 470, and on tick %d%s it sounds like %s" % [i, " of a map on its back" if there else "", heard[i]])
-		var beat: float = 60.0 / Music.TEMPOS[music.get(&"_song")] / STEP
-		# The first time, the next beat comes too early for them, the second time just in time.
 		for pull: int in ([470] if there else [95, 470]):
 			var out := pull
 			while out < pull + 90 and heard[out].y == 0.0:
 				out += 1
-			if absf(beats[out] - ceilf(beats[pull - 1] + Sound.POPS / STEP / beat)) > 0.1:
-				_fail("Somebody pulls out the golden sword on tick %d and beat %.2f, and the band is out on beat %.2f" % [pull, beats[pull], beats[out]])
+			var began := beats[pull - 1]
+			var wait := maxf(Sound.POPS / STEP * BEATS, Music.PICKUP if pull == 95 else 0.0)
+			var top := absf(wrapf(beats[out], -Music.PHRASE / 2.0, Music.PHRASE / 2.0)) < 0.1
+			if absf(began + (out - pull + 1) * BEATS - ceilf(began + wait)) > 0.1 or top != (pull == 95):
+				_fail("Somebody pulls out the golden sword on tick %d and beat %.2f, and the band is out %d ticks later on beat %.2f" % [pull, beats[pull], out - pull, beats[out]])
 		if not there and heard.slice(205, 300).any(func(layers: Vector4) -> bool: return layers.y == 0.0):
 			_fail("Nobody has the golden sword for five ticks, and the band is gone for longer")
 		for i: int in range(20, beats.size()):
-			if absf(wrapf(beats[i] - beats[i - 1], -1.0, 1.0) - 1.0 / beat) > 0.001:
+			if absf(wrapf(beats[i] - beats[i - 1] - BEATS, -0.5, 0.5)) > 0.001:
 				_fail("The band loses count on tick %d, between beat %.2f and %.2f" % [i, beats[i - 1], beats[i]])
 				break
 		duel.ears.free()
@@ -1904,64 +2035,124 @@ func _volumes() -> void:
 	sound.free()
 
 
-# Every layer is cut to its song's tempo, or they'd slip out of step as they loop.
+# Whoever wins the match gets the tune as a fanfare, on a page of its own. Once it's over, the song goes on behind its filter, from
+# the top. After a draw it goes on all along, and whoever starts the next match doesn't have to hear the rest.
+func _fanfares() -> void:
+	for winner: int in [0, -1]:
+		var duel := Duel.new(root, 600)
+		var music: Node = duel.ears.get(&"_music")
+		var fanfare: AudioStreamPlayer = music.get(&"_fanfare")
+		duel.game.phase = Series.Phase.RESULT
+		for i: int in 60:
+			duel.ears.tick(STEP, duel.game)
+		duel.game.phase = Series.Phase.DONE
+		duel.ears.event(&"done", winner, -1, Vector2.ZERO, 0)
+		var began := 0
+		var calm: Array[float] = []
+		var beats: Array[float] = []
+		for i: int in 420:
+			duel.ears.tick(STEP, duel.game)
+			began = i + 1 if not began and fanfare.playing else began
+			calm.append(_layers(music).x)
+			beats.append(fmod(music.get(&"_beat"), Music.PHRASE))
+		var due := (Music.PAUSE * 60.0 / Music.TEMPO - Music.LEAD) / STEP
+		var over := ceili((Music.PAUSE + Music.FANFARE) * 60.0 / Music.TEMPO / STEP)
+		if winner < 0:
+			if began or calm.min() < 0.999:
+				_fail("After a draw there's a fanfare from tick %d on, and the calm layer goes down to %.2f" % [began, calm.min()])
+		elif absf(began - due) > 1.0 or calm.slice(12, over - 2).max() > 0.0 or calm[over + 12] < 1.0 or beats[over] > 0.1:
+			_fail("The fanfare begins on tick %d instead of %.1f. The calm layer goes to %.2f before tick %d, on beat %.2f, and to %.2f after it" % [
+				began, due, calm.slice(12, over - 2).max(), over, beats[over], calm[over + 12]])
+		var next := Duel.new(root, 600)
+		for i: int in 20:
+			duel.ears.tick(STEP, next.game)
+		if fanfare.playing:
+			_fail("A fanfare goes on in the next match")
+		next.ears.free()
+		duel.ears.free()
+
+
+# Every version can be picked by the name it has in the page's address, and has all of its clips. Every layer is cut to the tempo,
+# or they'd slip out of step as they loop.
 func _songs() -> void:
-	for song: StringName in Music.TEMPOS:
-		for layer: String in Music.LAYERS:
-			var clip: AudioStream = load("res://game/audio/%s_%s.ogg" % [song, layer])
-			var beats := Music.PHRASE * (1 if layer == "close" else Music.PHRASES)
-			if absf(clip.get_length() - Music.RUN_IN - beats * 60.0 / Music.TEMPOS[song]) > 0.001:
-				_fail("%s_%s is %f s long" % [song, layer, clip.get_length()])
+	var long := Music.RUN_IN + Music.PHRASE * Music.PHRASES * 60.0 / Music.TEMPO
+	for version: StringName in Music.SONGS:
+		var sound := Sound.new()
+		sound.soundtrack(version)
+		root.add_child(sound)
+		for i: int in Music.LAYERS.size() + 1:
+			sound.tick(STEP, null)
+		var clips: Dictionary = sound.get(&"_music").get(&"_clips")
+		for layer: String in Music.LAYERS + ["fanfare"]:
+			var clip: AudioStreamOggVorbis = clips[layer]
+			var loops := layer != "fanfare"
+			if clip.resource_path != "res://game/audio/%s_%s.ogg" % [Music.SONGS[version], layer] or clip.loop != loops:
+				_fail("The %s layer of version %s is %s" % [layer, version, clip.resource_path])
+			elif absf(clip.get_length() - long) > 0.001 if loops else clip.get_length() < Music.LEAD + Music.FANFARE * 60.0 / Music.TEMPO:
+				_fail("%s is %f s long" % [clip.resource_path, clip.get_length()])
+		sound.free()
 
 
-# Every kind of map has its song, which gets to a new phrase just as the fight starts. A dip after a kill ends
-# on a beat, and no song plays over another.
+# The song gets to the top of a phrase just as the fight starts, and then the band has it, without the filter. The phrases take
+# turns, but a match opens with the first, and so does any map that could settle it. A dip after a blow ends on a beat, and one
+# start of the song never plays over another for long.
 func _soundtrack() -> void:
 	var sound := _sound()
 	var music: Node = sound.get(&"_music")
 	for opening: Array in [
-		[Series.Mode.LAST, Rules.Light.DAY, 1, 0, Music.BY_DAY],
-		[Series.Mode.LAST, Rules.Light.NIGHT, 2, Series.TO_WIN - 2, Music.BY_NIGHT],
-		[Series.Mode.LAST, Rules.Light.NIGHT, 5, Series.TO_WIN - 1, Music.DECIDER],
-		[Series.Mode.SLAYER, Rules.Light.DAY, 5, Series.TO_WIN - 1, Music.BY_DAY],
-		[Series.Mode.SLAYER, Rules.Light.DAY, Series.MAPS, 0, Music.DECIDER],
-		[Series.Mode.PAY, Rules.Light.DAY, 2, 0, Music.BY_DAY],
-		[Series.Mode.PAY, Rules.Light.DAY, 2, 1, Music.DECIDER],
-		[Series.Mode.PAY, Rules.Light.DAY, 3, 0, Music.DECIDER],
+		[Series.Mode.LAST, 1, 0, [0, 1]],
+		[Series.Mode.LAST, 2, Series.TO_WIN - 2, [0, 1]],
+		[Series.Mode.LAST, 5, Series.TO_WIN - 1, [0, 0]],
+		[Series.Mode.SLAYER, 5, Series.TO_WIN - 1, [0, 1]],
+		[Series.Mode.SLAYER, Series.MAPS, 0, [0, 1]],
+		[Series.Mode.PAY, 2, 0, [0, 0]],
+		[Series.Mode.PAY, 2, 1, [0, 0]],
 	]:
-		var rules := Rules.new()
-		rules.photo_finish = true
-		rules.light = opening[1]
 		var inputs := Controls.new()
 		for i: int in 4:
 			inputs.seats[i].assign(Controls.CPU)
-		var game := Series.new(inputs, 108, opening[0], rules)
-		game.map = opening[2]
-		game.scores[1] = opening[3]
-		while game.phase == Series.Phase.READY:
-			game.step(STEP)
-			sound.tick(STEP, game)
-			_one_song(music)
-		if music.get(&"_song") != opening[4]:
-			_fail("%s plays where %s should" % [music.get(&"_song"), opening[4]])
-		if absf(wrapf(music.get(&"_beat"), -Music.PHRASE / 2.0, Music.PHRASE / 2.0)) > 0.05:
-			_fail("%s is on beat %f when the fight starts" % [opening[4], music.get(&"_beat")])
-		music.call(&"dip")
-		while music.get(&"_dip") > 0.0:
-			sound.tick(STEP, game)
-		var beat: float = music.get(&"_beat")
-		if absf(beat - roundf(beat)) > 0.05:
-			_fail("%s comes back from a dip on beat %f" % [opening[4], beat])
-	for i: int in 30:
-		sound.tick(STEP, null)
-		_one_song(music)
-	if music.get(&"_song") != Music.BY_DAY:
-		_fail("The menus play " + music.get(&"_song"))
+		var game := Series.new(inputs, 108, opening[0], Rules.new())
+		game.event.connect(sound.event)
+		game.map = opening[1]
+		game.scores[1] = opening[2]
+		var phrases := []
+		var both := 0
+		for again: bool in [false, true]:
+			if again: # As if the next map were as quick as that.
+				game.phase = Series.Phase.READY
+				game.clock = 0.0
+				game.map += 1
+			var before := 0.0
+			while game.phase == Series.Phase.READY:
+				before = music.get(&"_beat")
+				game.step(STEP)
+				sound.tick(STEP, game)
+				var sets: Array = music.get(&"_sets")
+				both = both + 1 if sets.all(func(voices: Array) -> bool: return voices.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing and voice.volume_linear > 0.0)) else 0
+				if both > 6:
+					_fail("Two starts of the song play at once for %d ticks" % both)
+			var beat := (before + BEATS) / Music.PHRASE
+			phrases.append(roundi(beat) % Music.PHRASES)
+			if absf(beat - roundf(beat)) * Music.PHRASE > 0.05:
+				_fail("The song is on beat %f when the fight starts" % (before + BEATS))
+			if game.job == null and game.arena.world == Rules.World.NORMAL and not _layers(music).is_equal_approx(Vector4(0, 1, 0, 0)):
+				_fail("A fight starts with the layers at %s" % _layers(music))
+			for i: int in 10:
+				sound.tick(STEP, game)
+			music.call(&"dip")
+			while music.get(&"_dip") > 0.0:
+				sound.tick(STEP, game)
+			var back: float = music.get(&"_beat")
+			if absf(back - roundf(back)) > 0.05:
+				_fail("The song comes back from a dip on beat %f" % back)
+		if phrases != opening[3]:
+			_fail("With %s, map %d and a score of %d start with the phrases %s" % [Series.MODE_NAMES[opening[0]], opening[1], opening[2], phrases])
+		game.event.disconnect(sound.event)
 	sound.free()
 
 
-# A slow computer skips ticks while the song plays on. A dip still has to end on a beat people can hear, and the
-# band has to come back in on the next one.
+# A slow computer skips ticks while the song plays on. A dip still has to end on a beat people can hear, and the band has to come
+# back in on the next one, or on the one after that if it plays from the top.
 func _slow() -> void:
 	const FRAME := 50000
 	const NEAR := FRAME + 1000  # A frame away at most, and a little for rounding.
@@ -1983,8 +2174,7 @@ func _slow() -> void:
 	music.call(&"go")
 	frame.call()
 	var start: int = now[0]
-	var beat: float = 6e7 / Music.TEMPOS[music.get(&"_song")]
-	var band: AudioStreamPlayer = music.get(&"_sets")[music.get(&"_live")][1]
+	var beat := 6e7 / Music.TEMPO
 	for i: int in 8:
 		game.arena.world = Rules.World.FLOAT
 		music.call(&"dip")
@@ -1992,22 +2182,13 @@ func _slow() -> void:
 			frame.call()
 		var ended: int = now[0]
 		game.arena.world = Rules.World.NORMAL
-		while band.volume_linear == 0.0:
+		while _layers(music).y == 0.0 and now[0] < ended + 3e6:
 			frame.call()
 		var dipped := wrapf(ended - start, -beat / 2, beat / 2)
 		var joined := wrapf(now[0] - start, -beat / 2, beat / 2)
-		if absf(dipped) > NEAR or absf(joined) > NEAR or now[0] - ended > beat:
+		if absf(dipped) > NEAR or absf(joined) > NEAR or now[0] - ended > beat * (1 + Music.PICKUP):
 			_fail("On a slow computer a dip ends %d ms after a beat, and %d ms later the band joins in %d ms after one" % [dipped / 1000, (now[0] - ended) / 1000, joined / 1000])
 	sound.free()
-
-
-func _one_song(music: Node) -> void:
-	var songs := {}
-	for voice: AudioStreamPlayer in music.get_children():
-		if voice.playing and voice.volume_linear > 0.0:
-			songs[voice.stream.resource_path.get_file().rsplit("_", true, 1)[0]] = true
-	if songs.size() > 1:
-		_fail("%s play at once" % " and ".join(songs.keys()))
 
 
 # A pad shakes only for its own player, hardest when they go down, and never for long.

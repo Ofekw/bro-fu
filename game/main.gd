@@ -164,6 +164,9 @@ func _ready() -> void:
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
+		for version: StringName in Sound.Music.SONGS:
+			if _asked_for("music=" + version):
+				_sound.soundtrack(version)
 		stage.gore.slapped.connect(_sound.slap)
 		hud.crumbled.connect(_sound.stone)
 		hud.acted.connect(_sound.act)

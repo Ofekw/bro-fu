@@ -138,7 +138,6 @@ const MIX := {
 	&"toll": [&"round", -7.0, 0.0],
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
-	&"done": [&"round", -5.0, 0.0],
 	&"columns": [&"round", -7.5, 0.0],
 	# The ropes around the last ring throw people back.
 	&"rope": [&"rope", -6.0, 0.02],
@@ -311,9 +310,9 @@ const CLAP_WAIT := 0.34
 const COUNT_IN := 0.5
 # Whoever has won speaks up as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
-# The fanfare lands on the third beat of a bar of the music, and that's when the word on the results page
-# drops into place: see STANDS and DROPS in game/ui/podium.gd.
-const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
+# The fanfare lands on its third beat, and that's when the word on the results page drops into place: see STANDS and DROPS in
+# game/ui/podium.gd.
+const LANDING := (Music.PAUSE + 2) * 60.0 / Music.TEMPO
 # Whatever somebody tries on the page with the controls is a little quieter, because there's no fight to be heard over.
 const GUIDE_DB := -2.0
 # Moving a sword up or down by a fourth keeps it in key with the music, and so do these steps.
@@ -584,6 +583,11 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 			_soon(kind, at, GUIDE_DB)
 
 
+## Which soundtrack plays, by its name in the page's address. It has to be settled before this enters the tree.
+func soundtrack(version: StringName) -> void:
+	_music.song = Music.SONGS[version]
+
+
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
 ## sounds quieter, and a quarter of it sounds about half as loud.
 func set_volumes(music: float, effects: float) -> void:
@@ -697,8 +701,7 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 					_quip(_hero(_series.sides[i]), "win", LANDING * i / _series.sides.size())
 				_later(&"win_none", LANDING)
 				return
-			play(&"done")
-			_music.go()
+			_music.win()
 			if _quip(_hero(actor), "win", LANDING + PROUD_WAIT):
 				var rival := _series.side_of(_beaten) if _beaten >= 0 else actor
 				if rival != actor and _wins.get(rival, 0) + 1 >= _wins.get(actor, 0):
@@ -975,7 +978,8 @@ func _lock_blades(at: Vector2) -> void:
 	_soon(&"clash_bang", at, 0.0, 1.0, Fighter.LOCK_TIME)
 	if not _soft:
 		_lock = Fighter.LOCK_TIME
-		_silence(_lock)
+		_music.rest(_lock)
+		_silence()
 	_make_way()
 
 
@@ -986,9 +990,8 @@ func _make_way() -> void:
 		_music.dip()
 
 
-# There's nothing to hear but blades until _thaw, and no music for this many seconds.
-func _silence(seconds: float) -> void:
-	_music.rest(seconds)
+# Of all the effects there's nothing to hear but blades until _thaw.
+func _silence() -> void:
 	for group: StringName in _groups:
 		if group not in LOCKED:
 			for voice: AudioStreamPlayer2D in _groups[group]:
@@ -1290,6 +1293,7 @@ func _kill() -> void:
 		_blow = BLOW_TIME
 	for at: Vector2 in _kills:
 		play(&"ko_burst", _spot(at), room - 2.0 * crowd)
+	_music.stutter(0.0)
 	_music.dip()
 	_kills.clear()
 	_landed = PIECE_WAIT
@@ -1360,12 +1364,11 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:
 			_kill()
-		elif (_kills or &"cut" in _touched) and _boom <= 0.0:
-			if not _quiet:
+		elif _kills or &"cut" in _touched:
+			_music.stutter(series.freeze, _boom > 0.0) # It stands still a little longer once they're dead.
+			if _boom <= 0.0 and not _quiet:
 				_quiet = true
-				_silence(series.freeze)
-			# It stands still a little longer once they're dead.
-			_music.rest(series.freeze)
+				_silence()
 	_music.tick(dt, series, paused)
 
 

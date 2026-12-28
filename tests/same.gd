@@ -43,7 +43,7 @@ class Ears extends "res://game/sound.gd":
 		super(dt, series, paused)
 		if ticks % 10 == 0:
 			var music: Node = get(&"_music")
-			print = hash([print, music.get(&"_song"), music.get(&"_beat"), music.get(&"_speed"),
+			print = hash([print, music.get(&"song"), music.get(&"_beat"), music.get(&"_speed"),
 					music.get(&"_sets")[music.get(&"_live")].map(func(layer: AudioStreamPlayer) -> float: return layer.volume_db)])
 
 
