@@ -211,6 +211,8 @@ func _note(bout: Series) -> void:
 	var line := {"kind":"where", "tick":snappedf(clock, 0.01), "frame":shot}
 	var looks := bout.arena.view.affine_inverse() * MID # Where the game's own camera is.
 	line["view"] = [roundi(looks.x), roundi(looks.y), snappedf(bout.arena.view.x.x, 0.01)]
+	if bout.perks and bout.perks.prize:
+		line["prize"] = [roundi(bout.perks.prize.pos.x), roundi(bout.perks.prize.pos.y)]
 	for body: Fighter in bout.fighters:
 		line["P%d" % (body.id + 1)] = [roundi(body.center().x), roundi(body.center().y), body.hp]
 	if _sham:
@@ -239,6 +241,9 @@ func _show(bout: Series) -> void:
 		if -1 - i not in _hung and shot >= int(spec.f):
 			titles.lay(spec, spec.f / 60.0)
 			_hung[-1 - i] = true
+	for i: int in take.get("words", []).size():
+		if take.words[i].has("rides") and i in _hung:
+			titles.ride(_hung[i], take.words[i], game.stage.camera, _reach(bout))
 	titles.tick(shot / 60.0 + 0.0001)
 
 
@@ -254,6 +259,19 @@ func _press_all(bout: Series) -> void:
 	for put: Array in take.get("puts", []):
 		if int(put[0]) == tick:
 			_put_there(bout, put)
+	# Who's out of the round before the shot begins, for a duel: [tick, seat]. Nobody sees them go.
+	for gone: Array in take.get("out_of_it", []):
+		if int(gone[0]) == tick:
+			bout.fighters[int(gone[1]) - 1].hp = 0
+		for place: Stage in [game.stage, _sham]:
+			if place and int(gone[0]) + 40 == tick:
+				place.gore.reset(bout.arena) # And there's no trace of it.
+	# Where the power-up hangs, so that somebody can walk into it.
+	if take.has("prize") and bout.perks and bout.perks.prize:
+		bout.perks.prize.pos.x = take.prize
+	for turn: Array in take.get("turns", []):
+		if int(turn[0]) == tick:
+			bout.turn_over(bout.fighters[int(turn[1]) - 1], int(turn[2]))
 	for body: Fighter in bout.fighters:
 		var id := body.id
 		if styles[id] in ["pilot", "guest"]:

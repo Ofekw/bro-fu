@@ -1,6 +1,7 @@
 """Sheets of pictures out of a finished film, the way a browser shows them: python frames.py FILM OUT NAME=START:STEP:COUNT[:COLUMNS[:WIDE]] ...
 
-NAME.jpg gets COUNT pictures from START on, one every STEP seconds, each with its time. NAME=@1.5,2,7.25[:COLUMNS[:WIDE]] picks single times. A name that ends in "0" counts from 0, for openings that
+NAME.jpg gets COUNT pictures from START on, one every STEP seconds, each with its time. NAME=@1.5,2,7.25[:COLUMNS[:WIDE]] picks single times. FILM can be several with a | between
+them, and then every sheet shows the same times of all of them. A name that ends in "0" counts from 0, for openings that
 a judge should take for the beginning of a film. Takes the lock that keeps everybody else's browser quiet, and never plays any sound.
 """
 import json
@@ -18,20 +19,21 @@ STEPS = r"""
 import { writeFileSync } from "node:fs";
 const SHEETS = JSON.parse(process.env.SHEETS);
 export default async page => {
-  console.log("LENGTH " + await page.eval(`(async () => {
+  for (let n = 0; n < FILMS; n++) console.log("LENGTH " + await page.eval(`(async () => {
     const v = document.createElement("video"); v.muted = true; v.preload = "auto";
-    v.src = URL.createObjectURL(await (await fetch("/film.webm")).blob()); document.body.appendChild(v); window.film = v;
+    v.src = URL.createObjectURL(await (await fetch("/film${n}.webm")).blob()); document.body.appendChild(v); (window.films ??= []).push(v);
     await new Promise((done, fail) => { v.onloadeddata = done; v.onerror = () => fail(new Error(v.error.message)); setTimeout(() => fail(new Error("never loaded")), 20000); });
     return v.duration + " s, " + v.videoWidth + "x" + v.videoHeight;
   })()`));
   for (const s of SHEETS) {
     const data = await page.eval(`(async s => {
-      const v = window.film, high = Math.round(s.wide * v.videoHeight / v.videoWidth), rows = Math.ceil(s.count / s.columns);
+      const all = window.films.flatMap(v => s.times.map(at => [v, at])), first = window.films[0];
+      const high = Math.round(s.wide * first.videoHeight / first.videoWidth), rows = Math.ceil(all.length / s.columns);
       const c = document.createElement("canvas"); c.width = s.columns * (s.wide + 4); c.height = rows * (high + 4);
       const on = c.getContext("2d"); on.fillStyle = "#20242c"; on.fillRect(0, 0, c.width, c.height); on.imageSmoothingQuality = "high";
-      for (let i = 0; i < s.count; i++) {
-        const at = s.times[i];
-        if (at >= v.duration) break;
+      for (let i = 0; i < all.length; i++) {
+        const [v, at] = all[i];
+        if (at >= v.duration) continue;
         const seeked = new Promise(done => v.addEventListener("seeked", done, { once: true }));
         v.currentTime = at + 0.5 / 60; await seeked; await new Promise(done => setTimeout(done, 30));
         const x = i % s.columns * (s.wide + 4), y = Math.floor(i / s.columns) * (high + 4), told = (s.zero ? at - s.start : at).toFixed(2) + " s";
@@ -49,7 +51,7 @@ export default async page => {
 
 
 def main():
-    film, out = Path(sys.argv[1]), Path(sys.argv[2])
+    films, out = [Path(name) for name in sys.argv[1].split("|")], Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     sheets = []
     for word in sys.argv[3:]:
@@ -76,8 +78,9 @@ def main():
         with tempfile.TemporaryDirectory(prefix="bf-frames-", ignore_cleanup_errors=True) as name:
             folder = Path(name)
             (folder / "index.html").write_text("<!doctype html><title>film</title>", encoding="utf-8")
-            (folder / "steps.mjs").write_text(STEPS, encoding="utf-8")
-            shutil.copy2(film, folder / "film.webm")  # The server only knows this kind of film, and the browser looks at what's inside.
+            (folder / "steps.mjs").write_text(STEPS.replace("FILMS", str(len(films))), encoding="utf-8")
+            for number, film in enumerate(films):
+                shutil.copy2(film, folder / f"film{number}.webm")  # The server only knows this kind of film, and the browser looks at what's inside.
             done = subprocess.run(["node", TOOLS / "web.mjs", folder, "--size=1280x720", "--boot=1", f"--steps={folder / 'steps.mjs'}", "--limit=280"],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "SHEETS": json.dumps(sheets)})
     finally:

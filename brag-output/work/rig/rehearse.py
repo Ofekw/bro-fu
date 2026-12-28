@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 WORKTREE = HERE.parents[2]
 COPY = Path(r"C:\shots\trailer\local")
 LOCK = Path(os.environ["LOCALAPPDATA"]) / "bro-fu" / "timing"
-MATTER = {"ko", "clash", "parry", "throw", "recall", "fetch", "stick", "bang", "omen", "world", "disarm", "result", "map", "slash", "knock", "boop"}
+MATTER = {"ko", "clash", "parry", "throw", "recall", "fetch", "stick", "bang", "omen", "world", "disarm", "result", "map", "slash", "knock", "boop", "perk", "absorb"}
 
 sys.path.insert(0, str(WORKTREE / "tools"))
 import quiet  # noqa: E402  Starts programs on a desktop of their own, so that nothing pops up.
@@ -119,7 +119,7 @@ def main():
                 if event["kind"] == "where":
                     if "--where" in sys.argv:
                         print(f"    picture {event['frame']:4d}  " + "  ".join(f"P{i}{'' if event[f'P{i}'][2] else ' dead'} {event[f'P{i}'][0]},{event[f'P{i}'][1]}" for i in range(1, 5))
-                              + "  halves " + " ".join(f"{x},{y}" for x, y in event.get("W", [])) + f"  game's camera {event.get('view')}")
+                              + "  halves " + " ".join(f"{x},{y}" for x, y in event.get("W", [])) + f"  game's camera {event.get('view')}" + (f"  prize {event['prize']}" if event.get("prize") else ""))
                     continue
                 if "--all" not in sys.argv and (event["kind"] not in MATTER or event["frame"] < -60):
                     continue

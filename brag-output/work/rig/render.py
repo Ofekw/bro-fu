@@ -175,9 +175,28 @@ def takes(out, listing, only):
         list(pool.map(work, wanted))
     for server in screens:
         server.terminate()
+    if "--strips" in sys.argv:
+        strips(out, [take for take in wanted if not take.get("plain")])
     plain = [take for take in wanted if take.get("plain")]
     if plain:
         album(out, plain)
+
+
+def strips(out, wanted, many=8, wide=320):
+    """Everything on one sheet: a row for every take, with that many pictures spread over it."""
+    rows = []
+    for take in wanted:
+        source, row = out / "takes" / f"{take['name']}.mp4", out.parent / f"row-{take['name']}.png"
+        if not source.exists():
+            continue
+        frames = int(sh("ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", source).stdout.strip().strip(",") or 1)
+        picks = "+".join(f"eq(n,{round(i * (frames - 1) / (many - 1))})" for i in range(many))
+        label = f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='{take['name']} %{{n}}':x=5:y=5:fontsize=15:fontcolor=white:box=1:boxcolor=black@0.6"
+        sh("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-vf", f"scale={wide}:-2,{label},select='{picks}',tile={many}x1:padding=3:color=0x20242c", "-fps_mode", "passthrough", "-frames:v", "1", row)
+        rows.append(row)
+    inputs = [word for row in rows for word in ("-i", row)]
+    joined = "".join(f"[{i}:v]" for i in range(len(rows)))
+    sh("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", f"{joined}vstack=inputs={len(rows)}[v]", "-map", "[v]", "-q:v", "5", out / "sheets" / "strips.jpg")
 
 
 def album(out, wanted, columns=4, wide=480):

@@ -3,7 +3,8 @@
 The levels are for a film and not for a fight: music first, then whoever dies, then swords, and feet hardly at all.
 """
 BLADES = {1: "deep", 2: "glass", 3: "steel", 4: "hot"}
-VOICES = {1: "broblem", 2: "chosen", 3: "brotocol", 4: "bro800"}
+WAYS = {6: "swing", 7: "roll", 8: "tilt"}  # How the canyon turns.
+PERKS = ["double", "twin", "giant", "split", "hook", "bounce", "pierce", "blast"]
 TAKES = {"cut": 6, "ko_blow": 6, "ko_burst": 6, "ko_chunk": 5, "clash_bang": 3, "parry": 3, "stomp": 3, "stomp_pop": 3, "whoosh": 2, "jump": 5, "flip": 3, "land": 5,
          "dash": 3, "kick": 3, "dig_usual": 3, "tug": 2, "plop": 3, "slash": 3, "palm": 3, "disarm": 3}
 
@@ -57,10 +58,14 @@ class Cues:
             self.put(at, f"kick_{self.take('kick')}", -28 + loud, pan)
         elif kind == "dig":
             self.put(at, f"dig_usual_{self.take('dig_usual')}", -26 + loud, pan)
-        elif kind == "omen" and event["data"] == 8:
-            self.put(at, "omen_tilt_1", -13 + loud)
-        elif kind == "world" and event["data"] == 8:
-            self.put(at, "world_tilt_1", -11 + loud)
+        elif kind == "omen" and event["data"] in WAYS:
+            self.put(at, f"omen_{WAYS[event['data']]}_1", -13 + loud)
+        elif kind == "world" and event["data"] in WAYS:
+            self.put(at, f"world_{WAYS[event['data']]}_1", -11 + loud)
+        elif kind == "turned" and event["data"] in (6, 7):
+            self.put(at, f"turned_{WAYS[event['data']]}_1", -11 + loud)
+        elif kind == "perk":
+            self.put(at, f"perk_{PERKS[event['data']]}_1", -9 + loud, pan * 0.5)
         elif kind == "bang":
             self.put(at, "turned_tilt_1", -8 + loud)
             for i, late in enumerate((0.55, 0.60, 0.66, 0.70)):

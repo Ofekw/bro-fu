@@ -39,6 +39,15 @@ class Word:
 	var gone := INF
 	var enters := "slam"
 	var cut := INF
+	# When boots land on it, and when it drops as it is.
+	var flat := INF
+	var drops := INF
+	# When it goes to another place and grows, how, and from where. And when it loses which of its letters.
+	var steps: Array[Array] = []
+	# How it was hung up, for one that rides along with the camera.
+	var base := Transform3D.IDENTITY
+	var unit := 1.0
+	var loses: Dictionary[int, float] = {}
 	var along := Vector2.RIGHT
 	var line: MeshInstance3D
 	var chips: Array[Array] = []
@@ -65,6 +74,23 @@ static func rock() -> Shader:
 	return _rock
 
 
+# Where something shows that is there on the screen, and how big a unit of a letter 100 high is.
+static func _spot_of(spec: Dictionary, camera: Camera3D, reach: float) -> Array:
+	var spot := Vector2(spec.get("sx", 640.0), spec.get("sy", 360.0))
+	var deep: float = reach - float(spec.get("z", -2.0))
+	var middle := camera.project_position(spot, deep)
+	var top := camera.project_position(spot - Vector2(0, float(spec.get("high", 120.0)) * 0.5), deep)
+	var across := (camera.project_position(spot + Vector2(10, 0), deep) - middle).normalized()
+	var up := (top - middle).normalized()
+	return [Transform3D(Basis(across, up, across.cross(up)), middle), (top - middle).length() * 2.0 / 100.0]
+
+
+## Keeps a word about where it is on the screen while the camera moves on. With 1 it stays exactly there, with 0 it stands still.
+func ride(word: Word, spec: Dictionary, camera: Camera3D, reach: float) -> void:
+	var now := _spot_of(spec, camera, reach)
+	word.node.transform = word.base.interpolate_with(now[0].scaled_local(Vector3.ONE * (now[1] / word.unit)), spec.rides)
+
+
 ## Hangs a word up. "spec" has text, sx, sy, high, z, style, tones, enters, cut (seconds after it came), angle, off, tint.
 func hang(spec: Dictionary, camera: Camera3D, reach: float, now: float) -> Word:
 	rock()
@@ -72,6 +98,8 @@ func hang(spec: Dictionary, camera: Camera3D, reach: float, now: float) -> Word:
 	word.born = now
 	word.enters = spec.get("enters", "slam")
 	word.step = spec.get("step", 1.0)
+	word.flat = spec.get("flat", INF)
+	word.drops = spec.get("drops", INF)
 	var text: String = spec.text
 	var spot := Vector2(spec.get("sx", 640.0), spec.get("sy", 360.0))
 	var high: float = spec.get("high", 120.0)
@@ -91,6 +119,9 @@ func hang(spec: Dictionary, camera: Camera3D, reach: float, now: float) -> Word:
 	if spec.has("turn"):
 		word.node.rotate_object_local(Vector3.UP, deg_to_rad(spec.turn))
 	add_child(word.node)
+	word.steps.append([-INF, word.node.transform])
+	word.base = word.node.transform
+	word.unit = unit
 	word.ink = ShaderMaterial.new()
 	word.ink.shader = _rock
 	word.ink.set_shader_parameter(&"glow", Color(spec.get("tint", "ff5cf0")))
@@ -99,6 +130,15 @@ func hang(spec: Dictionary, camera: Camera3D, reach: float, now: float) -> Word:
 	word.ink.set_shader_parameter(&"air", Color(spec.get("air", "ab86ee00")))
 	var pens := Letters.layout(text, spec.get("track", 9.0))
 	word.wide = pens[-1]
+	for loss: Array in spec.get("loses", []):
+		for i: float in loss[1]:
+			word.loses[int(i)] = float(loss[0])
+	for goal: Dictionary in spec.get("goes", []):
+		# These letters of it end up with their middle there, and that tall.
+		var grown := float(goal.tall) / float(spec.tall)
+		var last := int(goal.letters[1])
+		var middle_of := ((pens[int(goal.letters[0])] + pens[last] + Letters.glyph(text[last]).width) * 0.5 - pens[-1] * 0.5) * unit
+		word.steps.append([float(goal.at), Transform3D(Basis.from_scale(Vector3.ONE * grown), Vector3((float(goal.x) / 32.0) - middle_of * grown, -float(goal.y) / 32.0, word.node.position.z))])
 	var slice := spec.has("cut")
 	var angle := deg_to_rad(spec.get("angle", -12.0))
 	word.along = Vector2.from_angle(angle)
@@ -272,10 +312,25 @@ func tick(now: float) -> void:
 		if not word.node.visible:
 			continue
 		var past := age - word.cut
+		for i: int in range(1, word.steps.size()):
+			var since: float = age - word.steps[i][0]
+			if since < 0.0:
+				break
+			var share := clampf(since / 0.10, 0.0, 1.0)
+			var swing := 0.05 * sin((since - 0.10) * 40.0) * exp(-(since - 0.10) * 16.0) if share >= 1.0 else 0.0
+			var form: Transform3D = word.steps[i - 1][1]
+			word.node.transform = form.interpolate_with(word.steps[i][1], 1.0 - pow(1.0 - share, 2.4)).scaled_local(Vector3.ONE * (1.0 + swing))
 		for bit: Bit in word.bits:
 			bit.node.visible = past < 0.0
 			if past < 0.0:
-				_enter(word, bit, age)
+				if age >= word.loses.get(bit.index, INF):
+					_drop(word, bit, age - word.loses[bit.index])
+				elif age >= word.flat:
+					_press(word, bit, age - word.flat)
+				elif age >= word.drops:
+					_drop(word, bit, age - word.drops)
+				else:
+					_enter(word, bit, age)
 		for bit: Bit in word.halves:
 			bit.node.visible = past >= 0.0
 			if past >= 0.0:
@@ -325,6 +380,25 @@ func _enter(word: Word, bit: Bit, age: float) -> void:
 	bit.node.transform = Transform3D(Basis(Vector3.BACK, turn).scaled(Vector3.ONE * size), at + bit.hub * (1.0 - size))
 
 
+# Somebody has jumped on it: it's as thin as whoever stood below it, trembles, and comes down flat a moment later.
+func _press(word: Word, bit: Bit, past: float) -> void:
+	var press := 1.0 - exp(-past * 60.0)
+	var high := lerpf(1.0, 0.14, press) * (1.0 + 0.5 * sin(past * 42.0) * exp(-past * 9.0))
+	var wide := lerpf(1.0, 1.16, press)
+	var tall := absf(bit.home.y) * 2.0
+	var falling := maxf(0.0, past - 0.5 - 0.02 * bit.index)
+	var at := Vector3(bit.home.x * wide, bit.home.y - 0.5 * tall * 9.0 * falling * falling, 0)
+	bit.node.transform = Transform3D(Basis(Vector3.BACK, bit.spin.z * falling) * Basis.from_scale(Vector3(wide, high, 1.0)), at)
+
+
+# Nothing holds it any more.
+func _drop(word: Word, bit: Bit, past: float) -> void:
+	var falling := maxf(0.0, past - 0.025 * bit.index)
+	var tall := absf(bit.home.y) * 2.0
+	var at := bit.home + Vector3(bit.push.x * (1.0 if bit.home.x > 0.0 else -1.0) * tall * falling * 0.7, tall * (1.2 * falling - 5.5 * falling * falling), bit.push.z * tall * falling)
+	bit.node.transform = Transform3D(Basis.IDENTITY, at + bit.hub) * Transform3D(Basis.from_euler(bit.spin * falling * 4.0), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -bit.hub)
+
+
 # After the cut: the upper halves slide off along it and come down, and the lower ones stay a moment longer.
 func _part(word: Word, bit: Bit, past: float) -> void:
 	var along := Vector3(word.along.x, -word.along.y, 0)
@@ -351,42 +425,111 @@ func _part(word: Word, bit: Bit, past: float) -> void:
 
 # --- A sword on its own -----------------------------------------------------------------------------------------------------------
 
+const Rays = preload("res://game/view/crew/rays.gd")
+# Which point of the title's sword sits where it goes into the rock, from the middle of its hilt.
+const SITS := 0.862
+
 
 # One that flies in and stays, for the hyphen.
 class Prop:
 	var node := Node3D.new()
-	var light: Node3D
+	var tail: MeshInstance3D
+	var chips: Array[Array] = []
 	var born := 0.0
 	var gone := INF
 	var home := Vector3.ZERO
 	var from := Vector3.ZERO
 	var takes := 0.2
-	var turn := 0.0
-	var turns := 0.0
+	var turn := Basis.IDENTITY
 	var size := 1.0
 
 
 var props: Array[Prop] = []
 
 
-## A sword at a place in the canyon: x and y in pixels of the map, z in units, how long from pommel to tip in pixels of the map, whose
-## hilt it is, its color, and where it comes from.
+## The hyphen, as the game's title has it: a hilt and the light of a giant sword, level, with its pommel towards us and its point in the
+## rock. "x", "y" and "z" are where it goes in, the first two in pixels of the map, and "size" is how many of those one unit of a hilt is.
+## Then its color, whose hilt it is, where it comes from and how long that takes.
 func lay(spec: Dictionary, now: float) -> void:
+	rock()
 	var prop := Prop.new()
 	prop.born = now
 	prop.home = Vector3(spec.x / 32.0, -spec.y / 32.0, spec.get("z", 0.0))
 	prop.from = prop.home + Vector3(spec.get("dx", -400.0) / 32.0, -spec.get("dy", 0.0) / 32.0, spec.get("dz", 0.0))
 	prop.takes = spec.get("takes", 0.2)
-	prop.turn = deg_to_rad(spec.get("angle", 0.0))
-	prop.turns = spec.get("turns", 0.0)
-	prop.size = float(spec.long) / 32.0 / (Hilts.REACH + 2.0 * Hilts.MOUTH)
-	var hilt := Hilts.build(int(spec.get("hilt", 0)))
-	prop.light = Hilts.beam(Color(spec.get("ink", "ff2f58")), [])
-	prop.light.transform = Hilts.mouth()
-	prop.node.add_child(hilt)
-	prop.node.add_child(prop.light)
+	prop.turn = Basis(Vector3.UP, deg_to_rad(spec.get("yaw", 22.0)))
+	prop.size = float(spec.size) / 32.0
+	var ink := Color(spec.get("ink", "38e8ff"))
+	var grip := Hilts.build(int(spec.get("hilt", Hilts.PATROL)))
+	grip.scale = Hilts.HEFTY
+	prop.node.add_child(grip)
+	var light := Hilts.beam(ink, [Rays.Blade.Perk.GIANT])
+	light.position.x = Hilts.MOUTH * Hilts.HEFTY.x
+	prop.node.add_child(light)
+	var bar := Letters.piece(PackedVector2Array([Vector2(21, 92), Vector2(140, 92), Vector2(140, 108), Vector2(21, 108)]))
+	_glow(prop.node, Canyon.halo(bar, 0.01, 62, Color(ink, spec.get("halo", 0.5))), -0.2)
+	_glow(prop.node, Canyon.halo(bar, 0.01, 24, Color(ink, spec.get("halo", 0.5) * 1.5)), 0.16)
+	if spec.get("rim", 0.0) > 0.0:
+		# The same dark line round it as round the letters, or light gets lost in front of a bright sky.
+		var rim: float = spec.rim
+		var corners := PackedVector2Array()
+		# From where the hilt ends to a little further than its point, and that much more than the light is thick.
+		for corner: Vector2 in [Vector2(0.17, -0.15 - rim), Vector2(1.5, -0.15 - rim), Vector2(1.5, 0.15 + rim), Vector2(0.17, 0.15 + rim)]:
+			corners.append(corner)
+		var board := PackedVector3Array()
+		var tones := PackedColorArray()
+		for i: int in range(1, corners.size() - 1):
+			for corner: Vector2 in [corners[0], corners[i], corners[i + 1]]:
+				board.append(Vector3(corner.x, corner.y, 0))
+				tones.append(Look.INK)
+		var plate := MeshInstance3D.new()
+		plate.mesh = Canyon._sheet(board, tones)
+		var flat := StandardMaterial3D.new()
+		flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flat.vertex_color_use_as_albedo = true
+		flat.vertex_color_is_srgb = true
+		flat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		plate.material_override = flat
+		plate.position.z = -0.16
+		prop.node.add_child(plate)
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	for side: float in [0.16, -0.16]:
+		points.append_array([Vector3(0.7, 0, 0), Vector3(0.7, side, 0), Vector3(-5.0, 0, 0)])
+		colors.append_array([Color(ink.lerp(Color.WHITE, 0.3), 0.9), Color(ink, 0.0), Color(ink, 0.0)])
+	prop.tail = _glow(prop.node, Canyon._sheet(points, colors), -0.05)
 	add_child(prop.node)
+	var skin := ShaderMaterial.new()
+	skin.shader = _rock
+	for setting: Array in [[&"glow", ink], [&"hot", Look.HOT], [&"power", 0.0], [&"air", Color("ab86ee00")]]:
+		skin.set_shader_parameter(setting[0], setting[1])
+	for i: int in 22:
+		var stone := Carve.new(500 + i)
+		stone.top = random.randf_range(0.3, 1.8)
+		stone.grain = 0.3
+		stone.bleached = false
+		var wide := random.randf_range(0.03, 0.11) * prop.size
+		stone.stone(Vector3.ZERO, Vector3(wide * 1.2, wide, wide), 0, 0.3)
+		var node := MeshInstance3D.new()
+		node.mesh = stone.mesh()
+		node.material_override = skin
+		node.visible = false
+		add_child(node)
+		var go := Vector3(random.randf_range(-3.2, 1.4), random.randf_range(0.8, 5.4), random.randf_range(0.6, 3.4))
+		prop.chips.append([node, go, Vector3(random.randf(), random.randf(), random.randf()).normalized(), random.randf_range(4.0, 14.0)])
 	props.append(prop)
+
+
+func _glow(under: Node3D, mesh: ArrayMesh, z: float) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	var ink := ShaderMaterial.new()
+	ink.shader = _shine
+	node.material_override = ink
+	node.position.z = z
+	node.extra_cull_margin = 50.0
+	under.add_child(node)
+	return node
 
 
 func _move(now: float) -> void:
@@ -394,10 +537,15 @@ func _move(now: float) -> void:
 		var age := now - prop.born
 		prop.node.visible = age >= 0.0 and now < prop.gone
 		var share := clampf(age / prop.takes, 0.0, 1.0)
-		var past := maxf(0.0, age - prop.takes)
+		var past := age - prop.takes
 		# It stops dead, and what's left of its speed makes it hum like a ruler on the edge of a desk.
-		var shakes := 0.10 * sin(past * 95.0) * exp(-past * 9.0) if share >= 1.0 else 0.0
-		var angle := prop.turn + shakes + prop.turns * TAU * (1.0 - share)
-		var middle := Vector3((Hilts.REACH) * 0.5, 0, 0)
-		var form := Transform3D(Basis(Vector3.BACK, angle) * Basis.from_scale(Vector3.ONE * prop.size), prop.from.lerp(prop.home, share))
-		prop.node.transform = form * Transform3D(Basis.IDENTITY, -middle)
+		var shakes := 0.09 * sin(past * 95.0) * exp(-past * 8.0) if past >= 0.0 else 0.0
+		prop.tail.visible = share < 1.0
+		prop.node.transform = Transform3D(prop.turn * Basis(Vector3.BACK, shakes) * Basis.from_scale(Vector3.ONE * prop.size), prop.from.lerp(prop.home, share)) \
+			* Transform3D(Basis.IDENTITY, Vector3(-SITS, 0, 0))
+		for chip: Array in prop.chips:
+			var node: MeshInstance3D = chip[0]
+			node.visible = past >= 0.0 and past < 1.1
+			if node.visible:
+				node.position = prop.home + Vector3(0, 0, 0.5) + chip[1] * past + Vector3(0, -7.0 * past * past, 0)
+				node.basis = Basis(chip[2], float(chip[3]) * past).scaled(Vector3.ONE * (1.0 - smoothstep(0.7, 1.1, past)))

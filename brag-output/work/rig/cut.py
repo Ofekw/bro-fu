@@ -7,7 +7,7 @@ Every cut is on a beat, and so is every blow that matters.
 import json
 import sys
 
-from takes import FPS, HITS, KILL, SLAM, TAKES, TEMPO, f
+from takes import BACK, ENDS, FAST, FPS, HITS, SLAM, SQUASH, TAKES, TEMPO, f
 
 BEATS = 63  # Thirty seconds.
 OUT = 62  # The film goes the way everybody in it does: a last blade cuts the picture in two, and what's behind it is nothing.
@@ -23,25 +23,22 @@ def blow(*pictures, zoom=0.05, flash=0.0):
     return [{"f": picture, "zoom": zoom, "flash": flash} for picture in pictures]
 
 
+def kills(zoom=0.05, flash=0.0):
+    """The same for every kill in the shot, whenever that is."""
+    return [{"on": "ko", "zoom": zoom, "flash": flash}]
+
+
 # From which beat, which take, how it comes in, and where the picture jumps. Whoever gets a card cuts his own way in.
 EDIT = [
     (0, "chosen", None, blow(f(1), zoom=0.06, flash=0.5)),
-    (3, "chain", None, blow(f(2), f(3), f(5), zoom=0.035)),
-    (9, "flat", None, []),
-    (11, "broblem", blade("P1", -14), blow(KILL, flash=0.35)),
-    (15, "brotocol", blade("P3", 12), blow(KILL, flash=0.35)),
-    (19, "bro800", blade("P4", -10), blow(KILL, flash=0.35)),
-    (23, "recall", blade("P2", 16), blow(f(1), f(4), flash=0.25)),
-    (29, "stomps", None, blow(f(1), f(2), zoom=0.06)),
-    (32, "fall", None, blow(SLAM, zoom=0.08, flash=0.4)),
-    (41.5, "fallen", None, blow(14, 29, 43, zoom=0.035)),
-    (43.5, "night1", None, blow(14, 18, 43)),
-    (45.5, "night2", None, blow(14, 43)),
-    (47.5, "night3", None, blow(14)),
-    (48.25, "night4", None, blow(7)),
-    (48.75, "day1", None, blow(7)),
-    (49.25, "day2", None, blow(7, 15)),
-    (50, "finale", blade("P4", -12), blow(*HITS, zoom=0.045, flash=0.3)),
+    (3, "chain", None, kills(zoom=0.04)),
+    (8, "recall", blade("P2", 12), blow(f(1), f(4), BACK, flash=0.25)),
+    (18, "giant", blade("P4", -10), blow(f(2), zoom=0.09, flash=0.45)),
+    (22, "brotocol", blade("P3", 14), blow(SQUASH, zoom=0.08, flash=0.35)),
+    (26, "fall", None, blow(f(1), f(2), f(9), f(10), zoom=0.045, flash=0.2) + blow(SLAM, zoom=0.08, flash=0.4)),
+    (37.5, "broblem", blade("P1", -14), blow(ENDS, flash=0.35)),
+    *[(42 + beat, take, None, kills(zoom=0.05)) for beat, take in FAST],
+    (49, "finale", blade("P4", -12), blow(*HITS, zoom=0.045, flash=0.3)),
 ]
 
 
@@ -54,9 +51,9 @@ def shots():
             shot["change"] = change
         if TAKES[take].get("speed", 1.0) != 1.0:
             shot["speed"] = TAKES[take]["speed"]
-        if TAKES[take].get("pace") and take != "fall":
+        if take in ("chosen", "finale"):
             shot["slow"] = 0.5
-        if take in ("chain", "stomps"):
+        if take != "fall":
             shot["mute"] = ["omen"]  # The canyon only turns in the shot that's about it.
         made.append(shot)
     made[-1]["ends"] = {"f": f(OUT) - f(EDIT[-1][0]), "tint": "P2", "angle": -11, "frames": 14, "ease": 1.7}
@@ -84,14 +81,14 @@ def song(start, end, first, layers, sticks=(), **more):
 MUSIC = [
     {"from": 0, "to": 1, "song": 60, "short": 28, "layers": {"band": 2, "tune": 2}, "filter": [700, 4000]},
     {"from": 1, "to": 1.5, "song": 61, "short": 29, "layers": {"stutter": 0}},
-    *song(3, 32, 0, FULL, sticks=(12.5, 16.5, 20.5, 24, 27)),
-    *song(32, 36.5, 29, FULL),
-    {"from": 36.5, "to": 38.5, "song": 33.5, "layers": FULL, "tape": 0.08, "filter": [9000, 220]},
-    {"from": 39.5, "to": 43.5, "song": 47.5, "layers": {"under": 0}},
-    *song(43.5, 50, 51.5, FAST),
-    {"from": 50, "to": 52, "song": 58, "short": 26, "layers": {"under": -2}, "filter": [320, 900]},
+    *song(3, 30.5, 0, FULL, sticks=(6, 9, 12, 15, 20, 24.5, 27)),
+    {"from": 30.5, "to": 32.4, "song": 27.5, "layers": FULL, "tape": 0.08, "filter": [9000, 220]},
+    # It has landed, and for a moment there's nothing. The band is back when their swords meet again.
+    {"from": 34, "to": 35, "song": 43, "layers": {"under": -2}, "filter": [200, 1500]},
+    *song(35, 49, 44, FAST, sticks=(36, 39.5)),
+    {"from": 49, "to": 52, "song": 57, "short": 25, "layers": {"under": -1}, "filter": [320, 1400]},
     {"from": 52, "to": 56, "song": 60, "short": 28, "layers": FULL},
-    {"from": 56, "to": OUT, "song": 4.042, "layers": {"fanfare": 0}},
+    {"from": 56, "to": OUT, "song": 4.042, "layers": {"fanfare": [0, -7]}},
 ]
 
 
@@ -104,14 +101,15 @@ EXTRA = [
     {"at": at(1.6), "clip": "riser", "db": -17, "long": 1.4 * BEAT},
     {"at": at(3), "clip": "boom", "db": -20},
     {"at": at(2.12), "clip": "says_chosen_ko_2", "db": -4},
-    {"at": at(11.45), "clip": "says_broblem_ko_2", "db": -8, "long": 0.75, "fade": 0.12},
-    {"at": at(15.45), "clip": "says_brotocol_ko_1", "db": -8},
-    {"at": at(19.45), "clip": "says_bro800_ko_1", "db": -8},
-    {"at": at(38.0), "clip": "riser", "db": -19, "long": 1.0 * BEAT, "low": 120, "high": 2500},
-    {"at": at(39), "clip": "boom", "db": -14, "long": 2.2},
+    {"at": at(15.9), "clip": "says_chosen_ko_3", "db": -6},
+    {"at": at(22.7), "clip": "says_brotocol_ko_1", "db": -8},
+    {"at": at(32.0), "clip": "riser", "db": -19, "long": 1.0 * BEAT, "low": 120, "high": 2500},
+    {"at": at(33), "clip": "boom", "db": -14, "long": 2.2},
+    {"at": at(38.0), "clip": "says_broblem_ko_2", "db": -8, "long": 0.75, "fade": 0.12},
+    {"at": at(49.4), "clip": "says_bro800_ko_1", "db": -8},
     {"at": at(50.2), "clip": "riser", "db": -18, "long": 1.8 * BEAT},
     *[{"at": at(beat), "clip": "boom", "db": -19, "long": 1.1} for beat in (52, 53, 54)],
-    {"at": at(57.5), "clip": "says_bro800_win_1", "db": -5},
+    {"at": at(56.3), "clip": "says_bro800_win_1", "db": -5},
     {"at": at(OUT, -0.05), "clip": "slash_glass_2", "db": -13},
     {"at": at(OUT), "clip": "cut_5", "db": -8},
     {"at": at(OUT + 0.55), "clip": "plop_2", "db": -13},

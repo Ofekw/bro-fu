@@ -136,6 +136,20 @@ def film_all(cut, out, lanes):
     return made
 
 
+def on_events(shot, log):
+    """Where the picture jumps: at given pictures, or wherever something happens in the match."""
+    made = []
+    for hit in shot.get("hits", []):
+        if "on" not in hit:
+            made.append(hit)
+            continue
+        for event in log:
+            at = round((event["frame"] - shot.get("skip", 0)) / shot.get("speed", 1.0))
+            if event["kind"] == hit["on"] and 0 <= at < shot["frames"]:
+                made.append({**hit, "f": at})
+    return made
+
+
 def join(cut, made, target):
     """Joins the shots, picture by picture."""
     wide, high = cut["wide"], cut["high"]
@@ -144,6 +158,8 @@ def join(cut, made, target):
     shots, total = cut["shots"], 0
     reels = {}
     for number, shot in enumerate(shots):
+        log = [json.loads(line) for line in Path(made[shot["take"]]["log"]).read_text().splitlines()]
+        hits = on_events(shot, log)
         reels[number] = Reel(made[shot["take"]]["out"], wide, high, shot.get("skip", 0))
         change = shot.get("change")  # How this one comes in.
         blade = Blade(wide, high, change.get("angle", -14), change.get("x", 0.5), change.get("y", 0.5)) if change and change["kind"] == "blade" else None
@@ -154,7 +170,7 @@ def join(cut, made, target):
         last = Blade(wide, high, ends["angle"]) if ends else None
         for i in range(shot["frames"]):
             picture = reels[number].frame(shot.get("skip", 0) + round(i * shot.get("speed", 1.0)))
-            for hit in shot.get("hits", []):  # A blow makes the picture jump towards us, and maybe flash.
+            for hit in hits:  # A blow makes the picture jump towards us, and maybe flash.
                 since = i - hit["f"]
                 if 0 <= since < 10:
                     picture = zoomed(picture, 1.0 + hit.get("zoom", 0.05) * (1.0 - since / 10.0) ** 2, wide, high, hit.get("x", 0.5), hit.get("y", 0.5))
