@@ -237,8 +237,9 @@ static func meets(gap: Vector2, speed: Vector2, pull: float, reach: float) -> fl
 
 
 ## Whether to slash now at somebody who'll be close enough this soon, or INF if they won't be. People see that coming and time
-## their slash for it, more or less well. Some they let go by, and at the last moment there's no stopping it any more.
-func swings(soon: float) -> bool:
+## their slash for it, more or less well. Some they let go by, but nobody who can't slash back, and at the last moment there's no
+## stopping it any more.
+func swings(soon: float, helpless := false) -> bool:
 	if _clock > _swing_at + OVER:
 		_swing_at = INF
 	if _clock >= _swing_at:
@@ -249,9 +250,9 @@ func swings(soon: float) -> bool:
 		if soon == INF and _swing_at - _clock > SURE:
 			_swing_at = INF
 			_decided = _clock + FOOLED
-	elif soon < INF and _clock >= _decided:
+	elif soon < INF and (helpless or _clock >= _decided):
 		_decided = _clock + soon + AGAIN
-		if _dice.randf() < eager:
+		if helpless or _dice.randf() < eager:
 			_swing_at = maxf(_clock, _clock + soon + _dice.randfn(0.0, timing))
 	return false
 
