@@ -58,10 +58,12 @@ const MIX := {
 	&"cut": [&"duel", -6.0, 0.03],
 	&"disarm": [&"duel", -4.0, 0.03],
 	&"lost": [&"duel", -8.5, 0.0],
-	&"clash_touch": [&"duel", -8.0, 0.02],
 	&"clash_bang": [&"duel", -2.5, 0.02],
 	&"parry": [&"duel", -7.0, 0.0],
-	# Nobody dies of a fist or a pair of boots, so these are a hollow head and a horn with a bulb. They do cost somebody
+	# Boots on a head are the end too. It splutters out from under them, and once they're gone the face pops back up.
+	&"stomp": [&"duel", -4.0, 0.03],
+	&"stomp_pop": [&"duel", -7.0, 0.04],
+	# Nobody dies of a fist or a falling rock, so these are a hollow head and a horn with a bulb. They do cost somebody
 	# their sword, so everything makes room for them the way it does for a blade. Then somebody lands on their backside and
 	# gets up again, or the horn gets its shape back.
 	&"sock": [&"duel", -3.0, 0.03],
@@ -198,7 +200,7 @@ const BESIDE := 260.0
 const UNSEEN: Array[StringName] = [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig"]
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
-# While two blades are locked, or somebody has been cut and hasn't burst yet, only these can be heard.
+# While somebody has been cut or jumped on and hasn't burst yet, only these can be heard.
 const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
 # A slash that only gets dirt, a fist that only gets air, a sword that only fell down, two that meet in the air, somebody
 # who dives, how they come down, and a canyon that turns without falling over.
@@ -284,7 +286,9 @@ const PIECES := 3
 # It steps back a little, and so does the music, while something is about to happen to the whole arena: until the
 # spikes are out, or the world has changed.
 const HUSH := 1.3
-# How long after the blow whatever did it gets the last word.
+# How long after the blow the boots are gone and a face can pop back up (see HELD in pancake.gd), and whatever did it gets the
+# last word.
+const POP_WAIT := Fighter.PERCH_TIME + TICK
 const LAST_WORD := 0.14
 # Something that has blown up has to stop ringing first, before anyone can cough.
 const COUGHS := 0.8
@@ -320,7 +324,7 @@ const FOURTH := 1.335
 const SCALE := [1.0, 1.122, 1.26, 1.498, 1.682]
 const TICK := 1.0 / 60
 
-# A fist sends somebody flying until they sit on their backside, and boots leave them flat.
+# A fist sends somebody flying until they sit on their backside, and a falling rock leaves them flat.
 enum Down { FLIES, SITS, FLAT }
 
 
@@ -348,9 +352,7 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
-# How much longer two blades stay locked and everything else stays back, and whether somebody has been cut and everybody
-# waits for the blow.
-var _lock := 0.0
+# How much longer what people do all the time stays back, and whether somebody has been cut and everybody waits for the blow.
 var _awe := 0.0
 var _quiet := false
 # What the slashes that have just got to somebody sounded like. What comes of them shows a little later, and then it's silent.
@@ -502,7 +504,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	var loud := _level(plan, lift)
 	if _series:
 		var strikes := cue in CLOCK and lift >= 0.0
-		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue != &"cut":
+		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue not in [&"cut", &"stomp"]:
 			loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)
 		if (plan[0] in LITTLE or plan[0] in SMALL) and loud < _top - DROWNS:
 			return null
@@ -525,7 +527,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = loud
-	if (_lock > 0.0 or _quiet) and plan[0] not in LOCKED:
+	if _quiet and plan[0] not in LOCKED:
 		_freeze(voice)
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
@@ -579,7 +581,7 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 			_soon(kind, at, GUIDE_DB)
 			_soon([&"rush_up", &"rush_level", &"rush_down"][value + 1], at, GUIDE_DB, 1.0, Fighter.LATE_WAY)
 		&"slash", &"stick", &"fetch", &"lost": _soon(StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]]), at, GUIDE_DB)
-		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"sock", &"boop":
+		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"stomp", &"sock", &"boop":
 			_soon(kind, at, GUIDE_DB)
 
 
@@ -597,7 +599,7 @@ func set_volumes(music: float, effects: float) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	# Whoever could be heard being knocked down can be heard landing, and after a canyon that falls over everybody can.
-	var kills := kind == &"ko" or kind == &"touch" and value
+	var kills := kind in [&"ko", &"stomp"] or kind == &"touch" and value
 	var soft := not kills and _aloft <= 0.0 and not _down.has(actor) and _among_computers(actor, target, at)
 	_soft = AMONG_DB if soft else 0.0
 	if not soft or kind not in UNSEEN:
@@ -818,13 +820,12 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if not value:
 				_make_way()
 		# If they slash back at the last moment, that breaks off what it sounded like until then.
-		&"clash" when value == 1:
-			for cue: StringName in _touched:
-				_break_off(cue)
-			_lock_blades(at)
-		&"clash" when value == 2:
+		&"clash" when value:
+			if value == 1:
+				for cue: StringName in _touched:
+					_break_off(cue)
 			_make_way()
-			_soon(&"clash_bang", at, MIDAIR_DB)
+			_soon(&"clash_bang", at, MIDAIR_DB if value == 2 else 0.0)
 		&"disarm":
 			if kind not in _touched:
 				_make_way()
@@ -848,6 +849,10 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(kind, at)
 			if not _soft:
 				_down[target] = Down.FLAT
+		# The boots are heard as they come down, and the face as it comes back up from under them.
+		&"stomp":
+			_soon(kind, at)
+			_soon(&"stomp_pop", at, 0.0, 1.0, POP_WAIT)
 		&"land" when _down.get(actor) == Down.FLIES:
 			_down[actor] = Down.SITS
 			_soon(&"flop", at)
@@ -892,7 +897,7 @@ func _blade(kind: String, sword: Sword) -> StringName:
 
 
 # Their sword whirls away, as soon as the picture moves on. Only a blade does that to it, so everybody knows what has just
-# happened to them: after a fist or boots theirs only drops. The golden one says so itself.
+# happened to them: after a fist or a falling rock theirs only drops. The golden one says so itself.
 func _lose(id: int, at: Vector2) -> void:
 	var sword := _fighter(id).sword
 	if not _soft and not sword.golden:
@@ -970,17 +975,6 @@ func _both(id: int) -> bool:
 # A giant sword is a fourth lower, whatever it does.
 func _size(id: int) -> float:
 	return 1.0 / FOURTH if _has(id, Perks.Perk.GIANT) else 1.0
-
-
-# Two blades meet with a tick. Then everybody holds their breath, and the bang comes as they fly apart.
-func _lock_blades(at: Vector2) -> void:
-	_soon(&"clash_touch", at)
-	_soon(&"clash_bang", at, 0.0, 1.0, Fighter.LOCK_TIME)
-	if not _soft:
-		_lock = Fighter.LOCK_TIME
-		_music.rest(_lock)
-		_silence()
-	_make_way()
 
 
 # What people do all the time is hardly heard for a moment, and the music dips.
@@ -1149,7 +1143,6 @@ func _forget() -> void:
 	_struck.clear()
 	_dashes.clear()
 	_tries.clear()
-	_lock = 0.0
 	_awe = 0.0
 	_quiet = false
 	_touched.clear()
@@ -1260,7 +1253,7 @@ func _warn(cue: StringName, seconds := HUSH, at := CENTRE, lift := 0.0) -> Audio
 func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 	for group: StringName in groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
-			_sink(voice, by)
+			voice.volume_db += by
 
 
 # Whatever is still ringing steps back until it's no louder than this, unless it has only just begun or has to be heard to
@@ -1269,14 +1262,7 @@ func _push(most: float, strikes := false) -> void:
 	for group: StringName in _groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
 			if voice.playing and (group not in BIG if strikes else _safe.get(voice, 0.0) < _now):
-				_sink(voice, minf(0.0, most - _frozen.get(voice, voice.volume_db)))
-
-
-func _sink(voice: AudioStreamPlayer2D, by: float) -> void:
-	if _frozen.has(voice):
-		_frozen[voice] += by
-	else:
-		voice.volume_db += by
+				voice.volume_db = minf(voice.volume_db, most)
 
 
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
@@ -1331,7 +1317,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		if moved:
 			_touched.clear()
 		_hush = maxf(0.0, _hush - dt)
-		if _lock <= 0.0 and not _quiet:
+		if not _quiet:
 			_thaw()
 		if series != _series:
 			_series = series
@@ -1352,7 +1338,6 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_blow -= dt
 		_crash -= dt
 		_boom -= dt
-		_lock -= moved
 		_aloft -= moved
 		_awe -= dt
 		_clear -= dt
@@ -1361,7 +1346,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_played += moved
 		_top -= FADES * dt
 		_now += dt
-		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
+		# They've had it, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:
 			_kill()
 		elif _kills or &"cut" in _touched:

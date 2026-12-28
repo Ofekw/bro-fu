@@ -1,17 +1,19 @@
-// What two people with swords do to each other. There are five kinds of hit, and nobody may ever mix them up, so each is
+// What two people with swords do to each other. There are six kinds of hit, and nobody may ever mix them up, so each is
 // made of something else:
 //
 // - The blade kills. One clean cut, a breath of nothing, and then the blow and the burst in ko.mjs. That's all wet.
 // - The blade gets their sword first. That's metal: one dead clank, all at once. In swords.mjs it flies off, and nothing
 //   else ever sounds like that.
-// - Two blades clash. A tick, a breath of nothing, and a bang that throws both of them back. Everybody lives.
+// - Two blades clash. One bang, and it throws both of them back. Everybody lives.
 // - A fist is leather, and the head it meets is hollow. It smacks, it knocks, and there's no note in it that lasts.
-// - A boot on the head is brass. It's one note, and a silly one. Fists and boots only make people look silly: they'll be
-//   back on their feet in a second, and it sounds like it.
+// - A rock that falls on a head is brass. It's one note, and a silly one. Fists and rocks only make people look silly:
+//   they'll be back on their feet in a second, and it sounds like it.
+// - A pair of boots on the head kills, and it's the wettest of them all. The same brass gets one last word in, and then it
+//   comes out at the sides. Once the boots are gone the face pops back up out of all that.
 import {
   TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, shape, sum, tape, turning,
 } from "../dsp.mjs";
-import { crack, slap, snaps, takes, thump } from "../parts.mjs";
+import { crack, mush, slap, snaps, splat, squelch, takes, thump } from "../parts.mjs";
 import { along, horn, shake, throat } from "../voices.mjs";
 
 // --- The blade ---
@@ -26,13 +28,6 @@ function cut(random, i) {
 }
 
 // --- Two blades ---
-
-/** They touch. That's all there is to hear, and then not even that. */
-function clash_touch(random, i) {
-  const out = blank(0.05), up = [1, 1.12][i];
-  add(out, crack(random, { low: 2200, high: 9000, tau: 0.0014, click: 0.5 }), 0, 1.4);
-  return add(out, ring(0.045, [[2650 * up, 0.006, 1], [4180 * up, 0.004, 0.8, 1], [6900 * up, 0.003, 0.6, 2]]), 0, 0.8);
-}
 
 /** Light doesn't give, so something else has to: an anvil and a bolt of lightning at once, and each half goes its own way. */
 function clash_bang(random, i) {
@@ -133,12 +128,12 @@ function up(random, i) {
   return add(out, slap(random, { low: 700, high: 4200, tau: 0.005 }), SHAKE, 0.4);
 }
 
-// --- Boots ---
+// --- What comes down on a head ---
 
 const reed = (random, seconds, hz, bright, options) =>
   filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", bright);
 
-/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. */
+/** "Honk!" A rock falls on somebody's head, and it turns out to be a horn. */
 function boop(random, i) {
   const out = blank(0.2);
   add(out, slap(random, { low: 500, high: 3800, tau: 0.004 }), 0, 0.3);
@@ -154,12 +149,45 @@ function boop_up(random) {
   return add(out, make(0.09, t => Math.sin(rubber(mix(330, 740, rise(t, 0.03)))) * rise(t, 0.003) * fall(Math.max(0, t - 0.02), 0.014)), POPS, 0.6);
 }
 
+/** "Hwonk-splutch!" The same horn, but these are somebody's boots, and nothing in it stays in it. */
+function stomp(random, i) {
+  const out = blank(0.42), up = [1, 1.14, 0.88][i];
+  // Flat, wet and right away. There's not much of a thump, because the blow is still to come.
+  add(out, slap(random, { low: 380, high: 5200, tau: 0.009 }), 0, 3.4);
+  add(out, thump(0.12, { floor: 90, drop: 240, sag: 45, hold: 0.006, tau: 0.02, push: 3, lean: 0.5 }), 0, 0.25);
+  // It goes all the way down with the boots, until there's nothing left of it to honk.
+  const honk = tape(reed(random, 0.14, 520 * up, 4600, { scoop: 0, sag: 0 }), t => mix(1.15, 0.4, rise(t, 0.04)));
+  add(out, shape(honk, t => fall(Math.max(0, t - 0.03), 0.013)), 0.002, 0.6);
+  // And it all comes out at the sides.
+  add(out, splat(random, { seconds: 0.3, bright: 3000 * up, dull: 700, close: 0.07, gap: 0.013, slow: 1.22, tau: 0.09, q: 2 }), 0.002, 5.5);
+  add(out, mush(random, { seconds: 0.24, from: 1900, to: 80, thin: 0.06, low: 500, high: 4400 }), 0.004, 2.4);
+  return add(out, squelch(random, { seconds: 0.18, slip: 130, start: 420 * up, end: 1700 * up, q: 5 }), 0.06, 3.6);
+}
+
+const FLAPS = Math.PI / 27; // How long a pancake's edges take from one flap to the next. See SLAPS in pancake.gd.
+
+/** "Pop! Flub-flub-flub." The boots are gone, so the face comes back up, and the rest of him flaps until it lies still. */
+function stomp_pop(random, i) {
+  const out = blank(0.44), cheeks = turning(), up = [1, 1.2, 0.85][i];
+  add(out, crack(random, { low: 900, high: 4200, tau: 0.0012, click: 0.4 }), 0, 0.5);
+  add(out, make(0.09, t => Math.sin(cheeks(up * mix(480, 1300, rise(t, 0.016)))) * rise(t, 0.001) * fall(Math.max(0, t - 0.012), 0.013)), 0, 1);
+  add(out, make(0.1, t => random.noise() * rise(t, 0.004) * fall(t, 0.012)), 0.012, 0.12);
+  // Each flap is weaker than the last, and there's less and less left to flap.
+  for (let k = 1; k <= 3; k++) {
+    const loud = 1.5 * 0.6 ** k;
+    add(out, slap(random, { low: 420, high: 3600, tau: 0.006 }), FLAPS * k, 1.5 * loud);
+    add(out, squelch(random, { seconds: 0.055, slip: 240, start: 1000 * up * 0.86 ** k, end: 420 * up, q: 3 }), FLAPS * k, 1.6 * loud);
+  }
+  return out;
+}
+
 const dull = true;
 
 export default [
   ...takes("cut", 3, cut),
-  ...takes("clash_touch", 2, clash_touch), ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
+  ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
   ...takes("parry", 3, parry), ...takes("disarm", 3, disarm),
   ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),
   ...takes("boop", 3, boop, { dull }), ...takes("boop_up", 2, boop_up, { dull }),
+  ...takes("stomp", 3, stomp, { dull }), ...takes("stomp_pop", 3, stomp_pop, { dull }),
 ];

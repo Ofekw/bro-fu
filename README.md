@@ -25,7 +25,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 **One cut is the end,** whether it's a slash or a flying sword, and whether you have yours in your hand or not. Two things save you: a slash of your own towards it, or a dash. Your sword belongs to you alone, and once it's gone only you can take it back, by touching it. While it's far away, the small arrow in front of you points to it. Until you have it again you fight with your hands: a punch knocks somebody down and costs them their sword, but never their head. Your ears and your pad tell you which it was: a fist only smacks.
 
-**So are boots on your head.** Come down on top of somebody and that's their end, sword or no sword, and you bounce off for the next one. A dash saves them, and so does a slash upwards, which gets you instead. Off a partner's head you only bounce.
+**So are boots on your head.** Come down on top of somebody and that's their end, sword or no sword, and you bounce off for the next one. They go splat, flat as a pancake, and once you're gone their face pops back up. A dash saves them, and so does a slash upwards, which gets you instead. Off a partner's head you only bounce.
 
 **Slash** cuts whoever is right in front of you and takes a bite out of the rock. On a pad it also turns to somebody right beside you when you point past them. Two swords that meet clash, and nobody gets hurt. Even when a slash has just got to you, slashing back in that very moment stops it. A slash at the right moment sends a flying sword back where it came from. Slashing the other way doesn't help.
 

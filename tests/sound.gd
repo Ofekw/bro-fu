@@ -10,8 +10,10 @@ const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Music = preload("res://game/audio/music.gd")
+const Pancake = preload("res://game/view/crew/pancake.gd")
 const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
+const Relief = preload("res://game/relief.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
@@ -95,6 +97,12 @@ class Duel:
 		game.fighters[id].velocity = Vector2.ZERO
 		game.fighters[id].ground = null
 
+	# The canyon lies on its back.
+	func lie() -> void:
+		game.arena.relief = Relief.new(game.arena.ground)
+		game.arena.relief.finish()
+		game.arena.start_lying()
+
 	# Throw at the other one, wound up so that it comes down this far away. On the next tick it's in the air.
 	func throw(id: int, far: float) -> void:
 		var seat: Controls.Seat = game.controls.seats[id]
@@ -120,6 +128,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	Bindings.swords = true # So it's bros who sit there.
 	_clips()
+	_at_once()
 	_crowds()
 	_landings()
 	_warnings()
@@ -214,6 +223,40 @@ func _clips() -> void:
 		sound.tick(STEP, game)
 	if not _heard(sound, &"kill") or _heard(sound, &"how"):
 		_fail("Someone who dies in a new way goes with %s and %s" % [_heard(sound, &"kill"), _heard(sound, &"how")])
+	sound.free()
+
+
+# Whatever answers a button or a hit comes on that very tick, and it's nearly at its loudest at once. If it had to swell first,
+# the whole game would feel late.
+func _at_once() -> void:
+	const PIECE := 0.002
+	var duel := Duel.new(root, 600)
+	duel.press(0, Controls.ATTACK)
+	duel.run(1)
+	if duel.ears.when(&"slash_deep") != [1]:
+		_fail("Somebody slashes on tick 1 with %s" % duel.ears.told)
+	duel.ears.free()
+	var sound := _sound()
+	var takes: Dictionary = sound.get(&"_takes")
+	for cue: StringName in takes:
+		if cue.get_slice("_", 0) not in ["slash", "sling", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+			continue
+		for i: int in takes[cue]:
+			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
+			var voice := clip.instantiate_playback()
+			voice.start()
+			var frames := voice.mix_audio(1.0, ceili(clip.get_length() * AudioServer.get_mix_rate()))
+			var size := roundi(PIECE * AudioServer.get_mix_rate())
+			var pieces: Array[float] = []
+			for from: int in range(0, frames.size(), size):
+				var power := 0.0
+				for frame: Vector2 in frames.slice(from, from + size):
+					power += frame.length_squared()
+				pieces.append(power)
+			var most: float = pieces.max()
+			var late := pieces.find_custom(func(power: float) -> bool: return power > 0.1 * most) * PIECE
+			if most <= 0.0 or late > 0.005:
+				_fail("%s %d takes %.3f s to get within 10 dB of its loudest" % [cue, i + 1, late])
 	sound.free()
 
 
@@ -326,8 +369,8 @@ func _warnings() -> void:
 
 
 # The canyon falls onto its back, and the song runs down with it until it hits the ground. That's the first beat of a
-# phrase, and so is when it stands again. In between the band plays on under the rock, from the second bar on. What's left
-# of the turn after that changes nothing, but then everyone drops after the canyon, one by one.
+# phrase, and so is when it stands again. In between the band plays on under the rock, from half a bar later until they've dug
+# themselves out. What's left of the turn after that changes nothing, but then everyone drops after the canyon, one by one.
 func _tilts() -> void:
 	var inputs := Controls.new()
 	for i: int in 4:
@@ -384,10 +427,10 @@ func _tilts() -> void:
 		var over := 0
 		for i: int in 150:
 			var now: Vector3 = run.call()
-			var bar := fmod(music.get(&"_beat"), Music.PHRASE) - 4.0
-			if absf(bar) < 0.1:
+			var beats := (i + 1) * BEATS
+			if there and (absf(beats - 2.0) < 0.15 or beats > Music.DIG - 2.0 * BEATS):
 				continue
-			band.y = float(there and bar > 0.0)
+			band.y = float(there and beats > 2.0)
 			if game.arena.turn:
 				over = ears.now + 1
 			elif ears.now == over and not there:
@@ -405,13 +448,13 @@ func _tilts() -> void:
 	ears.free()
 
 
-# A band under the rock digs itself out on beat 8, and then everybody plays from the top. A kill that leaves two brings on the
+# A band under the rock digs itself out on beat 4, and then everybody plays from the top. A kill that leaves two brings on the
 # closing layer, again from the top, and one that gets in the way of a top puts it off. A pause doesn't bury them again.
 func _digs() -> void:
 	const NEAR := 0.12
 	var soft := db_to_linear(Music.CLOSE_DB)
 	# The beat of the kill and the ones where they start from the top.
-	for story: Array in [[INF, [8.0]], [2.0, [8.0]], [7.6, [9.0]], [9.3, [8.0, 10.0]]]:
+	for story: Array in [[INF, [4.0]], [1.0, [4.0]], [3.6, [5.0]], [5.3, [4.0, 6.0]]]:
 		var killed: float = story[0]
 		var tops: Array = story[1]
 		var inputs := Controls.new()
@@ -436,7 +479,7 @@ func _digs() -> void:
 		while game.phase == Series.Phase.READY:
 			run.call(false)
 		var beats := 0.0
-		while beats < 14.0:
+		while beats < 10.0:
 			if beats < killed and beats + BEATS >= killed:
 				game.fighters[2].hp = 0
 				sound.event(&"ko", 0, 2, Vector2(640, 400), 0)
@@ -544,36 +587,49 @@ func _tunes() -> void:
 
 
 # When a clock brings on the end there's no kill to hold the song up. It gets stuck all the same, until everybody plays from the
-# top, and that's only once.
+# top, and that's only once. If somebody is cut right before that, the top waits for the beat that's theirs.
 func _closes() -> void:
 	const TIGHT := 101
-	var duel := Duel.new(root, 600, [], Series.Mode.SLAYER)
-	var game := duel.game
-	var music: Node = duel.ears.get(&"_music")
-	game.rules.respawn = 2
-	game.elapsed = 1.0
-	for i: int in 10:
-		duel.ears.tick(STEP, game)
-	music.call(&"go")
-	var stuck: Array[int] = []
-	var tops: Array[int] = []
-	for i: int in 400:
-		game.elapsed = game.rules.seconds - Music.LAST_SECONDS + (i - TIGHT + 0.5) * STEP
-		var before := fmod(music.get(&"_beat"), Music.PHRASE)
-		duel.ears.tick(STEP, game)
-		var voices: Array = music.get(&"_sets")[music.get(&"_live")]
-		if voices[Music.STUTTER].volume_linear == 1.0:
-			stuck.append(i)
-		if i and fmod(music.get(&"_beat"), Music.PHRASE) < before:
-			tops.append(i)
-			if voices[Music.BAND].volume_linear != 1.0 or voices[Music.CLOSE].volume_linear < 0.7 or voices[Music.TUNE].volume_linear != 1.0:
-				_fail("The end begins with the layers at %s" % _layers(music))
-	var wait := (tops[0] - TIGHT) * BEATS if tops else 0.0
-	if tops.size() != 1 or stuck.is_empty() or stuck[0] != TIGHT or stuck.size() != stuck[-1] - TIGHT + 1:
-		_fail("The last seconds begin on tick %d, the song is stuck on %s and starts from the top on %s" % [TIGHT, stuck, tops])
-	elif wait < Music.PICKUP - BEATS or wait > Music.PICKUP + 1.0 + BEATS or tops[0] - stuck[-1] > 4:
-		_fail("The last seconds begin on tick %d, the song is stuck until %d and starts from the top on %d" % [TIGHT, stuck[-1], tops[0]])
-	duel.ears.free()
+	const FROZEN := 6
+	var top := 0
+	for cut: bool in [false, true]:
+		var duel := Duel.new(root, 600, [], Series.Mode.SLAYER)
+		var game := duel.game
+		var music: Node = duel.ears.get(&"_music")
+		game.rules.respawn = 2
+		game.elapsed = 1.0
+		for i: int in 10:
+			duel.ears.tick(STEP, game)
+		music.call(&"go")
+		var stuck: Array[int] = []
+		var back: Array[int] = []
+		var beat := 0.0
+		for i: int in 400:
+			game.elapsed = game.rules.seconds - Music.LAST_SECONDS + (i - TIGHT + 0.5) * STEP
+			if cut and i == top - 4:
+				game.freeze = (FROZEN - 0.5) * STEP
+				duel.ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+			duel.ears.tick(STEP, game)
+			game.freeze = maxf(0.0, game.freeze - STEP)
+			var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+			if voices[Music.STUTTER].volume_linear > 0.0:
+				stuck.append(i)
+			elif stuck and voices[Music.BAND].volume_linear == 1.0:
+				if back.is_empty() or i > back[-1] + 1:
+					beat = wrapf(music.get(&"_beat"), -0.5 * Music.PHRASE, 0.5 * Music.PHRASE)
+					if absf(beat) > 0.15 or voices[Music.CLOSE].volume_linear < 0.7 or voices[Music.TUNE].volume_linear != 1.0:
+						_fail("The end begins on beat %.2f with the layers at %s" % [beat, _layers(music)])
+				back.append(i)
+		var least := top - 4 + FROZEN + Music.DIP_TIME / STEP if cut else TIGHT + (Music.PICKUP - BEATS) / BEATS
+		if stuck.is_empty() or back.is_empty() or stuck[0] != TIGHT or back[-1] != 399 or stuck.size() + back.size() < 397 - TIGHT:
+			_fail("The last seconds begin on tick %d%s, the song is stuck from %s and back from %s" % [
+				TIGHT, " and somebody is cut on %d" % (top - 4) if cut else "", stuck.slice(0, 1), back.slice(0, 1)])
+		elif back[0] < least - 2 or back[0] > least + (Music.PICKUP + 1.0) / BEATS + 2:
+			_fail("The last seconds begin on tick %d, and everybody is back on %d instead of %d or later" % [TIGHT, back[0], least])
+		else:
+			top = back[0]
+		duel.ears.free()
+
 
 # How loud a new block and the music are.
 func _levels(sound: Sound) -> Vector2:
@@ -694,26 +750,17 @@ func _dashes() -> void:
 				sound.free()
 
 
-# Two blades lock, everything else holds its breath, and the bang comes as they fly apart. It has the room to itself.
+# Two blades that meet bang on that very tick.
 func _clash() -> void:
 	var duel := Duel.new(root, 50)
-	var body := duel.game.fighters[0]
-	duel.ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
-	var flying: AudioStreamPlayer2D = duel.ears.get(&"_held").keys()[0]
-	var level := flying.volume_db
 	duel.press(0, Controls.ATTACK)
 	duel.press(1, Controls.ATTACK)
-	var apart := 0
-	for i: int in 40:
-		var locked := body.lock > 0.0
+	while duel.game.fighters[0].lock <= 0.0 and duel.ears.now < 20:
 		duel.run(1)
-		if locked and body.lock <= 0.0:
-			apart = duel.ears.now
-		if (body.lock > 0.0) != (_rest(duel.ears) <= Sound.SILENT_DB):
-			_fail("%d ticks into a clash that ended on %d, the rest is at %.1f dB" % [i, apart, _rest(duel.ears)])
-			break
-	if not apart or duel.ears.when(&"clash_bang") != [apart] or not is_equal_approx(flying.volume_db, level):
-		_fail("Two swords fly apart on tick %d, with a bang on %s, and the rest goes on at %.1f dB instead of %.1f" % [apart, duel.ears.when(&"clash_bang"), flying.volume_db, level])
+	var met := duel.ears.now
+	duel.run(20)
+	if duel.ears.when(&"clash_bang") != [met]:
+		_fail("Two swords meet on tick %d and sound like it on %s" % [met, duel.ears.when(&"clash_bang")])
 	duel.ears.free()
 
 
@@ -830,14 +877,19 @@ func _calls() -> void:
 		ears.free()
 
 
-# A cut stops the picture, and until that moves on there's nothing else to hear or feel but a song that's stuck. Then comes the
-# blow. If they only lose their sword, that whirls away and nothing about it sounds like a kill.
+# A cut stops the picture, and so do boots on a head. Until that moves on there's nothing else to hear or feel but a song that's
+# stuck, and then comes the blow. A head that's been jumped on pops off right after that, unless the body lies on its back. If
+# somebody only loses their sword, that whirls away and nothing about it sounds like a kill.
 func _cuts() -> void:
 	var duel: Duel
-	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.LAST]:
-		duel = Duel.new(root, 50, [], mode)
+	for story: String in ["cut", "cut as the last one", "jumped on", "jumped on as the last one", "jumped on in a canyon that lies on its back"]:
+		var over := "last" in story
+		var lying := "lies" in story
+		var cue := &"cut" if "cut" in story else &"stomp"
+		duel = Duel.new(root, 50, [], Series.Mode.LAST if over else Series.Mode.SLAYER)
 		duel.game.rules.respawn = 2 # So a deathmatch goes on.
 		var ears := duel.ears
+		var rival := duel.game.fighters[1]
 		var rumble := Rumble.new(duel.game.controls)
 		var felt := [{}, {}]
 		rumble.series = duel.game
@@ -845,28 +897,41 @@ func _cuts() -> void:
 		duel.game.event.connect(rumble.event)
 		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
 		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
-		duel.press(0, Controls.ATTACK)
+		if cue == &"cut":
+			duel.press(0, Controls.ATTACK)
+		elif lying:
+			duel.lie()
+		else:
+			duel.hold(0, rival.center() - Vector2(0, 130))
 		var stopped := []
 		var silent := []
-		for i: int in 40:
-			duel.run(1)
+		for i: int in 60:
+			if lying and i == 10:
+				ears.now += 1
+				duel.game.call(&"_tread", duel.game.fighters[0], rival)
+				ears.tick(STEP, duel.game)
+			else:
+				duel.run(1)
 			rumble.tick(STEP)
 			if duel.game.freeze > 0.0001:
 				stopped.append(ears.now)
 			if _rest(ears, false) <= Sound.SILENT_DB:
 				silent.append(ears.now)
-		var over := mode == Series.Mode.LAST
 		if stopped.size() != roundi((Series.LAST_FREEZE if over else Series.CUT_FREEZE) / STEP) or silent != stopped:
-			_fail("Everything stops on %s and is silent on %s" % [stopped, silent])
+			_fail("Somebody is %s. Everything stops on %s and is silent on %s" % [story, stopped, silent])
 			continue
 		if not over and (not flying.playing or flying.volume_db <= Sound.SILENT_DB):
-			_fail("A sword that's still in the air is never heard again after a cut")
+			_fail("A sword that's still in the air is never heard again after somebody is %s" % story)
 		var blow: int = stopped[-1] + 1
-		if ears.when(&"cut") != [stopped[0]] or ears.when(&"ko_blow") != [blow] or ears.when(&"ko_burst") != [blow]:
-			_fail("Somebody is cut on tick %d and bursts on %d with %s" % [stopped[0], blow, ears.told])
+		var pops := [blow + roundi(Pancake.HELD / STEP)] if cue == &"stomp" else []
+		if ears.when(cue) != [stopped[0]] or ears.when(&"ko_blow") != [blow] or ears.when(&"ko_burst") != [blow] or ears.when(&"stomp_pop") != pops:
+			_fail("Somebody is %s on tick %d and bursts on %d with %s" % [story, stopped[0], blow, ears.told])
+		for other: StringName in [&"cut", &"stomp", &"boop", &"boop_up"]:
+			if other != cue and ears.when(other):
+				_fail("Somebody is %s, but it sounds like %s" % [story, other])
 		for pad: int in 2:
-			if felt[pad].find_key(felt[pad].values().max()) != blow:
-				_fail("The blow comes on tick %d, but pad %d feels %s" % [blow, pad, felt[pad]])
+			if not felt[pad].has(stopped[0]) or felt[pad].find_key(felt[pad].values().max()) != blow:
+				_fail("Somebody is %s on tick %d, and the blow comes on %d, but pad %d feels %s" % [story, stopped[0], blow, pad, felt[pad]])
 		ears.free()
 
 	duel = Duel.new(root, 50)
@@ -876,7 +941,7 @@ func _cuts() -> void:
 	var hit := duel.ears.when(&"disarm")
 	if hit.size() != 1 or duel.ears.when(&"lost_glass") != [hit[0] + roundi(Series.DISARM_FREEZE / STEP) + 1]:
 		_fail("Somebody's sword whirls away with %s" % duel.ears.told)
-	for cue: StringName in [&"cut", &"ko_blow", &"clash_touch", &"clash_bang"]:
+	for cue: StringName in [&"cut", &"ko_blow", &"clash_bang"]:
 		if duel.ears.when(cue):
 			_fail("Somebody has only lost their sword, but it sounds like %s" % cue)
 	duel.ears.free()
@@ -892,7 +957,7 @@ func _cuts() -> void:
 		var started: Array = duel.ears.get(&"_groups")[&"duel"].filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, cue))
 		duel.press(1, Controls.ATTACK)
 		duel.run(12)
-		if started.size() != 1 or _plays(started[0], cue) or duel.ears.when(&"clash_touch").size() != 1 or duel.ears.when(&"clash_bang").size() != 1:
+		if started.size() != 1 or _plays(started[0], cue) or duel.ears.when(&"clash_bang").size() != 1:
 			_fail("Somebody slashes back at the last moment, and it sounds like %s" % duel.ears.told)
 		if duel.ears.when(&"lost_glass") or duel.ears.when(&"ko_blow") or _rest(duel.ears) <= Sound.SILENT_DB:
 			_fail("Slashing back at the last moment sounds like it was too late: %s" % duel.ears.told)
@@ -1028,7 +1093,7 @@ func _calm() -> void:
 			_fail("%s leaves what was there at %s dB, not %s" % [start, Vector2(old.volume_db, flying.volume_db), level])
 		ears.free()
 
-	# What had to stop for two blades has stepped back for them when it goes on. A warning hasn't.
+	# What's still ringing steps back for two blades that meet. A warning doesn't.
 	var duel := Duel.new(root, 600)
 	var ears := duel.ears
 	var warning: AudioStreamPlayer2D = ears.call(&"_warn", &"omen_swing")
@@ -1038,7 +1103,7 @@ func _calm() -> void:
 		if i == 10:
 			ears.event(&"clash", 0, 1, Stage.MIDDLE, 1)
 		ears.tick(STEP, duel.game)
-	var level: float = Sound.MIX[&"clash_touch"][1] + Sound.PLACED_DB - Sound.NEWER
+	var level: float = Sound.MIX[&"clash_bang"][1] + Sound.PLACED_DB - Sound.NEWER
 	if not is_equal_approx(warning.volume_db, loud) or not is_equal_approx(old.volume_db, level):
 		_fail("After a clash a warning goes on at %.1f dB instead of %.1f, and the rest at %.1f instead of %.1f" % [warning.volume_db, loud, old.volume_db, level])
 	ears.free()
@@ -1056,7 +1121,7 @@ func _calm() -> void:
 		var by := ears.play(&"sling").volume_db - before
 		if not is_equal_approx(by, Sound.AWE_DB):
 			_fail("After %s, what people do all the time is this much louder: %.1f" % [deed, by])
-		for news: StringName in [&"disarm", &"sock", &"boop", &"stick_gold", &"here_gold"]:
+		for news: StringName in [&"disarm", &"sock", &"boop", &"stomp", &"stick_gold", &"here_gold"]:
 			var voice := ears.play(news)
 			if not voice or not is_equal_approx(voice.volume_db, Sound.MIX[news][1] + Sound.PLACED_DB):
 				_fail("After %s, %s isn't as loud as ever, and everybody has to know about that" % [deed, news])
@@ -1087,25 +1152,26 @@ func _calm() -> void:
 		duel.game.controls.seats[0].source = Controls.CPU
 		for kind: StringName in Sound.UNSEEN + ([&"slash", &"throw", &"disarm", &"knock", &"clash"] as Array[StringName]):
 			ears.event(kind, 0, 0, Stage.MIDDLE, 1)
-		var held := [ears.get(&"_lock") > 0.0, ears.get(&"_awe") > 0.0]
+		var held: bool = ears.get(&"_awe") > 0.0
 		for i: int in 8:
 			ears.tick(STEP, duel.game)
-		var due := [&"slash_deep", &"sling", &"fly_deep", &"disarm", &"sock", &"clash_touch", &"clash_bang"]
+		var due := [&"slash_deep", &"sling", &"fly_deep", &"disarm", &"sock", &"clash_bang"]
 		if near:
 			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"heft", &"fan", &"lost_deep"]
-		if held != [near, near] or not ears.told.has_all(due) or not near and ears.told.size() != due.size():
+		if held != near or not ears.told.has_all(due) or not near and ears.told.size() != due.size():
 			_fail("What a computer does %s somebody holds things up: %s. It sounds like %s" % ["next to" if near else "far from", held, ears.told])
 		# They hear all about every kill and whoever they knock down themselves, and everybody drops after the canyon.
 		ears.event(&"knock", 1, 0, Stage.MIDDLE, 0)
 		ears.event(&"land", 0, -1, Stage.MIDDLE, 0)
 		ears.tick(STEP, duel.game)
 		duel.game.how = &"slash"
+		ears.event(&"stomp", 0, 0, Stage.MIDDLE, 0)
 		ears.event(&"ko", 0, 0, Stage.MIDDLE, 0)
 		ears.tick(STEP, duel.game)
 		ears.set(&"_aloft", Sound.DROP_TIME)
 		ears.event(&"land", 0, -1, Stage.MIDDLE, 0)
 		ears.tick(STEP, duel.game)
-		for cue: StringName in [&"flop", &"cut", &"plop"]:
+		for cue: StringName in [&"flop", &"cut", &"stomp", &"plop"]:
 			if ears.lifts.get(cue) != [0.0]:
 				_fail("The %s of a computer %s somebody isn't as loud as anybody's: %s" % [cue, "next to" if near else "far from", ears.lifts])
 		ears.free()
@@ -1433,7 +1499,7 @@ func _noon() -> void:
 			_fail("When %s strikes, a kill and a power-up go from %s dB to %.1f and %.1f, and what should be at %.1f is at %.1f and %.1f" % [
 				strike, before, kill.volume_db, perk.volume_db, most, fetch.volume_db, dive.volume_db])
 		for later: bool in [false, true]:
-			for news: StringName in [&"cut", &"ko_blow", &"perk_giant", &"home", &"disarm"]:
+			for news: StringName in [&"cut", &"stomp", &"ko_blow", &"perk_giant", &"home", &"disarm"]:
 				var by: float = ears.play(news).volume_db - ears.call(&"_plan", news)[1] - Sound.PLACED_DB
 				if not is_equal_approx(by, 0.0 if later or news != &"disarm" else Sound.CLEAR_DB):
 					_fail("%s after %s, %s is this much louder: %.1f" % ["Some time" if later else "Right", strike, news, by])
@@ -1506,7 +1572,7 @@ func _noon() -> void:
 			for i: int in 340:
 				ears.now = i
 				game.elapsed = game.sudden - 4.0 + (i + 0.5) * STEP
-				if i == 200:
+				if i <= 200:
 					music.set(&"_dug", 0.0) # As if the canyon had fallen over only just now.
 				if i == 240 and (again or story != "one that never came"):
 					ears.event(&"sudden", -1, -1, Vector2.ZERO, 0)
@@ -1890,8 +1956,9 @@ func _corked() -> void:
 		var all := Vector4(0, 1, 0, 0)
 		var heard: Array[Vector4] = []
 		var beats: Array[float] = []
+		var first := 40 if there else 95 # Before they'd have dug themselves out anyway.
 		for i: int in 600:
-			var free := i < 95 or i in range(200, 205) or i in range(310, 400) or i in range(404, 470)
+			var free := i < first or i in range(200, 205) or i in range(310, 400) or i in range(404, 470)
 			if not free and not duel.game.job.carrier:
 				duel.ears.event(&"fetch", 0, -1, Stage.MIDDLE, 1)
 			duel.game.job.carrier = null if free else duel.game.fighters[0]
@@ -1900,10 +1967,12 @@ func _corked() -> void:
 			duel.ears.tick(STEP, duel.game)
 			heard.append(_layers(music))
 			beats.append(music.get(&"_beat"))
-		var songs := {90: stuck, 190: buried if there else all, 300: all, 320: stuck, 390: stuck, 415: stuck, 465: stuck, 590: all}
+		var songs := {first - 5: stuck, 190: all, 300: all, 320: stuck, 390: stuck, 415: stuck, 465: stuck, 590: all}
+		if there:
+			songs[80] = buried
 		for i: int in songs:
 			if not heard[i].is_equal_approx(songs[i]):
-				_fail("Nobody has the golden sword until 95, from 200 to 205, 310 to 400 and 404 to 470, and on tick %d%s it sounds like %s" % [i, " of a map on its back" if there else "", heard[i]])
+				_fail("Nobody has the golden sword until %d, from 200 to 205, 310 to 400 and 404 to 470, and on tick %d%s it sounds like %s" % [first, i, " of a map on its back" if there else "", heard[i]])
 		for pull: int in ([470] if there else [95, 470]):
 			var out := pull
 			while out < pull + 90 and heard[out].y == 0.0:
@@ -1961,7 +2030,7 @@ func _guide() -> void:
 			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
 			[&"dive", 0, "dive"], [&"thud", 0, "thud"], [&"punch", 0, "punch"], [&"sock", 0, "sock"], [&"boop", 0, "boop"],
 			[&"dash", -1, "dash rush_up"], [&"dash", 1, "dash rush_down"], [&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
-			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"],
+			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"], [&"stomp", 0, "stomp"],
 			[&"sling", 0, "sling"], [&"stick", 0, "stick_" + Sound.BLADES[id]], [&"fetch", 0, "fetch_" + Sound.BLADES[id]],
 		]:
 			sound.act(one[0], id, Vector2(640, 400), one[1])
@@ -2251,14 +2320,14 @@ func _rumbles() -> void:
 	var moment: Array = play.call([[&"kip", 3, -1]]).get(0, [])
 	if moment.size() != 2 or moment[0].x + moment[0].y > 0.0 or moment[1].x <= 0.0:
 		_fail("Whoever springs out of a pit they've just come down in feels %s" % [moment])
-	# Whether somebody has lost their sword, been punched or been jumped on, they can count in their own hands.
+	# Whether somebody has lost their sword, been punched or got a rock on the head, they can count in their own hands.
 	var shakes := []
 	for kind: StringName in [&"disarm", &"knock", &"boop"]:
 		play.call([[kind, 3, 0]])
 		shakes.append(felt[3].filter(func(step: Vector3) -> bool: return step.length() > step.z).size())
 	if shakes != [3, 1, 1]:
-		_fail("A lost sword, a fist and boots are felt this many times: %s" % [shakes])
-	# Whoever was jumped on feels it again when they pop up, however long that takes, unless they've been cut by then.
+		_fail("A lost sword, a fist and a falling rock are felt this many times: %s" % [shakes])
+	# Whoever a rock fell on feels it again when they pop up, however long that takes, unless they've been killed by then.
 	rumble.series = Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
 	rumble.series.phase = Series.Phase.PLAY
 	var squashed: Fighter = rumble.series.fighters[0]

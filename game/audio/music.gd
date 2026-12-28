@@ -26,10 +26,10 @@ const PHRASE := 16
 const PHRASES := 2
 # In beats. The tune's first note comes half a beat before its phrase, and by then its layer has to be open.
 const PICKUP := 0.6
-# In beats. A canyon that has just fallen is left in peace for a bar, and then the band starts to knock from below. A bar later
-# they're out.
-const KNOCK := 3.5
-const DIG := 7.3
+# In beats. A canyon that has just fallen is left in peace for half a bar, and then the band starts to knock from below. Half a
+# bar later they're out.
+const KNOCK := 1.5
+const DIG := 3.3
 # In beats. After the end of a match everybody takes a breath, and then the fanfare has this long to itself. Its clip opens this
 # many seconds before its first beat.
 const PAUSE := 0.4

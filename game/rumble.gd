@@ -23,8 +23,8 @@ const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 # One they call tears loose and pulls harder and harder on their arm, until it knocks into their palm.
 const PULL := [[0.45, 0.2, 0.06], [0.1, 0.25, 0.12], [0.15, 0.35, 0.12], [0.2, 0.5, 0.12]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
-# A power-up is three steps up, and a sword that's knocked out of their hand is three steps down. If somebody jumps on their
-# head, they're squashed, and they feel it again when they pop up.
+# A power-up is three steps up, and a sword that's knocked out of their hand is three steps down. If something comes down on
+# their head, they're squashed. Unless that was the end, they feel it again when they pop up.
 const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
 const LOSS := [[0.8, 0.9, 0.08], [0.0, 0.0, 0.04], [0.4, 0.6, 0.06], [0.0, 0.0, 0.04], [0.1, 0.4, 0.06]]
 const SQUASH := [[0.5, 0.4, 0.12]]
@@ -48,6 +48,7 @@ const FELT := {
 	&"ping": [NOTHING, TAP],
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, SQUASH],
+	&"stomp": [TAP, SQUASH],
 	&"tumble": [KNOCK, NOTHING],
 	&"kip": [SNAP, NOTHING],
 	&"unhook": [NOTHING, KNOCK],
@@ -100,7 +101,7 @@ var _controls: Controls
 var _due := {}
 # Per pad, the steps left of its jolt, the running one first, and how long that one still runs.
 var _running := {}
-# Who has cut whom. The blow comes once the picture moves on.
+# Who has cut whom, or come down on their head. The blow comes once the picture moves on.
 var _cuts: Array[Vector2i] = []
 # Who's flat.
 var _flat: Array[int] = []
@@ -125,8 +126,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"recall" when value: _feel(actor, PULL)
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)
-		&"ko" when series and series.how in [&"slash", &"sword"]:
-			# They've felt a slash already, when it got to them.
+		&"ko" when series and series.how in [&"slash", &"sword", &"stomp"]:
+			# They've felt a slash already, when it got to them, and so they have the boots.
 			if series.how == &"sword":
 				_feel(actor, TAP)
 				_feel(target, TAP)

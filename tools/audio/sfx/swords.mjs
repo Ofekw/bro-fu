@@ -102,14 +102,17 @@ function bite(random, { hz = 410, deep: heavy = 0.6, spit = 0.4 } = {}) {
 
 // --- What each of them says ---
 
-const FAST = 0.045; // When a blade that's swung is at its fastest.
+const FAST = 0.045; // How long the air in front of a blade takes to get sharp.
+const SNAP = 0.012; // A slash is this much quicker, so it's at its fastest when it gets to somebody. See Sword.LANDS.
 
-/** Through the air, and it rings as it stops. */
+/** It snaps out of the hand the moment you ask for it, goes through the air, and rings as it stops. */
 const slash = (blade, { low, high, wind = 1.7, weight = 0.5, loud = 0.8, long = 0.5 }) => (random, i) => {
   const out = blank(0.42);
-  add(out, air(random, { low: low * [1, 1.09, 0.93][i], high: high * [1, 0.93, 1.08][i], fast: FAST }), 0, wind);
-  add(out, thump(0.14, { floor: 84, drop: 210, sag: 30, hold: 0.004, tau: 0.026, push: 2.8 }), FAST - 0.016, weight);
-  return add(out, blade(random, 0.36, { long }), FAST - 0.014, loud);
+  add(out, crack(random, { low: Math.max(900, high * 0.45), high: Math.max(5200, high * 1.5), tau: 0.0022, click: 0.6 }), 0, 0.8);
+  add(out, shape(blade(random, 0.05, { long: 0.12 }), t => fall(t, 0.012)), 0, 0.7);
+  add(out, air(random, { low: low * [1, 1.09, 0.93][i], high: high * [1, 0.93, 1.08][i], fast: FAST - SNAP }), 0, wind);
+  add(out, thump(0.14, { floor: 84, drop: 210, sag: 30, hold: 0.004, tau: 0.026, push: 2.8 }), 0.002, weight);
+  return add(out, blade(random, 0.36, { long }), FAST - SNAP - 0.014, loud);
 };
 
 /** In up to the handle, and it's still trembling. `shiver` is how many times a second. */
@@ -220,8 +223,9 @@ function draw(random, i) {
 /** An arm goes all the way round, and lets go. */
 function sling(random, i) {
   const out = blank(0.42), gone = new Filter();
+  add(out, crack(random, { low: 1200, high: 5600, tau: 0.0022, click: 0.6 }), 0, 0.8);
   add(out, air(random, { low: 420, high: [3000, 3400][i], q: 0.9, fast: 0.032, after: 0.02 }), 0, 1.5);
-  add(out, thump(0.24, { floor: 62, drop: 230, sag: 50, hold: 0.01, tau: 0.042, push: 3, lean: 0.5 }), 0.012, 0.75);
+  add(out, thump(0.24, { floor: 62, drop: 230, sag: 50, hold: 0.01, tau: 0.042, push: 3, lean: 0.5 }), 0.001, 0.75);
   return add(out, make(0.34, t => gone.step(random.noise(), mix(3600, 900, rise(t, 0.3)), 1.4).band * rise(t, 0.02) * fall(t, 0.075)), 0.03, 1.1);
 }
 
