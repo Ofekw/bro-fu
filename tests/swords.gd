@@ -95,6 +95,7 @@ func _initialize() -> void:
 	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
+	_check_what_you_see()
 	_check_free_again()
 	_check_slash_help()
 	_check_hammering()
@@ -141,6 +142,7 @@ func _initialize() -> void:
 	_check_company()
 	_check_walled_in()
 	_check_cave()
+	_check_niche()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -241,6 +243,49 @@ func _check_slash() -> void:
 	_expect("A second slash that's pressed too early", ["slash 0"])
 	_ticks(8)
 	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# Everybody looks taller than the box they stand in, and what you see is what counts: a slash gets their head and their feet too,
+# and a thrown sword gets them by the head. Behind a rock that's lower than that nobody's safe.
+func _check_what_you_see() -> void:
+	for off: Vector2 in [Vector2(54, 0), Vector2(0, -76), Vector2(0, 76), Vector2(68, 0), Vector2(0, -90), Vector2(0, 90)]:
+		_pair(300)
+		var from := _game.fighters[0].center() + Vector2(0, -200)
+		for tick: int in 12:
+			_keep(0, from)
+			_keep(1, from + off)
+			if not tick:
+				_slash_at(0)
+			_ticks(1)
+		if (_game.fighters[1].hp <= 0) != (off in [Vector2(54, 0), Vector2(0, -76), Vector2(0, 76)]):
+			_fail("A slash at somebody %v away %s" % [off, "gets them" if _game.fighters[1].hp <= 0 else "doesn't get there"])
+	for high: float in [24.0, 40.0]:
+		_pair(54)
+		Stage.rock(_game.arena, Vector2(632, Stage.FLOOR - high), Vector2(648, Stage.FLOOR))
+		_slash_at(0)
+		_ticks(12)
+		var said: Array[String] = ["slash 0"]
+		if high < 32:
+			said.append("ko 0>1 slash")
+		_expect("A slash over %d px of rock" % high, said)
+	for high: float in [-34.0, -12.0, 36.0, 58.0]:
+		_pair(300)
+		_game.rules.arc = false
+		var at := _game.fighters[1].center() + Vector2(0, -200)
+		_game.fighters[0].sword.fly(at + Vector2(-70, -high), Vector2.RIGHT)
+		for tick: int in 10:
+			_keep(1, at)
+			_ticks(1)
+		if (_game.fighters[1].hp <= 0) != (high > -20 and high < 50):
+			_fail("A sword that flies by %d px over somebody's middle %s" % [high, "gets them" if _game.fighters[1].hp <= 0 else "misses"])
+
+
+# In the air at this place, whatever they fall or step.
+func _keep(id: int, at: Vector2) -> void:
+	var body := _game.fighters[id]
+	body.center_on(at)
+	body.ground = null
+	body.velocity = Vector2.ZERO
 
 
 # Two blades that meet hold on to each other for two ticks and no longer. As soon as they're apart both can run, jump and dash, and
@@ -2109,6 +2154,19 @@ func _check_cave() -> void:
 			body.sword.plant(Vector2(440, 448))
 			if _fetching(key, skill, roundi(most * 60)) >= most:
 				_fail("%s gets its sword out of a cave within %d seconds, seed %d" % [Rules.SKILL_NAMES[skill], most, key])
+
+
+# Up on a wall there's their sword, but its foot is set back a little. Leaning on it from in there only bumps their head.
+func _check_niche() -> void:
+	for skill: Rules.Skill in [Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		for key: int in 6:
+			_pair(600)
+			for box: Rect2 in [Rect2(184, 536, 128, 112), Rect2(312, 536, 8, 64), Rect2(312, 640, 8, 8)]:
+				Stage.rock(_game.arena, box.position, box.end)
+			_game.fighters[0].center_on(Vector2(318, 624))
+			_game.fighters[0].sword.plant(Vector2(240, 536))
+			if _fetching(key, skill, 135) >= 2.25:
+				_fail("%s gets out from under a wall and up on it within 2.25 seconds, seed %d" % [Rules.SKILL_NAMES[skill], key])
 
 
 # How long a computer takes to get its sword back, with nobody near.
