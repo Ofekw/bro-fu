@@ -109,6 +109,8 @@ const LOOSE := Vector2(24, 26)
 # A throw from a gamepad turns this far towards a rival, in radians, and a slash this much further than it cuts anyway.
 const THROW_HELP := 0.2
 const SLASH_HELP := 1.05
+# In an arc that also makes up for winding up too much or too little. But it gets no further than this much of the way it would go.
+const STRETCH := 1.2
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -1724,6 +1726,9 @@ func _sends_back(body: Fighter) -> bool:
 
 # A stick is hard to aim with, so a throw that's nearly right gets there.
 func _help_throw(body: Fighter) -> void:
+	if rules.arc:
+		body.sword.set_out(sets_out(body, body.swing, body.sword.wound))
+		return
 	if controls.seats[body.id].source < 0:
 		return
 	var best := THROW_HELP
@@ -1740,6 +1745,31 @@ func _help_throw(body: Fighter) -> void:
 	if way:
 		body.swing = way.normalized()
 		body.sword.steer(body.swing)
+
+
+## How their sword sets out in an arc if they throw it this way, wound up this far. The dots that show the way ask this too, so they
+## bend to whoever it's going to get to.
+func sets_out(body: Fighter, heading: Vector2, wound: float) -> Vector2:
+	var sword := body.sword
+	var how := sword.launch(heading, wound)
+	if controls.seats[body.id].source < 0:
+		return how
+	var pace := sword.power(wound)
+	var best := THROW_HELP
+	var right := how
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
+			continue
+		var gap := Slopes.towards(body, rival)
+		gap += rival.estimated_travel(gap.length() / pace, Fighter.SPEED)
+		if gap.length() > sword.reach_of(wound) * STRETCH:
+			continue
+		var there := sword.launch_at(gap, pace)
+		var off := absf(how.angle_to(there)) if there else INF
+		if off < best and sword.clear_to(body.center(), there, gap, body.hand_level()):
+			best = off
+			right = there
+	return right
 
 
 func _fence(dt: float) -> void:
@@ -1864,9 +1894,13 @@ func _parry(body: Fighter, sword: Sword) -> void:
 		_knock_away(sword, sword.pos, -gap.normalized(), LOSS)
 		event.emit(&"clash", body.id, whose, sword.pos, 2)
 		return
+	var back := arena.delta(sword.pos, sender.center())
+	if arena.lies:
+		back = way * back.length()
 	if sender.hp <= 0 or absf(body.swing.angle_to(way)) > 0.7:
 		way = body.swing
-	sword.send_back(way, body.id)
+		back = Vector2.ZERO
+	sword.send_back(way, body.id, back)
 	event.emit(&"parry", body.id, sword.owner, sword.pos, sword.returns)
 
 

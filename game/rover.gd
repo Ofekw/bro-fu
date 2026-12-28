@@ -43,6 +43,8 @@ const RUSH_TIME := 1.1
 const DASH := Vector2(110, 200)
 # How often it throws at somebody without a sword instead of running after them, and from how close.
 const SPEAR := 0.5
+# In an arc it winds up this much further than it has to, so that a throw doesn't come down in front of them.
+const SPARE := 0.12
 const SPEAR_NEAR := 70.0
 # How much closer somebody without a sword seems to be, and in how many steps it looks for a place to catch them.
 const EASY := 0.45
@@ -130,6 +132,9 @@ var _round := 1.0
 var _nerve := 0.0
 # Which way it throws while its arm is back, and whether it means to press Throw again if that just misses.
 var _aim := Vector2.ZERO
+# In an arc: how much it winds a throw up, and how far off its aim is.
+var _far := 0.0
+var _askew := 0.0
 var _deft := false
 var _move := Move.NONE
 var _left := 0.0
@@ -209,6 +214,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seat.motion(Vector2.ZERO, false)
 		return
 	_trap = _find_trap(_rival)
+	if body.drawn > 0.0 and game.rules.arc:
+		var left := _flight(body, game.arena.delta(body.center(), _rival.center()).length()) - body.drawn * Fighter.WIND_TIME
+		_aim = (Slopes.towards(body, _rival) + _rival.velocity * maxf(0.0, left)).normalized().rotated(_askew)
+		seat.button(Controls.THROW, body.wound() < _far)
 	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if _deft and not body.sword.in_hand() and Habits.just_missed(game, body):
 		# Now it blows up or turns round.
@@ -386,7 +395,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		# With the golden one it would only give it away.
 		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
 				and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
-			_tosses(body, seat, far / body.sword.speed + Fighter.DRAW_TIME)
+			_tosses(body, seat, _flight(body, far))
 			return
 		if far > RUSH:
 			_nerve = 0.2
@@ -424,9 +433,21 @@ func _gets_over(body: Fighter, way: Vector2) -> bool:
 	return not body.stage.relief.pit_at(body.center() + way * SPAN, Slopes.LIP)
 
 
+# How long a throw takes to get this far, from the press on.
+func _flight(body: Fighter, far: float) -> float:
+	if not body.stage.rules.arc:
+		return far / body.sword.speed + Fighter.DRAW_TIME
+	var wound := body.sword.winds(far)
+	return Fighter.winds_for(wound) + far / (body.sword.power(wound) * cos(Sword.LOW))
+
+
 # Throw at where they'll be this much later.
 func _tosses(body: Fighter, seat: Controls.Seat, later: float) -> void:
-	_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05 * _habits.wild))
+	_askew = _dice.randfn(0.0, 0.05 * _habits.wild)
+	var there := Slopes.towards(body, _rival) + _rival.velocity * later
+	_aim = there.normalized().rotated(_askew)
+	# A little too far does no harm: it's level with them all the way.
+	_far = minf(1.0, body.sword.winds(there.length()) + SPARE)
 	seat.aim = _aim
 	seat.button(Controls.THROW, true)
 	_deft = body.has(Perks.Perk.BLAST) and _dice.randf() < Habits.DEFT * _habits.sharp
@@ -441,7 +462,7 @@ func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var arena := game.arena
 	var gap := arena.delta(body.center(), _rival.center())
 	var far := gap.length()
-	var later := far / body.sword.speed + Fighter.DRAW_TIME
+	var later := _flight(body, far)
 	if _spear and far > SPEAR_NEAR and far < FAR and _rival.protection < later and not _rival.aloft() \
 			and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 		_spear = false

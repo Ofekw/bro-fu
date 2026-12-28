@@ -19,14 +19,28 @@ const GUARD := 1.75
 const CLOSE := 16.0
 # How big a bite a slash takes out of the rock.
 const BITE := 20.0
+# In an arc: how fast one sets out after a tap and fully wound up, how far above the way they aim, in radians, and how hard it's
+# pulled down. It comes back down to the height of the hand after about 230 and 700 px, and gets 20 and 100 px high on the way. So a
+# tap never goes over the head of anybody it gets to. Whoever aims steeply gets less of the angle, and straight up or down none.
+const TOSS := 920.0
+const HURL := 1390.0
+const LOFT := Vector2(0.35, 0.52)
+const PULL := 2400.0
+const STEEP := 1.5
+# The same angle while the canyon lies on its back. It comes down onto the ground after about 250 and 510 px.
+const LOW := 0.2
+# How fast an ordinary one flies without that, and for how long before it drops.
+const SPEED := 900.0
+const STRAIGHT := 0.75
 # How fast one falls after its straight stretch, and how fast one that has come loose turns its point down.
 const WEIGHT := 1700.0
 const FALL_SPEED := 920.0
 const TUMBLE := 12.0
 # How fast one whirls that has been knocked away, for as long as it's on its way up.
 const WHIRL := 28.0
-# Each time it's sent back it gets this much faster.
+# Each time it's sent back it gets this much faster. In an arc it comes down this far away if there's nobody to send it to.
 const RETURN := 1.15
+const FAR_BACK := 700.0
 # How much of its speed is left after a wall it got through, how deep it goes into one that holds, and how close to its
 # point there has to be something to hold it.
 const PIERCED := 0.75
@@ -41,8 +55,9 @@ const PALM := 26.0
 # How fast one flies that has been called home, and how fast it sets out if its owner calls it.
 const CALLED := 1100.0
 const SETS_OUT := 450.0
-# How far apart the steps are when working out where it comes down.
+# How far apart the steps are when working out where it comes down, and how many there are on the way to somebody.
 const LOOK := 0.08
+const STRIDES := 8
 # After this long in the air it drifts to the side, so nothing falls down an open shaft for ever.
 const STRAY := 2.0
 const DRIFT := 140.0
@@ -104,11 +119,15 @@ var arc := 1.2
 var pace := 1.0
 ## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
 ## it makes.
-var speed := 900.0
-var straight := 0.75
+var speed := SPEED
+var straight := STRAIGHT
 var length := 44.0
 var edge := 9.0
 var hole := 12.0
+## How far it was wound up for its last throw in an arc, 0 to 1, and how long that takes until it's back where it was aimed. After
+## that it goes through no more rock.
+var wound := 1.0
+var airtime := 0.0
 # Everyone this slash or throw has already hit, one bit each.
 var _cut := 0
 var _fresh := false
@@ -145,9 +164,9 @@ func slash() -> void:
 	_cut = 0
 
 
-## Fly off this way, from the middle of whoever throws it.
+## Fly off this way, from the middle of whoever throws it. In an arc it goes further the more they've wound it up, from 0 to 1.
 ## While the canyon lies on its back it counts how high up their feet are.
-func fly(from: Vector2, heading: Vector2, high := -INF) -> void:
+func fly(from: Vector2, heading: Vector2, high := -INF, how_far := 1.0) -> void:
 	go(State.FLYING)
 	if stage.lies:
 		var under := stage.relief.at(from)
@@ -166,6 +185,19 @@ func fly(from: Vector2, heading: Vector2, high := -INF) -> void:
 	_cut = 0
 	_fresh = true
 	_seat = null
+	wound = how_far
+	if stage.rules.arc:
+		set_out(launch(heading, wound))
+
+
+## Set out beside another one, this far off its way.
+func fly_beside(other: RefCounted, lean: float) -> void:
+	fly(other.pos, other.way.rotated(lean), other.threw_from)
+	if stage.rules.arc:
+		velocity = other.velocity.rotated(lean)
+		way = velocity.normalized()
+		rising = other.rising
+		airtime = other.airtime
 
 
 ## Fly this way instead.
@@ -174,7 +206,133 @@ func steer(heading: Vector2) -> void:
 	velocity = heading * speed
 
 
-func send_back(heading: Vector2, who: int) -> void:
+## How fast it sets out in an arc if they've wound it up this much.
+func power(how_far: float) -> float:
+	return lerpf(TOSS, HURL, how_far) * speed / SPEED
+
+
+## How far away it comes down then, on level ground.
+func reach_of(how_far: float) -> float:
+	var pace := power(how_far)
+	if stage.lies:
+		return pace * cos(LOW) * lasts(how_far)
+	return pace * pace * sin(2.0 * lerpf(LOFT.x, LOFT.y, how_far)) / (PULL * stage.gravity)
+
+
+## How long it takes for that. While the canyon lies on its back it starts from this high above the ground.
+func lasts(how_far: float, high := Slopes.HAND) -> float:
+	var pace := power(how_far)
+	if not stage.lies:
+		return 2.0 * pace * sin(lerpf(LOFT.x, LOFT.y, how_far)) / (PULL * stage.gravity)
+	var lift := pace * sin(LOW)
+	return (lift + sqrt(lift * lift + 2.0 * WEIGHT * high)) / WEIGHT
+
+
+## How much they have to wind it up for that.
+func winds(far: float) -> float:
+	var least := 0.0
+	var most := 1.0
+	for i: int in 7:
+		var middle := (least + most) * 0.5
+		if reach_of(middle) < far:
+			least = middle
+		else:
+			most = middle
+	return 0.0 if most < 0.01 else 1.0 if least > 0.99 else (least + most) * 0.5
+
+
+## How it sets out in an arc if they aim this way.
+func launch(heading: Vector2, how_far: float) -> Vector2:
+	return heading.rotated(_loft(heading, how_far)) * power(how_far)
+
+
+## Which way they have to aim for it to set out like this.
+func aim_for(how: Vector2, how_far: float) -> Vector2:
+	var heading := how.normalized()
+	var aim := heading
+	for i: int in 4:
+		aim = heading.rotated(-_loft(aim, how_far))
+	return aim
+
+
+func _loft(heading: Vector2, how_far: float) -> float:
+	if stage.lies:
+		return 0.0
+	return -signf(heading.x) * stage.down * lerpf(LOFT.x, LOFT.y, how_far) * minf(1.0, absf(heading.x) * STEEP)
+
+## How it has to set out to get to the end of this gap, that fast, in the flatter of the two arcs that do. ZERO if it's too far.
+func launch_at(gap: Vector2, pace: float) -> Vector2:
+	if stage.lies or absf(gap.x) < 1.0:
+		return gap.normalized() * pace
+	var pull := PULL * stage.gravity
+	var far := absf(gap.x)
+	var high := -gap.y * stage.down
+	var room := pow(pace, 4.0) - pull * (pull * far * far + 2.0 * high * pace * pace)
+	if room < 0.0:
+		return Vector2.ZERO
+	var climb := atan((pace * pace - sqrt(room)) / (pull * far))
+	return Vector2(cos(climb) * signf(gap.x), -sin(climb) * stage.down) * pace
+
+
+## Whether nothing is in the way of one that sets out from here like this, until it's at the end of this gap. While the canyon lies
+## on its back, cliffs up to [param wall] aren't.
+func clear_to(from: Vector2, how: Vector2, gap: Vector2, wall := -INF) -> bool:
+	if stage.lies:
+		return stage.shot_cover(from, gap, 2.0, true, false, wall).fraction > 1
+	var time := gap.length() / how.length() if absf(gap.x) < 1.0 else gap.x / how.x
+	return path(from, how, time / STRIDES, STRIDES).size() == STRIDES
+
+
+## Fly to the end of this gap in an arc, at least this fast.
+func head_for(gap: Vector2, pace: float) -> void:
+	pace = maxf(pace, power(winds(gap.length())))
+	var how := launch_at(gap, pace)
+	while not how:
+		pace *= 1.1
+		how = launch_at(gap, pace)
+	set_out(how)
+
+
+## Set out like this, in an arc.
+func set_out(how: Vector2) -> void:
+	way = how.normalized()
+	velocity = how
+	airtime = 2.0 * how.length() * sin(LOFT.y) / (PULL * stage.gravity) * straight / STRAIGHT
+	if stage.lies:
+		velocity *= cos(LOW)
+		rising = how.length() * sin(LOW)
+		airtime = (rising + sqrt(rising * rising + 2.0 * WEIGHT * over)) / WEIGHT
+
+## Where it gets to in an arc if it sets out from here like this: a spot after each of these steps, up to the first rock. While the
+## canyon lies on its back the third number is how far above the ground that is. It starts from [param high] there, and cliffs up
+## to [param wall] don't stop it.
+func path(from: Vector2, how: Vector2, step: float, steps: int, high := 0.0, wall := -INF) -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	var at := from
+	var going := how * (cos(LOW) if stage.lies else 1.0)
+	var lift := how.length() * sin(LOW)
+	var thrown_from := stage.relief.at(from) + high - Slopes.HAND if stage.lies else 0.0
+	for i: int in steps:
+		var travel := going * step
+		if stage.lies:
+			high += (lift - 0.5 * WEIGHT * step) * step
+			lift -= WEIGHT * step
+			travel *= Slopes.haste(stage, at, thrown_from)
+			if high <= 0.0:
+				break
+		else:
+			var pull := Vector2(0, stage.down * PULL * stage.gravity * step)
+			travel += pull * 0.5 * step
+			going += pull
+		if stage.shot_cover(at, travel, 2.0, false, false, wall).fraction <= 1.0:
+			break
+		at = Slopes.along(stage, at, travel) if stage.lies else stage.wrap_point(at + travel)
+		spots.append(Vector3(at.x, at.y, high))
+	return spots
+
+
+## Fly back this way. In an arc it gets as far as the end of [param gap].
+func send_back(heading: Vector2, who: int, gap := Vector2.ZERO) -> void:
 	go(State.FLYING)
 	by = who
 	returns += 1
@@ -182,6 +340,8 @@ func send_back(heading: Vector2, who: int) -> void:
 	velocity = heading * speed * pow(RETURN, returns)
 	tug = 0.0
 	_cut = 0
+	if stage.rules.arc:
+		head_for(gap if gap else heading * FAR_BACK, velocity.length())
 
 
 ## Come loose, or fly out of someone's hand. It hurts nobody on its way down.
@@ -311,7 +471,9 @@ func lands() -> Vector2:
 	var at := pos
 	var speed_now := velocity
 	for i: int in 16:
-		if not hot or age + i * LOOK > straight:
+		if hot and stage.rules.arc:
+			speed_now.y += stage.down * PULL * stage.gravity * LOOK
+		elif not hot or age + i * LOOK > straight:
 			speed_now.y = stage.down * minf(FALL_SPEED, speed_now.y * stage.down + WEIGHT * stage.gravity * LOOK)
 		var wall := stage.shot_cover(at, speed_now * LOOK, 2.0)
 		at = stage.wrap_point(at + speed_now * LOOK * minf(1.0, wall.fraction))
@@ -335,10 +497,18 @@ func advance(dt: float) -> Vector2:
 		return Vector2.INF
 	if state != State.FLYING:
 		return Vector2.INF
-	if not hot or age > straight:
+	var slow := 0.5 if stage.world == Arena.Rules.World.SLOW else 1.0
+	var was := velocity
+	var ahead := way * length * 0.5
+	if hot and stage.rules.arc:
+		# In the heat it takes twice as long for the same arc.
+		velocity.y += stage.down * PULL * stage.gravity * dt * slow
+	elif not hot or age > straight:
 		velocity.y = stage.down * minf(FALL_SPEED, velocity.y * stage.down + WEIGHT * stage.gravity * dt)
+		was = velocity
 	if age > STRAY:
 		velocity.x = move_toward(velocity.x, -DRIFT if velocity.x < 0.0 else DRIFT, DRIFT * 4.0 * dt)
+		was.x = velocity.x
 	var whirls := not hot and whirl != 0.0 and velocity.y * stage.down < 0.0
 	if hot:
 		way = velocity.normalized()
@@ -346,12 +516,17 @@ func advance(dt: float) -> Vector2:
 		way = way.rotated(whirl * WHIRL * dt)
 	else:
 		way = Vector2.from_angle(rotate_toward(way.angle(), PI * 0.5 * stage.down, TUMBLE * dt))
-	var travel := velocity * dt * (0.5 if stage.world == Arena.Rules.World.SLOW else 1.0)
+	var travel := (was + velocity) * 0.5 * dt * slow
 	# Only the middle of one that whirls can run into something, and then it goes in point first.
 	var lead := Vector2.ZERO if whirls else way * length * 0.5
-	# At first it's all in front of whoever throws it, however close the wall is.
-	var start := pos if _fresh else stage.wrap_point(pos + lead)
-	var sweep := travel + lead if _fresh else travel
+	# At first it's all in front of whoever throws it, however close the wall is. After that its point goes from where it was to
+	# where it is now, because that also turns down on the way.
+	if not hot:
+		ahead = lead
+	elif _fresh:
+		ahead = Vector2.ZERO
+	var start := stage.wrap_point(pos + ahead)
+	var sweep := travel + lead - ahead
 	_fresh = false
 	var wall := stage.shot_cover(start, sweep, 2.0, true)
 	if wall.fraction > 1:

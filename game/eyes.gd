@@ -260,6 +260,10 @@ func _fly_on(sword: Sword, wait: float) -> void:
 		return
 	var stage := sword.stage
 	var way := sword.velocity * wait
+	if stage.rules.arc and not stage.lies and not sword.called:
+		var pull := Vector2(0, stage.down * Sword.PULL * stage.gravity * wait)
+		way += pull * 0.5 * wait
+		sword.velocity += pull
 	way *= minf(1.0, stage.shot_cover(sword.pos, way, 2.0, false, false, sword.level if stage.lies else -INF).fraction)
 	sword.pos = stage.wrap_point(sword.pos + way)
 	sword.age += wait

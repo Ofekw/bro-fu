@@ -143,6 +143,8 @@ const TOSS_FAR := 460.0
 const TOSS_ODDS := 0.03
 const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
+# In an arc also how much too little or too much they wind it up.
+const WIND_ERROR := 0.1
 # How much more often with another one in the other hand, and how often to throw one through rock.
 const TOSS_FREE := 2.5
 const TOSS_BLIND := 0.35
@@ -240,6 +242,7 @@ var _haven_left := 0.0
 # Whoever the gold in our arms is about to be thrown at, and how far off we'll be, in radians.
 var _meant_for: Fighter
 var _askew := 0.0
+var _slack := 0.0
 # Whether an arm is back for a punch, how long since it went back or came forward, and how close to get first.
 var _fist := false
 var _fist_age := 1.0
@@ -654,7 +657,14 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if body.drawn > 0.0:
 		# It leaves in a moment, so keep pointing to where they'll be.
 		if rival:
-			seat.aim = _throw_way(stage, body, rival).normalized().rotated(_askew)
+			var there := _throw_way(stage, body, rival)
+			seat.aim = there.normalized().rotated(_askew)
+			if game.rules.arc:
+				var far := clampf(body.sword.winds(there.length()) + _slack, 0.0, 1.0)
+				seat.button(Controls.THROW, body.wound() < far)
+				var how := body.sword.launch_at(there, body.sword.power(far))
+				if how:
+					seat.aim = body.sword.aim_for(how, far).rotated(_askew)
 		return
 	# None of this can wait for the next decision.
 	if not armed and _deft and Habits.just_missed(game, body):
@@ -971,9 +981,11 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	if _rng.randf() > odds * _habits.tosses:
 		return false
 	gap = _throw_way(stage, body, rival)
-	if stage.shot_cover(body.center(), gap).fraction <= 1 and not (body.has(Perks.Perk.PIERCE) and _rng.randf() < TOSS_BLIND):
+	if not _throws_clear(stage, body, gap) and not (body.has(Perks.Perk.PIERCE) and _rng.randf() < TOSS_BLIND):
 		return false
 	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR) * _habits.wild
+	if stage.rules.arc:
+		_slack = _rng.randf_range(-WIND_ERROR, WIND_ERROR) * _habits.wild
 	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
 	_deft = _rng.randf() < Habits.DEFT * _habits.sharp
@@ -984,7 +996,18 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 func _throw_way(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	var gap := stage.delta(body.center(), rival.center())
 	var flight := gap.length() / body.sword.speed + (1.0 - body.drawn) * Fighter.DRAW_TIME
+	if stage.rules.arc:
+		var far := body.sword.winds(gap.length())
+		flight = gap.length() / (body.sword.power(far) * cos(Sword.LOFT.y)) + maxf(0.0, Fighter.winds_for(far) - body.drawn * Fighter.WIND_TIME)
 	return gap + rival.estimated_travel(flight, Fighter.SPEED)
+
+
+# Whether nothing is in the way of a throw to the end of this gap.
+func _throws_clear(stage: Arena, body: Fighter, gap: Vector2) -> bool:
+	if not stage.rules.arc:
+		return stage.shot_cover(body.center(), gap).fraction > 1
+	var how := body.sword.launch_at(gap, body.sword.power(body.sword.winds(gap.length())))
+	return how != Vector2.ZERO and body.sword.clear_to(body.center(), how, gap)
 
 
 # Where to stand to take it back, by the end that sticks out of the rock. While it's in the air, that's where it's going.

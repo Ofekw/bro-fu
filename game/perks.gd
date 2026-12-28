@@ -362,7 +362,7 @@ func throw(sword: Sword) -> void:
 		extra.speed = sword.speed
 		extra.length *= PRONG
 		extra.hole *= PRONG
-		extra.fly(sword.pos, sword.way.rotated(lean), sword.threw_from)
+		extra.fly_beside(sword, lean)
 		bout.swords.append(extra)
 
 
@@ -423,7 +423,8 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 	# If it's still where it was when it last met something, there's no way through.
 	var stopped := sword.pos.distance_to(trip.met) < 1.0
 	trip.met = sword.pos
-	if Perk.PIERCE in kit and normal and not stopped and not _is_bedrock(stage, at, sword.way) and sword.age <= sword.straight:
+	if Perk.PIERCE in kit and normal and not stopped and not _is_bedrock(stage, at, sword.way) \
+			and sword.age <= (sword.airtime if stage.rules.arc else sword.straight):
 		var ahead := stage.wrap_point(at + sword.way * AHEAD)
 		if stage.dig(ahead, sword.hole, Arena.Ground.MAKE_WAY, sword.by):
 			_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(sword.hole))
@@ -627,7 +628,7 @@ func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
 		sword.speed *= BOUNCY
 	else:
 		Slopes.skip(sword, trip.bounces)
-	sword.steer(_seek(sword, normal != Vector2.ZERO))
+	_fly_on(sword, _seek(sword, normal != Vector2.ZERO))
 	_bout().event.emit(&"ricochet", sword.owner, -1, at, trip.bounces)
 
 
@@ -636,21 +637,33 @@ func _hunt(sword: Sword) -> void:
 	if not _bounces(sword):
 		return
 	var next := _seek(sword, false)
-	if next == sword.velocity.normalized():
+	if not next:
 		return
 	var trip := _trip(sword)
 	trip.bounces += 1
 	sword.go(Sword.State.FLYING)
 	sword.speed *= BOUNCY
-	sword.steer(next)
+	_fly_on(sword, next)
 	_bout().event.emit(&"ricochet", sword.owner, -1, sword.pos, trip.bounces)
 
 
-# Which way it goes from here: on, or a little to the side if there's somebody it can see. If not, it may come back.
+# Off to the end of this gap, or just on the way it goes if there isn't any. In an arc it flies like a ball and keeps its pace.
+func _fly_on(sword: Sword, gap: Vector2) -> void:
+	if not sword.stage.rules.arc:
+		sword.steer(gap.normalized() if gap else sword.velocity.normalized())
+	elif gap and not sword.stage.lies:
+		sword.head_for(gap, sword.velocity.length())
+	else:
+		sword.way = gap.normalized() if gap else sword.velocity.normalized()
+		sword.velocity = sword.way * sword.velocity.length()
+
+
+# How far it is to somebody it can see from here, if they're only a little to the side of its way. If there's nobody, it may come
+# back to its owner. ZERO if it goes on as it is.
 func _seek(sword: Sword, may_return: bool) -> Vector2:
 	var bout := _bout()
 	var way := sword.velocity.normalized()
-	var best := way
+	var best := Vector2.ZERO
 	var least := SEEK
 	for body: Fighter in bout.fighters:
 		if body.hp <= 0 or body.side == bout.side_of(sword.by) or sword.has_cut(body.id):
@@ -659,11 +672,11 @@ func _seek(sword: Sword, may_return: bool) -> Vector2:
 		var off := absf(way.angle_to(gap))
 		if off < least and gap.length() < SIGHT and sword.stage.shot_cover(sword.pos, gap, 3.0).fraction > 1:
 			least = off
-			best = gap.normalized()
-	if best == way and may_return and sword.by == sword.owner and _body(sword.owner).hp > 0:
+			best = gap
+	if not best and may_return and sword.by == sword.owner and _body(sword.owner).hp > 0:
 		var gap := sword.stage.delta(sword.pos, _body(sword.owner).center())
 		if absf(way.angle_to(gap)) < HOMEWARD and gap.length() < SIGHT and sword.stage.shot_cover(sword.pos, gap, 3.0).fraction > 1:
-			best = gap.normalized()
+			best = gap
 	return best
 
 

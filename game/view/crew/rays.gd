@@ -35,6 +35,10 @@ const BANDS := [[0.0, 0.42, 0.55, 1.0], [0.42, 1.0, 0.10, 0.45]]
 const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
 # After this many seconds it has its own colour.
 const COOLS := 0.045
+# Whoever winds up for a throw has a light that's fatter by up to this much, for what glows, the colour and the white, and longer by
+# up to this share.
+const CHARGED: Array[float] = [0.055, 0.024, 0.018]
+const STRETCHED := 0.3
 
 static var _made := {}
 static var _tips := {}
@@ -102,6 +106,14 @@ static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[1])
 	for i: int in light.get_child_count():
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
+
+
+# How far somebody has wound up for a throw, 0 to 1.
+static func charge(light: Node3D, share: float) -> void:
+	for i: int in LAYERS.size():
+		var more: Vector2 = LAYERS[i][1]
+		more.x += CHARGED[i] * share
+		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", more)
 
 
 # A deeper shade of the player's colour, because pale green gets lost against the sky.

@@ -598,7 +598,7 @@ static func clear(body: Fighter, rival: Fighter) -> bool:
 	var sight := towards(body, rival)
 	var spot := body.center()
 	for i: int in int(sight.length() / 20.0):
-		spot = _along(stage, spot, sight.normalized() * 20.0)
+		spot = along(stage, spot, sight.normalized() * 20.0)
 		if stage.relief.cliff(spot) > body.hand_level():
 			return false
 	return true
@@ -640,8 +640,12 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	if sword.state != Sword.State.FLYING:
 		return Vector2.INF
 	var stage := sword.stage
-	var sinks := not sword.hot or sword.age > sword.straight * RANGE
-	if sinks:
+	var arcs: bool = sword.hot and stage.rules.arc
+	var sinks: bool = arcs or not sword.hot or sword.age > sword.straight * RANGE
+	if arcs:
+		sword.over += (sword.rising - 0.5 * Sword.WEIGHT * dt) * dt
+		sword.rising -= Sword.WEIGHT * dt
+	elif sinks:
 		sword.rising -= Sword.WEIGHT * dt
 		sword.over += sword.rising * dt
 	else:
@@ -650,7 +654,7 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	var travel := sword.velocity * dt
 	if sword.hot:
 		sword.way = sword.velocity.normalized()
-		travel *= clampf(1.0 + DOWNFALL * (sword.threw_from - stage.relief.at(sword.pos)), SLOWEST, FASTEST)
+		travel *= haste(stage, sword.pos, sword.threw_from)
 		var lead := sword.way * sword.length * 0.5
 		# At first it's all in front of whoever throws it, however close the cliff is.
 		var from := sword.pos if sword._fresh else stage.wrap_point(sword.pos + lead)
@@ -667,7 +671,7 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 		sword.way = sword.way.rotated(sword.whirl * Sword.WHIRL * dt)
 	else:
 		sword.way = Vector2.from_angle(rotate_toward(sword.way.angle(), PI * 0.5, Sword.TUMBLE * dt))
-	sword.pos = _along(stage, sword.pos, travel)
+	sword.pos = along(stage, sword.pos, travel)
 	if sinks and sword.over <= 0.0:
 		sword.over = 0.0
 		var pit := stage.relief.pit_at(sword.pos, LIP)
@@ -684,14 +688,23 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	return Vector2.INF
 
 
+## How much faster a sword is over the ground here than on the flat, if whoever threw it stood this high up.
+static func haste(stage: Arena, at: Vector2, threw_from: float) -> float:
+	return clampf(1.0 + DOWNFALL * (threw_from - stage.relief.at(at)), SLOWEST, FASTEST)
+
+
 ## A sword that has come down goes on over the ground like a stone over water, for the nth time.
 static func skip(sword: Sword, times: int) -> void:
 	sword.go(Sword.State.FLYING)
+	if sword.stage.rules.arc:
+		sword.over = 0.1
+		sword.rising = Sword.WEIGHT * sword.airtime * 0.5 * pow(SKIP, times)
+		return
 	sword.age = sword.straight * RANGE * (1.0 - pow(SKIP, times))
 
 
-# Where something gets to that goes this far on the screen and stays as high above the ground as it was.
-static func _along(stage: Arena, from: Vector2, travel: Vector2) -> Vector2:
+## Where something gets to that goes this far on the screen and stays as high above the ground as it was.
+static func along(stage: Arena, from: Vector2, travel: Vector2) -> Vector2:
 	var relief := stage.relief
 	var line := from.y - Relief.RISE * relief.at(from) + travel.y
 	var to := from + travel

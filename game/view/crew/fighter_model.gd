@@ -191,6 +191,8 @@ var keel := 0.0
 # How far a punch is wound up, whether that's gold being held up for a throw instead, and whether the hand has nothing
 # left to shoot with.
 var windup := 0.0
+# How much of the wait that has cost him so far, where that isn't the same.
+var strain := -1.0
 var hefts := false
 var unarmed := false
 # Which way that punch goes, y down, while a dash has the aim. None: the way they aim.
@@ -309,6 +311,9 @@ var _look := -1
 var _two := false
 # Whether the one in his hand is the golden one.
 var _gilt := false
+# How far he has wound up for a throw in an arc, and how far that shows on his light already.
+var _charge := 0.0
+var _charged := 0.0
 # Where the ends of the lights were in the last moment: the upper and the lower one of his sword, then of the other one.
 var _arcs: Array[Array] = [[], [], [], []]
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
@@ -738,6 +743,7 @@ func pose(body: Fighter, dt: float) -> void:
 	figure.climb = body.grip_time
 	# It rears up for a pounce the way others wind up a punch.
 	windup = 0.0 if undead else maxf(body.windup, body.heave)
+	strain = -1.0
 	rear = body.windup if undead else 0.0
 	if windup > 0.0:
 		hefts = body.heave > 0.0
@@ -749,6 +755,12 @@ func pose(body: Fighter, dt: float) -> void:
 		# A sword that's drawn back goes where he aims.
 		hefts = false
 		windup = body.drawn
+		if windup > 0.0 and body.stage.rules.arc:
+			# His arm goes back at once, and along the way it's going to set out, which is a little above that.
+			windup = minf(1.0, body.drawn * Fighter.WIND_TIME / Fighter.DRAW_TIME)
+			strain = body.wound()
+			aim = body.sword.launch(aim, strain).normalized()
+	_charge = body.wound() if body.sword and body.stage and body.stage.rules.arc and body.sword.in_hand() else 0.0
 	if hum > 0.0:
 		aim = mate
 	var bare := _bare_handed(body)
@@ -1339,8 +1351,12 @@ func _flag() -> void:
 	_lights[0].visible = lit and figure.doused < 1.0
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
+		if _charge != _charged:
+			_charged = _charge
+			Rays.charge(_lights[0], _charge)
+			Rays.charge(_lights[1], _charge)
 		# It goes back into the hilt.
-		var left := Transform3D(Basis.from_scale(Vector3(1.0 - figure.doused, 1, 1)), Vector3.ZERO)
+		var left := Transform3D(Basis.from_scale(Vector3((1.0 - figure.doused) * (1.0 + Rays.STRETCHED * _charge), 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
@@ -1675,7 +1691,7 @@ func _play(act: Act) -> void:
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
-		figure.cock(_raised, windup, _footing(act))
+		figure.cock(_raised, windup if strain < 0.0 else strain, _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()

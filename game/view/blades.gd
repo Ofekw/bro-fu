@@ -58,6 +58,13 @@ const RISES := 112.0
 # A line of light draws it in, from its hilt to their palm: how thick its dark edge, its color and its white core are at the sword and
 # at the palm.
 const LINE: Array[Vector2] = [Vector2(10.0, 4.5), Vector2(6.0, 2.0), Vector2(2.5, 0.8)]
+# Whoever winds up for a throw sees the first stretch of its way: a dot of light every so many pixels from this one on, for this
+# share of the way until it's back where they aim. How big the first and the last of them are, and the dark edge round them.
+const DOT_GAP := 22.0
+const DOT_FIRST := 2
+const DOT_SHARE := 0.55
+const DOTS := Vector2(4.2, 2.2)
+const DOT_EDGE := 1.6
 
 var series: Series
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
@@ -154,6 +161,10 @@ func _draw() -> void:
 				var turn := body.daze * 9.0 + TAU * i / 3.0
 				var star := body.center() + Vector2(cos(turn) * 11.0, -24.0 * body.down + sin(turn) * 3.0)
 				draw_circle(_show(stage, star, body.height), 2.5 * zoom, Color.WHITE)
+	if series.rules.arc:
+		for body: Fighter in series.fighters:
+			if body.hp > 0 and body.sword.in_hand() and body.drawn * Fighter.WIND_TIME > Fighter.TAP and series.controls.seats[body.id].used:
+				_show_way(stage, body)
 	for sword: Sword in _pings:
 		_point_out(stage, sword, _pings[sword])
 	for sword: Sword in series.swords:
@@ -271,6 +282,24 @@ func _spot(stage: Arena, sword: Sword) -> Vector2:
 		var left := stage.delta(sword.pos, body.center()).length() - sword.length * 0.5 - Sword.PALM
 		spot += _up(stage, body) * (1.0 - smoothstep(0.0, RISES, left))
 	return spot
+
+
+# Where a throw would go if they let go of it now.
+func _show_way(stage: Arena, body: Fighter) -> void:
+	var zoom := stage.view.get_scale().y
+	var wound := body.wound()
+	var how := series.sets_out(body, body.aim, wound)
+	var pace := how.length()
+	var high := body.height - stage.relief.at(body.center()) + Slopes.HAND if stage.lies else 0.0
+	var steps := int(pace * body.sword.lasts(wound, high) * DOT_SHARE / DOT_GAP)
+	var way := body.sword.path(body.center(), how, DOT_GAP / pace, steps, high, body.hand_level())
+	var tint := (GOLDEN if body.sword.golden else _color(body.id)).lerp(Color.WHITE, 0.25)
+	for i: int in range(DOT_FIRST, way.size()):
+		var at := Vector2(way[i].x, way[i].y)
+		var spot := _show(stage, at, stage.relief.at(at) + way[i].z) if stage.lies else stage.on_screen(at)
+		var size := lerpf(DOTS.x, DOTS.y, float(i) / steps) * zoom
+		draw_circle(spot, size + DOT_EDGE * zoom, Look.INK, true, -1.0, true)
+		draw_circle(spot, size, tint, true, -1.0, true)
 
 
 # How much higher than their middle somebody's hands show, or than their feet while the canyon lies.

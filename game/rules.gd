@@ -143,6 +143,9 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var tilt := Tilt.SOMETIMES
 ## Every prize turns the canyon. Only the page's address asks for that, and it's never saved.
 @export var all_turns := false
+## A sword flies in an arc, and the longer they wind up the further it goes. Without it, it flies straight ahead and then drops.
+## Only the page's address asks for that so far, and it's never saved.
+@export var arc := false
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
 @export var disarms := false
 ## How well the computer players fight, in a sword fight only.

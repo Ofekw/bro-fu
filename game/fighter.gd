@@ -88,6 +88,10 @@ const STEP_ROOM := 38.0
 # Without their sword they're faster.
 const DRAW_TIME := 0.1
 const DRAWN_PACE := 0.7
+# In an arc it goes further the longer they hold it, up to this long, and that doesn't slow them down. Anything shorter than a tap
+# goes as far as a tap.
+const WIND_TIME := 0.6
+const TAP := 0.1
 const BARE_PACE := 1.18
 # How long they hold Throw before the sword they've thrown sets out for them.
 const CALL_TIME := 0.15
@@ -796,19 +800,21 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 		drawn = 0.0
 		return Blade.NONE
 	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
+	var full := WIND_TIME if stage.rules.arc else DRAW_TIME
 	if drawn > 0.0 and not slashes:
-		drawn = minf(1.0, drawn + dt / DRAW_TIME)
-		if drawn < 0.9999 or seat.held & Controls.THROW:
+		var far := wound()
+		drawn = minf(1.0, drawn + dt / full)
+		if (drawn < 0.9999 and not stage.rules.arc) or seat.held & Controls.THROW:
 			return Blade.NONE
 		drawn = 0.0
 		spend_fire()
 		_swing_at_aim()
-		sword.fly(center(), aim, height)
+		sword.fly(center(), aim, height, far)
 		_fist_rest = THROW_REST
 		return Blade.THROW
 	if _throw_buffer > 0.0 and not slashes:
 		_throw_buffer = 0.0
-		drawn = dt / DRAW_TIME
+		drawn = dt / full
 		return Blade.DRAW
 	if not slashes:
 		return Blade.NONE
@@ -820,11 +826,21 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 	return Blade.SLASH
 
 
+## How far they've wound up for a throw in an arc, 0 to 1.
+func wound() -> float:
+	return clampf((drawn * WIND_TIME - TAP) / (WIND_TIME - TAP), 0.0, 1.0)
+
+
+## How long they have to hold Throw for that.
+static func winds_for(how_far: float) -> float:
+	return TAP + (WIND_TIME - TAP) * how_far if how_far > 0.0 else 0.0
+
+
 # How fast they run with their sword in the hand, drawn back or gone, as a share of the usual speed.
 func _sword_pace() -> float:
 	if not sword:
 		return 1.0
-	return BARE_PACE if not sword.in_hand() else DRAWN_PACE if drawn >= 0.9999 else 1.0
+	return BARE_PACE if not sword.in_hand() else DRAWN_PACE if drawn >= 0.9999 and not stage.rules.arc else 1.0
 
 
 func _swing_at_aim() -> void:

@@ -427,13 +427,16 @@ class Person extends Late:
 		if _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
 			super(dt, bout, body, seat)
 			return
-		var drawn := _draws(body, seat)
-		if drawn >= DRAWN:
+		var arc: bool = bout.rules.get(&"arc") == true # Older versions don't have it.
+		var drawn := _winds(body, seat) if arc else _draws(body, seat)
+		if drawn < 0 or (drawn >= DRAWN and not arc):
 			# By then it's on its way, so there's nothing to do but watch.
 			_hands.button(Controls.ATTACK, false)
+			if arc:
+				_hands.button(Controls.THROW, false)
 			return
 		if drawn > 0:
-			_pretend(body, &"drawn", drawn / float(DRAWN))
+			_pretend(body, &"drawn", minf(1.0, drawn * STEP / Fighter.WIND_TIME) if arc else drawn / float(DRAWN))
 		var wait := LAG * STEP
 		for who: Fighter in bout.fighters:
 			if who.hp <= 0:
@@ -475,6 +478,22 @@ class Person extends Late:
 			if _queue[i].held & ~before & Controls.THROW:
 				ticks = LAG - i
 			before = _queue[i].held
+		return ticks
+
+
+	# For how many ticks it will have wound up a throw in an arc by then, or -1 if it will have let go.
+	func _winds(body: Fighter, seat: Controls.Seat) -> int:
+		if not body.sword.in_hand():
+			return 0
+		var ticks := roundi(body.drawn * Fighter.WIND_TIME / STEP)
+		var before := seat.held
+		for past: Dictionary in _queue:
+			if not past.held & Controls.THROW:
+				if ticks > 0:
+					return -1
+			elif ticks > 0 or not before & Controls.THROW:
+				ticks += 1
+			before = past.held
 		return ticks
 
 
@@ -724,8 +743,8 @@ func _parse() -> bool:
 					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
 					if options.get(setting) is int:
 						option = int(option)
-					# Only the page's address asks for that one, so it isn't on the list of rules somebody can save.
-					if setting != &"all_turns" and not options.accepts(setting, option):
+					# Only the page's address asks for these, so they aren't on the list of rules somebody can save.
+					if setting not in [&"all_turns", &"arc"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 			"--seed", "--seconds", "--frame":
@@ -1011,6 +1030,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.perk = Perks.NAMES[data] if data >= 0 else Main.Rules.world_name(-data)
 		if kind == &"touch":
 			report.kills = bool(data)
+		if kind == &"throw" and match_now.rules.get(&"arc"):
+			report.wound = snappedf(match_now.fighters[match_now.players.find(actor)].sword.wound, 0.01)
 		if kind == &"disarm":
 			report.how = [&"slash", &"sword", &"blast"][data]
 		if kind == &"recall":
