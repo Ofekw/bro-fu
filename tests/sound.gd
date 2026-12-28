@@ -767,12 +767,12 @@ func _cuts() -> void:
 		duel.ears.free()
 
 
-# Whoever is punched can be heard to get up again, and so can whoever is jumped on, as the picture pops them up, however long
-# they're flat. If they've still got their sword, it only drops, because one that whirls away has been cut out of a hand.
-# Nothing about it sounds like a kill.
+# Whoever is punched can be heard to get up again, and so can whoever falling rock comes down on, as the picture pops them up.
+# If they've still got their sword, it only drops, because one that whirls away has been cut out of a hand. Nothing about it
+# sounds like a kill.
 func _boops() -> void:
 	for case: int in 4:
-		var boots := case % 2 == 1
+		var rock := case % 2 == 1
 		var armed := case > 1
 		var duel := Duel.new(root, 36)
 		var ears := duel.ears
@@ -782,22 +782,22 @@ func _boops() -> void:
 		if not armed:
 			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
 		duel.run(30)
-		if boots:
-			body.center_on(rival.center() - Vector2(0, 130))
-			body.ground = null
+		if rock:
+			ears.now += 1
+			duel.game.knock_down(rival, body, Vector2.DOWN, &"rock")
+			ears.tick(STEP, duel.game)
 		else:
 			duel.press(0, Controls.ATTACK)
 		while rival.daze <= 0.0 and ears.now < 90:
 			duel.run(1)
 		var down := ears.now
-		if boots and armed:
-			rival.daze += 0.2 # As from high up on a rock.
+
 		while rival.daze > 0.0 and ears.now < 200:
 			duel.run(1)
-		var up := ears.when(&"boop_up" if boots else &"up")
-		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != 1 or ears.when(&"up" if boots else &"boop_up"):
+		var up := ears.when(&"boop_up" if rock else &"up")
+		if ears.when(&"boop" if rock else &"sock") != [down] or ears.when(&"flop").size() != int(not rock) or up.size() != 1 or ears.when(&"up" if rock else &"boop_up"):
 			_fail("Somebody is down on tick %d and up on %d with %s" % [down, ears.now, ears.told])
-		elif absi(ears.now - up[0] - roundi((Model.POPS if boots else Sound.WAKE) / STEP)) > 1:
+		elif absi(ears.now - up[0] - roundi((Model.POPS if rock else Sound.WAKE) / STEP)) > 1:
 			_fail("Somebody is up on tick %d, but gets up on %s" % [ears.now, up])
 		duel.run(60)
 		if ears.when(&"lost_glass") or ears.when(&"stick_glass").size() != 1:
@@ -1694,7 +1694,7 @@ func _golden() -> void:
 	ears.free()
 
 	# However they lose it, that's heard once the picture moves on, and their own is still where it was.
-	for way: StringName in [&"disarm", &"ko", &"knock", &"boop"]:
+	for way: StringName in [&"disarm", &"ko", &"knock", &"stomp"]:
 		duel = _with_gold(50)
 		ears = duel.ears
 		var body := duel.game.fighters[0]
@@ -1706,7 +1706,7 @@ func _golden() -> void:
 				lost.append(ears.now))
 		if way == &"knock":
 			rival.sword.drop(Vector2(1000, Stage.FLOOR - 40))
-		if way == &"boop":
+		if way == &"stomp":
 			rival.center_on(body.center() - Vector2(0, 130))
 			rival.ground = null
 		else:

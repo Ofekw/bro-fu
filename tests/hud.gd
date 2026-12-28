@@ -439,8 +439,8 @@ func _who_took_it() -> void:
 		_fail("P2 should have the credit for one of P4's two swords while P4 still holds the other")
 	loser.other = null
 	for armed: bool in [true, false]:
-		# A fist or a pair of boots knocks it out of their hand as well, if there's one in it.
-		for means: StringName in [&"punch", &"stomp"]:
+		# A fist or a falling rock knocks it out of their hand as well, if there's one in it.
+		for means: StringName in [&"punch", &"rock"]:
 			loser.sword.home()
 			if not armed:
 				loser.sword.fly(loser.center(), Vector2.RIGHT)

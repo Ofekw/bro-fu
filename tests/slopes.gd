@@ -166,24 +166,31 @@ func _check_hop() -> void:
 				_fail("A hop took them %.0f px up" % top)
 
 
-# Whoever comes down on somebody's head leaves them dazed without a sword, and bounces off higher than a hop.
+# Whoever comes down on somebody's head kills them, armed or not, and bounces off higher than a hop. A slash at them as they
+# come down gets them first. They're over one that comes too soon.
 func _check_boots() -> void:
-	_pair(Vector2(-55, 0), Vector2(55, 0))
-	var body := _game.fighters[0]
-	var rival := _game.fighters[1]
-	_steer(0, Vector2.RIGHT)
-	_ticks(2)
-	_press(0, Controls.JUMP)
-	_ticks(21)
-	_steer(0, Vector2.ZERO)
-	var top := 0.0
-	for tick: int in 20:
-		_ticks(1)
-		top = maxf(top, body.height)
-	if rival.daze <= 0 or rival.sword.in_hand() or rival.hp <= 0:
-		_fail("Boots on their head left them with %.1f s to go and their sword %s" % [rival.daze, "in hand" if rival.sword.in_hand() else "gone"])
-	if top < 80:
-		_fail("Off somebody's head they only get %.0f px up" % top)
+	for case: Array in [["who's armed", -1, true], ["who's lost their sword", -1, true], ["who slashes too soon", 0, true], ["who slashes at them in time", 15, false]]:
+		_pair(Vector2(-40, 0), Vector2.ZERO)
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		if "lost" in case[0]:
+			rival.sword.drop(MIDDLE + Vector2(200, 200))
+		_steer(0, Vector2.RIGHT)
+		_ticks(2)
+		_press(0, Controls.JUMP)
+		var top := 0.0
+		for tick: int in 70:
+			if tick == case[1]:
+				_aim(1)
+				_press(1, Controls.ATTACK)
+			_ticks(1)
+			if &"stomp" in _said:
+				_steer(0, Vector2.ZERO)
+				top = maxf(top, body.height)
+		if (rival.hp <= 0) != case[2] or (body.hp <= 0) == case[2] or (&"stomp" in _said) != case[2]:
+			_fail("A hop onto the head of somebody %s leaves %s dead: %s" % [case[0], "nobody" if body.hp and rival.hp else "the one who hops" if rival.hp else "them", _said])
+		elif case[2] and top < 80:
+			_fail("Off the head of somebody %s they only get %.0f px up" % [case[0], top])
 
 
 # Whoever hops at somebody comes down on their head from near and far, a little off to the side, and while they run. A late
@@ -215,7 +222,7 @@ func _check_heads() -> void:
 		_pair(hop[1], Vector2.ZERO)
 		if _hop_at(hop[2], hop[3]) != hop[4]:
 			_fail("A hop %s %s on their head" % [hop[0], "doesn't end" if hop[4] else "ends"])
-	# From up on a rock it goes further and hits harder.
+	# From up on a rock it goes further.
 	for high: bool in [false, true]:
 		var rocks: Array[Rect2] = []
 		if high:
@@ -223,8 +230,6 @@ func _check_heads() -> void:
 		_pair(Vector2(40, 0), Vector2(-145, 0), rocks)
 		if _hop_at(Vector2.LEFT) != high:
 			_fail("From %s a hop %s 185 px away" % ["up on a rock" if high else "level ground", "misses" if high else "gets"])
-		if high and _game.fighters[1].daze < Fighter.SQUASH_TIME * 1.4:
-			_fail("A jump from up on a rock only keeps them down for %.2f s" % _game.fighters[1].daze)
 	# They see where they'll come down.
 	_pair(Vector2.ZERO, Vector2(-300, 200))
 	var body := _game.fighters[0]
@@ -251,7 +256,7 @@ func _hop_at(way: Vector2, answer := Callable()) -> bool:
 		if answer:
 			answer.call(tick)
 		_ticks(1)
-		if &"boop" in _said:
+		if &"stomp" in _said:
 			return true
 	return false
 
@@ -546,7 +551,7 @@ func _check_kips() -> void:
 	var lands := _knock_in([])
 	_knock_in([lands - 3], false, Vector2.LEFT)
 	_ticks(20)
-	if &"boop" not in _said or _game.fighters[0].daze <= 0.0:
+	if &"stomp" not in _said or _game.fighters[0].hp > 0:
 		_fail("Out of a pit they don't spring onto the head of whoever has punched them in")
 	# Computers do it as well, the better they are the more often, and mostly onto that head.
 	var sprung := [0, 0]
@@ -555,7 +560,7 @@ func _check_kips() -> void:
 		for skill: int in [Rules.Skill.CHILLER, Rules.Skill.CRACKED]:
 			_knock_in([], false, Vector2.ZERO, Cpu.new(key, 1, skill))
 			sprung[int(skill == Rules.Skill.CRACKED)] += _said.count(&"kip")
-			heads += int(&"kip" in _said and &"boop" in _said)
+			heads += int(&"kip" in _said and &"stomp" in _said)
 	if sprung[0] > 6 or sprung[1] < 11 or heads < (sprung[0] + sprung[1]) * 0.7:
 		_fail("Of 16 times CHILLER springs out of a pit %d times and CRACKED %d times, %d of them onto a head" % (sprung + [heads]))
 
@@ -607,7 +612,8 @@ func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = 
 	_ripe.clear()
 	for tick: int in 110:
 		if brain:
-			brain.drive(STEP, _game, body, seat)
+			if _game.phase == Series.Phase.PLAY:
+				brain.drive(STEP, _game, body, seat)
 		elif tick in presses and keys:
 			_key(KEY_SPACE, true)
 			_key(KEY_SPACE, false)
@@ -788,7 +794,7 @@ func _check_rim() -> void:
 			if (_shown(body).y - Arena.SCREEN.y * 0.5) * way < 0:
 				_fail("Coming down on a head at the edge brings P1 up at %s" % _shown(body))
 				break
-		if &"boop" not in _said:
+		if &"stomp" not in _said:
 			_fail("P1 misses the head at the edge")
 
 
@@ -969,9 +975,10 @@ func _check_bare() -> void:
 			_game.fighters[0].sword.drop(MIDDLE + Vector2(300, 60))
 			var brain := Cpu.new(key, 0)
 			for tick: int in 120:
-				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+				if _game.phase == Series.Phase.PLAY:
+					brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
 				_ticks(1)
-			many += int(&"tumble" in _said if pit else &"boop" in _said or &"knock" in _said)
+			many += int(&"tumble" in _said if pit else &"stomp" in _said or &"knock" in _said)
 		if many < 6:
 			_fail("Without a sword only %d of 12 computers %s" % [many, "send somebody into the pit behind them" if pit else "get at somebody in their way"])
 

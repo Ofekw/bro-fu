@@ -9,7 +9,7 @@ import sys
 # How many ticks after a slash what comes of it is told instead of the slash.
 SOON = 12
 # What did it, for the end of a sentence about whoever did it.
-MEANS = {"slash": "with a slash", "sword": "with a thrown sword", "blast": "with an explosion"}
+MEANS = {"slash": "with a slash", "sword": "with a thrown sword", "blast": "with an explosion", "stomp": "with a jump on their head"}
 WORLDS = {"SWING WORLD": "the canyon swings round to its other side", "ROLL WORLD": "the canyon tips onto its side",
           "TILT WORLD": "the canyon falls onto its back"}
 # With partners, the first and the third play against the second and the fourth.
@@ -104,7 +104,7 @@ def tell(events):
         elif kind == "knock":
             text = f"{name(who)} knocks {name(whom)} down with a punch" if who else f"falling rock knocks {name(whom)} down"
         elif kind == "boop":
-            text = f"{name(who)} jumps on {name(whom)}'s head"
+            text = f"falling rock comes down on {name(whom)}"
         elif kind == "ko":
             if not who:
                 text = f"the closing walls knock {name(whom)} out"
@@ -127,6 +127,8 @@ def tell(events):
             text = f"{name(whom)} hangs on {name(who)}'s hook and is dragged along"
         elif kind == "unhook":
             text = f"{name(whom)} lands at {name(who)}'s feet" if row.get("arrived") else f"{name(whom)} gets off the hook"
+        elif kind == "boing" and whom:
+            text = f"{name(who)} bounces off {name(whom)}'s head"
         elif kind == "boing" and sudden:
             text = f"a wall throws {name(who)} back into the ring"
         elif kind == "ricochet":

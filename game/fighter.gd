@@ -2,6 +2,7 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")

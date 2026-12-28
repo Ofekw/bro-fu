@@ -1792,7 +1792,7 @@ func _fence(dt: float) -> void:
 	for hit: Array in hits:
 		var sword: Sword = hit[0]
 		var rival: Fighter = hit[1]
-		if _over(rival, sword, &"slash") or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
+		if _clears(rival, sword, &"slash") or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
 			cut(sword, rival, &"slash")
 			continue
 		sword.mark(rival.id)
@@ -1909,18 +1909,18 @@ func only_disarms() -> bool:
 	return rules.disarms and (timed or elapsed < sudden)
 
 
-# Whether it goes by under somebody's hop. Whoever is about to land on a head comes down right into a slash at them.
-func _over(rival: Fighter, sword: Sword, means: StringName) -> bool:
+# Whether somebody's hop takes them over it. On their way down onto a head they come right into a slash at them.
+func _clears(rival: Fighter, sword: Sword, means: StringName) -> bool:
 	if not rival.aloft():
 		return false
 	var by := fighters[players.find(sword.by)]
-	return means != &"slash" or rival.prey != by.id or not by.wards(rival)
+	return means != &"slash" or rival.prey != by.id or rival.rising > 0.0 or not by.wards(rival)
 
 
 ## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it
 ## last has the credit.
 func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -> Fighter.Hit:
-	if _over(rival, sword, means):
+	if _clears(rival, sword, means):
 		return Fighter.Hit.NONE
 	sword.mark(rival.id)
 	var by := fighters[players.find(sword.by)]
@@ -2298,7 +2298,7 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 	var middle := rival.center()
 	var high := rival.height
 	if rival.side == body.side:
-		event.emit(&"boing", body.id, rival.id, body.pos, 0)
+		event.emit(&"boing", body.id, rival.id, body.pos, 1)
 	elif rival.wards(body) or _touches.any(func(hit: Array) -> bool: return hit[0] == rival.sword and hit[1] == body):
 		return
 	elif not (perks and perks.struck(rival, body, &"stomp")):

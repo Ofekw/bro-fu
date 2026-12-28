@@ -104,7 +104,9 @@ func _initialize() -> void:
 	_check_last_moment()
 	_check_sent_back()
 	_check_throws_meet()
-	_check_fists_and_boots()
+	_check_fists()
+	_check_boots()
+	_check_partners_head()
 	_check_rock()
 	_check_rockfall()
 	_check_perks()
@@ -617,39 +619,117 @@ func _check_throws_meet() -> void:
 						_fail("%s: P%d's sword is still in the air" % [told, body.id + 1])
 
 
-# Neither of them kills. They leave someone dazed and without their sword, and then that's over.
-func _check_fists_and_boots() -> void:
-	for boots: bool in [false, true]:
-		_pair(36)
+# A fist doesn't kill. It leaves someone dazed and without their sword, and then that's over.
+func _check_fists() -> void:
+	_pair(36)
+	var body := _game.fighters[0]
+	var rival := _game.fighters[1]
+	body.sword.drop(Vector2(300, Stage.FLOOR - 40))
+	_ticks(30)
+	if not rival.sword.in_hand() or body.sword.state != Sword.State.STUCK:
+		_fail("The swords aren't where the check wants them")
+	_slash_at(0)
+	for tick: int in 40:
+		_ticks(1)
+		if "knock 0>1" in _said:
+			break
+	if "knock 0>1" not in _said or rival.daze <= 0.0 or rival.sword.in_hand():
+		_fail("A punch: dazed for %.2f s, sword in state %d. %s" % [rival.daze, rival.sword.state, _said])
+	var dazed := 0
+	while rival.daze > 0.0 and dazed < 120:
+		_ticks(1)
+		dazed += 1
+	if dazed < 40 or dazed > 60 or _dead():
+		_fail("A punch: up again after %d ticks, %d dead" % [dazed, _dead()])
+
+
+# Boots on a head kill, whatever that one has in their hand and whatever the house rules say, and whoever has jumped bounces
+# off. A dash gets the other one out of it, and a slash upwards gets the one who jumps.
+func _check_boots() -> void:
+	for how: String in ["armed", "bare", "down", "in sudden death", "when the first cut only disarms"]:
+		_disarms = "disarms" in how
+		_above()
 		var body := _game.fighters[0]
 		var rival := _game.fighters[1]
-		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
-		_ticks(30)
-		if not rival.sword.in_hand() or body.sword.state != Sword.State.STUCK:
-			_fail("The swords aren't where the check wants them")
-		if boots:
-			body.center_on(rival.center() - Vector2(0, 130))
-			body.ground = null
-		else:
-			_slash_at(0)
-		var name := "boop 0>1" if boots else "knock 0>1"
-		for tick: int in 40:
+		match how:
+			"bare": rival.sword.drop(Vector2(1000, Stage.FLOOR - 40))
+			"down": rival.go_limp(Vector2.RIGHT)
+			"in sudden death": _game.elapsed = _game.sudden + 0.1
+		_ticks(24)
+		var from := body.center().y
+		var top := from
+		for tick: int in 60:
 			_ticks(1)
-			if name in _said:
-				break
-		if name not in _said or rival.daze <= 0.0 or rival.sword.in_hand():
-			_fail("%s: dazed for %.2f s, sword in state %d. %s" % [name, rival.daze, rival.sword.state, _said])
-		if boots and body.velocity.y * body.down > 0 and body.hang <= 0.0 and body.knee <= 0.0:
-			_fail("Boots don't spring off a head: %s" % body.velocity)
-		if boots and rival.strike(0, Vector2.RIGHT) != Fighter.Hit.NONE:
-			_fail("Somebody who has just been jumped on can be cut in the same moment")
-		var dazed := 0
-		var least := 20 if boots else 40
-		while rival.daze > 0.0 and dazed < 120:
-			_ticks(1)
-			dazed += 1
-		if dazed < least or dazed > least + 20 or _dead():
-			_fail("%s: up again after %d ticks, %d dead" % [name, dazed, _dead()])
+			top = minf(top, body.center().y)
+		if _said.filter(func(word: String) -> bool: return word.begins_with("stomp") or word.begins_with("ko")) != ["stomp 0>1", "ko 0>1 stomp"]:
+			_fail("Boots on somebody's head, %s: %s" % [how, _said])
+		elif body.hp <= 0 or from - top < 80.0:
+			_fail("Boots on somebody's head, %s: they only bounce %.0f px" % [how, from - top])
+	_disarms = false
+	for tick: int in [6, 12, 17]:
+		_above()
+		_ticks(tick)
+		_press(1, Controls.DODGE)
+		_ticks(40 - tick)
+		if _dead() or "stomp 0>1" in _said:
+			_fail("Somebody dashes %d ticks into the fall of the boots over them: %s" % [tick, _said])
+	for tick: int in [9, 12, 15, 17]:
+		_above()
+		_ticks(tick)
+		_slash_up(1)
+		_ticks(40 - tick)
+		_expect("A slash upwards, %d ticks into the fall of the boots over them" % tick, ["slash 1", "ko 1>0 slash"])
+	# With a mouse it stays a slash to the side.
+	_above()
+	_game.controls.seats[1].assign(Controls.WASD)
+	_ticks(13)
+	_game.controls.seats[1].aim = Vector2.RIGHT
+	_press(1, Controls.ATTACK)
+	_ticks(27)
+	_expect("A slash to the side under boots", ["slash 1", "stomp 0>1", "ko 0>1 stomp"])
+	# It takes feet that come down from above.
+	for case: Array in [["past their shoulder", Vector2(20, -130), 0.0], ["into them from the side", Vector2(4, -14), 500.0]]:
+		_above(case[1])
+		_game.fighters[0].velocity.y = case[2]
+		_ticks(20)
+		_expect("Somebody comes down %s" % case[0], [])
+
+
+# The first one is up in the air, over the other one's head. In 18 ticks they're down on it.
+func _above(off := Vector2(0, -130)) -> void:
+	_pair(36)
+	var body := _game.fighters[0]
+	body.center_on(_game.fighters[1].center() + off)
+	body.ground = null
+
+
+func _slash_up(id: int) -> void:
+	_game.controls.seats[id].aim = Vector2.UP
+	_press(id, Controls.ATTACK)
+
+
+# Off a partner's head they only bounce, and that one doesn't even let go of their sword.
+func _check_partners_head() -> void:
+	_company(5, Rules.Skill.CRACKED)
+	_ticks(68)
+	var stage := Stage.room(_game.arena)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	_game.swords.clear()
+	for id: int in 4:
+		var body := Fighter.new(id, _game.side_of(id), Stage.MIDDLE + Vector2((id - 1.5) * 150, 0), stage)
+		_game.fighters[id] = body
+		_game.swords.append(body.sword)
+	_said.clear()
+	_game.event.connect(_note)
+	var body := _game.fighters[0]
+	var friend := _game.fighters[2]
+	body.center_on(friend.center() - Vector2(0, 130))
+	body.ground = null
+	_ticks(20)
+	var from := body.center().y
+	_ticks(12)
+	if _said != ["boing 0>2"] or _dead() or friend.daze > 0.0 or not friend.sword.in_hand() or from - body.center().y < 40.0:
+		_fail("Boots on a partner's head: %s, %d dead, dazed for %.2f s, bounced %.0f px" % [_said, _dead(), friend.daze, from - body.center().y])
 
 
 # A slash takes a bite out of dirt, and a throw bores into it. A stuck sword falls when what it's stuck in goes.
@@ -1633,8 +1713,11 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 			_said.append("%s %d" % [kind, actor])
 		&"fetch":
 			_said.append("fetch %d%s" % [actor, " home" if value == 2 else ""])
-		&"clash", &"parry", &"knock", &"boop", &"disarm":
+		&"clash", &"parry", &"knock", &"boop", &"stomp", &"disarm":
 			_said.append("%s %d>%d" % [kind, actor, target])
+		# Ropes do it as well, but they aren't anybody.
+		&"boing" when target >= 0:
+			_said.append("boing %d>%d" % [actor, target])
 		&"stick", &"dig", &"whistle":
 			_said.append("%s %d =%d" % [kind, actor, value])
 		&"ko":
