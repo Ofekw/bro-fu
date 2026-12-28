@@ -257,7 +257,7 @@ func _places(arena: Arena, point: Vector2) -> Array:
 	var places := []
 	for x: int in [0, -1, 1]:
 		for y: int in [0, -1, 1]:
-			var at := arena.view * (arena.nearest(point) + Vector2(x * arena.width, y * arena.height))
+			var at := Lean.spot(arena.view * (arena.nearest(point) + Vector2(x * arena.width, y * arena.height)))
 			if Rect2(Vector2.ZERO, SCREEN).has_point(at):
 				places.append([roundi(at.x), roundi(at.y)])
 	return places

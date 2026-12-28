@@ -56,6 +56,19 @@ var crowd := 0
 var busy := {}
 
 
+# In the second before the canyon turns, the whole picture leans.
+class Lean:
+	const PATH := "res://game/view/lean.gd"
+
+	static var _lean: Variant = null
+
+	## Where something that would be here on a level picture is right now. Older versions never lean.
+	static func spot(at: Vector2) -> Vector2:
+		if _lean == null:
+			_lean = load(PATH) if ResourceLoader.exists(PATH) else false
+		return _lean.spot(at) if _lean else at
+
+
 # The pictures a --plan file asks for. tools\capture.py writes the plan; ticks are absolute frames.
 class Film:
 	const MARKS := "0123456789+-"
@@ -123,7 +136,7 @@ class Film:
 			var middle := Vector2(sheet.at[0], sheet.at[1])
 			for body: Fighter in bout.fighters:
 				if body.id == int(sheet.follow) - 1:
-					middle = bout.arena.on_screen(body.center())
+					middle = Lean.spot(bout.arena.on_screen(body.center()))
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
@@ -999,11 +1012,11 @@ func _locate(bout: Series) -> void:
 	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "swords":[]}
 	for body: Fighter in bout.fighters:
 		if body.hp > 0:
-			report.fighters.append(_spot(body.id, bout.arena.on_screen(body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
+			report.fighters.append(_spot(body.id, Lean.spot(bout.arena.on_screen(body.center())), Fighter.HALF_HEIGHT * 2 * zoom))
 	for sword: Object in bout.swords:
 		if not sword.in_hand():
 			# It points every which way, so half its length is about how tall it looks.
-			report.swords.append(_spot(sword.owner, bout.arena.on_screen(sword.pos), sword.length * 0.5 * zoom))
+			report.swords.append(_spot(sword.owner, Lean.spot(bout.arena.on_screen(sword.pos)), sword.length * 0.5 * zoom))
 	print(JSON.stringify(report))
 
 
