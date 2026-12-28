@@ -691,7 +691,7 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_crash = CRASH_TIME
 		&"omen":
 			# One that's ending winds itself back, unless the canyon has to turn again for it.
-			if value or _turns(_world):
+			if value or Rules.turns(_world):
 				_warn(_of_world("omen", value if value else _world))
 		&"world":
 			if value:
@@ -699,7 +699,7 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				play(_of_world("world", value))
 			elif _world == Rules.World.TILT:
 				play(_named("stand", Rules.World, _world))
-			elif _turns(_world):
+			elif Rules.turns(_world):
 				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
 		&"bang":
 			# The song ran down while the canyon fell. Its next first beat is when the rock hits the ground, and so is
@@ -1181,11 +1181,6 @@ func _of_world(kind: String, world: int) -> StringName:
 	return cue if cue else StringName(kind + "_flip")
 
 
-# Whether a world turns the canyon round. Only those need a sound for locking into place.
-func _turns(world: int) -> bool:
-	return _named("turned", Rules.World, world) != &""
-
-
 # The pitch this many steps up the scale, which goes on in the next octave.
 func _step(steps: int) -> float:
 	return SCALE[posmod(steps, SCALE.size())] * pow(2, floorf(steps / float(SCALE.size())))
@@ -1571,6 +1566,6 @@ func _seconds_left(elapsed: float) -> int:
 # The world's own sound runs backwards as its time runs out. A new map just drops the world, without a sound.
 func _wind_back() -> void:
 	var arena := _series.arena
-	if arena.world and not _turns(arena.world) and arena.world_left <= REWIND and _world_left > REWIND:
+	if arena.world and not Rules.turns(arena.world) and arena.world_left <= REWIND and _world_left > REWIND:
 		play(_of_world("end", arena.world))
 	_world_left = arena.world_left

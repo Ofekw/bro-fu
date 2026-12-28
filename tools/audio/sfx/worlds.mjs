@@ -114,18 +114,32 @@ function heavy(random) {
   return outdoors(out, random, { gain: 0.16, near: 0.08, slaps: 4, bright: 1900, wash: 0.4, seconds: 0.9 });
 }
 
-// --- Flip world: the toy that moos when it's turned over ---
+// --- The canyon goes onto its head: the toy that moos when it's turned over ---
 
-const MOO = 1;
+const MOO = 1.05; // Arena.UPEND_TIME
 
 /** Lips shut, wide open, and nearly shut again. It rolls from one side to the other on the way. */
 function flip(random) {
-  const open = t => rise(t - 0.15, 0.16) * (1 - 0.87 * rise(t - 0.81, 0.19));
+  const open = t => rise(t - 0.15, 0.16) * (1 - 0.87 * rise(t - 0.86, 0.19));
   const mouth = [[t => mix(326, 455, open(t)), 3.4, 1.2], [t => mix(687, 1060, open(t)), 4.4, 1.1], [1860, 5.5, 0.25], [3700, 4, 0.16]];
-  const cow = throat(random, MOO, along([[0, 179], [0.31, 204], [0.92, 199], [MOO, 129]]), mouth, {
-    gain: t => rise(t, 0.03) * rise(MOO - t, 0.25) * mix(0.55, 1, open(t)), rough: t => 0.12 * rise(t - 0.5, 0.3), width: 0.046, jitter: 0.0034, breath: 0.1,
+  const cow = throat(random, MOO, along([[0, 179], [0.31, 204], [0.95, 199], [MOO, 150]]), mouth, {
+    gain: t => rise(t, 0.03) * rise(MOO - t, 0.1) * mix(0.55, 1, open(t)), rough: t => 0.12 * rise(t - 0.5, 0.3), width: 0.046, jitter: 0.0034, breath: 0.1,
   });
   return swing(drive(cow, 3.6, 0.15), t => 0.6 * Math.cos(Math.PI * t / MOO));
+}
+
+/** A tin with something heavy in it. `size` 1 is a big one. */
+const tin = size => ring(0.4, [[322, 0.075, 1], [519, 0.06, 0.8, 1], [874, 0.05, 0.7, 2], [1413, 0.035, 0.6, 3], [2290, 0.022, 0.5]].map(([hz, tau, ...rest]) => [hz / size, tau * size, ...rest]));
+
+/** The rock sits down on its head, and so does what's in the toy: it knocks on the lid, and once more. */
+function flipHome(random) {
+  const out = pair(0.8);
+  place(out, thump(0.4, { floor: 58, drop: 90, sag: 16, hold: 0.015, tau: 0.075, push: 2.2 }), 0, 1.1);
+  place(out, crack(random, { low: 600, high: 6000, tau: 0.009 }), 0, 1.6);
+  place(out, tin(1), 0, 1.3, -0.15);
+  place(out, tin(0.8), 0.15, 0.6, 0.25);
+  place(out, snaps(random, { count: 14, spread: 0.3, low: 1100, high: 6500, dry: 0.005 }), 0.03, 1.4);
+  return outdoors(out, random, { gain: 0.045, near: 0.09, slaps: 5, bright: 2600, wash: 0.5, seconds: 0.9 });
 }
 
 /** The start of a moo, backwards: from shut lips to wide open, and it stops dead. */
@@ -254,7 +268,8 @@ const dull = true, light = true;
 export default [
   clip("omen_float", floatComing, { dull }), clip("world_float", float, { dull }), clip("end_float", rewind("world_float_1", float, [1.5, 2.8]), { dull }),
   clip("omen_heavy", heavyComing, { dull }), clip("world_heavy", heavy, { dull }), clip("end_heavy", rewind("world_heavy_1", heavy, [1.2, 2]), { dull }),
-  clip("omen_flip", flipComing, { dull }), clip("world_flip", flip, { dull }), clip("end_flip", rewind("world_flip_1", flip, [1.2, 1.8]), { dull }),
+  clip("omen_flip", flipComing, { dull }), clip("world_flip", flip, { dull }), clip("turned_flip", flipHome, { dull }),
+  clip("end_flip", rewind("world_flip_1", flip, [1.2, 1.8]), { dull }),
   clip("omen_swing", swingComing, { dull, light }), clip("world_swing", swingRound, { dull, light }), clip("turned_swing", swingShut, { dull }),
   clip("omen_roll", rollComing, { dull, light }), clip("world_roll", rollRound, { dull, light }), clip("turned_roll", rollHome, { dull }),
 ];

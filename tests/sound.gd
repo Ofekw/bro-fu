@@ -242,6 +242,9 @@ func _clips() -> void:
 	for world: Rules.World in [Rules.World.FLOAT, Rules.World.HEAVY, Rules.World.FLIP, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
 		for kind: String in ["omen", "world"]:
 			wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
+	# Whatever turns the canyon has to be heard coming to rest as well.
+	for world: Rules.World in [Rules.World.FLIP, Rules.World.SWING, Rules.World.ROLL]:
+		wanted.append("turned_" + Rules.World.find_key(world))
 	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt", "tock_high", "tock_low", "crash_small"])
 	for how: String in ["spikes", "walls", "blast"]:
 		wanted.append("how_" + how)
@@ -1684,6 +1687,7 @@ func _calm() -> void:
 	# The canyon turns there and back. When it only swings, nobody hears that it's back the way it was.
 	for turn: Array in [
 		[Rules.World.SWING, {&"omen_swing": [0.0, 0.0], &"world_swing": [0.0, 0.0], &"turned_swing": [0.0]}],
+		[Rules.World.FLIP, {&"omen_flip": [0.0, 0.0], &"world_flip": [0.0, 0.0], &"turned_flip": [0.0]}],
 		[Rules.World.TILT, {&"omen_tilt": [0.0, 0.0], &"world_tilt": [0.0], &"stand_tilt": [0.0]}],
 	]:
 		duel = Duel.new(root, 600)
