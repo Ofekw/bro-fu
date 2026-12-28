@@ -1378,7 +1378,7 @@ func _living_canyon() -> void:
 			stage.sky.tick(0.6)
 			var later := await _picture()
 			stage.tick(0.0, true)
-			# The stars went on twinkling meanwhile.
+			# The stars went on twinkling meanwhile. Their clock comes back to nearly the same time.
 			stage.sky.tick(-0.6)
 			var gone := await _picture()
 			var sky_box := Rect2i(0, 0, 1280, 300)
@@ -1387,8 +1387,9 @@ func _living_canyon() -> void:
 			var moves := _changed(came, later, sky_box)
 			if shows < 200 or moves < 60:
 				_fail("The %s should show and move behind the fight (%d and %d pixels)" % [kinds[kind], shows, moves])
-			if gone.get_data() != fine.get_data():
-				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
+			var left := _changed(fine, gone, Rect2i(0, 0, 1280, 720))
+			if left > 10:
+				_fail("With the scenery still, there should be nothing left of the %s, not %d pixels" % [kinds[kind], left])
 
 
 # A lot of rock and the end of a turn jolt the fight on the screen down, and the canyon most of all when it lands on its back. It soon
