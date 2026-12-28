@@ -900,7 +900,7 @@ func _blow(body: Fighter) -> Rect2:
 # what's drawn of it, and then where they raise the blade for it, which may be on either side of them.
 func _way_of(body: Fighter) -> PackedVector2Array:
 	var from := pin(body.center() + Fall.shift(body))
-	var out := body.sword.reach + Fighter.HALF_WIDTH
+	var out := body.slash_reach() + Fighter.HALF_WIDTH
 	var found := PackedVector2Array()
 	for step: int in range(-10, 11):
 		var way := arena.view.basis_xform(body.swing.rotated(minf(PI, body.sword.arc) * step / 10.0) * out)

@@ -1793,7 +1793,7 @@ func _sends_back(body: Fighter) -> bool:
 	for sword: Sword in swords:
 		var gap := arena.delta(sword.pos, body.center())
 		if sword.hot and side_of(sword.by) != body.side and sword.velocity.dot(gap) > 0.0 \
-				and gap.length() <= body.sword.reach + sword.velocity.length() * Sword.SLASH_TIME \
+				and gap.length() <= body.slash_reach() + sword.velocity.length() * Sword.SLASH_TIME \
 				and absf(body.swing.angle_to(-gap)) <= body.sword.arc:
 			return true
 	return false

@@ -968,25 +968,34 @@ func slashing() -> bool:
 	return sword != null and sword.state == Sword.State.SLASH and dash <= 0.0
 
 
+## How far their slash gets from their middle.
+func slash_reach() -> float:
+	return sword.reach * (Sword.LYING if stage.lies else 1.0)
+
+
 ## Whether their slash gets to someone whose middle is here, or would with this much more reach.
 func cuts(at: Vector2, room := 0.0) -> bool:
-	var bit := in_reach(at, room)
-	return bit.is_finite() and _ahead(bit, sword.arc)
+	return in_reach(at, room).is_finite() and _faces(at)
 
 
 ## Where the closest part of someone is whose middle is here, as seen from their own middle, if a slash that way would get to
 ## it with this much more reach. INF if not.
 func in_reach(at: Vector2, room := 0.0) -> Vector2:
-	var bit := _nearest_bit(at)
-	if bit.length() > sword.reach + room + _girth() \
-			or stage.shot_cover(center(), bit, 0.0, false, false, hand_level()).fraction <= 1:
-		return Vector2.INF
-	return bit
+	var bit := _nearest_bit(at, Vector2.ZERO if stage.lies else Vector2(0, Sword.TALL))
+	return bit if bit.length() <= slash_reach() + room + _girth() and _is_open(at) else Vector2.INF
+
+
+# Whether there's a way without rock to someone whose middle is here: straight there, or while everybody stands also from one head to
+# the other.
+func _is_open(at: Vector2) -> bool:
+	var level := hand_level()
+	return stage.shot_cover(center(), _nearest_bit(at, _spine()), 0.0, false, false, level).fraction > 1 \
+		or not stage.lies and stage.shot_cover(center() + Vector2(0, -_spine().y * down), stage.delta(center(), at), 0.0, false, false, level).fraction > 1
 
 
 ## Whether their slash is in the way of someone whose middle is here.
 func fends(at: Vector2) -> bool:
-	return slashing() and _ahead(_nearest_bit(at), sword.arc)
+	return slashing() and _faces(at)
 
 
 ## Whether they're slashing at whoever is about to come down on their head: upwards, which is also where somebody in a hop
@@ -1000,7 +1009,7 @@ func wards(other: Fighter) -> bool:
 
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
-	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
+	return slashing() and other.passes(center()).length() <= slash_reach() + other.edge \
 		and _ahead(stage.delta(center(), other.last), sword.arc)
 
 
@@ -1008,14 +1017,19 @@ func parries(other: Sword) -> bool:
 func carve() -> Vector2:
 	if not slashing() or _smashed or sword.age < Sword.LANDS:
 		return Vector2.INF
-	return _smash(swing * sword.reach)
+	return _smash(swing * slash_reach())
 
 
-# The part of someone whose middle is here that's closest, as seen from their own middle.
-func _nearest_bit(at: Vector2) -> Vector2:
+# The part of someone whose middle is here that's closest, as seen from their own middle, if they reach this far up and down.
+func _nearest_bit(at: Vector2, spine: Vector2) -> Vector2:
 	var gap := stage.delta(center(), at)
-	var spine := _spine()
 	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap - spine, gap + spine)
+
+
+# Whether they slash towards someone whose middle is here. It's their box that counts for that, or whoever slashes to the side
+# would get everybody who comes down on their head.
+func _faces(at: Vector2) -> bool:
+	return _ahead(_nearest_bit(at, _spine()), sword.arc)
 
 
 # Half of the line down the middle of a body, and how far it is from there to the outside.

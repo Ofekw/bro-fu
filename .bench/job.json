@@ -1,0 +1,38 @@
+{
+ "on": "linux",
+ "minutes": 45,
+ "commands": [
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/main.gd"
+  ],
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "tests/zz_touches.gd"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "duel-n10",
+   "guest,cpu",
+   "1",
+   "601",
+   "640",
+   "rules=to_win:4",
+   "touches"
+  ]
+ ],
+ "revs": {}
+}
