@@ -1,0 +1,27 @@
+{
+ "on": "windows",
+ "minutes": 20,
+ "commands": [
+  [
+   "python",
+   "tools\\quiet.py",
+   "--audio-driver",
+   "Dummy",
+   "--path",
+   ".",
+   "--script",
+   "tests/hud.gd"
+  ],
+  [
+   "python",
+   "tools\\quiet.py",
+   "--audio-driver",
+   "Dummy",
+   "--path",
+   ".",
+   "--script",
+   "tests/hud.gd"
+  ]
+ ],
+ "revs": {}
+}
