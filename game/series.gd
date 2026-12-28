@@ -126,6 +126,9 @@ var roller: Arena.Roller
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
+# Who was cut first on each side, in the last map where anybody there was, and which map that was.
+var _fell: Dictionary[int, int] = {}
+var _fell_in: Dictionary[int, int] = {}
 var job: Objective
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
@@ -282,7 +285,7 @@ func _open_map() -> void:
 			controls.seats[id].release()
 		var start := arena.spawns[_start_of(i)]
 		var body := Fighter.new(id, side_of(id), start, arena)
-		body.shielded = lags(side_of(id))
+		body.shielded = gets_shield(id)
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
@@ -1764,6 +1767,9 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			event.emit(&"burst", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			target.ko_how = way
+			if _fell_in.get(target.side) != map:
+				_fell_in[target.side] = map
+				_fell[target.side] = target.id
 			if timed:
 				target.return_in = out_for
 			elif pairs and teammate(target):
@@ -2052,9 +2058,13 @@ func _end_map(side: int) -> void:
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
 
 
-## Whether this side is so far behind that all of them start with a shield.
-func lags(side: int) -> bool:
-	return mode == Mode.LAST and rules.handicap > 0 and scores.max() - scores[side] >= rules.handicap
+## Whether somebody starts the next round with a shield, the way the score is now, because they're so far behind. Two partners have one
+## between them, and it's for whoever of them was cut first.
+func gets_shield(id: int) -> bool:
+	var side := side_of(id)
+	if mode != Mode.LAST or not rules.handicap or scores.max() - scores[side] < rules.handicap:
+		return false
+	return not pairs or id == (_fell[side] if side in _fell else players.filter(func(other: int) -> bool: return side_of(other) == side)[0])
 
 
 func _leader(points: Array[int]) -> int:

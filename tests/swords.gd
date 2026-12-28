@@ -961,7 +961,7 @@ func _check_shield() -> void:
 			_fail("A %s on a shield leaves them %d px apart, and whoever did it goes up %d px" % [how, _apart(), highest])
 
 
-# Whoever is as many rounds behind the leader as the settings say starts the next one with a shield, and so does their partner. Once
+# Whoever is as many rounds behind the leader as the settings say starts the next one with a shield, and of two partners one does. Once
 # they've caught up they don't any more, and in the other games nobody ever does.
 func _check_comeback() -> void:
 	for case: Array in [
@@ -973,15 +973,27 @@ func _check_comeback() -> void:
 			else:
 				_teams()
 			_next_round(case[0], case[1])
-			var sides := _game.fighters.map(func(body: Fighter) -> int: return body.side if body.shielded else -1)
-			var wanted := _game.fighters.map(func(body: Fighter) -> int: return body.side if body.side in case[2] else -1)
-			if sides != wanted:
-				_fail("With a shield from %d behind and %s won, these have one: %s" % [case[0], case[1], sides])
+			var sides := _shielded().map(func(id: int) -> int: return _game.side_of(id))
+			if sides != case[2]:
+				_fail("With a shield from %d behind and %s won, these sides have one: %s" % [case[0], case[1], sides])
+	# Of two partners it's whoever was cut first, and they keep it after a round in which nobody was.
+	for first: int in [1, 3]:
+		_teams()
+		for id: int in [0, first, 4 - first]:
+			_game._impact(_game.fighters[id].strike(0, Vector2.RIGHT), _game.fighters[id], null, 0, &"slash")
+		for round_on: int in 2:
+			_next_round(3, [4, 0])
+			if _shielded() != [first]:
+				_fail("P%d was cut first, and these have a shield %d rounds later: %s" % [first + 1, round_on + 1, _shielded()])
 	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.PAY]:
 		_pair(200, mode)
 		_next_round(2, [6, 0])
 		if _game.fighters.any(func(body: Fighter) -> bool: return body.shielded):
 			_fail("Somebody has a shield in game %d" % mode)
+
+
+func _shielded() -> Array:
+	return _game.fighters.filter(func(body: Fighter) -> bool: return body.shielded).map(func(body: Fighter) -> int: return body.id)
 
 
 # The round is over, with this many won by each side, and the next one begins.
