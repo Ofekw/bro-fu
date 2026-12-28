@@ -128,6 +128,10 @@ const HUSH_SHIELD := 0.2
 const EARSHOT := 90.0
 # A marker comes and goes within this time. Any slower, and what's left of it looks like dirt.
 const BLINK := 0.06
+# How far beside where they aim somebody raises the blade for a slash, and how long it takes until nothing of one can be seen any
+# more. Whatever hung there stays away until then.
+const RAISED_BY := 1.65
+const LINGERS := 0.08
 # Whoever is out goes without a marker for the blow itself. Then it's news, so for this long it's this much bigger. If the gold
 # did it, it's even bigger and stays that way, because whoever threw that is far away.
 const APART := 3.0 / 60.0
@@ -276,6 +280,8 @@ class Mark extends Marker:
 	var whole := 1.0
 	var late := 0.0
 	var fresh := 0.0
+	# Counts down after a slash that went through here.
+	var waits := 0.0
 	# Counts down while it's bigger, because its fighter has only just been knocked out.
 	var news := 0.0
 
@@ -884,6 +890,32 @@ func _blow(body: Fighter) -> Rect2:
 	return Rect2(from, Vector2.ZERO).expand(from + arena.view.basis_xform(way)).grow(ARROW)
 
 
+# Points on the screen wherever somebody's slash can be seen: all along its way, as far out as it gets and at the inner rim of
+# what's drawn of it, and then where they raise the blade for it, which may be on either side of them.
+func _way_of(body: Fighter) -> PackedVector2Array:
+	var from := pin(body.center() + Fall.shift(body))
+	var out := body.sword.reach + Fighter.HALF_WIDTH
+	var found := PackedVector2Array()
+	for step: int in range(-10, 11):
+		var way := arena.view.basis_xform(body.swing.rotated(minf(PI, body.sword.arc) * step / 10.0) * out)
+		found.append(from + way)
+		found.append(from + way * (1.0 - 0.5 * cos(PI * 0.05 * step)))
+	for side: float in [-RAISED_BY, RAISED_BY]:
+		var up := arena.view.basis_xform(body.swing.rotated(side) * out)
+		for far: float in [0.4, 0.6, 0.8, 1.0]:
+			found.append(from + up * far)
+	return found
+
+
+# Whether a slash goes through this part of the screen.
+func _in_way(area: Rect2, ways: PackedVector2Array) -> bool:
+	area = area.grow(CLEAR)
+	for at: Vector2 in ways:
+		if area.has_point(at):
+			return true
+	return false
+
+
 # How solid something of theirs may be in this part of the screen. Nothing of it is left while they strike or
 # are about to be struck, or in front of the way to dash. What only hangs over a warning lets it through.
 func _room_for(body: Fighter, area: Rect2, blows: Array[Rect2]) -> float:
@@ -1219,16 +1251,20 @@ func _place(dt: float) -> void:
 		mark.half -= more[mark.id]
 		mark.at.y -= more[mark.id].y * mark.out
 	var blows: Array[Rect2] = []
+	var ways := PackedVector2Array()
 	for body: Fighter in series.fighters:
 		if _striking(body):
 			blows.append(_blow(body))
+		if body.slashing():
+			ways.append_array(_way_of(body))
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		var hides := false
 		var least := HIDDEN if body.hp > 0 else GHOST
 		if mark.tight > 0.0:
 			mark.near = _way_to(body, mark)
-		var whole := 0.0 if mark.late else 1.0 if mark.exposed else _room_for(body, mark.box(), blows)
+		mark.waits = LINGERS if _in_way(mark.box(), ways) else maxf(0.0, mark.waits - dt)
+		var whole := 0.0 if mark.late else 1.0 if mark.exposed else 0.0 if mark.waits > 0.0 else _room_for(body, mark.box(), blows)
 		var warned := whole == FAINT
 		if warned:
 			whole = FAINT_STONE
@@ -1240,7 +1276,8 @@ func _place(dt: float) -> void:
 			mark.dart = _aim(body, mark, dt)
 			var crowded := _shot_in(Rect2(mark.dart, Vector2.ZERO).grow(14.0)) \
 				or series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
-			var clear := minf(GHOST if crowded else 1.0, _room_for(body, Rect2(mark.dart, Vector2.ZERO).grow(8.0), blows))
+			var tip := Rect2(mark.dart, Vector2.ZERO).grow(8.0)
+			var clear := 0.0 if _in_way(tip, ways) else minf(GHOST if crowded else 1.0, _room_for(body, tip, blows))
 			mark.dart_seen = move_toward(mark.dart_seen, clear, dt / (0.05 if clear < mark.dart_seen else 0.12))
 		elif mark.gone < DOWN:
 			_size(mark, dt)

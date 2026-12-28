@@ -18,6 +18,8 @@ const REACH := 112.0
 const APART := 1.0
 # How far in front of the fight the first one stands, so nothing flat cuts into a model's outline.
 const AHEAD := 1.3
+# And how far in front of it the way of a slash hangs, whoever's it is: behind them all, and before the rock and the blows.
+const BACK := 0.65
 # How much further a fist or a pair of boots comes forward while it can hit: past everyone else.
 const FORE := 6.0
 # When the canyon lies on its back they're seen from above: this much larger, and leaning back this far.
@@ -42,6 +44,7 @@ func show_match(flat: Overlay) -> void:
 		_models[body.id] = FighterModel.build(body.id, body.power)
 		_models[body.id].scale = Vector3.ONE * SIZE
 		_models[body.id].paint(&"fore", FORE)
+		_models[body.id].put_back(BACK)
 		add_child(_models[body.id])
 	tick(flat, 1.0 / Engine.physics_ticks_per_second)
 
@@ -81,9 +84,10 @@ func tick(flat: Overlay, dt: float) -> void:
 		stand += series.arena.nearest(middle).y - middle.y
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
-		model.pose(body, dt)
-		# They're placed in the model's own space, which leans back with it and is as much larger.
+		# The model's own space leans back with it and is as much larger.
 		var own := Basis(Vector3.RIGHT, -LEAN * _lain) / (FighterModel.UNIT * SIZE * lerpf(1.0, TALLER, _lain))
+		model.pixel = own
+		model.pose(body, dt)
 		var copies := PackedVector3Array()
 		for at: Vector2 in places.slice(1):
 			var away := at - places[0]

@@ -626,6 +626,8 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 	var near := INF
 	var far := 0.0
 	var off := 0.0
+	var early := INF
+	var late := 0.0
 	for down: float in [1.0, -1.0]:
 		body.down = down
 		for angle: int in range(0, 360, 30):
@@ -641,6 +643,10 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 			for tick: int in 10:
 				body.sword.age = tick * STEP
 				model.pose(body, STEP)
+				if tick == 0:
+					# All of its way can be seen already, and the blade is close to where that begins.
+					early = minf(early, model._arcs[0].x if model._lights[2].visible else 0.0)
+					late = maxf(late, model._arcs[0].x)
 			var blades: Array = model.hilts()
 			if blades.size() != 1 or not model._lights[0].visible:
 				problems.append("%s has %d beams while he slashes" % [name, blades.size()])
@@ -652,7 +658,18 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 			var tip := _flat(model.transform * (blades[0] * Vector3(0.72, 0, 0))) - Vector2(0, 0.5 * down)
 			near = minf(near, tip.length() * Model.UNIT)
 			far = maxf(far, tip.length() * Model.UNIT)
-	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off" % [name, near, far, off])
+			body.sword.state = Sword.State.HAND
+			model.pose(body, STEP)
+			if model._arcs[0].x > -body.sword.arc or not model._lights[2].visible:
+				problems.append("%s: a slash is over %.2f before the end of its way" % [name, model._arcs[0].x + body.sword.arc])
+			for tick: int in 6:
+				model.pose(body, STEP)
+			if model._lights[2].visible:
+				problems.append("%s: the way of a slash is still there long after it" % name)
+	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off, and it begins %.2f to %.2f from where he aims" % [
+			name, near, far, off, early, late])
+	if early < 0.9 or late > 2.2:
+		problems.append("%s: the blade begins a slash %.2f to %.2f from where he aims" % [name, early, late])
 	if off > 0.5:
 		problems.append("%s: the blade ends a slash %.2f away from where the rules have it" % [name, off])
 	if near < body.sword.reach * 0.45 or far > body.sword.reach * 1.4:
@@ -741,6 +758,8 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 				for tick: int in 12:
 					model.pose(body, STEP)
 				body.sword.slash()
+				# How far from the end of its way the light still is. It may go back to get to them, but what it has swept stays swept.
+				var left_over := INF
 				for tick: int in int(hit.x) + 1:
 					body.sword.age = tick * STEP
 					if tick == int(hit.x):
@@ -756,6 +775,11 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 						if turn % 8 < 4:
 							rival.pose(other, STEP)
 					model.pose(body, STEP)
+					if tick == 0 and Perk.DOUBLE not in kit and (model._arcs[0].x < 0.6 or model._arcs[0].x > 2.4):
+						problems.append("%s with %s: the blade begins a slash %.2f from where he aims" % [name, kit, model._arcs[0].x])
+					if model._arcs[0].x > left_over:
+						problems.append("%s with %s: the way of a slash is still to come again at tick %d, %.2f of what had been swept" % [name, kit, tick, model._arcs[0].x - left_over])
+					left_over = model._arcs[0].x
 				if turn % 8 >= 4:
 					rival.pose(other, STEP)
 				var left: Model.Remains = Model.fallen.back()
@@ -821,6 +845,8 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 			body.lock_blades(-way)
 			while body.lock > 0.0:
 				model.pose(body, STEP)
+				if model._lights[2].visible:
+					problems.append("%s with %s: the way of his slash is still there while his blade is locked" % [name, kit])
 				if model.swipe < 0.15 or model.swipe > 0.36:
 					problems.append("%s with %s: his blade is at %.2f of a slash while it's locked with the one that has stopped it at %.2f" % [name, kit, model.swipe, hit])
 				body.lock -= STEP

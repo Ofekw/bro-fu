@@ -7,6 +7,7 @@ const Bindings := preload("res://game/bindings.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Head := preload("res://game/head.gd")
 const Powers := preload("res://game/powers.gd")
+const Perks := preload("res://game/perks.gd")
 const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Sword := preload("res://game/sword.gd")
@@ -17,8 +18,11 @@ const Roster := preload("res://game/view/crew/roster.gd")
 const Hilts := preload("res://game/view/crew/hilts.gd")
 const Rays := preload("res://game/view/crew/rays.gd")
 const Perk := Rays.Blade.Perk
-# How long a slash can be seen in the air, in seconds.
-const SWOOSH := 0.10
+# How long the way of a slash can still be seen once it's over, in seconds. How much wider than usual his light glows while it cuts,
+# and from then on until he can slash again.
+const SWOOSH := 0.09
+const HOT := 1.7
+const COLD := 0.35
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const NATURAL := preload("res://game/view/crew/bro.gdshader")
 const HAZE := preload("res://game/view/crew/ghost.gdshader")
@@ -302,7 +306,7 @@ var _facing := Vector2.RIGHT
 var _dazed := 0.0
 var _booped := false
 var _rising := 0.0
-# The light in his sword hand, the one in his other hand, and what a slash leaves in the air.
+# The light in his sword hand, the one in his other hand, and the way of his slash.
 var _lights: Array[Node3D] = []
 # What his power-ups have made of his sword: the list, what can be seen of it as one number, and whether he has one in either
 # hand right now.
@@ -314,8 +318,20 @@ var _gilt := false
 # How far he has wound up for a throw in an arc, and how far that shows on his light already.
 var _charge := 0.0
 var _charged := 0.0
-# Where the ends of the lights were in the last moment: the upper and the lower one of his sword, then of the other one.
-var _arcs: Array[Array] = [[], [], [], []]
+# The way of his slash: where he aims in the picture, how far it goes to either side of that and how many pixels out, and which
+# side the blade comes from. How far along it the ends of the lights have been and where they came from, the upper and the lower
+# one of his sword and then of the other one, as Rays.route() wants it, and where they are now. And how much of it hasn't faded yet.
+var _route := Vector3(0, 1.2, 58)
+var _way := 1.0
+var _arcs: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+var _ends: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _lingers := 0.0
+# How wide his light glows, and whether he has to wait before he can slash again.
+var _kindled := 1.0
+var _rests := false
+# How a pixel of the picture lies in this node's own space, for whoever stands upright as large as in the fights. The stage says so
+# for everybody else.
+var pixel := Basis.from_scale(Vector3.ONE / (UNIT * 1.35))
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
 # open hand and the boot that grow around them, and how far those have grown.
 var _raised := 0.0
@@ -992,9 +1008,11 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_regained += dt
 	_spent = maxf(0.0, _spent - dt / SPENT)
 	_struck.clear()
+	_rests = body.sword != null and body.sword.in_hand() and body.sword.rest > 0.0
 	var age := _slash_age(body, dt)
 	if age >= 0.0:
 		swipe = clampf(age / Sword.SLASH_TIME, 0.0, 1.0)
+		_route = Vector3(_route.x, body.sword.arc, body.sword.reach + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
 		_find_struck(body, age, dt)
 		_facing = body.swing
 		_spent = 1.0
@@ -1371,43 +1389,59 @@ func _beam_end(lower := false) -> Vector3:
 	return Vector3(-Hilts.gap(_kit) - tip.x, tip.y, 0) if lower else tip
 
 
-# What a slash leaves in the air. It goes where he goes.
+# The way of his slash, from the first moment on. It goes where he goes.
 func _swoosh(dt: float) -> void:
-	# The double one goes all the way round in a moment. A full ring would hide whoever it hits.
-	var long := SWOOSH * (1.4 if Perk.GIANT in _kit else 1.0) * (0.45 if Perk.DOUBLE in _kit else 1.0)
 	# Two blades that push against each other don't leave anything.
 	var cuts := swipe >= 0.0 and _parted > 0.0 and _lights[0].visible
-	if cuts and (_swept < 0.0 or swipe < _swept):
-		# Another slash, and that doesn't begin where the last one ended.
-		for arc: Array in _arcs:
-			arc.clear()
+	var middle := Vector3(0, MIDDLE * _down + _lift, 0)
+	if cuts:
+		# Another slash doesn't begin where the last one ended. The other sword comes from the other side.
+		var fresh := _swept < 0.0 or swipe < _swept
+		if fresh:
+			_way = _side
+			_arcs.assign([Vector2(PI, PI), Vector2.ZERO, Vector2(-PI, -PI), Vector2.ZERO])
+			_ends.assign([PI, 0.0, -PI, 0.0])
+		_route.x = -aim.angle()
+		for i: int in _arcs.size():
+			var other := i > 1
+			var lower := i % 2 == 1
+			if (_two or not other) and (Perk.DOUBLE in _kit or not lower):
+				var out := transform.basis * (_inner.transform * (_lights[int(other)].transform * _beam_end(lower)) - middle)
+				_ends[i] += wrapf((atan2(out.y, out.x) - _route.x) * _way - _ends[i], -PI, PI)
+				if fresh and lower:
+					_arcs[i] = Vector2.ONE * _ends[i]
+				# It may have to go back to show whom it has hit, but where it has been stays bright.
+				_arcs[i].x = maxf(_arcs[i].x, _ends[i]) if other else minf(_arcs[i].x, _ends[i])
+	elif _swept > 0.8:
+		# It has come all the way round.
+		_arcs[0].x = minf(_arcs[0].x, -_route.y)
 	_swept = swipe if cuts else -1.0
-	var seen := false
-	for i: int in _arcs.size():
-		var arc: Array = _arcs[i]
-		var other := i > 1
-		var lower := i % 2 == 1
-		for sample: Array in arc:
-			sample[0] += dt
-		while arc and arc[0][0] >= long:
-			arc.pop_front()
-		if cuts and (_two or not other) and (Perk.DOUBLE in _kit or not lower):
-			var fist := _inner.transform * figure.bones[Hilts.OTHER if other else Physique.GUN].origin
-			var out := _inner.transform * (_lights[1 if other else 0].transform * _beam_end(lower)) - fist
-			var far := maxf(0.01, Vector2(out.x, out.y).length())
-			var angle := atan2(out.y, out.x)
-			if arc:
-				angle = arc[-1][2] + wrapf(angle - arc[-1][2], -PI, PI)
-			if _struck:
-				# The blade has gone back to whoever it hit, so it hasn't been any further yet.
-				while arc.size() > 1 and (arc[-1][2] - arc[0][2]) * (arc[-1][2] - angle) > 0.0:
-					arc.pop_back()
-			arc.append([0.0, fist, angle, far, out.z / far])
-		seen = seen or arc.size() > 1
-	_lights[2].visible = seen
-	if seen:
+	if cuts and (_struck or not _cut):
+		_lingers = 1.0
+	elif _parted <= 0.0 or not _lights[0].visible:
+		_lingers = 0.0
+	else:
+		_lingers = maxf(0.0, _lingers - dt / SWOOSH)
+	_lights[2].visible = _lingers > 0.0
+	if _lingers > 0.0:
 		_lights[2].transform = _inner.transform.affine_inverse()
-		Rays.sweep((_lights[2] as MeshInstance3D).mesh, _arcs, long)
+		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
+		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
+	var by := 1.0
+	if cuts and swipe >= Sword.LANDS / Sword.SLASH_TIME:
+		by = HOT
+	elif _rests and swipe < 0.0:
+		by = COLD
+	if by != _kindled:
+		_kindled = by
+		for light: Node3D in [_lights[0], _lights[1]]:
+			Rays.kindle(light, by)
+
+
+# How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody.
+func put_back(level: float) -> void:
+	if _lights:
+		((_lights[2] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"level", level)
 
 
 # What his power-ups make of his sword, and whether he has one in either hand.
@@ -1419,6 +1453,10 @@ func equip(kit: Array, both := false) -> void:
 		return
 	_look = look
 	_kit = kit.duplicate()
+	# So far a slash gets with them. Where there's no simulation nobody else says so.
+	var plain := Sword.new(0, null)
+	Perks._fit(plain, kit)
+	_route = Vector3(_route.x, plain.arc, plain.reach + Fighter.HALF_WIDTH)
 	_parts[2].mesh = Hilts.mesh(hilt_kind(), Perk.DOUBLE in kit, Perk.TWIN in kit)
 	var all := _lights.slice(0, 2)
 	for copy: Node3D in _echoes:

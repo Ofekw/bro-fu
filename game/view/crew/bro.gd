@@ -29,9 +29,8 @@ const PUPIL := [Color("1a1226"), Color("120c1e"), Color("0a0716")]
 const WRIST := 0.85
 # Shoulders this far from the middle need some help to get both hands on one hilt.
 const BROAD := 0.2
-# When the blade of a slash comes round, as a share of the time that one takes. It passes whoever he aims at just as it begins
-# to kill, so you can see it coming, and what it hits is where it is.
-const SWEEP := Vector2(0.04, 0.60)
+# When the blade of a slash has come all the way round, as a share of the time that one takes.
+const SWEEP := 0.64
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
 # How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
@@ -805,7 +804,7 @@ func _pump(beat: float) -> void:
 # it does: through where he aims just as it begins to kill, and as far out on the other side. "t" goes from 0 to 1, and "by" lets
 # go of it again.
 func slash(t: float, by := 1.0) -> void:
-	var cut := smoothstep(SWEEP.x, SWEEP.y, t)
+	var cut := _come_round(t)
 	var up := maxf(0.0, aim.y)
 	var under := maxf(0.0, -aim.y)
 	dials[LEAN] += (0.06 + 0.42 * under - 0.10 * up) * by
@@ -858,6 +857,13 @@ func _drag(foot: int, by: float) -> void:
 	dials[foot] = lerpf(dials[foot], clampf(dials[foot], under - reach, under + reach), by)
 
 
+# How far round the blade has come by then. It passes whoever he aims at just as it begins to kill, so what it hits is where it is.
+# On its way there you can follow it from one picture to the next, and so you see it coming.
+static func _come_round(t: float) -> float:
+	var gone := clampf(t / SWEEP, 0.0, 1.0)
+	return (gone + smoothstep(0.0, 1.0, gone)) * 0.5
+
+
 # How far that bends his chest and turns it.
 func _wound_up(cut: float) -> Vector2:
 	# Two swords from two sides, or both hands in front of him, and there's nothing left to turn for.
@@ -875,9 +881,9 @@ func _cut(hand: int, blade: int, side: float, t: float, by: float) -> void:
 
 # Where that puts the fist, from his shoulder, then the way the elbow points and the way the blade does.
 func _sweep(t: float, side: float) -> Array[Vector3]:
-	var cut := smoothstep(SWEEP.x, SWEEP.y, t)
+	var cut := _come_round(t)
 	var on := smoothstep(0.48, 1.0, t)
-	var ahead := flat.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
+	var ahead := flat.angle() + side * (lerpf(1.65, -1.20, cut) - 0.30 * on)
 	var swept := flat.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
 	var far := _outstretched(cut)
 	var blade := pictured(Vector3(cos(ahead), sin(ahead), lerpf(0.30, 0.16 if _giant else -0.10, cut) * side))
@@ -935,7 +941,8 @@ func _hub(blade: Vector3) -> Vector3:
 
 # The moment of a slash that has the light in this spot of the picture, and if there are several, the one nearest to "t". "seen"
 # is how his own space gets into the picture. When somebody is so close that his fist would be behind them, he keeps the arm bent,
-# and when they're too far away, he throws himself at them, and farther than usual if one of them is this much higher up.
+# and when they're too far away, he throws himself at them, and farther than usual if one of them is this much higher up. He'd
+# rather do that than take the blade back, and the farther back it would have to go, the more so.
 func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	var bent := dials[BEND]
 	var turned := dials[TWIST]
@@ -943,6 +950,7 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	if not _double:
 		var room := _on_screen(seen * bones[ARM].origin).distance_to(spot) / seen.basis.y.length()
 		tight = clampf((room - 0.20) / _outstretched(1.0), 0.45, 1.0)
+	var leap := (LUNGES + high) * seen.basis.y.length()
 	var best := t
 	var least := INF
 	var miss := Vector2.ZERO
@@ -956,7 +964,7 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 			to = from + 2.0 * blade * (_end.x + 0.3)
 		else:
 			# His shoulder goes round with it.
-			var chest := _wound_up(smoothstep(SWEEP.x, SWEEP.y, now))
+			var chest := _wound_up(_come_round(now))
 			dials[BEND] = bent + chest.x
 			dials[TWIST] = turned + chest.y
 			var swept := _sweep(now, 1.0)
@@ -964,7 +972,8 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 			from = bones[CHEST].origin + _bend(1.0) * shoulder + swept[0] + blade * 0.13
 			to = from + blade * _end.x + Vector3.BACK.cross(blade).normalized() * _end.y
 		var near := Geometry2D.get_closest_point_to_segment(spot, _on_screen(seen * from), _on_screen(seen * to))
-		var worth := maxf(near.distance_to(spot), 0.08) + 0.15 * absf(now - t)
+		var off := near.distance_to(spot)
+		var worth := 0.1 * maxf(off, 0.08) + 3.0 * maxf(0.0, off - leap) + (3.0 * (t - now) * (t - now) if now < t else 0.15 * (now - t))
 		if worth < least:
 			least = worth
 			best = now
