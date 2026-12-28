@@ -194,8 +194,9 @@ var return_in := 0.0
 ## Whether their partner stands on them right now to bring them back, and how far from where they lie they'll get up.
 var lifted := false
 var rises := Vector2.ZERO
-## How far to both sides of there somebody can stand on them.
+## How far to both sides of there somebody can stand on them, and which parts of the ground there carry anybody, a bit each.
 var berth := 0.0
+var bed := 0
 ## For how long they've been lying there, which way and how fast they drag themselves along right now, and how fast they're falling if
 ## that has taken them over the end of a ledge.
 var lies_for := 0.0

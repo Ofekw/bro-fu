@@ -879,6 +879,35 @@ func _check_revive_on_ledges() -> void:
 		_ticks(12)
 		if absf(out.pos.x - case[4]) > 3.0 or absf(out.berth - case[5]) > 3.0 or absf(out.pos.y - high) > 0.1:
 			_fail("Somebody is cut at %d on a ledge from %d to %d, and the place is at %s and goes %.0f px from there" % [case[3], case[0], case[1], out.pos, out.berth])
+
+	# On a flight of steps the place stays where it is, so whoever stands on it does until they're up.
+	_teams()
+	for i: int in 12:
+		Stage.rock(_game.arena, Vector2(560 + 8 * i, high - 8 * i), Vector2(680, high - 8 * i + 8))
+	var out := _game.fighters[1]
+	out.center_on(Vector2(620, high - 64 - Fighter.HALF_HEIGHT))
+	_game.cut(_game.fighters[0].sword, out, &"slash")
+	_ticks(12)
+	var place := out.pos
+	_ticks(70)
+	if out.pos != place:
+		_fail("Somebody lies on a flight of steps at %s, and 70 ticks later at %s" % [place, out.pos])
+	_game.fighters[3].center_on(out.center())
+	_game.fighters[3].ground = null
+	_ticks(62)
+	if _game.fighters[1].hp <= 0:
+		_fail("Somebody lies on a flight of steps, and their partner stands on them for nothing")
+
+	# There's no room for them to lie any further in on a ledge that's narrower than they are.
+	_teams()
+	Stage.rock(_game.arena, Vector2(592, high), Vector2(680, high + 16))
+	Stage.rock(_game.arena, Vector2(600, high - 64), Vector2(680, high))
+	out = _game.fighters[1]
+	out.center_on(Vector2(594, high - Fighter.HALF_HEIGHT))
+	_game.cut(_game.fighters[0].sword, out, &"slash")
+	_ticks(40)
+	if _game.arena.ground.hits(out.box()) or absf(out.pos.y - high) > 0.1:
+		_fail("Somebody is cut on a ledge of 8 px in front of a wall, and they lie at %s, in the rock" % out.pos)
 	_revive = 0
 
 

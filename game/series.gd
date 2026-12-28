@@ -87,7 +87,7 @@ const FALLS := 920.0
 const NEAR_ENOUGH := 20.0
 # A lift can go this far in a tick and still take along whoever lies on it.
 const HOLDS_ON := 8.0
-# How often the ground they lie on is measured, in seconds, because somebody may dig there, and how finely, in pixels.
+# How often they look whether the ground they lie on has changed, in seconds, because somebody may dig there, and how finely, in pixels.
 const LOOKS := 0.25
 const FINE := 4.0
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
@@ -877,8 +877,11 @@ func _find_place(out: Fighter, dt: float) -> void:
 		if fall:
 			out.center_on(out.center() + (Vector2(0, out.drops * dt * out.down) if out.drops else fall))
 			out.berth = 0.0
-	if not out.drops and (not out.berth or fposmod(elapsed, LOOKS * (0.25 if out.crawls else 1.0)) < dt):
+	# As long as the ground is what it was, the place stays. Measured from where it is now it would climb every slope, a step at a time.
+	var looks := fposmod(elapsed, LOOKS * (0.25 if out.crawls else 1.0)) < dt
+	if not out.drops and (not out.berth or (looks and (out.crept or _ground_by(out) != out.bed))):
 		_make_room(out)
+		out.bed = _ground_by(out)
 
 
 # Whether they lie on something that moves. Then it takes them along.
@@ -907,12 +910,21 @@ func _make_room(out: Fighter) -> void:
 			ends[i] += step
 	out.berth = clampf((ends[1] - ends[0]) * 0.5, NARROW, BESIDE.x)
 	var off := clampf(0.0, minf(ends[0] + out.berth, 0.5 * (ends[0] + ends[1])), maxf(ends[1] - out.berth, 0.5 * (ends[0] + ends[1])))
+	var step := Vector2(off, -Fighter.LIP * out.down)
 	if out.crept:
 		out.short = off
 		out.berth = clampf(minf(ends[1], -ends[0]), NARROW, out.berth)
-	elif off:
-		out.pos = arena.wrap_point(out.pos + Vector2(off, -Fighter.LIP * out.down))
-		out.pos.y += out.room_below(Fighter.LIP * 2.0) * out.down
+	# On a ledge that's narrower than they are they stay where they are, or they'd be in the wall.
+	elif off and not arena.ground.hits(out.box(step)):
+		out.pos = arena.wrap_point(out.pos + step + Vector2(0, out.room_below(Fighter.LIP * 2.0, step) * out.down))
+
+
+# Which parts of the ground on both sides of them carry somebody, a bit each.
+func _ground_by(out: Fighter) -> int:
+	var parts := 0
+	for i: int in int(2.0 * BESIDE.x / FINE) + 1:
+		parts |= int(_carries(out, i * FINE - BESIDE.x)) << i
+	return parts
 
 
 # Whether there's level ground this far beside them, and nothing in the way over it.
