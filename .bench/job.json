@@ -1,0 +1,77 @@
+{
+ "on": "linux",
+ "minutes": 55,
+ "commands": [
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/main.gd"
+  ],
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "tests/zz_touches.gd"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "duel-s1",
+   "guest,cpu",
+   "1",
+   "601",
+   "660",
+   "rules=to_win:4",
+   "touches"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "duellie-s1",
+   "guest,cpu",
+   "1",
+   "601",
+   "660",
+   "rules=to_win:4,tilt:1",
+   "touches"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "four-s1",
+   "guest,cpu,guest,cpu",
+   "1",
+   "601",
+   "630",
+   "rules=to_win:4",
+   "touches"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "fourlie-s1",
+   "guest,cpu,guest,cpu",
+   "1",
+   "601",
+   "630",
+   "rules=to_win:4,tilt:1",
+   "touches"
+  ]
+ ],
+ "revs": {}
+}

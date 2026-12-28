@@ -113,6 +113,9 @@ func tick(flat: Overlay, dt: float) -> void:
 		victor = series.round_winner
 	elif series.phase == Series.Phase.DONE:
 		victor = series.winner
+	# Whoever lifts a sword has to know who's in front of him.
+	for body: Fighter in series.fighters:
+		_models[body.id].stands = ahead(body, series.fighters, series.arena.tilt >= 1.0)
 	for body: Fighter in series.fighters:
 		var model := _models[body.id]
 		model.winner = body.side == victor

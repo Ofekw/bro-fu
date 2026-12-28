@@ -9,7 +9,8 @@ const Slopes = preload("res://game/slopes.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "idle", "tape"]
+const SCHEMES := ["cpu", "late", "person", "guest", "mash", "drum", "taps", "metro", "floor", "beat", "pilot", "idle", "tape"]
+const HAMMERS := ["mash", "drum", "taps", "metro", "floor", "beat"]
 const ROBOTS := ["cpu", "late", "person"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 # What the letters in CODES press on a pad: left, right, jump, slash, dash, drop and throw.
@@ -429,6 +430,11 @@ class Person extends Late:
 	const PAUSE := Vector2(0.4, 0.9)
 	# How often it presses Jump at the right moment when it falls into a pit.
 	const KIPS := 0.5
+	# It slashes this many seconds before a rival is close enough, so that the blade is out by then, keeps an eye on when that will be,
+	# and slashes again right after a clash this often.
+	const LEADS := 0.07
+	const TRACKS := true
+	const RALLIES := 0.9
 
 	# What was changed to show it that, as [whose, which variable, what it was].
 	var _real: Array[Array] = []
@@ -440,6 +446,9 @@ class Person extends Late:
 		_habits.timing = TIMING
 		_habits.set(&"pause", PAUSE) # capture.py plays older versions with this file too, and they don't have it.
 		_habits.kips = KIPS
+		_habits.set(&"leads", LEADS)
+		_habits.set(&"tracks", TRACKS)
+		_habits.set(&"rallies", RALLIES)
 
 
 	func _decides(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -710,6 +719,11 @@ class Gate extends Node:
 			get_viewport().set_input_as_handled()
 
 
+var _swing_log := preload("res://tests/zz_swings.gd").new()
+var _fights := preload("res://tests/zz_fights.gd").new()
+var _touches := preload("res://tests/zz_touches.gd").new()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -885,7 +899,11 @@ func _run() -> void:
 	for id: int in styles.size():
 		match styles[id]:
 			"late": game._brains[id] = Late.new(key, id)
-			"person", "guest": game._brains[id] = Person.new(key, id)
+			"person", "guest", "mash", "drum", "taps", "metro", "floor", "beat":
+				game._brains[id] = Person.new(key, id)
+				if styles[id] in HAMMERS:
+					# Whoever hammers doesn't wait for anybody else's battery. Versions without one don't know this habit.
+					game._brains[id]._habits.set(&"waits", 0.0)
 		if replay:
 			game._brains[id] = Recording.new(id, replay)
 		elif record:
@@ -893,6 +911,7 @@ func _run() -> void:
 		# Computers go easy on people, so tell them who stands in for one.
 		match_now.controls.seats[id].set(&"used", styles[id] != "cpu")
 	match_now.event.connect(_event)
+	_swing_log.styles = styles
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
 	for id: int in mini(kits.size(), styles.size()):
 		for perk: int in kits[id]:
@@ -902,7 +921,7 @@ func _run() -> void:
 		Recording.tick = frame
 		for body: Fighter in match_now.fighters:
 			var id := body.id
-			if styles[id] in ["pilot", "guest"]:
+			if styles[id] in ["pilot", "guest"] + HAMMERS:
 				_pilot(body, match_now)
 				continue
 			if styles[id] != "tape":
@@ -924,6 +943,12 @@ func _run() -> void:
 				if body.hp > 0 and match_now.controls.seats[body.id].source == Controls.CPU:
 					game._brains[body.id].drive(STEP, match_now, body, match_now.controls.seats[body.id])
 		game.tick(STEP)
+		_swing_log.tick(frame, match_now)
+		if OS.get_environment("BROFU_FIGHTS"):
+			_fights.tick(frame, match_now)
+		if OS.get_environment("BROFU_TOUCHES"):
+			_touches.root = root
+			_touches.tick(frame, match_now)
 		if match_now.phase == Series.Phase.PLAY:
 			_note_crowd(match_now)
 			if detail:
@@ -1046,6 +1071,11 @@ func _spot(id: int, at: Vector2, tall: float) -> Dictionary:
 func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 	var match_now := game.series
 	totals[kind] = totals.get(kind, 0) + 1
+	_swing_log.note(frame, match_now, kind, actor, target, data)
+	if OS.get_environment("BROFU_FIGHTS"):
+		_fights.note(frame, match_now, kind, actor, target, data)
+	if OS.get_environment("BROFU_TOUCHES"):
+		_touches.note(frame, match_now, kind, actor, target, data)
 	if ledger:
 		ledger.note(frame, match_now, kind, actor, target)
 	if kind == &"go":
@@ -1126,12 +1156,14 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		if seat.source >= 0:
 			seat.motion(Vector2.ZERO, false)
 		game._brains[body.id].drive(STEP, bout, body, seat)
-		if styles[body.id] == "guest" and seat.pressed & Controls.DODGE and seat.bearing:
+		if styles[body.id] in ["guest"] + HAMMERS and seat.pressed & Controls.DODGE and seat.bearing:
 			# A pad dashes the way it's pushed. Only a computer can say where to without that.
 			for key: int in [Controls.LEFT, Controls.RIGHT]:
 				seat.button(key, false)
 			seat.motion(seat.bearing, false)
-		if seat.source >= 0:
+		if styles[body.id] in HAMMERS:
+			_hammer(body, bout, seat)
+		elif seat.source >= 0:
 			# It aims a throw with the right stick. A slash goes where it pushes the left one, so for that moment it also runs there.
 			_aim(body.id, seat.aim)
 			if seat.pressed & Controls.ATTACK and seat.has_method(&"point"): # In older versions the right stick aimed everything.
@@ -1144,6 +1176,42 @@ func _pilot(body: Fighter, bout: Series) -> void:
 				seat.motion(_swung[body.id], false)
 	elif styles[body.id] == "guest":
 		_point_out(body, bout, seat)
+
+
+# Somebody who hammers the button as soon as anyone is near, at whoever was nearest a fifth of a second ago.
+var _trail := {}
+
+
+func _hammer(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
+	var near := Vector2.INF
+	for rival: Fighter in bout.fighters:
+		if rival.side != body.side and rival.hp > 0:
+			var gap := bout.arena.delta(body.center(), rival.center())
+			if gap.length() < near.length():
+				near = gap
+	var trail: Array = _trail.get_or_add(body.id, [])
+	trail.append(near)
+	var then: Vector2 = trail[0]
+	if trail.size() > 12:
+		trail.pop_front()
+	if then.length() > 170.0 or not body.sword.in_hand():
+		_aim(body.id, seat.aim)
+		return
+	seat.button(Controls.THROW, false)
+	seat.button(Controls.ATTACK, false)
+	var style: String = styles[body.id]
+	var way := then.normalized()
+	# These two have found out that rock costs nothing: they slash at the ground right in front of whoever they're after.
+	if style in ["floor", "beat"] and not bout.arena.lies:
+		way = Vector2(signf(then.x) if then.x else 1.0, 1.0).normalized()
+	_aim(body.id, way)
+	# A slash goes where they push the left stick, so that's at their rival all the time.
+	for key: int in [Controls.LEFT, Controls.RIGHT]:
+		seat.button(key, false)
+	seat.motion(way, false)
+	# The clever ones don't hammer: they press exactly when they can slash again.
+	if body.sword.rest <= 0.0 if style in ["metro", "beat"] else frame % {"mash":7, "floor":7, "drum":10, "taps":15}[style] == 0:
+		seat.button(Controls.ATTACK, true)
 
 
 # Someone who's out lets go of everything. When their partner's sword has been gone for a moment, they show them where it is, and
