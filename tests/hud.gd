@@ -1,16 +1,12 @@
 extends "game.gd"
 
-const Bolts = preload("res://game/ui/bolts.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
-const Grave = preload("res://game/grave.gd")
 const Herald = preload("res://game/ui/herald.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Menu = preload("res://game/ui/menu.gd")
-const Models = preload("res://game/view/props/models.gd")
-const Moves = preload("res://game/ui/moves.gd")
 const Options = preload("res://game/ui/pages/options.gd")
 const Pause = preload("res://game/ui/pages/pause.gd")
 const Podium = preload("res://game/ui/podium.gd")
@@ -39,17 +35,14 @@ func _run() -> void:
 	_shakes()
 	_title_buttons()
 	await _every_move()
-	_ways_back()
-	_dug_out()
-	_acted_out()
 	_fenced_out()
 	_tipped_over()
-	await _where_to()
+	_where_to()
 	_signs()
 	_tried_out_loud()
 	await _sword_moves()
 	_sword_scenes()
-	await _block_pages()
+	_block_pages()
 	await _line_up()
 	await _faces()
 	await _who_they_are()
@@ -65,173 +58,143 @@ func _run() -> void:
 	await _results()
 	_put_away()
 	await _markers()
-	await _prize_and_skull()
-	await _who_did_it()
+	await _skull()
 	await _blade_light()
 	await _see_through_the_blast()
 	await _turning_card()
-	_sent_off()
-	await _climb_out()
 	await _quiet()
 	await _scrum()
-	_room_to_warn()
-	await _arm_up()
 	await _sign_makes_way()
-	await _hanging_prize()
-	await _empty_hands()
 	await _next_cut()
 	await _who_took_it()
 	await _to_their_sword()
 	await _one_hit()
 	_over_their_heads()
 	_under_their_feet()
-	for alone: bool in [false, true]:
-		await _loose_head(alone)
-	await _shots_in_flight()
-	await _ring_opens()
-	await _switch_aside()
 	await _blows()
-	await _ribbon_and_confetti()
-	await _fists_and_boots()
 	await _lit_rock()
-	await _lights_out()
 	_calm_canyon()
 	await _living_canyon()
 	_jolts()
 	for seats: int in [3, 4]:
 		_announcer(seats)
-	await _warning()
-	await _big_words()
+	_match_point()
+	_comes_in_front()
+	_big_words()
 	_brought_along()
-	await _turn_ahead()
 	_falls_over()
 	_gets_up()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
 	await _turning_rock()
-	for alone: bool in [false, true]:
-		await _pays_double(alone)
-	_pays_carrier()
-	await _bets_shown()
 	_links()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
 
 
-func _fresh_3d(swords := false) -> void:
-	game.free()
-	game = preload("res://game/main.tscn").instantiate()
-	game.settings_path = ""
-	game.controls_path = _controls_file("")
-	game.swords = swords
-	root.add_child(game)
-	game.controls.pads.clear()
-	game.set_physics_process(false)
+func _fresh_3d() -> void:
+	_boot("", true)
 
 
 # The links to night and to other hills still do what they say.
 func _links() -> void:
-	_opened("user://test-links", ["swords=1", "night=1", "hills=wave"])
+	_opened("user://test-links", ["night=1", "hills=wave"])
 	if game.stage.night_choice != 1 or Main.Ui.Look.hills != Main.Ui.Look.HILLS.find("wave"):
 		_fail("?night=1 and ?hills=wave must bring night and those hills")
 	Main.Ui.Look.hills = 0
 
 
-# Each fighter's marker and what's around it, their shots or the gold, hang over their head.
+# Each fighter's marker hangs over their head, on the screen and apart from everyone else's. Whatever happens around it, the stone
+# keeps saying who they are.
 func _markers() -> void:
-	_fresh_3d()
-	game.rules.mode = Series.Mode.PAY
-	game.rules.dynamic_camera = false
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
+	_open_air()
 	var bout := game.series
-	Stage.clear(bout.arena)
+	var fighters := bout.fighters
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = true
 	var screen := Rect2(0, 0, 1280, 720)
 	var row := func(id: int) -> Rect2: return marks._marks[id].box()
-	for loaded: bool in [false, true]:
-		bout.job.carrier = bout.fighters[0] if loaded else null
-		for flipped: bool in [false, true]:
-			bout.arena.world = Main.Rules.World.FLIP if flipped else Main.Rules.World.NORMAL
-			for spot: Vector2 in [Vector2(640, 90), Vector2(640, 718), Vector2(1, 400), Vector2(1279, 400)]:
-				# P2 stands almost on top of P1, wherever P1 is.
-				for id: int in 2:
-					bout.fighters[id].down = bout.arena.down
-					bout.fighters[id].pos = spot + Vector2(id, 0)
-				marks.tick(1.0)
-				var where := "at %s, upside down: %s, P1 carrying: %s" % [spot, flipped, loaded]
-				for id: int in 2:
-					if not screen.encloses(row.call(id)):
-						_fail("P%d's marker must stay on screen (%s)" % [id + 1, where])
-				if row.call(0).intersects(row.call(1)):
-					_fail("P1's and P2's markers must not cover each other (%s)" % where)
-	bout.arena.world = Main.Rules.World.NORMAL
-	bout.job.carrier = null
+	fighters[2].pos = Vector2(1000, 650)
+	fighters[3].pos = Vector2(1150, 650)
+	for flipped: bool in [false, true]:
+		bout.arena.world = Rules.World.FLIP if flipped else Rules.World.NORMAL
+		for spot: Vector2 in [Vector2(640, 90), Vector2(640, 718), Vector2(1, 400), Vector2(1279, 400)]:
+			# P2 stands almost on top of P1, wherever P1 is.
+			for id: int in 2:
+				fighters[id].down = bout.arena.down
+				fighters[id].pos = spot + Vector2(id, 0)
+			marks.tick(1.0)
+			var where := "at %s, upside down: %s" % [spot, flipped]
+			for id: int in 2:
+				if not screen.encloses(row.call(id)):
+					_fail("P%d's marker must stay on screen (%s)" % [id + 1, where])
+			if row.call(0).intersects(row.call(1)):
+				_fail("P1's and P2's markers must not cover each other (%s)" % where)
+	bout.arena.world = Rules.World.NORMAL
 	marks.still = false
 	for step: int in 121:
 		for id: int in 2:
-			bout.fighters[id].down = 1
-			bout.fighters[id].pos = Vector2(520 + 2 * (120 - step if id else step), 400 - 6 * id)
+			fighters[id].down = 1
+			fighters[id].pos = Vector2(520 + 2 * (120 - step if id else step), 400 - 6 * id)
 		marks.tick(1.0 / 60.0)
 		if row.call(0).intersects(row.call(1)):
 			_fail("P1's and P2's markers must stay apart while they run through each other (step %d)" % step)
 			break
 	marks.still = true
-	bout.fighters[0].pos = Vector2(300, 400)
+	fighters[0].pos = Vector2(300, 400)
 	marks.tick(1.0)
 	var mark := marks._marks[0]
 	var stone := _stone_shows(await _picture(), mark)
 	var big := mark.zoom
-	var in_arena := bout.arena.view.affine_inverse()
-	var through := in_arena * mark.kit().get_center()
-	# A plain shot, then a bomb of Late Fee's that hasn't gone off yet.
-	for form: int in [0, 16]:
-		var clear := mark.seen
-		bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT, 0.0, form))
-		marks.tick(1.0)
-		if clear < 1.0 or mark.seen >= clear:
-			_fail("Shots left must fade while a shot is in front of them (power %d)" % form)
-		bout.pulses[0].pos = in_arena * mark.dart
-		marks.tick(1.0)
-		if mark.seen < 1.0 or mark.dart_seen >= 1.0:
-			_fail("The aim dart must fade while a shot is in front of it (power %d)" % form)
-		bout.pulses.clear()
-		marks.tick(1.0)
-	# Whatever happens around it, the stone keeps saying who they are.
-	for step: String in ["under a round", "over another fighter", "with an empty gun", "with the gold", "with another gun"]:
+	for step: String in ["over another fighter", "without their sword", "with the golden sword", "in sudden death"]:
 		match step:
-			"under a round":
-				bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT))
 			"over another fighter":
-				bout.pulses.clear()
-				bout.fighters[1].pos = bout.fighters[0].pos - Vector2(0, 40)
-			"with an empty gun":
-				bout.fighters[1].pos = Vector2(900, 400)
-				bout.fighters[0].ammo = 0
-			"with the gold":
-				bout.job.carrier = bout.fighters[0]
-			"with another gun":
-				bout.job.carrier = null
-				bout.fighters[0].ammo = 1
-				bout.fighters[0].power = bout.gun % 8 + 1
+				fighters[1].pos = fighters[0].pos - Vector2(0, 40)
+			"without their sword":
+				fighters[1].pos = Vector2(900, 400)
+				fighters[0].sword.drop(Vector2(640, 600))
+			"with the golden sword":
+				fighters[0].sword.home()
+				fighters[0].sword.golden = true
+			"in sudden death":
+				fighters[0].sword.golden = false
+				bout.elapsed = bout.sudden
 		marks.tick(1.0)
 		var shows := _stone_shows(await _picture(), mark)
-		# The stone itself may be smaller.
-		var due := Vector2(stone) * 0.6 * mark.zoom * mark.zoom / (big * big)
+		# The stone itself may be smaller. The thin number then loses more than the rest, depending on where it falls between two pixels.
+		var due := Vector2(stone) * Vector2(0.6, 0.4) * mark.zoom * mark.zoom / (big * big)
 		if shows.x < due.x or shows.y < due.y:
 			_fail("P1's stone must keep P1's color and number %s (%d and %d pixels of them, %s wanted)" % [step, shows.x, shows.y, due])
-	if not mark.power:
-		_fail("A gun nobody else has should show beside its holder's stone")
-	bout.fighters[0].power = bout.gun
+
+
+# A knockout's skull wears the color of whoever is out, not of whoever did it, and covers nobody who's still fighting. The stone of
+# whoever did it is only there if somebody did.
+func _skull() -> void:
+	_open_air()
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var fighters := game.series.fighters
+	# P2 goes down right behind P1.
+	fighters[0].pos = Vector2(250, 330)
 	marks.tick(1.0)
-	if mark.power:
-		_fail("The gun everyone starts with is no news once the fight is on")
+	var stood := marks._marks[0].at
+	fighters[1].hp = 0
+	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
+	for i: int in 2: # It stays away for the blow itself, then it fades in.
+		marks.tick(0.2)
+	var skull := marks._marks[1]
+	if _painted(await _picture(), Rect2i(skull.box()), Main.Ui.Look.CREW[1][0]) < 60:
+		_fail("When P1 takes P2's head, the skull should be in P2's color")
+	if marks._marks[0].at != stood:
+		_fail("The marker of whoever is out must not push a living fighter's marker away")
+	if skull.box().intersects(marks._marks[0].box()) or skull.box().intersects(marks._space(fighters[0])):
+		_fail("The skull should land where it covers nobody who is still fighting")
+	fighters[2].hp = 0
+	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
+	for i: int in 2:
+		marks.tick(0.2)
+	if not skull.tells() or marks._marks[2].tells():
+		_fail("Only the skull of somebody who was cut should name who did it")
 
 
 # How much of the middle of a marker's stone is plainly its player's color, and how much is their dark number.
@@ -250,347 +213,51 @@ func _picture() -> Image:
 	return root.get_texture().get_image()
 
 
-# In 3D, the gong's sign says what is coming while it charges, dark, and lights up when it's ready.
-# A knockout's skull wears the color of whoever is out, not of whoever did it.
-func _prize_and_skull() -> void:
-	_fresh_3d()
-	game.rules.pinata = false
-	game.rules.dynamic_camera = false
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(20)
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = true
-	# Until the controls open, a marker also shows the gun this map gives everyone.
-	for body: Main.Fighter in game.series.fighters:
-		var mark := marks._marks[body.id]
-		if not mark.power or mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.SHOTS or mark.ammo != body.ammo:
-			_fail("Until the controls open, P%d's marker should show the map's gun and its shots" % (body.id + 1))
-	var prize := game.series.arena.special()
-	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks._room) - Vector2(16, 16), Vector2(32, 32))
-	for ready: bool in [false, true]:
-		prize.cooldown = 0.0 if ready else prize.charge_time * 0.5
-		marks.tick(0.0)
-		var dark := _painted(await _picture(), sign_box, Main.Ui.Look.NAVY)
-		if (dark < 100) != ready:
-			_fail("The gong's sign should be dark while it charges and lit when it's ready (ready: %s, %d dark pixels)" % [ready, dark])
-	# P2 goes down right behind P1, who is still fighting.
-	var fighters := game.series.fighters
-	fighters[0].pos = Vector2(250, 330)
-	marks.tick(1.0)
-	var stood := marks._marks[0].at
-	fighters[1].hp = 0
-	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
-	for i: int in 2: # It stays away for the blow itself, then it fades in.
-		marks.tick(0.2)
-	var image := await _picture()
-	var skull := Rect2i(marks._marks[1].box())
-	if _painted(image, skull, Main.Ui.Look.CREW[1][0]) < 60:
-		_fail("When P1 knocks out P2, the skull should be in P2's color")
-	if marks._marks[0].at != stood:
-		_fail("The marker of whoever is out must not push a living fighter's marker away")
-	if marks._marks[1].box().intersects(marks._marks[0].box()) or marks._marks[1].box().intersects(marks._space(fighters[0])):
-		_fail("The skull should land where it covers nobody who is still fighting")
-	game.series.pulses.append(Series.Cast.Pulse.new(fighters[0], game.series.arena.view.affine_inverse() * marks._marks[1].at, Vector2.RIGHT))
-	marks.tick(0.2)
-	if marks._marks[1].seen < 1.0:
-		_fail("A shot passing the skull mustn't dim it")
-
-
-# In 3D, someone who's out has no marker for the blow itself. A moment later there's a big one, and a stone that points at
-# their skull says who did it, also over a head that hops on. What hit them from far away stands between the two, and the
-# gold keeps all of it big. Spikes and walls leave none of that, because nobody did it.
-func _who_did_it() -> void:
-	_open_air()
-	var bout := game.series
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var fighters := bout.fighters
-	# So only what's pinned to the fight can change from one picture to the next.
-	game.stage.actors.visible = false
-	game.stage.gore.visible = false
-	# P2's head hops on, because P4 can still catch it. P4 is just out.
-	for target: int in [1, 3]:
-		for body: Main.Fighter in fighters:
-			body.shielded = false
-			body.pos = Vector2(250 + 260 * body.id, 400)
-			body.velocity = Vector2.ZERO
-			body.ground = null # Or whatever they stood on last takes them back.
-		var out := fighters[target]
-		bout.rules.hop_home = target == 1
-		bout.pulses.append(Series.Cast.Pulse.new(fighters[0], out.center() - Vector2(60, 0), Vector2.RIGHT, 0.0, 0))
-		var spot := out.center()
-		for i: int in 8:
-			_ticks(1)
-			if not out.hp:
-				break
-		_ticks(1)
-		if out.hp or (out.head != null) != (target == 1):
-			_fail("P1's shot should knock out P%d, and take off P2's head" % (target + 1))
-			return
-		var early := await _pinned(_around(spot, Vector2(60, 70)))
-		if early:
-			_fail("Nothing should be pinned over P%d at the blow itself (%d pixels)" % [target + 1, early])
-		_ticks(7)
-		var mark := marks._marks[target]
-		if mark.whole < 1.0 or mark.zoom < marks._marks[0].zoom * 1.3:
-			_fail("A moment later P%d's marker should be there, bigger than P1's (%.2f solid, %.2f times the size)" \
-				% [target + 1, mark.whole, mark.zoom / marks._marks[0].zoom])
-		_ticks(20)
-		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
-		if told < 25:
-			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
-		if out.head:
-			# P3 runs into it.
-			fighters[2].pos = out.head.pos + Vector2(0, 30)
-			for i: int in 12:
-				marks.tick(1.0 / 60)
-			told = _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
-			if told < 25 or mark.box().intersects(marks._figure(fighters[2])):
-				_fail("With P3 on top of P2's head, P1's color should still be beside its skull, but not on P3 (%d pixels)" % told)
-	fighters[2].hp = 0
-	var tints: Array[int] = []
-	for how: StringName in [&"shot", &"rally", &"beam", &"rock", &"bite"]:
-		bout.how = how
-		marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
-		bout.how = &""
-		for i: int in 27:
-			marks.tick(1.0 / 60)
-		tints.append(_painted(await _picture(), Rect2i(marks._marks[2].box()), Main.Ui.Look.CREW[0][0]))
-	if tints.slice(1).min() < tints[0] + 40:
-		_fail("Beside P3's skull should be what hit them from afar, in P1's color, and nothing for a shot %s" % [tints])
-	# P1 stands right there this time, and the round goes on.
-	bout.phase = Series.Phase.PLAY
-	fighters[0].pos = fighters[2].pos
-	marks.tick(1.0 / 60)
-	bout.how = &"gold"
-	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
-	bout.how = &""
-	# By now anyone else's is back to its usual size, and none of them fades yet.
-	for i: int in 41:
-		marks.tick(1.0 / 60)
-	var calm := await _picture()
-	var box := Rect2i(marks._marks[2].box())
-	var bar := _painted(calm, box, Main.Ui.Look.GOLD[1])
-	if bar < 60 or marks._marks[2].zoom < marks._marks[0].zoom * 1.5:
-		_fail("Beside the skull of someone the gold hit should be that gold, and all of it should stay big (%d pixels)" % bar)
-	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	_picks_up(herald, 0)
-	herald.tick(1.0 / 60, game.stage.camera.position)
-	var sign := herald.gifts[0].box()
-	if not sign.has_area() or sign.intersects(marks._marks[2].box()):
-		_fail("What P1 picks up should be named clear of the skull over them (%s)" % sign)
-	herald.clear()
-	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
-	if marks._marks[2].tells():
-		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
-
-
-# Whoever sends a round stone off flashes with it, and their own stone stays big while that one winds up. Nothing flashes again
-# once it rolls.
-func _sent_off() -> void:
-	_open_air()
-	var bout := game.series
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var mark := marks._marks[0]
-	var usual := mark.grow
-	var stone := bout.arena.Roller.new(Vector2(640, 300), bout.arena)
-	bout.roller = stone
-	stone.lies = true
-	stone.send(1, 0)
-	marks.hear(&"rev", 0, -1, stone.pos, 36)
-	if not mark.flash or marks._marks[1].flash:
-		_fail("P1 sent the round stone off, so their marker should flash and nobody else's")
-	for i: int in 25:
-		stone.advance(1.0 / 60)
-		marks.tick(1.0 / 60)
-		if i == 12 and mark.grow < usual * 1.5:
-			_fail("P1's stone should stay big while the one they sent winds up, not %.2f times the size" % mark.grow)
-	marks.hear(&"roll", 0, -1, stone.pos, 36)
-	if mark.flash or mark.grow > usual:
-		_fail("Once the round stone rolls, P1's marker should be as usual again (%.2f times the size)" % mark.grow)
-	bout.roller = null
-
-
-# In 3D, the stone over a hand that comes out of the ground is hollow, and so is the zombie's after it, with jaws
-# where the shots would be. A bite fills it again. In the scoreboard both are as solid as the breathing, because their
-# side isn't beaten yet.
-func _climb_out() -> void:
-	_open_air(2)
-	var bout := game.series
-	Stage.room(bout.arena)
-	bout.rules.zombies = true
-	game.stage.actors.visible = false
-	game.stage.gore.visible = false
-	for id: int in 4:
-		var body := bout.fighters[id]
-		body.pos = Vector2([560, 700, 120, 1180][id], Stage.FLOOR)
-		body.velocity = Vector2.ZERO
-		body.ground = null # Or whatever they stood on last takes them back.
-		body.shielded = false
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var mark := marks._marks[1]
-	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
-	_ticks(20)
-	var breathing := await _undead_look(mark)
-	if mark.holds != kinds.SHOTS or breathing.x:
-		_fail("P2 should have a solid stone and shots while they breathe")
-	var out := bout.fighters[1]
-	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], out.center() - Vector2(60, 0), Vector2.RIGHT, 0.0, 0))
-	_ticks(20)
-	if not out.grave:
-		_fail("P1's shot should knock out P2")
-		return
-	var buried := await _undead_look(mark)
-	for i: int in 100:
-		_ticks(1)
-		if out.grave.out > 0.2:
-			break
-	if out.grave.out <= 0.2:
-		_fail("A hand should come up where P2 went down")
-		return
-	mark = marks._marks[1]
-	var hand := await _undead_look(mark)
-	var from := marks.pin(out.grave.pos)
-	if mark.holds != kinds.NOTHING or not hand.x or mark.stone().y > from.y - 10 or absf(mark.stone().x - from.x) > 40:
-		_fail("P2's stone should be hollow and over their hand (%s from it)" % (mark.stone() - from))
-	if mark.dart_seen <= 0.0 or (mark.dart - from).dot(out.grave.aim) <= 0:
-		_fail("P2 should see which way their hand will take them")
-	_pad(1, JOY_BUTTON_A)
-	_ticks(14)
-	var ghoul := bout.fighters[1]
-	if not ghoul.undead:
-		_fail("P2 should be up again as a zombie")
-		return
-	ghoul.pos = Vector2(740, Stage.FLOOR)
-	ghoul.velocity = Vector2.ZERO
-	_ticks(12)
-	var zombie := await _undead_look(mark)
-	var teeth := await _cream(mark)
-	if mark.holds != kinds.JAWS or not zombie.x or teeth < 15:
-		_fail("A zombie should have a hollow stone and jaws (%d pixels of teeth)" % teeth)
-	ghoul.windup = 0.2
-	_ticks(1)
-	if mark.holds != kinds.JAWS:
-		_fail("A zombie should keep its teeth while it rears up")
-	ghoul.windup = 0.0
-	# P4 is right where the zombie's tag hangs. It would bite a rival.
-	var friend := bout.fighters[3]
-	for tick: int in 12:
-		friend.pos = ghoul.pos + Vector2(16, -48)
-		friend.velocity = Vector2.ZERO
-		friend.ground = null
-		_ticks(1)
-	teeth = await _cream(mark)
-	if mark.tight < 0.9 or teeth < 10:
-		_fail("In a scrum a zombie should still show its teeth (%d pixels, drawn in %.1f)" % [teeth, mark.tight])
-	friend.pos = Vector2(1180, Stage.FLOOR)
-	friend.velocity = Vector2.ZERO
-	friend.ground = null
-	ghoul.wake()
-	_ticks(30)
-	var back := await _undead_look(mark)
-	if mark.holds != kinds.SHOTS or back.x:
-		_fail("Whoever has bitten someone should have a solid stone and shots again")
-	ghoul.hp = 0
-	_ticks(2)
-	var gone := await _undead_look(mark)
-	if mini(hand.z, zombie.z) < breathing.z - 20 or buried.z > 20 or buried.y < gone.y + 15:
-		_fail("In the scoreboard, a hand and a zombie should be solid, whoever has yet to come up hollow: %s" % [
-			[breathing, hand, zombie, buried, gone]])
-	# Put down for good, they still have a head to hop about with, but nobody can bring it home.
-	ghoul.head = Series.Head.new(Vector2(740, Stage.FLOOR - 40), Vector2.ZERO, 1.0, bout.arena)
-	ghoul.head.lost = true
-	_ticks(20)
-	var lost := await _undead_look(mark)
-	var bone := await _cream(mark)
-	if not lost.x or absf(mark.stone().x - marks.pin(ghoul.head.pos).x) > 40 or mark.tells() or bone < 60:
-		_fail("A lost head should have a hollow stone over it, and its skull for good (%d pixels)" % bone)
-	if absi(lost.y - gone.y) > 12 or absi(lost.z - gone.z) > 12:
-		_fail("In the scoreboard, a lost head should count as out: %s, not %s" % [lost, gone])
-
-
-# Whether this player's stone is hollow, and how much of the scoreboard is in the light and in the deep one of their
-# colors. Only a solid stone has much of that one.
-func _undead_look(mark: Main.Ui.MatchHud.Marks.Mark) -> Vector3i:
-	var image := await _picture()
-	var stone := _stone_shows(image, mark)
-	var area := Rect2i((game.hud._match.board as Main.Ui.MatchHud.Board).area())
-	var tones: Array = Main.Ui.Look.CREW[mark.id]
-	return Vector3i(int(stone.y > stone.x), _painted(image, area, tones[0], 16), _painted(image, area, tones[1], 16))
-
-
-# How many cream pixels there are beside a player's stone.
-func _cream(mark: Main.Ui.MatchHud.Marks.Mark) -> int:
-	return _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.PAPER)
-
-
-# How many pixels of what's pinned to the fight there are in this part of the screen.
-func _pinned(box: Rect2i) -> int:
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var shown := await _picture()
-	marks.visible = false
-	var bare := await _picture()
-	marks.visible = true
-	return _changed(shown, bare, box)
-
-
-# In 3D, the screen belongs to a blow while it can hit and right after. The markers of whoever strikes and of
-# everyone in the way all but go, and come back. Those farther off stay.
+# The screen belongs to a blow while it can hit and right after. The markers of everyone in its way all but go, and come back. Those
+# farther off stay, and so does whoever has lost their sword.
 func _quiet() -> void:
 	_open_air()
-	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
-	var fighters := bout.fighters
+	var fighters := game.series.fighters
 	var striker := fighters[1]
-	for boots: bool in [false, true]:
-		fighters[2].pos = striker.pos + (Vector2(0, 90) if boots else Vector2(70, 0))
-		striker.swing = Vector2.RIGHT
-		striker.lunge = 0.0 if boots else Main.Fighter.LUNGE_TIME
-		striker.diving = boots
-		striker.landing = striker.pos + Vector2(0, 200)
-		for i: int in 4:
+	var wait := func(count: int) -> void:
+		for i: int in count:
 			marks.tick(1.0 / 60)
-		await _only_stones(marks, [0, 3], "While P2 %s" % ("dives" if boots else "punches"))
-		striker.lunge = 0.0
-		striker.diving = false
-		fighters[2].pos = Vector2(770, 400)
-		for i: int in 30:
-			marks.tick(1.0 / 60)
-		await _only_stones(marks, [0, 1, 2, 3], "After that")
+	# Only somebody without their sword punches. After a while that's no news any more.
+	striker.sword.drop(Vector2(60, 650))
+	wait.call(90)
+	fighters[2].pos = striker.pos + Vector2(70, 0)
+	striker.swing = Vector2.RIGHT
+	striker.lunge = Main.Fighter.LUNGE_TIME
+	wait.call(4)
+	await _only_stones(marks, [0, 1, 3], "While P2 punches")
+	striker.lunge = 0.0
+	fighters[2].pos = Vector2(770, 400)
+	wait.call(30)
+	await _only_stones(marks, [0, 1, 2, 3], "After that")
 	fighters[2].hp = 0
 	marks.hear(&"ko", 1, 2, fighters[0].center() + Vector2(50, 0), 0)
-	marks.tick(1.0 / 60)
+	wait.call(1)
 	await _only_stones(marks, [1, 3], "Next to a knockout")
-	for i: int in 30:
-		marks.tick(1.0 / 60)
-	await _only_stones(marks, [0, 1, 2, 3], "Half a second later")
-	# Nor may anything hide which way to dash at a ball. That's right where P1's marker hangs if it comes from above.
-	var ball := Series.Rally.new(fighters[3], fighters[0], 1)
-	bout.pulses.append(ball)
-	for way: Vector2 in [Vector2.LEFT, Vector2.UP]:
-		ball.pos = fighters[0].center() + way * 250
-		marks.tick(1.0)
-		if (marks._marks[0].whole <= 0.0) != (way == Vector2.UP) or marks._marks[1].whole < 1.0:
-			_fail("Only P1's marker should go, and only for a ball from above (%s: %.2f and %.2f)" % \
-				[way, marks._marks[0].whole, marks._marks[1].whole])
-	bout.pulses.clear()
+	wait.call(30)
+	await _only_stones(marks, [0, 1, 3], "Half a second later")
 
 
 # Fails unless these stones show, and next to nothing of the others does.
 func _only_stones(marks: Main.Ui.MatchHud.Marks, shown: Array[int], when: String) -> void:
 	var image := await _picture()
 	for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
+		if game.series.fighters[mark.id].hp <= 0:
+			continue # All they leave is a skull.
 		var stays := mark.id in shown
 		var pixels := _stone_shows(image, mark).x
 		if pixels < 30 if stays else pixels > 5:
 			_fail("%s, P%d's stone should %s (%d pixels)" % [when, mark.id + 1, "stay" if stays else "all but go", pixels])
 
 
-# In 3D, a marker that would cover somebody else draws in to a small stone beside everyone there, so fighters stay visible
-# when they run into each other. A skull gets out of the way of whoever runs into it.
+# A marker that would cover somebody else draws in to a small stone beside everyone there, so fighters stay visible when they run
+# into each other. A skull gets out of the way of whoever runs into it.
 func _scrum() -> void:
 	_open_air()
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
@@ -601,12 +268,12 @@ func _scrum() -> void:
 	var mark := marks._marks[0]
 	var alone := mark.box().size
 	for close: bool in [true, false]:
-		fighters[1].pos = in_arena * mark.kit().get_center() if close else Vector2(900, 400)
+		fighters[1].pos = in_arena * mark.box().get_center() if close else Vector2(900, 400)
 		for i: int in 30:
 			marks.tick(1.0 / 60)
 		var size := mark.box().size
-		if close and size.x > alone.y:
-			_fail("With P2 in front of P1's shots, only a small stone should be left of P1's marker (%s)" % size)
+		if close and size.x > alone.x * 0.9:
+			_fail("With P2 in front of it, P1's marker should draw in (%s, not %s)" % [size, alone])
 		if not close and not size.is_equal_approx(alone):
 			_fail("With P2 gone, all of P1's marker should be back (%s, not %s)" % [size, alone])
 	var spots: Array[Vector2] = []
@@ -641,10 +308,9 @@ func _scrum() -> void:
 	var gap := marks._marks[1].stone() - mark.stone()
 	if gap.dot(marks._marks[1].owner - mark.owner) < 0.0:
 		_fail("The stones of P1 and P2 should lie like P1 and P2 do, not the other way round (%s)" % gap)
-	# In a corner with P2 on P1's head, and P3 and P4 around them with an arm up, there's no room beside everyone.
+	# In a corner with P2 on P1's head and P3 and P4 around them, there's no room beside everyone.
 	for body: Main.Fighter in fighters:
 		body.pos = in_arena * [Vector2(16, 712), Vector2(20, 685), Vector2(80, 712), Vector2(46, 618)][body.id]
-		body.arm = 1.0 if body.id > 1 else 0.0
 	for i: int in 30:
 		marks.tick(1.0 / 60)
 	for body: Main.Fighter in fighters.slice(0, 2):
@@ -652,7 +318,6 @@ func _scrum() -> void:
 			_fail("With no room beside everyone, P1's stone should still stay off P%d's face (%s)" % [body.id + 1, mark.box()])
 	for body: Main.Fighter in fighters:
 		body.pos = Vector2(250 + 260 * body.id, 400)
-		body.arm = 0.0
 	fighters[1].pos = Vector2(900, 400)
 	fighters[2].hp = 0
 	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
@@ -662,305 +327,31 @@ func _scrum() -> void:
 		marks.tick(1.0 / 60)
 	if marks._marks[2].box().intersects(marks._figure(fighters[3])):
 		_fail("P3's skull should get out of the way when P4 runs into it")
-	# P4's hair stands far out of their head once it's off, and rolls with it.
-	var loose := Series.Head.new(Vector2.ZERO, Vector2.ZERO, 1.0, arena)
-	fighters[3].hp = 0
-	fighters[3].head = loose
-	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT]:
-		loose.spin = Vector2.UP.angle_to(way)
-		loose.pos = in_arena * (mark.head + mark.hang) - way * 34
-		for i: int in 30:
-			marks.tick(1.0 / 60)
-		if mark.box().intersects(arena.view * Rect2(loose.pos + way * 20 - Vector2(16, 16), Vector2(32, 32))):
-			_fail("P1's stone should stay off the hair of P4's loose head (%s)" % mark.box())
 
 
-# In 3D, no marker covers a raised fist, someone curled up for a dive or the ring where they'll land. That's
-# all the warning the others get.
-func _room_to_warn() -> void:
-	_fresh_3d()
-	game.rules.dynamic_camera = false
-	game.rules.spikes = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
-	var bout := game.series
-	var arena := bout.arena
-	Stage.clear(arena)
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var fighters := bout.fighters
-	var who := fighters[0]
-	# In the open with P2 close by, then alone right under the edge of the screen. P3 is where the dive ends.
-	for height: float in [330.0, 80.0]:
-		for dives: bool in [false, true]:
-			var where := "a %s at %d" % ["dive" if dives else "punch", height]
-			for id: int in 4:
-				fighters[id].pos = [Vector2(640, height), Vector2(668, 330), Vector2(640, 540), Vector2(1000, 400)][id]
-			who.windup = 0.0
-			who.diving = false
-			who.aim = Vector2.RIGHT
-			marks.tick(1.0)
-			who.windup = 0.0 if dives else 0.5
-			who.diving = dives
-			who.hang = 0.2 if dives else 0.0
-			who.landing = Vector2(640, 484)
-			for step: int in 6:
-				marks.tick(1.0 / 60.0)
-			var pose := arena.view * Rect2(who.pos - Vector2(22, 66), Vector2(44, 66))
-			var ring := arena.view * Rect2(who.landing - Vector2(26, 8), Vector2(52, 16))
-			for id: int in 4:
-				var box := marks._marks[id].box()
-				if box.intersects(pose) or (dives and box.intersects(ring)):
-					_fail("P%d's marker should be clear of %s" % [id + 1, where])
-			if not dives and marks._marks[0].holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING:
-				_fail("The raised fist should be the only one there during %s" % where)
-	# With someone right below as well, there's no room left. It stays off the fist then.
-	who.diving = false
-	who.windup = 0.5
-	fighters[1].pos = Vector2(640, 160)
-	for step: int in 6:
-		marks.tick(1.0 / 60.0)
-	for id: int in 2:
-		if marks._marks[id].box().intersects(arena.view * Rect2(who.pos - Vector2(22, 66), Vector2(44, 33))):
-			_fail("P%d's marker should stay off a raised fist when there's no room for it" % (id + 1))
-	# A marker that can't get out of the way lets the warning through. This punch goes straight up.
-	who.pos = Vector2(640, 330)
-	who.aim = Vector2.UP
-	marks.tick(1.0)
-	var faint := marks._marks[0]
-	if faint.whole >= 1.0 or faint.whole < 0.8 or faint.seen > 0.5:
-		_fail("In the way of a punch, a stone should fade a little and the rest a lot (%.2f, %.2f)" % [faint.whole, faint.seen])
-	# Over an open shaft the line of a dive ends in mid-air, and further down there's nothing to hide.
-	who.windup = 0.0
-	who.diving = true
-	who.hang = 0.2
-	who.pos = Vector2(640, 120)
-	who.landing = Vector2(640, arena.bottom + 500)
-	fighters[2].pos = Vector2(280, 400)
-	for below: float in [290.0, 490.0]:
-		fighters[1].pos = who.pos + Vector2(0, below)
-		marks.tick(1.0)
-		if (marks._marks[1].whole >= 1.0) != (below > 400.0):
-			_fail("A marker %d px under a dive into a shaft should be %.2f there" % [below, marks._marks[1].whole])
-
-
-# In 3D, an arm that's up for The Bro-Fu shows the teammate which of their own buttons answers it, over their
-# marker, or over where their arm can come up if they're out. A computer player doesn't get one.
-func _arm_up() -> void:
-	_open_air()
-	var bout := game.series
-	var arena := Stage.room(bout.arena)
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var fighters := bout.fighters
-	bout.rules.hop_home = false
-	bout.rules.bro_fu = true
-	bout._pair_up()
-	var pair := bout.bro(0)
-	var asks := marks._answers[2]
-	for id: int in 4:
-		fighters[id].pos = Vector2([520, 580, 760, 1220][id], Stage.FLOOR)
-	var clear := func(when: String) -> void:
-		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
-			var box := mark.box()
-			if fighters[mark.id].hp > 0 and box.intersects(asks.box()):
-				_fail("P3's button should be clear of P%d's marker %s" % [mark.id + 1, when])
-			if box.intersects(arena.view * Rect2(fighters[0].pos - Vector2(18, 76), Vector2(36, 76))):
-				_fail("P%d's marker should be clear of P1's raised arm %s" % [mark.id + 1, when])
-	_pad_press(0, JOY_BUTTON_LEFT_SHOULDER, true)
-	_ticks(6)
-	clear.call("while P1's arm is up")
-	if marks._answers.map(func(each: Main.Ui.MatchHud.Marks.Answer) -> bool: return each.open > 0.0) != [false, false, true, false]:
-		_fail("Only P3 should see what answers P1")
-	if asks.button != "LB" or asks.at.y > marks._marks[2].at.y or absf(asks.at.x - marks._marks[2].at.x) > 1.0:
-		_fail("LB should hang over P3's marker, not %s at %s" % [asks.button, asks.at - marks._marks[2].at])
-	# By now the button is down and has filled up.
-	_ticks(34)
-	var tint := _painted(await _picture(), Rect2i(asks.box()), Main.Ui.Look.CREW[0][0])
-	if tint < 600:
-		_fail("P3's button and the fist beside it should be in P1's color (%d pixels)" % tint)
-	_pad_press(2, JOY_BUTTON_LEFT_SHOULDER, true)
-	_ticks(6)
-	if asks.open > 0.0 or pair.hum <= 0.0:
-		_fail("P3's button should go once their arm is up too")
-	# A marker right on the line only keeps its stone, and makes way for the beam.
-	fighters[1].pos = pair.from + Vector2(120, 66)
-	for burns: bool in [false, true]:
-		pair.beam = 0.1 if burns else 0.0
-		marks.tick(1.0)
-		var whole := marks._marks[1].whole
-		var shots := whole * marks._marks[1].seen
-		if shots > 0.5 or (whole <= 0.0) != burns:
-			_fail("P2's marker should %s (%.2f, its shots %.2f)" % ["go for the beam" if burns else "show only its stone over the line", whole, shots])
-	pair.beam = 0.0
-	for id: int in [0, 2]:
-		_pad_press(id, JOY_BUTTON_LEFT_SHOULDER, false)
-	fighters[1].pos = Vector2(580, Stage.FLOOR)
-	bout.pulses.append(Series.Cast.Pulse.new(fighters[1], fighters[2].center(), Vector2.RIGHT))
-	_ticks(40)
-	_pad_press(0, JOY_BUTTON_LEFT_SHOULDER, true)
-	for wait: int in [6, 200]:
-		_ticks(wait)
-		var over := asks.at - arena.on_screen(pair.place(2))
-		if fighters[2].hp or asks.open < 1.0 or absf(over.x) > 90.0 or over.y > -30.0 or over.y < -130.0:
-			_fail("P3's button should show where they fell (%s away, health %d)" % [over, fighters[2].hp])
-		clear.call("%d ticks after P3 is out" % (40 + wait))
-	game.controls.seats[2].assign(Main.Controls.CPU)
-	marks.tick(1.0)
-	if asks.open > 0.0:
-		_fail("The computer doesn't need a button")
-	game.controls.seats[2].assign(Main.Controls.WASD)
-	marks.tick(1.0)
-	if asks.button != "E":
-		_fail("On the keyboard it's E, not %s" % asks.button)
-	# On the scoreboard, a beat joins two teammates who still have theirs to come. After it, the line is flat.
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var beats := await _picture()
-	pair._rest = INF
-	board.tick(0.0)
-	var flat := await _picture()
-	var half := Rect2i(board.area())
-	half.size.x /= 2
-	var others := Rect2i(half.position + Vector2i(half.size.x, 0), half.size)
-	if _changed(beats, flat, half) < 30 or _changed(beats, flat, others):
-		_fail("Only the beat between P1 and P3 should go flat (%d pixels, and %d on the other side)" % \
-			[_changed(beats, flat, half), _changed(beats, flat, others)])
-
-
-# In 3D, the sign over the gong makes way for fighters. It's gone while anyone is behind it, and before the boots
-# of someone who dives get there. Someone who just stands at the gong leaves it alone.
+# The sign over the golden sword makes way for fighters. It's gone while anyone is behind it, and comes back afterwards.
 func _sign_makes_way() -> void:
-	_open_air()
-	var arena := game.series.arena
-	var gong := Vector2(640, 500)
-	var prize := Series.Arena.Pickup.new([gong], [gong], 1, game.rules)
-	prize.cooldown = prize.charge_time * 0.5
-	arena.pickups.append(prize)
+	_open_air(0, Series.Mode.PAY)
+	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
-	var body := game.series.fighters[1]
-	var over := marks._perch(gong, marks.HEAD, marks._room)
+	bout.job.cash = Vector2(640, 500)
+	var over := marks._over_job()
 	var area := Rect2i(over - Vector2(16, 16), Vector2(32, 32))
-	for one: Array in [["stands under it", gong, true], ["jumps up behind it", over + Vector2(0, 20), false],
-			["has left", Vector2(510, 400), true], ["dives at it", over - Vector2(0, 90), false]]:
-		body.pos = one[1]
-		body.diving = one[0] == "dives at it"
+	for one: Array in [["stands beside it", Vector2(510, 400), true], ["jumps up behind it", over + Vector2(0, 20), false],
+			["has left", Vector2(510, 400), true]]:
+		bout.fighters[1].pos = one[1]
 		for i: int in 20:
 			marks.tick(1.0 / 60)
 		var dark := _painted(await _picture(), area, Main.Ui.Look.NAVY)
 		if (dark > 100) != one[2] or (dark > 0 and not one[2]):
-			_fail("When P2 %s, the gong's sign should %s (%d dark pixels)" % [one[0], "stay" if one[2] else "be gone", dark])
+			_fail("When P2 %s, the golden sword's sign should %s (%d dark pixels)" % [one[0], "stay" if one[2] else "be gone", dark])
 
 
-# In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The next one has a ring for
-# each hit that's left.
-func _hanging_prize() -> void:
-	_fresh_3d()
-	game.rules.pinata = true
-	game.rules.still = true
-	game.rules.spikes = false
-	game.rules.dynamic_camera = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 2:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
-	var bout := game.series
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var taker := bout.fighters[0]
-	var prize := bout.arena.special()
-	var hung := bout.pinata
-	prize.power = 9
-	prize.world = Main.Rules.World.NORMAL
-	prize.cooldown = 0.0
-	hung.bands = 1
-	bout._whack(taker, Vector2.RIGHT)
-	for tick: int in 30:
-		if bout.pinata != hung:
-			break
-		hung.pos = taker.center()
-		hung.velocity = Vector2.ZERO
-		_ticks(1)
-	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	var says: String = Series.Powers.HEROES[Series.Powers.family(9)]
-	if taker.power != 9 or herald.gifts.size() != 1 or herald.gifts[0].id != 0 or herald.gifts[0].words != says:
-		_fail("The prize should go to P1, who caught it, and big letters should say that it's a %s" % says)
-	_ticks(1)
-	hung = bout.pinata
-	prize.power = 11
-	prize.world = Main.Rules.World.NORMAL
-	var under := bout.arena.view.affine_inverse()
-	for body: Main.Fighter in bout.fighters:
-		body.pos = under * Vector2(150 + 980 * body.id, 640)
-	hung.hook = under * Vector2(640, 220)
-	hung.angle = 0.0
-	prize.cooldown = 0.0
-	for left: int in [3, 2, 1]:
-		hung.bands = left
-		# Its bird has to bring it in first.
-		_ticks(40)
-		var image := await _picture()
-		var middle := bout.arena.on_screen(hung.hook + Vector2(0, hung.length))
-		for piece: int in 3:
-			var seen := _painted(image, Rect2i(middle - Vector2(40, 40), Vector2(80, 80)), Models.BANDS[piece], 8)
-			if (seen > 100) != (piece < left):
-				_fail("With %d hits to go, the piñata has %d pixels of ring %d" % [left, seen, piece + 1])
-	if herald.gifts or not marks._marks[0].power:
-		_fail("Two seconds after P1 caught the prize, only its small icon should be left beside their stone")
-
-
-# In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty
-# gun makes way for a fist, and stays beside it until it's thrown.
-func _empty_hands() -> void:
-	_fresh_3d()
-	game.rules.fists = true
-	game.rules.spikes = false
-	game.rules.dynamic_camera = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110) # Long enough for the map's gun to leave the markers.
-	var bout := game.series
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = true
-	Stage.clear(bout.arena)
-	for body: Main.Fighter in bout.fighters:
-		body.pos = Vector2(250 + 260 * body.id, 400)
-	for shots: int in range(bout.fighters[0].capacity, 0, -1):
-		for body: Main.Fighter in bout.fighters:
-			body.ammo = shots
-		marks.tick(1.0)
-		var image := await _picture()
-		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
-			var seen := _shots_in(image, mark)
-			if seen != shots:
-				_fail("P%d has %d shots left and their marker shows %d" % [mark.id + 1, shots, seen])
-	for thrown: bool in [false, true]:
-		for body: Main.Fighter in bout.fighters:
-			body.ammo = 0
-			body.unarmed = thrown
-		marks.tick(1.0)
-		var image := await _picture()
-		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
-			var kit := Rect2i(mark.kit())
-			var fist := _painted(image, kit, Main.Ui.Look.CREW[mark.id][0])
-			var gun := _painted(image, kit, Main.Ui.Look.WARNING)
-			if fist < 30 or (gun < 15) != thrown:
-				_fail("With no shots, P%d should show a fist, and the empty gun until it's thrown (thrown: %s, %d and %d pixels)" % [mark.id + 1, thrown, fist, gun])
-
-
-# With swords, a fist beside the stone says that the next cut kills. It's there on the very tick the sword leaves the hand,
+# A fist beside the stone says that the next cut kills. It's there on the very tick the sword leaves the hand,
 # and stays in a crowd, during a punch and next to a knockout.
 func _next_cut() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
@@ -1005,8 +396,10 @@ func _next_cut() -> void:
 # When a sword is knocked out of a hand, the stone of whoever did it stands on the left of the loser's for a moment and
 # points at it. Then only the fist is left. It's gone at once when they have their sword back, or both of them if they had two.
 func _who_took_it() -> void:
-	_open_air(0, false, true)
+	_open_air()
+	game._blades.visible = false # Their beams move from one picture to the next.
 	var bout := game.series
+	bout.rules.disarms = true
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
 	var thief := bout.fighters[1]
@@ -1063,7 +456,7 @@ func _who_took_it() -> void:
 
 # Beside whoever has lost their sword a pair of arrows points at it, until they're near it or have it back.
 func _to_their_sword() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
@@ -1094,7 +487,7 @@ func _to_their_sword() -> void:
 func _one_hit() -> void:
 	const STEP := 1.0 / 60
 	for disarms: bool in [false, true]:
-		_open_air(0, false, true)
+		_open_air()
 		var bout := game.series
 		bout.rules.disarms = disarms
 		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
@@ -1162,10 +555,10 @@ func _one_hit() -> void:
 		if mark.holds != mark.Holds.NOTHING or board._said:
 			_fail("Nobody should have a skull any more once the round is over, and the score shouldn't say anything about it")
 
-# The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that
-# goes up after a sword somebody has just knocked out of it.
+
+# The stones hang over the whole bro, and over the empty hand that goes up after a sword somebody has just knocked out of it.
 func _over_their_heads() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
@@ -1193,7 +586,7 @@ func _over_their_heads() -> void:
 # Where the screen ends over somebody's head, their stone hangs under their feet. It's never on them on its way to the other side,
 # however slowly they come down from up there, and it doesn't go to and fro.
 func _under_their_feet() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var body := bout.fighters[0]
@@ -1222,88 +615,13 @@ func _under_their_feet() -> void:
 				_fail("P1's stone should go under their feet once and back once, not %s, %d pops (%.1f px a tick)" % [sides, pops, step])
 
 
-# How many separate shots the row beside a stone crosses, going by their color. The count stops at the last
-# shot's dark edge, because the scenery behind it can have the same color.
-func _shots_in(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> int:
-	var tint: Color = Main.Ui.Look.CREW[mark.id][0].lerp(Main.Ui.Look.PAPER, mark.LIT)
-	var count := 0
-	var inside := false
-	for x: int in range(int(mark.stone().x + mark._kit * mark.zoom), int(mark.kit().end.x - mark.EDGE * mark.zoom)):
-		var pixel := image.get_pixel(x, int(mark.at.y))
-		var hit := Vector3(pixel.r - tint.r, pixel.g - tint.g, pixel.b - tint.b).length() < 0.25
-		count += int(hit and not inside)
-		inside = hit
-	return count
-
-
-# In 3D, a head that a teammate can still catch keeps its owner's marker and their place on the score. A
-# ring round that teammate fills with the leap. The skull shows who did it and goes, then it's back once the head
-# is gone, or nobody is left for it.
-func _loose_head(alone: bool) -> void:
-	_fresh_3d()
-	game.rules.mode = Series.Mode.LAST
-	game.rules.hop_home = true
-	# Its switch would push the marker about.
-	game.rules.poison = false
-	game.rules.still = true
-	game.rules.spikes = false
-	game.rules.dynamic_camera = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
-	var bout := game.series
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var out := bout.fighters[1]
-	var mate := bout.fighters[3]
-	var knock_out := func(body: Main.Fighter) -> void:
-		bout.fighters[0].power = 0
-		bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], body.center(), Vector2.RIGHT))
-		_ticks(1)
-	knock_out.call(out)
-	_ticks(80)
-	if out.hp or not out.head:
-		_fail("P2's head should come off when P1 knocks them out")
-		return
-	var mark := marks._marks[1]
-	var over := bout.arena.on_screen(out.head.pos) - mark.at
-	if mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING or absf(over.x) > 60.0 or over.y < 0.0 or over.y > 90.0:
-		_fail("P2's marker should go with their head, with nothing beside it (%s away)" % over)
-	var image := await _picture()
-	if _stone_shows(image, mark).x < 30:
-		_fail("P2's marker should keep their color while their head is loose")
-	var timer := _painted(image, Rect2i(board.area()), Main.Ui.Look.WARNING)
-	if timer < 40:
-		_fail("The score should ring P2 with the time their head has left (%d pixels)" % timer)
-	var around := Rect2i(bout.arena.on_screen(mate.center()) - Vector2(50, 50), Vector2(100, 100))
-	var ring: Array[int] = []
-	for windup: float in [0.0, 1.0]:
-		out.head.windup = windup
-		marks.tick(0.0)
-		ring.append(_painted(await _picture(), around, Main.Ui.Look.CREW[1][0]))
-	if ring[1] < ring[0] + 200:
-		_fail("The ring round P4 should fill as P2 winds up a leap (%d, then %d pixels)" % ring)
-	if alone:
-		knock_out.call(mate)
-	else:
-		out.head.left = 0.01
-	_ticks(10)
-	if mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.SKULL or mark.gone > 1.0:
-		_fail("P2's skull should drop once nobody can catch their head (P4 out: %s)" % alone)
-	timer = _painted(await _picture(), Rect2i(board.area()), Main.Ui.Look.WARNING)
-	if timer:
-		_fail("The score should show P2 as out once nobody can catch their head (P4 out: %s, %d pixels of the ring)" % [alone, timer])
-
-
-# In 3D, the score's middle plate does the talking. The score lies over the arena, so it keeps to a small
-# space there, signs hang below it and it fades for anyone behind it.
+# The score's middle plate does the talking. The score lies over the arena, so it keeps to a small space there, signs hang below it
+# and it fades for anyone behind it.
 func _announcer(seats: int) -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.LAST
+	game.rules.tilt = Rules.Tilt.NEVER
+	game.rules.restless = false
 	game.rules.dynamic_camera = false
 	game.next_seed = 108
 	_key(KEY_ENTER)
@@ -1344,94 +662,68 @@ func _announcer(seats: int) -> void:
 			_ticks(1)
 		if (board.modulate.a < 0.7) != behind:
 			_fail("The score should fade for someone behind it, and only then: %.2f" % board.modulate.a)
-	board.hear(&"overtime", 0)
-	_ticks(10)
-	if board._said < 1.0 or board._words != "NEXT POINT WINS":
-		_fail("What decides a level map should be on the plate")
 	# In a mode with a clock, the last five seconds belong to the clock.
-	game.series.mode = Series.Mode.DESK
+	board.say("GO!", 9.0)
+	_ticks(10)
+	var said := board._said
+	game.series.mode = Series.Mode.SLAYER
 	game.series.elapsed = game.rules.seconds - 4.0
 	board.tick(0.2)
-	if board._said > 0.0 or board._idle < 1.0:
+	if said < 1.0 or board._said > 0.0 or board._idle < 1.0:
 		_fail("The last seconds of a map must stay readable, whatever happens in them")
 	game.series.mode = Series.Mode.LAST
 	game.series.map = 2
 	game.series.arena.start_lying()
 	board.open_map()
-	if board._words != "TILT WORLD" or board._world_shown():
-		_fail("A canyon that has fallen over before the round starts should be named, not \"%s\", and it needs no ring" % board._words)
+	if board._words != "TILT WORLD":
+		_fail("A canyon that has fallen over before the round starts should be named, not \"%s\"" % board._words)
 
 
-# In 3D, a world prize fills a ring on the score, and its name springs out of whoever took it: big letters behind the fight
-# that light up one after the other, all before anything changes. The end of one gets a warning too.
-func _warning() -> void:
-	_fresh_3d()
-	game.rules.pinata = false
-	game.rules.heads_up = true
-	game.rules.spikes = false
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110) # GO! has left the plate.
-	var bout := game.series
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	var taker := bout.fighters[0]
-	var prize := bout.arena.special()
-	prize.world = Main.Rules.World.FLIP
-	prize.power = 0
-	prize.shield = false
-	prize.cooldown = 0.0
-	taker.ground = null
-	taker.pos = bout.arena.face(prize.pos) + Arena.Pickup.CONTACT_OFFSET
-	_ticks(18)
-	if bout.arena.world or not bout.coming or board._ring < 1.0 or herald.word != "FLIP":
-		_fail("A world prize on its way should show its ring and its name before anything changes, not \"%s\"" % herald.word)
-		return
-	var early := board._share()
-	var box := Rect2i(herald.box())
-	var image := await _picture()
-	var stone := _painted(image, box, Main.Ui.Look.CREW[0][0], 8)
-	var lit := _painted(image, box, Main.Ui.Look.PAPER, 8)
-	if stone < 1000:
-		_fail("The stone of whoever took it should stand before the name (%d pixels)" % stone)
-	var climber := bout.fighters[1]
-	climber.pos = bout.arena.view.affine_inverse() * Vector2(box.get_center())
-	climber.velocity = Vector2.ZERO
-	climber.ground = null
-	_ticks(1)
-	image = await _picture()
-	herald.visible = false
-	var bare := await _picture()
-	var hidden := _changed(image, bare, _around(climber.center(), Vector2(5, 8)))
-	var shown := _changed(image, bare, box)
-	if hidden or shown < 4000:
-		_fail("The name should be big, but behind whoever is there (%d pixels, %d of them on P2)" % [shown, hidden])
-	_ticks(24)
-	var more := _painted(await _picture(), box, Main.Ui.Look.PAPER, 8) - lit
-	if board._share() <= early or more < 900:
-		_fail("The ring should fill and more letters light up until the world changes (%d pixels)" % more)
-	_ticks(35)
-	if bout.arena.world != Main.Rules.World.FLIP or board._share() < 0.9 or herald._gone < 0.0:
-		_fail("Once the world has changed, its ring should be full and its name on the way out")
-	_ticks(20)
-	if herald.word:
-		_fail("The name shouldn't stay for long once the world has changed")
-	bout.arena.world_left = Series.HEADS_UP + 0.05
-	_ticks(20)
-	if not board._fading() or herald.word != "FLIP BACK":
-		_fail("A world about to turn back should say so, not \"%s\"" % herald.word)
-	_ticks(80)
-	if bout.arena.world or board._fading() or board._ring > 0.0 or herald.word:
-		_fail("The ring and the name should leave with their world")
+# Before a map that can decide the match the score says so, and it never leaves the space signs keep free for it.
+func _match_point() -> void:
+	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
+		_open_air(0, mode)
+		var bout := game.series
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		for decides: bool in [false, true]:
+			if mode == Series.Mode.LAST:
+				bout.map = 2
+				bout.scores[0] = bout.to_win - (1 if decides else 2)
+			else:
+				bout.map = bout.map_limit - (0 if decides else 1)
+			board.say("", 0.0)
+			board.open_map()
+			var due: String = "" if not decides else board.DECIDER if mode == Series.Mode.LAST else "FINAL MAP"
+			if board._words != due:
+				_fail("Before map %d with %s the score should say \"%s\", not \"%s\"" % [bout.map, bout.scores, due, board._words])
+			for i: int in 12:
+				board.tick(1.0 / 60)
+				if not marks.SCORE.encloses(board.area()):
+					_fail("The score must stay in the space signs leave it, not %s, whatever it says" % board.area())
+					break
 
 
-# Whichever way the big letters go once the world has changed, they stay between the rock and everyone who fights. They hang
-# where nobody is, clear of the score, and they're gone before turning rock gets to them. With motion off, nothing of them moves.
-# What somebody has picked up hangs near them, just as clear of everyone, and waits there while they run on.
+# Whoever comes in stands in front of everybody else until they're there.
+func _comes_in_front() -> void:
+	_open_air()
+	var fighters := game.series.fighters
+	fighters[3].pos = fighters[1].pos
+	for comes: bool in [true, false]:
+		fighters[1].entry = 0.5 if comes else 0.0
+		game.stage.tick(0.0, true)
+		var ahead: bool = game.stage.actors._models[1].position.z > game.stage.actors._models[3].position.z
+		if ahead != comes:
+			_fail("P2 should only stand in front of P4 while they come in (%s)" % comes)
+
+
+# Whichever way the big letters go once the world has changed, they stay between the rock and everyone who fights. They fit under the
+# score, and they're gone before turning rock gets to them. With motion off, nothing of them moves.
 func _big_words() -> void:
-	const WORDS := ["LOW GRAVITY", "HIGH GRAVITY", "FLIP", "TAILWIND", "HEAT HAZE", "SWING", "ROLL", "TILT"]
+	const WORDS: Dictionary[int, String] = {
+		Rules.World.FLOAT: "LOW GRAVITY", Rules.World.HEAVY: "HIGH GRAVITY", Rules.World.FLIP: "FLIP", Rules.World.SWING: "SWING",
+		Rules.World.ROLL: "ROLL", Rules.World.TILT: "TILT",
+	}
 	const STEP := 1.0 / 60
 	_open_air()
 	var bout := game.series
@@ -1441,7 +733,7 @@ func _big_words() -> void:
 	var from := Vector2(640, 500)
 	for still: bool in [false, true]:
 		game.stage.overlay.still = still
-		for effect: int in range(1, WORDS.size() + 1):
+		for effect: int in WORDS:
 			bout.coming = effect as Rules.World
 			bout.coming_in = Series.HEADS_UP
 			herald.hear(&"omen", 1, from, effect)
@@ -1471,58 +763,16 @@ func _big_words() -> void:
 				spots = now
 			var after := ticks - 60
 			var most := 26 if still else 15
-			if says != WORDS[effect - 1] or after < 1 or after > most:
+			if says != WORDS[effect] or after < 1 or after > most:
 				_fail("%s should stay until the world has changed and %d ticks at most after that, not %d (\"%s\")" \
-					% [WORDS[effect - 1], most, after, says])
+					% [WORDS[effect], most, after, says])
 			if reach.x < 0.3 or reach.y > 0.8:
 				_fail("%s should hang between the rock and the fighters the whole time, not from %.2f to %.2f" % [says, reach.x, reach.y])
 			if not box.has_area() or box.intersects(marks.SCORE) or not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(box):
 				_fail("%s should fit under the score: %s" % [says, box])
 			if moved == still:
 				_fail("%s should %s" % [says, "stay where it is with motion off" if still else "move"])
-	for crowd: Vector2 in [Vector2(640, 360), Vector2(300, 220), Vector2(980, 540)]:
-		for body: Main.Fighter in bout.fighters:
-			body.pos = bout.arena.view.affine_inverse() * (crowd + Vector2(70 * body.id - 105, 0))
-		for words: bool in [true, false]:
-			herald.clear()
-			if words:
-				herald.hear(&"omen", 1, from, Rules.World.HEAVY)
-			else:
-				_picks_up(herald, 1)
-			herald.tick(STEP, eye)
-			var box := herald.box() if words else herald.gifts[0].box()
-			for body: Main.Fighter in bout.fighters:
-				if box.intersects(marks._figure(body)):
-					_fail("With everyone at %s, %s shouldn't hang behind P%d: %s" % [crowd, "the word" if words else "P2's sign", body.id + 1, box])
-		var sign := herald.gifts[0].box()
-		if not sign.has_area() or sign.intersects(marks.SCORE) or sign.get_center().distance_to(crowd - Vector2(35, 0)) > 320.0:
-			_fail("What P2 picks up at %s should hang near them and off the score: %s" % [crowd, sign])
-		bout.fighters[1].pos += Vector2(90, 0)
-		herald.tick(STEP, eye)
-		if herald.gifts[0].box() != sign:
-			_fail("What P2 has picked up should stay where it is while they run on")
 	herald.clear()
-	_picks_up(herald, 1)
-	herald.tick(0.5, eye)
-	game.stage.tick(0.0, true)
-	herald.tick(0.0, game.stage.camera.position)
-	var given := _painted(await _picture(), Rect2i(herald.gifts[0].box()), Main.Ui.Look.CREW[1][0], 8)
-	if given < 700:
-		_fail("What P2 has picked up should be in P2's color (%d pixels)" % given)
-	# Nobody can run through rock, so in front of that is the best place there is.
-	Stage.rock(bout.arena, Vector2(296, 440), Vector2(984, 640), Arena.Ground.DIRT)
-	for body: Main.Fighter in bout.fighters:
-		body.pos = Vector2(535 + 70 * body.id, 360)
-	for words: bool in [false, true]:
-		herald.clear()
-		if words:
-			herald.hear(&"omen", 1, from, Rules.World.HEAVY)
-		else:
-			_picks_up(herald, 1)
-		herald.tick(STEP, eye)
-		var box := herald.box() if words else herald.gifts[0].box()
-		if herald._open(box) > 0.0:
-			_fail("With rock under everyone, %s should hang in front of that, not at %s" % ["the word" if words else "P2's sign", box])
 	herald.hear(&"omen", -1, Vector2.ZERO, Rules.World.TILT)
 	if herald.word != "TILT":
 		_fail("What nobody brought should be named as well, not \"%s\"" % herald.word)
@@ -1538,8 +788,7 @@ func _big_words() -> void:
 func _brought_along() -> void:
 	const KITS := [["GIANT", "BOUNCE", "SPLIT"], ["HOOK"]]
 	for many: int in [2, 3]:
-		_fresh_3d(true)
-		Main.Bindings.swords = true
+		_fresh_3d()
 		game.next_seed = 108
 		_key(KEY_ENTER)
 		_key(KEY_ENTER)
@@ -1574,70 +823,13 @@ func _brought_along() -> void:
 		_ticks(60)
 		if bout.phase != Series.Phase.PLAY or herald.gifts:
 			_fail("Once the fight is on, nothing of that should be left")
-	Main.Bindings.swords = false
-
-
-# In 3D, arrows at two edges of the screen say which way the rock is about to turn, clear of the fight. They fill
-# up from the tail. The sword game has none of that, nor the ledges that are on their way.
-func _turn_ahead() -> void:
-	_open_air()
-	var bout := game.series
-	var fight := Rect2i(120, 150, 1040, 466)
-	# The two halves of each arrow for a turn to the right, tail first. The near face swings right along both edges,
-	# and the rock rolls up the left side and down the right one.
-	var arrows := {
-		Rules.World.SWING: [[Rect2i(330, 66, 310, 68), Rect2i(640, 66, 310, 68)], [Rect2i(330, 640, 310, 68), Rect2i(640, 640, 310, 68)]],
-		Rules.World.ROLL: [[Rect2i(10, 380, 80, 250), Rect2i(10, 130, 80, 250)], [Rect2i(1190, 130, 80, 250), Rect2i(1190, 380, 80, 250)]],
-	}
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	for kind: int in arrows:
-		bout.arena.other_side(kind)
-		for way: int in [1, -1]:
-			bout.arena.way = way
-			bout.coming = kind
-			bout.coming_in = Series.HEADS_UP * 0.5
-			board.tick(0.2)
-			if board._ring < 1.0 or board._way != way:
-				_fail("The sign in the score should point the way a turn of kind %d goes (%d)" % [kind, way])
-			var ahead := await _with_shot(null)
-			for halves: Array in arrows[kind]:
-				var ink: Array = halves.map(func(half: Rect2i) -> int: return _painted(ahead, half, Main.Ui.Look.NEON_CYAN, 6))
-				if way < 0:
-					ink.reverse()
-				if ink[0] < ink[1] * 1.3:
-					_fail("Half a second before a turn of kind %d, its arrows should be half full, tail first" % kind)
-			if _painted(ahead, fight, Main.Ui.Look.NEON_CYAN, 6) > 60:
-				_fail("The arrows for a turn of kind %d should stay clear of the fight" % kind)
-	for swords: bool in [false, true]:
-		if swords:
-			_open_air(0, false, true)
-			bout = game.series
-			board = game.hud._match.board
-		for kind: int in arrows:
-			bout.arena.other_side(kind)
-			bout.coming = Rules.World.NORMAL
-			game.stage.tick(0.2, true)
-			var before := await _picture()
-			bout.coming = kind
-			bout.coming_in = Series.HEADS_UP * 0.5
-			game.stage.tick(0.2, true)
-			board.tick(0.2)
-			if (board._ring > 0.0) == swords:
-				_fail("The score should have a ring for a turn of kind %d without swords only (swords: %s)" % [kind, swords])
-			var ahead := await _picture()
-			var ink := 0
-			for halves: Array in arrows[kind]:
-				for half: Rect2i in halves:
-					ink += _changed(before, ahead, half)
-			if (ink > 0) == swords or (game.stage.overlay._blueprint._shade > 0.0) == swords:
-				_fail("Arrows and ledges should warn of a turn of kind %d without swords only (swords: %s, %d pixels)" % [kind, swords, ink])
 
 
 # TILT falls onto its back like the canyon is about to. It gets flatter, its top edge gets narrower, because that goes away from the
 # viewer, and more and more of the side it stands on comes into view. It has no sign. By the time it comes, all of its letters have
 # been cut. With motion off, it only leans.
 func _falls_over() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
 	for i: int in 240:
@@ -1713,7 +905,7 @@ func _falls_over() -> void:
 # When the canyon is about to stand again it says TILT UP, next to the stone of whoever did it. That gets up from its back like the
 # canyon will, and with motion off it stands from the start. All of its letters have been cut by then as well.
 func _gets_up() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
 	for i: int in 240:
@@ -1742,7 +934,6 @@ func _gets_up() -> void:
 				break
 	if herald._shapes.size() != cut:
 		_fail("Every letter of TILT UP should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
-	Main.Bindings.swords = false
 
 
 # The part of the screen the big words take up right now.
@@ -1759,15 +950,10 @@ func _taken(herald: Main.Ui.MatchHud.Herald) -> Rect2:
 	return Rect2(from, to - from)
 
 
-# Somebody has got hold of the prize of the gun game.
-func _picks_up(herald: Main.Ui.MatchHud.Herald, id: int) -> void:
-	herald.give(id, herald.Icon.POWERS[1], Series.Powers.HEROES[1], Main.Ui.Look.PAPER)
-
-
-# In the sword game the icon of what somebody has picked up and its name are in one row with the number over their head, with or
-# without a fist there, and go along with it. There's no second number, and a second later they're gone.
+# The icon of what somebody has picked up and its name are in one row with the number over their head, with or without a fist there,
+# and go along with it. There's no second number, and a second later they're gone.
 func _beside_their_number() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
@@ -1810,13 +996,12 @@ func _beside_their_number() -> void:
 					_fail("The icon should be nearer to P2's number than its name, on both sides of it: %s" % [spots])
 			if ticks < 40 or ticks > 75:
 				_fail("What P2 has picked up should be gone after about a second and not after %d ticks" % ticks)
-	Main.Bindings.swords = false
 
 
-# In the sword game the word about the map comes up at the bottom edge, where people rarely are, in the middle below the crowd. If
-# somebody runs in front of it, it makes way and then stays there. With motion off, it does that at once.
+# The word about the map comes up at the bottom edge, where people rarely are, in the middle below the crowd. If somebody runs in
+# front of it, it makes way and then stays there. With motion off, it does that at once.
 func _makes_way() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var under := bout.arena.view.affine_inverse()
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
@@ -1863,11 +1048,11 @@ func _makes_way() -> void:
 # the score stays where it is until the rock turns.
 func _which_way() -> void:
 	_fresh_3d()
-	game.rules.swords = true
-	Main.Bindings.swords = true
 	game.rules.tilt = Rules.Tilt.NEVER
 	game.rules.dynamic_camera = false
 	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()
@@ -1883,7 +1068,8 @@ func _which_way() -> void:
 		for back: bool in [false, true]:
 			var trip := Herald.words_for(kind, back)
 			if back:
-				arena.world_left = Series.HEADS_UP + 0.05
+				# Only somebody who takes a prize turns it back. Their number is at the front of the word.
+				bout.turn_over(bout.fighters[0], kind)
 			for i: int in 30:
 				if herald.word:
 					break
@@ -1895,7 +1081,7 @@ func _which_way() -> void:
 				break
 			if herald.box().end.y < 650.0 or board.away:
 				_fail("%s should be at the bottom edge, and the score where it was: %s" % [trip, herald.box()])
-			var sign: Herald.Cut = herald._cuts[-1 if way > 0 else 0]
+			var sign: Herald.Cut = herald._cuts[-1 if way > 0 else int(back)]
 			var letters := herald._cuts.filter(func(cut: Herald.Cut) -> bool: return cut.letter)
 			if sign.what != Herald.Icon.world(kind, way):
 				_fail("The arrow should be at the end of %s it points to (%d)" % [trip, way])
@@ -1930,9 +1116,9 @@ func _which_way() -> void:
 					break
 				low = maxf(low, _taken(herald).end.y)
 				_ticks(1)
-			# Only the gun game has a way back, and there the word is further up.
-			if low > 720.0 and not back:
-				_fail("All of %s should be on the screen until the rock turns, not %.1f px below it" % [trip, low - 720.0])
+			# Right before the rock turns, the end that swings or tips towards the viewer may dip below the edge a little.
+			if low > 735.0:
+				_fail("%s should be on the screen until the rock turns, not %.1f px below it" % [trip, low - 720.0])
 			if not arena.turn or arena.turn.way != way:
 				_fail("After %s, the rock should turn the way the arrow says (%d)" % [trip, way])
 				break
@@ -1943,18 +1129,22 @@ func _which_way() -> void:
 			_ticks(12)
 			if herald.word or board.away:
 				_fail("Once the rock has turned, %s should be gone and the score back" % trip)
-	Main.Bindings.swords = false
 
 
-# In 3D, a Swing shows both sides of the map while it turns and only the one in play before and after,
-# there and back. The far side is ready before anything turns.
+# A Swing shows both sides of the map while it turns and only the one in play before and after, there and back. The far side
+# is ready before anything turns.
 func _turning_rock() -> void:
 	_fresh_3d()
+	game.rules.tilt = Rules.Tilt.NEVER
+	game.rules.restless = false
 	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()
-	_ticks(69)
+	_ticks(90)
+	game._blades.set_process(false)
 	var bout := game.series
 	var arena := bout.arena
 	var world := game.stage.world
@@ -1977,10 +1167,7 @@ func _turning_rock() -> void:
 		if not still:
 			# Everyone has had a second of warning, and that's when it comes up.
 			world._block.up = 1.0
-		if back:
-			arena.world_left = 0.001
-		else:
-			bout._change_world(Main.Rules.World.SWING, bout.fighters[0])
+		bout._change_world(Rules.World.NORMAL if back else Rules.World.SWING, null)
 		_ticks(1)
 		if not arena.turn or not world._near.holds(arena.ground) or not world._far.holds(arena.far.ground):
 			_fail("On the first tick of the way %s, the rock should know which side is which" % trip)
@@ -2022,169 +1209,14 @@ func _turning_rock() -> void:
 			_fail("The score should be back soon after the way %s" % trip)
 
 
-# In 3D, every shot is white-hot and shows over everyone but whoever fired it. The marks where one will land never
-# are, and none of their lines cross a fighter or the shots counted over their heads.
-func _shots_in_flight() -> void:
-	_open_air()
-	var bout := game.series
-	var arena := bout.arena
-	var target := bout.fighters[0].center()
-	var body_box := _around(target, Vector2(16, 16))
-	var kit := Rect2i(game.hud._match.marks._marks[0].kit())
-	var empty := await _with_shot(null)
-	# A plain shot right in front of P1, one of Late Fee's on its way to them and one of Skip Ad's about to jump to them.
-	var round_ := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(60, 0), Vector2.LEFT, 0.0, 0)
-	round_.advance(60.0 / 838.0, arena)
-	var over := await _with_shot(round_)
-	var white := _painted(over, body_box, Color.WHITE) - _painted(empty, body_box, Color.WHITE)
-	if white < 25:
-		_fail("A shot should burn white in front of a fighter (%d pixels)" % white)
-	# The same one lies behind them if it's their own.
-	var own := Series.Cast.Pulse.new(bout.fighters[0], target + Vector2(60, 0), Vector2.LEFT, 0.0, 0)
-	own.advance(60.0 / 838.0, arena)
-	var under := _painted(await _with_shot(own), body_box, Color.WHITE) - _painted(empty, body_box, Color.WHITE)
-	if under * 2 > white:
-		_fail("Nobody should vanish in their own shot (%d white pixels, and %d in somebody else's)" % [under, white])
-	game.stage.actors.visible = false # Their clothes never hang quite still, so no two pictures would match.
-	empty = await _with_shot(null)
-	for one: Array in [["Late Fee", 16, 270.0, 0.2, 71.0], ["Skip Ad", 12, 168.0, 0.16, 36.0]]:
-		var shot := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(one[2], 0), Vector2.LEFT, 0.0, one[1])
-		shot.advance(one[3], arena)
-		var image := await _with_shot(shot)
-		# A tint is fine there.
-		var on_body := _changed(empty, image, body_box, 0.35)
-		var on_kit := _changed(empty, image, kit, 0.35)
-		var mark := _around(target - Vector2(one[4], 0), Vector2(8, 16))
-		var beside := _changed(empty, image, mark)
-		if on_body or on_kit or beside < 25:
-			_fail("%s's mark should show round a fighter, but not on them or their shots (%d, then %d and %d pixels)" % [one[0], beside, on_body, on_kit])
-		white = _painted(image, _around(shot.pos, Vector2(24, 24)), Color.WHITE)
-		var white_mark := _painted(image, mark, Color.WHITE) - _painted(empty, mark, Color.WHITE)
-		if white < 25 or white_mark > 0:
-			_fail("%s's shot should burn white, but not its mark (%d and %d pixels)" % [one[0], white, white_mark])
-		if one[0] == "Late Fee":
-			shot.advance(0.57, arena)
-			white = _painted(await _with_shot(shot), mark, Color.WHITE)
-			if white < 25:
-				_fail("%s should burn white all round once it goes off (%d pixels)" % [one[0], white])
-	var edge := Series.Cast.Pulse.new(bout.fighters[1], Vector2(30, 250), Vector2.LEFT, 0.0, 0)
-	edge.advance(28.0 / 838.0, arena)
-	var image := await _with_shot(edge)
-	for x: float in [2.0, arena.width + 2.0]:
-		if _painted(image, _around(Vector2(x, 250), Vector2(24, 24)), Color.WHITE) < 10:
-			_fail("A shot crossing the edge should show at x=%d too" % x)
-	# On the very tick it's fired, a shot is white behind it and not ahead, so it's plain which way it's going.
-	var start := Vector2(640, 250)
-	image = await _with_shot(Series.Cast.Pulse.new(bout.fighters[1], start, Vector2.LEFT, 0.0, 0))
-	var ends: Array[int] = []
-	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT]:
-		var end := _around(start + way * 27, Vector2(8, 8))
-		ends.append(_painted(image, end, Color.WHITE, 60) - _painted(empty, end, Color.WHITE, 60))
-	if ends[0] < 25 or ends[1] * 3 > ends[0]:
-		_fail("A shot should have a white trail behind it from the start, and none ahead (%d and %d pixels)" % ends)
-	# One that was sent back doesn't burn while someone holds it, only as soon as it's off.
-	var ball := Series.Rally.new(bout.fighters[1], bout.fighters[0], 1)
-	var burnt: Array[int] = []
-	for wait: float in [0.0, 1.0]:
-		ball.advance(wait, arena)
-		burnt.append(_painted(await _with_shot(ball), _around(ball.pos, Vector2(16, 16)), Color.WHITE, 8))
-	if burnt[0] > 0 or burnt[1] < 150:
-		_fail("A shot that was sent back should be white only once it flies (%d, then %d pixels)" % burnt)
-	# A gun that's thrown is the one its owner had in hand.
-	var guns: Array[Image] = []
-	var power := bout.fighters[1].power
-	for hero: int in [1, 4]:
-		bout.fighters[1].power = hero
-		var gun := Series.Cast.Pulse.new(bout.fighters[1], start, Vector2.LEFT, 0.0, 0)
-		gun.empty_gun = true
-		guns.append(await _with_shot(gun))
-	bout.fighters[1].power = power
-	var other := _changed(guns[0], guns[1], _around(start, Vector2(20, 20)), 0.2)
-	if other < 60:
-		_fail("Two heroes' empty guns shouldn't look alike (%d pixels differ)" % other)
-
-
-# The ring that closes in on whoever comes back opens where a shot flies through it, and nowhere else.
-func _ring_opens() -> void:
-	_open_air()
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = false
-	marks.queue_redraw()
-	var body := game.series.fighters[0]
-	body.entry = Main.Fighter.ENTRY_TIME * 0.5
-	var tint: Color = Main.Ui.Look.CREW[0][0]
-	var bare := await _with_shot(null)
-	var row := int(body.center().y)
-	var ends: Array[int] = [int(body.center().x), int(body.center().x)]
-	for x: int in range(0, 2 * ends[0]):
-		if bare.get_pixel(x, row).is_equal_approx(tint):
-			ends = [mini(ends[0], x), maxi(ends[1], x)]
-	# What's left of the colour there is the shot's own rim.
-	var shot := Series.Cast.Pulse.new(body, Vector2(ends[0], row), Vector2.LEFT, 0.0, 0)
-	marks.queue_redraw()
-	var crossed := await _with_shot(shot)
-	var left := [bare, crossed].map(func(image: Image) -> int: return _painted(image, _around(shot.pos, Vector2(8, 8)), tint))
-	var right := [bare, crossed].map(func(image: Image) -> int: return _painted(image, _around(Vector2(ends[1], row), Vector2(8, 8)), tint))
-	if ends[1] - ends[0] < 60 or left[0] < 30 or left[1] > 8 or right[0] < 30 or right[1] != right[0]:
-		_fail("A ring should open for a shot, and only there (%s wide, %s pixels on its side, %s on the other)" % [ends[1] - ends[0], left, right])
-
-
-# The switch between the next map's guns shows whose it is right away. It hangs beside the score on that player's side, where
-# the others' markers make way for it, leaves while the world turns, and comes to the middle once the round is over. The comet
-# to it passes behind everyone.
-func _switch_aside() -> void:
-	_open_air()
-	var bout := game.series
-	var hud: Main.Ui.MatchHud = game.hud._match
-	var bodies: Array[Rect2] = [Rect2(20, -5, 10, 10), Rect2(40, 5, 10, 10), Rect2(70, -5, 20, 10)]
-	var left := Main.Ui.MatchHud.Choice.Switch.open_ways(Vector2.ZERO, Vector2(100, 0), 0.0, 0.8, bodies)
-	if left != [Vector2(0.0, 0.2), Vector2(0.3, 0.7)]:
-		_fail("The comet should show between those it passes, not on them %s" % [left])
-	for holder: int in [0, 1]:
-		bout.phase = Series.Phase.PLAY
-		bout.remote = Series.Remote.new(1, 3)
-		bout.remote.holder = holder
-		for i: int in 10:
-			hud.refresh(1.0 / 60, bout, false, false)
-		var area := hud.choice.area()
-		var side := signf(area.get_center().x - 640.0)
-		if side != [-1.0, 1.0][holder] or area.intersects(hud.marks.SCORE) or not Rect2(0, 0, 1280, 720).encloses(area):
-			_fail("P%d's switch should hang on their side of the score %s" % [holder + 1, area])
-		var home := Rect2i(area.get_center() - Vector2(17, 12), Vector2(24, 24))
-		var picture := await _picture()
-		var tint := _painted(picture, home, Main.Ui.Look.CREW[holder][0])
-		if tint < 80 or tint > 480:
-			_fail("P%d's number should be on the switch while the comet is still on its way (%d pixels)" % [holder + 1, tint])
-		var other := bout.fighters[holder + 2]
-		other.pos = Vector2(area.get_center().x, area.end.y + 30)
-		other.velocity = Vector2.ZERO
-		other.ground = null
-		hud.refresh(1.0 / 60, bout, false, true)
-		if hud.marks._marks[other.id].box().intersects(area):
-			_fail("A marker shouldn't go behind the switch %s" % hud.marks._marks[other.id].box())
-		bout.arena.turn = Arena.Turn.new()
-		for i: int in 15:
-			hud.refresh(1.0 / 60, bout, false, false)
-		var gone := hud.choice.area()
-		bout.arena.turn = null
-		for i: int in 15:
-			hud.refresh(1.0 / 60, bout, false, false)
-		if gone.end.y > 0.0 or not hud.choice.area().is_equal_approx(area):
-			_fail("The switch should be out of the picture while the world turns, then back %s %s" % [gone, hud.choice.area()])
-		bout.phase = Series.Phase.RESULT
-		hud.refresh(1.0 / 60, bout, false, true)
-		var large := hud.choice.area()
-		if absf(large.get_center().x - 640.0) > 1.0 or large.size.x < area.size.x * 1.5 or large.intersects(hud.board.area()):
-			_fail("After the round the switch should be large, below the score %s" % large)
-
-
-# In 3D, a blow shows in the colours of those it's about, never in white like a shot, and so does a shield.
+# A blow shows in the colors of those it's about, never in white like energy.
 func _blows() -> void:
 	_open_air()
 	var bout := game.series
 	var blows := game.stage.blows
 	game.stage.actors.visible = false
 	game.stage.gore.visible = false
+	game._blades.visible = false
 	var pass_time := func(ticks: int) -> void:
 		for i: int in ticks:
 			blows.tick(1.0 / 60, game.stage.camera.position)
@@ -2192,26 +1224,29 @@ func _blows() -> void:
 	body.impact = Vector2.UP
 	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
 		body.pos += middle - body.center()
-		var empty := await _with_shot(null)
+		body.sword.fly(middle, Vector2.RIGHT) # A sword that's knocked away leaves rays behind it.
+		var empty := await _as_it_is()
 		var places := [_around(middle, Vector2(90, 80))]
 		if middle.x < 90:
 			places.append(_around(middle + Vector2(bout.arena.width, 0), Vector2(90, 80)))
-		for blow: Array in [[&"ko", 0, 1], [&"hit", 0, 1], [&"absorb", 1, 0]]:
+		for blow: Array in [[&"ko", 0, 1], [&"absorb", 1, 0], [&"disarm", 0, 1]]:
 			bout.event.emit(blow[0], blow[1], blow[2], middle, 1)
 			pass_time.call(3)
 			var image := await _picture()
+			# At the edge of the screen a part of it shows on either side.
+			var shown := places.map(func(place: Rect2i) -> int: return _changed(empty, image, place))
+			var white := 0
 			for place: Rect2i in places:
-				var shown := _changed(empty, image, place)
-				var white := _painted(image, place, Color.WHITE) - _painted(empty, place, Color.WHITE)
-				if shown < 400 / places.size() or white > 0:
-					_fail("A %s at %s should show, but not in white (%d and %d pixels)" % [blow[0], middle, shown, white])
+				white += _painted(image, place, Color.WHITE) - _painted(empty, place, Color.WHITE)
+			if shown.min() < 40 or shown[0] + shown[-1] * (places.size() - 1) < 400 or white > 0:
+				_fail("A %s at %s should show, but not in white (%s and %d pixels)" % [blow[0], middle, shown, white])
 			pass_time.call(40)
 			game.stage.overlay.time += 1.0
 	# Nobody is knocked through the floor.
 	var middle := Vector2(380, 560)
 	body.pos += middle - body.center()
 	body.impact = Vector2.DOWN
-	var before := await _with_shot(null)
+	var before := await _as_it_is()
 	bout.event.emit(&"ko", 0, 1, middle, 1)
 	pass_time.call(3)
 	var stomped := await _picture()
@@ -2220,7 +1255,7 @@ func _blows() -> void:
 	if above < 400 or below:
 		_fail("Rays should stand up from someone who was hit from above (%d pixels, %d below them)" % [above, below])
 	pass_time.call(40)
-	# What catches a shot stays round whoever dashed into it.
+	# What catches a cut stays round whoever dashed into it.
 	bout.event.emit(&"absorb", 1, 0, middle, 1)
 	body.pos.x += 220
 	pass_time.call(3)
@@ -2230,19 +1265,10 @@ func _blows() -> void:
 	if near < 400 or left * 2 > near:
 		_fail("The ring of a block should go along with the fighter (%d pixels there, %d left behind)" % [near, left])
 	pass_time.call(40)
-	var bare := await _with_shot(null)
-	for shielded: bool in [true, false]:
-		body.shielded = shielded
-		pass_time.call(12)
-		var image := await _picture()
-		var shown := _changed(bare, image, _around(body.center(), Vector2(44, 44)))
-		var covered := _changed(bare, image, _around(body.center(), Vector2(14, 14)))
-		if (shown > 200) != shielded or covered:
-			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
 	# A dash leaves a wake behind it, whichever way it goes, and it's still there for a moment when it's over.
 	for way: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2(1, 1).normalized()]:
 		body.pos = middle
-		bare = await _with_shot(null)
+		var bare := await _as_it_is()
 		body.dash = Main.Fighter.DASH_WINDOW
 		body.dash_way = way
 		for i: int in 6:
@@ -2257,206 +1283,9 @@ func _blows() -> void:
 				seen.append(_changed(bare, image, _around(body.center() + way * off, Vector2(20, 20))))
 		if seen[1] < 250 or seen[3] < 100 or seen[0] + seen[2] + seen[4] + seen[5] > 0:
 			_fail("A dash to %s should leave a wake behind it for a moment and nothing ahead of it: %s" % [way, seen])
-	# Whoever lands from a dive breaks the floor around them. It burns at first, but only right where they are.
-	body.pos = middle
-	bare = await _with_shot(null)
-	var white := func(image: Image, half: Vector2) -> int:
-		return _painted(image, _around(middle, half), Color.WHITE, 3) - _painted(bare, _around(middle, half), Color.WHITE, 3)
-	body.knee = Main.Fighter.KNEE_TIME
-	bout.event.emit(&"thud", 1, -1, middle, 0)
-	var landed := await _with_shot(null)
-	var broken := _changed(bare, landed, _around(middle, Vector2(60, 40)))
-	var burning: int = white.call(landed, Vector2(30, 26))
-	var beside: int = white.call(landed, Vector2(120, 60)) - burning
-	body.knee -= 0.1
-	var later: int = white.call(await _with_shot(null), Vector2(120, 60))
-	if broken < 900 or burning < 150 or beside > 0 or later > 0:
-		_fail("A landing should break the floor and burn for a moment (%d pixels, %d white, %d beside that, %d later)" % [
-				broken, burning, beside, later])
-	# Whoever comes up through the floor throws most of it ahead of them. A hand throws it to both sides, and so does
-	# someone who breathes again with their rays.
-	body.velocity = Vector2(800, -600)
-	for blow: StringName in [&"hand", &"rise", &"bite"]:
-		pass_time.call(60)
-		bare = await _with_shot(null)
-		bout.event.emit(blow, 1, 0, middle, 0)
-		pass_time.call(7)
-		var image := await _with_shot(null)
-		var ahead := _changed(bare, image, _around(middle + Vector2(56, -24), Vector2(36, 40)))
-		var behind := _changed(bare, image, _around(middle + Vector2(-56, -24), Vector2(36, 40)))
-		var glare: int = white.call(image, Vector2(120, 80))
-		if ahead < 200 or (behind > ahead * 0.6) != (blow != &"rise") or glare > 0:
-			_fail("A %s should throw something ahead of it, but nothing white (%d pixels, %d behind, %d white)" % [blow, ahead, behind, glare])
-	# For as long as a hand is up, the floor stands open on both sides of it.
-	pass_time.call(60)
-	bare = await _with_shot(null)
-	body.hp = 0
-	body.grave = Grave.new(middle, Vector2.UP, 1)
-	for out: float in [0.0, 0.3]:
-		body.grave.out = out
-		pass_time.call(1)
-		var image := await _picture()
-		for side: int in [-1, 1]:
-			var open := _changed(bare, image, _around(middle + Vector2(side * 24, 8), Vector2(12, 14)))
-			if (open > 100) != (out > 0.0):
-				_fail("The floor should open once the hand is up, on either side of it (%d pixels after %.1f s)" % [open, out])
 
 
-# In 3D, a ribbon hangs behind a loose head for as long as it's in the air, so everyone sees whose it is and where it's
-# going, and in a leap it burns like a shot. Whatever happens to it shows as well, but only where a leap hits someone in
-# white, since nothing else of it hurts.
-func _ribbon_and_confetti() -> void:
-	_open_air()
-	var bout := game.series
-	var blows := game.stage.blows
-	game.stage.traces.visible = false
-	game.stage.actors.visible = false
-	game.stage.gore.visible = false
-	var owner := bout.fighters[1]
-	owner.hp = 0
-	owner.head = Series.Head.new(Vector2(300, 560), Vector2.RIGHT, 1.0, bout.arena)
-	var head := owner.head
-	var fly := func(ticks: int, step := Vector2.ZERO) -> void:
-		for i: int in ticks:
-			head.pos += step
-			blows.tick(1.0 / 60, game.stage.camera.position)
-	var bare := await _with_shot(null)
-	fly.call(10, Vector2(9, 0))
-	var image := await _picture()
-	var behind := _changed(bare, image, _around(head.pos - Vector2(36, 0), Vector2(24, 12)))
-	var ahead := _changed(bare, image, _around(head.pos + Vector2(30, 0), Vector2(24, 24)))
-	if behind < 250 or ahead:
-		_fail("A flying head should pull a ribbon behind it (%d pixels, %d ahead of it)" % [behind, ahead])
-	# It doesn't reach from one end of a door to the other.
-	fly.call(1, Vector2(400, 0))
-	fly.call(3, Vector2(9, 0))
-	var between := _changed(bare, await _picture(), _around(head.pos - Vector2(220, 0), Vector2(160, 20)))
-	head.grounded = true
-	fly.call(14)
-	var left := _changed(bare, await _picture(), _around(head.pos - Vector2(220, 0), Vector2(320, 40)))
-	if between or left:
-		_fail("No ribbon should hang between two doors, or behind a head that has landed (%d and %d pixels)" % [between, left])
-	# In a leap it bowls over whoever it hits, so it burns, and most of all in front.
-	head.grounded = false
-	head.velocity = Vector2(600, 0)
-	for leap: bool in [true, false]:
-		head.leaping = leap
-		head.tumbling = not leap
-		for i: int in 6:
-			head.pos += Vector2(10, 0)
-			game.stage.tick(0.0, true)
-		var white := _painted(await _picture(), _around(head.pos + Vector2(26, 0), Vector2(12, 12)), Color.WHITE)
-		if (white > 80) != leap:
-			_fail("A head should burn in a leap, and only then (%d pixels %s one)" % [white, "in" if leap else "outside"])
-	head.leaping = false
-	head.grounded = true
-	owner.hp = 1
-	var rival := bout.fighters[0]
-	var mate := bout.fighters[3]
-	rival.impact = Vector2.RIGHT
-	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
-		rival.pos += middle + Vector2(24, 0) - rival.center()
-		mate.pos += middle + Vector2(14, 0) - mate.center()
-		owner.pos += middle - Vector2(14, 0) - owner.center()
-		game.stage.overlay.time += 1.0
-		bare = await _with_shot(null)
-		var places := [_around(middle, Vector2(90, 80))]
-		if middle.x < 90:
-			places.append(_around(middle + Vector2(bout.arena.width, 0), Vector2(90, 80)))
-		for news: Array in [[&"punt", 0, 1], [&"butt", 1, 0], [&"fizzle", 1, -1], [&"rescue", 3, 1]]:
-			var home: bool = news[0] == &"rescue"
-			if home:
-				# Whoever comes back gets a new body, and only after the event.
-				bout.fighters[1] = Main.Fighter.new(owner.id, owner.side, middle, bout.arena)
-				bout.fighters[1].hp = 0
-			bout.event.emit(news[0], news[1], news[2], middle, 1)
-			bout.fighters[1] = owner
-			fly.call(6 if home else 5)
-			var halves: Array[Rect2i] = []
-			if home:
-				for side: float in [-1.0, 1.0]:
-					halves.append(_around(bout.arena.wrap_point(middle + Vector2(22 * side, -14)), Vector2(10, 10)))
-				# The two halves of a heart have just met, white-hot for a moment, but not with Still Scenery.
-				for still: bool in [false, true]:
-					game.stage.overlay.still = still
-					blows.tick(0.0, game.stage.camera.position)
-					image = await _picture()
-					for half: Rect2i in halves:
-						var white := _painted(image, half, Color.WHITE)
-						if (white > 200) == still:
-							_fail("A heart should flash at %s as it closes, %s (%d pixels)" % [middle, "but not with Still Scenery" if still else "in white", white])
-				fly.call(5)
-			image = await _with_shot(null)
-			for place: Rect2i in places:
-				var shown := _changed(bare, image, place)
-				var white := _painted(image, place, Color.WHITE) - _painted(bare, place, Color.WHITE)
-				if shown < 400 / places.size() or (white > 40) != (news[0] == &"butt"):
-					_fail("A %s at %s should show, and only a hit in white (%d and %d pixels)" % [news[0], middle, shown, white])
-			for body: Main.Fighter in [owner, mate] if home else []:
-				# Then it has their colors, each half that of whoever is on its side.
-				var pale: Color = Main.Ui.Look.CREW[body.id][0].lerp(Color.WHITE, 0.55)
-				var filled := _painted(image, halves[0 if body == owner else 1], pale, 40)
-				if filled < 200:
-					_fail("P%d should have half of a heart behind them at %s (%d pixels)" % [body.id + 1, middle, filled])
-			if home:
-				# It bursts, and what comes out of it leaves the two of them alone.
-				fly.call(8)
-				image = await _with_shot(null)
-				for i: int in 2:
-					var beside := _around(bout.arena.wrap_point(middle + Vector2(-100 if i == 0 else 100, 0)), Vector2(36, 80))
-					var around := _changed(bare, image, beside)
-					var among := _changed(bare, image, halves[i])
-					if around < 100 or among > 60:
-						_fail("The heart at %s should burst past P%d (%d pixels beside them, %d on them)" % [middle, 4 if i else 2, around, among])
-			fly.call(95)
-			game.stage.overlay.time += 1.0
-			if _changed(bare, await _with_shot(null), places[0]):
-				_fail("Nothing of a %s should be left after a second and a half" % news[0])
-	# Whoever has just come in stands in front of a teammate on the same spot, who would hide them.
-	mate.pos = owner.pos
-	for entry: float in [0.5, 0.0]:
-		owner.entry = entry
-		game.stage.tick(0.0, true)
-		var models := game.stage.actors._models
-		if (models[owner.id].position.z > models[mate.id].position.z) != (entry > 0):
-			_fail("P2 should stand in front of P4 as they come in, and only then (%.1f s left of it)" % entry)
-
-
-# In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in
-# front of them.
-func _fists_and_boots() -> void:
-	_open_air()
-	game.stage.traces.visible = false
-	var bout := game.series
-	var body := bout.fighters[0]
-	# Nearer the eye than anyone.
-	var rival := bout.fighters[-1]
-	body.swing = Vector2.LEFT
-	for boots: bool in [false, true]:
-		var limb := body.pos - Vector2(0, 5) if boots else body.center() - Vector2(20, 0)
-		var place := _around(limb, Vector2(16, 5) if boots else Vector2(10, 12))
-		rival.pos += limb - rival.center()
-		for one: Array in [["on its way", false, false], ["now", true, false], ["after the round", true, true]]:
-			var strikes: bool = one[1]
-			bout.phase = Series.Phase.RESULT if one[2] else Series.Phase.PLAY
-			body.diving = false
-			body.lunge = 0.0
-			game.stage.tick(1.0 / 60, true)
-			body.diving = boots
-			body.hang = 0.0 if strikes or not boots else Main.Fighter.CURL_TIME
-			body.windup = 0.0 if boots or strikes else 0.9
-			body.lunge = Main.Fighter.LUNGE_TIME * 0.5 if strikes and not boots else 0.0
-			for i: int in 20:
-				game.stage.tick(1.0 / 60, true)
-				# A blow that ends the round still burns to its end.
-				bout.phase = Series.Phase.RESULT
-			# White where the light falls, with a breath of their own color in the shade.
-			var white := _painted(await _with_shot(null), place, Color(1.0, 1.0, 0.92), 40)
-			if (white > 25) != (strikes and not one[2]):
-				_fail("A %s %s shouldn't burn white, or should (%d pixels)" % ["dive" if boots else "punch", one[0], white])
-
-
-# In 3D, a shot lights the edge of the rock beside it, a knockout that of the rock around, and nothing stays lit.
+# A cut lights the edge of the rock beside it, a knockout that of the rock around, and nothing stays lit.
 func _lit_rock() -> void:
 	_open_air(2)
 	var bout := game.series
@@ -2465,35 +1294,26 @@ func _lit_rock() -> void:
 		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Arena.Ground.DIRT)
 	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
 		node.visible = false
+	game._blades.visible = false
 	game.hud.visible = false
 	game.stage.tick(0.0, true)
 	game.stage.world._near.tick(Rect2(0, 88, 1280, 608), 200)
-	var dark := await _with_shot(null)
+	var dark := await _as_it_is()
 	var everything := Rect2i(Vector2i.ZERO, dark.get_size())
 	var edge := func(x: float) -> Rect2i: return _around(Vector2(x, 520), Vector2(30, 8))
 	for x: float in [640.0, 1275.0]:
-		var shot := Series.Cast.Pulse.new(bout.fighters[0], Vector2(x - 40, 480), Vector2.RIGHT, 0.0, 0)
-		shot.advance(0.05, arena)
-		var image := await _with_shot(shot)
+		bout.event.emit(&"dig", 0, -1, Vector2(x, 510), 60)
+		game.stage.tick(0.05, true)
+		var image := await _picture()
 		var near := _changed(dark, image, edge.call(x))
 		var across := _changed(dark, image, edge.call(35.0))
 		var far := _changed(dark, image, edge.call(510.0 if x > 1000 else 1080.0))
 		if near < 100 or (across > 50) != (x > 1000) or far:
-			_fail("A shot at x=%d should light the rock beside it alone, across the edge too (%d, %d and %d pixels)" % [x, near, across, far])
-		var after := _changed(dark, await _with_shot(null), everything)
+			_fail("A cut at x=%d should light the rock beside it alone, across the edge too (%d, %d and %d pixels)" % [x, near, across, far])
+		game.stage.tick(0.7, true)
+		var after := _changed(dark, await _picture(), everything)
 		if after:
-			_fail("Rock should go dark again once a shot at x=%d is gone (%d pixels)" % [x, after])
-	var puncher := bout.fighters[0]
-	var home := puncher.pos
-	puncher.pos = Vector2(620, 510)
-	puncher.swing = Vector2.RIGHT
-	var before := await _with_shot(null)
-	for live: bool in [true, false]:
-		puncher.lunge = Main.Fighter.LUNGE_TIME if live else 0.0
-		var glow := _changed(before, await _with_shot(null), edge.call(640.0))
-		if (glow > 100) != live:
-			_fail("A fist should light the rock beside it, but only while it can hit (%s: %d pixels)" % [live, glow])
-	puncher.pos = home
+			_fail("Rock should go dark again after a cut at x=%d (%d pixels)" % [x, after])
 	bout.event.emit(&"ko", 0, 1, Vector2(640, 440), 1)
 	for reached: bool in [false, true]:
 		game.stage.tick(0.15 if reached else 0.05, true)
@@ -2504,58 +1324,8 @@ func _lit_rock() -> void:
 			_fail("A knockout's light should run outwards through the rock (%d pixels where it is, %d ahead of it)" % [lit, later])
 
 
-# In 3D, everything that doesn't burn goes dark while two bros charge up and fire, and it's light again once they're done
-# or have let go. Their beam is only white where it can hurt.
-func _lights_out() -> void:
-	for light: int in [1, 2]:
-		_open_air(light)
-		game.hud.visible = false
-		for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.shots]:
-			node.visible = false
-		var pair := game.series.bros[0]
-		var hour := "night" if light == 2 else "day"
-		var shoot := func(hum: float, left: float, front: float) -> Image:
-			pair.from = Vector2(160, 560)
-			pair.to = Vector2(720, 560)
-			pair.hum = hum
-			pair.beam = left
-			pair.front = front
-			game.stage.tick(1.0 / 60, true)
-			return await _picture()
-		var bright := func(image: Image, box: Rect2i) -> float:
-			var sum := 0.0
-			for x: int in range(box.position.x, box.end.x, 10):
-				for y: int in range(box.position.y, box.end.y, 10):
-					sum += image.get_pixel(x, y).get_luminance()
-			return sum
-		var white := func(image: Image, x: float) -> int:
-			return _painted(image, _around(Vector2(x, 560), Vector2(20, 7)), Color.WHITE, 40)
-		var rest: Image = await shoot.call(0.0, 0.0, 0.0)
-		for fires: bool in [false, true]:
-			var humming: Image = await shoot.call(0.95, 0.0, 0.0)
-			var pictures := {"they charge up": humming}
-			if fires:
-				pictures["they fire"] = await shoot.call(0.0, pair.BEAM_TIME - pair.BURN_TIME * 0.5, 0.5)
-			for when: String in pictures:
-				var beside: float = bright.call(pictures[when], Rect2i(180, 440, 520, 40)) / bright.call(rest, Rect2i(180, 440, 520, 40))
-				var away: float = bright.call(pictures[when], Rect2i(1100, 100, 160, 80)) / bright.call(rest, Rect2i(1100, 100, 160, 80))
-				if beside > 0.7 or away < 0.8:
-					_fail("By %s it should be dark beside the two and nowhere else while %s, not %d%% as bright as before there and %d%% far off" % [hour, when, beside * 100, away * 100])
-				var burns := [white.call(pictures[when], 290.0), white.call(pictures[when], 440.0)]
-				if (burns[0] > 200) != (when == "they fire") or burns[1] > 0:
-					_fail("By %s only what can hurt should be white while %s: %s pixels" % [hour, when, burns])
-			var over: Image = await shoot.call(0.0, 0.0, 0.0)
-			if white.call(over, 290.0):
-				_fail("By %s nothing should be white any more once it's over" % hour)
-			game.stage.tick(1.0, true)
-			var off := _changed(rest, await shoot.call(0.0, 0.0, 0.0), Rect2i(0, 0, 1280, 720))
-			if off > 50:
-				_fail("By %s it should be light again after they %s (%d pixels aren't)" % [hour, "fired" if fires else "let go", off])
-
-
 # Behind the menus the canyon steps back. The title gets all of it, and a match its own sun.
 func _calm_canyon() -> void:
-	_fresh_game()
 	_fresh_3d()
 	game.stage.weather.choice = 0 # Dust hides the sun as well.
 	_ticks(2)
@@ -2592,6 +1362,7 @@ func _living_canyon() -> void:
 				child.visible = false
 		stage._pane.visible = false
 		game.hud.visible = false
+		game._blades.visible = false
 		stage.tick(0.0, true)
 		var before := await _picture()
 		stage.tick(2.0, true)
@@ -2628,9 +1399,8 @@ func _living_canyon() -> void:
 				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
 
 
-# In 3D, a bang jolts the fight on the screen away from it, a lot of rock or the end of a turn jolts it down, and the
-# fists of two bros bump it up. A round stone takes it along a little. It soon comes to rest, and for a player who wants
-# the picture still it never moves.
+# A lot of rock and the end of a turn jolt the fight on the screen down, and the canyon most of all when it lands on its back. It soon
+# comes to rest, and for a player who wants the picture still it never moves.
 func _jolts() -> void:
 	_open_air()
 	var bout := game.series
@@ -2638,48 +1408,38 @@ func _jolts() -> void:
 	var shown := func() -> Vector2: return game.stage.camera.unproject_position(Main.Stage.place(left))
 	# The camera takes its place in the new arena.
 	game.stage.tick(1.0 / 60, false)
-	bout.roller = bout.arena.Roller.new(left, bout.arena)
-	bout.roller.wall = left + Vector2(bout.roller.RADIUS, 0)
 	for one: Array in [
-		["A bang on the left", &"blast", 71, true, false, Vector2(3.5, 0)],
-		["A great rock", &"crash", 400, true, false, Vector2(0, 2)],
-		["A small rock", &"crash", 30, true, false, Vector2.ZERO],
-		["The end of a turn", &"turned", 0, true, false, Vector2(0, 2)],
-		["A round stone that runs into rock", &"ram", 1, true, false, Vector2(1.2, 0)],
-		["A round stone that lands", &"slam", 1, true, false, Vector2(0, 1.2)],
-		["A round stone that bursts on the left", &"smash", 4, true, false, Vector2(3.5, 0)],
-		["A bang with Dynamic Camera off", &"blast", 71, false, false, Vector2.ZERO],
-		["A bang with Still Scenery on", &"blast", 71, true, true, Vector2.ZERO],
+		["A great rock", &"crash", 400, true, false, 2.0],
+		["A small rock", &"crash", 30, true, false, 0.0],
+		["The end of a turn", &"turned", 0, true, false, 2.0],
+		["The canyon landing on its back", &"", 0, true, false, 11.0],
+		["A great rock with Dynamic Camera off", &"crash", 400, false, false, 0.0],
+		["A great rock with Still Scenery on", &"crash", 400, true, true, 0.0],
 	]:
 		bout.rules.dynamic_camera = one[3]
 		var before: Vector2 = shown.call()
-		game.stage._event(one[1], 0, -1, left, one[2])
+		if one[1]:
+			game.stage._event(one[1], 0, -1, left, one[2])
+		else:
+			game.stage.jolt.land(bout)
 		game.stage.tick(1.0 / 60, one[4])
 		var moved: Vector2 = shown.call() - before
-		if moved.distance_to(one[5]) > 0.3:
-			_fail("%s should move the picture by %s pixels, not %s" % [one[0], one[5], moved])
+		if moved.distance_to(Vector2(0, one[5])) > 0.3:
+			_fail("%s should move the picture down by %s pixels, not by %s" % [one[0], one[5], moved])
 		for i: int in 30:
 			game.stage.tick(1.0 / 60, one[4])
 		if before.distance_to(shown.call()) > 0.1:
 			_fail("%s should have left the picture at rest after half a second, not at %s" % [one[0], shown.call() - before])
-	bout.roller = null
-	bout.rules.dynamic_camera = true
-	var level: Vector2 = shown.call()
-	game.stage._event(&"beam", 0, 2, left, 400)
-	for i: int in 13:
-		game.stage.tick(1.0 / 60, false)
-		var moved: Vector2 = shown.call() - level
-		if moved.distance_to(Vector2(0, -3.5 if i == 12 else 0.0)) > 0.3:
-			_fail("Two fists should bump the picture up when they meet, on tick 12, not by %s on tick %d" % [moved, i])
 
 
-# In the game with swords, whoever is out leaves a big skull in their own color, with the stone of whoever did it on its
-# left. If they only lost their sword, there's none. A throw that knocks somebody out lights up the whole way it came,
-# in the color of whoever threw it, even by way of the floor. One that gets nobody leaves nothing like that, but it lies in
-# a pool of its own light.
+# Whoever is out leaves a big skull in their own color, with the stone of whoever did it on its left. If they only lost their
+# sword, there's none. A throw that knocks somebody out lights up the whole way it came, in the color of whoever threw it, even
+# by way of the floor. One that gets nobody leaves nothing like that, but it lies in a pool of its own light.
 func _blade_light() -> void:
-	_open_air(1, false, true)
+	_open_air(1)
+	game._blades.set_process(false)
 	var bout := game.series
+	bout.rules.disarms = true
 	bout.perks.prize = null
 	bout.perks._to_come = 0
 	var stage: Main.Stage = game.stage
@@ -2756,18 +1516,15 @@ func _blade_light() -> void:
 		var light := await _shine_of(stage.beacons, hunter.center(), Vector2(60, 60))
 		if (light.w > 2000) != golden or (golden and light.x < light.z + 0.1):
 			_fail("P3 should stand in golden light only with the golden sword (%s: %s)" % [golden, light])
-	Main.Bindings.swords = false
 
 
 # A sword that blows up flings people about, so nobody in the middle of that may be out of sight for more than a moment.
 func _see_through_the_blast() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
 	var victim := bout.fighters[1]
-	var blades := Main.Blades.new()
-	game.add_child(blades)
-	blades.set_process(false) # Only works once it's in the tree.
-	blades.show_match(bout)
+	var blades := game._blades
+	blades.set_process(false)
 	bout.event.emit(&"boom", 2, -1, victim.center(), 80)
 	for i: int in 4:
 		blades._process(1.0 / 60)
@@ -2775,24 +1532,20 @@ func _see_through_the_blast() -> void:
 	var shown := await _picture()
 	blades.visible = false
 	var bare := await _picture()
-	blades.free()
 	var body := _around(victim.center(), Vector2(12, 20))
 	var hidden := _changed(shown, bare, body, 0.2)
 	var wave := _changed(shown, bare, _around(victim.center(), Vector2(100, 100)))
 	if wave < 400 or hidden * 4 > body.get_area():
 		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
-	Main.Bindings.swords = false
 
 
 # A prize that turns the canyon doesn't look like one for a sword: it's a card in the tone of the big words, and it turns the way the
 # canyon will. If that lies on its back already, the card lies at first and stands up.
 func _turning_card() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var bout := game.series
-	var blades := Main.Blades.new()
-	game.add_child(blades)
-	blades.set_process(false) # Only works once it's in the tree.
-	blades.show_match(bout)
+	var blades := game._blades
+	blades.set_process(false)
 	var ages := [Main.Blades.WAITS * 0.9, Main.Blades.WAITS + Main.Blades.TURNS + Main.Blades.HOLDS * 0.5]
 	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
 		var prize := Series.Perks.Prize.new(Vector2(640, 250), Series.Perks.Perk.GIANT, world)
@@ -2830,8 +1583,6 @@ func _turning_card() -> void:
 		lies.append(_painted(await _picture(), Rect2i(there - Vector2i(45, 45), Vector2i(90, 90)), Main.Blades.CARD_TONE, 3))
 	if lies[0] * 1.3 > lies[1]:
 		_fail("While the canyon lies on its back, the card should lie at first and then stand: %s" % [lies])
-	blades.free()
-	Main.Bindings.swords = false
 
 
 # How many pixels this puts into a part of the screen (w), and how much redder, greener and bluer they get on average.
@@ -2853,26 +1604,20 @@ func _shine_of(what: Node3D, at: Vector2, half: Vector2) -> Vector4:
 	return Vector4(sum.x / count, sum.y / count, sum.z / count, sum.w)
 
 
-# Four fighters in a row in an empty arena in 3D, with their markers at rest.
-func _open_air(light := 0, alone := false, swords := false) -> void:
+# Four fighters in a row in an empty arena, with their markers at rest.
+func _open_air(light := 0, mode := Series.Mode.LAST) -> void:
 	_fresh_3d()
-	game.rules.swords = swords
-	game.rules.tilt = Main.Rules.Tilt.NEVER
+	game.rules.mode = mode
+	game.rules.tilt = Rules.Tilt.NEVER
 	game.rules.light = light
-	game.rules.swords = swords
-	Main.Bindings.swords = swords
-	game.rules.solo = alone
-	game.rules.bets = alone
 	game.rules.dynamic_camera = false
-	game.rules.spikes = false
-	game.rules.pinata = false
 	game.next_seed = 108
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()
-	_ticks(110) # Long enough for the map's gun to leave the markers.
+	_ticks(110) # By then "GO!" has left the score.
 	Stage.clear(game.series.arena)
 	for body: Main.Fighter in game.series.fighters:
 		body.pos = Vector2(250 + 260 * body.id, 400)
@@ -2881,194 +1626,15 @@ func _open_air(light := 0, alone := false, swords := false) -> void:
 	marks.tick(1.0)
 
 
-# In 3D with Photo Finish on, a golden ×2 hangs over the hot rock for the last seconds. The score counts this map's points,
-# has a slot for each map it takes to win, and says what ends a map that's level.
-func _pays_double(alone: bool) -> void:
-	_fresh_3d()
-	game.rules.solo = alone
-	game.rules.photo_finish = true
-	game.rules.mode = Series.Mode.DESK
-	game.rules.still = true
-	game.rules.dynamic_camera = false
-	game.rules.pinata = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
-	var bout := game.series
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var gold: Array[int] = []
-	for left: float in [5.2, 4.6]:
-		bout.elapsed = game.rules.seconds - left
-		_ticks(1)
-		var over := bout.arena.on_screen(bout.job.target - Vector2(0, 90))
-		gold.append(_painted(await _picture(), Rect2i(over - Vector2(60, 50), Vector2(120, 100)), Main.Ui.Look.GOLD[1], 10))
-	if gold[0] > 60 or gold[1] < 300:
-		_fail("The hot rock should have a golden sign only while it pays double: %s" % [gold])
-	bout.job.points.assign([4, 4, 4, 4])
-	bout.elapsed = game.rules.seconds - 0.01
-	for step: int in 12:
-		_ticks(1)
-		bout.job.points.assign([4, 4, 4, 4])
-		if not marks.SCORE.encloses(board.area()):
-			_fail("The score must stay in the space signs leave it, not %s, whatever it says" % board.area())
-			break
-	if board._words != "NEXT POINT WINS" or board._said < 1.0 or board._wide < board._length or board._count[0] != 4 or board._shown[0]:
-		_fail("A map that's level should say what ends it: \"%s\" at %.1f, %d points and %d maps" % [
-			board._words, board._said, board._count[0], board._shown[0]])
-	bout.job.points[0] = 6
-	_ticks(40)
-	if board._shown[0] != 1 or board._count[0] != 6 or board._words != board.DECIDER:
-		_fail("One map of two is match point, not \"%s\" with %d maps and %d points" % [board._words, board._shown[0], board._count[0]])
-
-
-# In Gold Rush that ×2 hangs beyond the number of whoever has the gold. At the top of the map, under the score and in a crowd
-# there's no room for both, and it still has to leave everyone, their numbers and the score alone. It stays while the rock turns.
-func _pays_carrier() -> void:
-	_fresh_3d()
-	game.rules.photo_finish = true
-	game.rules.mode = Series.Mode.PAY
-	game.rules.still = true
-	game.rules.dynamic_camera = false
-	game.rules.pinata = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
-	var bout := game.series
-	var stakes := game.stage.stakes
-	var body := bout.fighters[0]
-	Stage.clear(bout.arena)
-	bout.job.carrier = body
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	for spot: Vector2 in [Vector2(200, 400), Vector2(200, bout.arena.frame().position.y + 4.0), Vector2(640, 130), Vector2(900, 400)]:
-		bout.elapsed = game.rules.seconds - 4.0
-		body.pos = bout.arena.wrap_point(bout.arena.view.affine_inverse() * spot)
-		if spot.x == 900.0:
-			for i: int in 3:
-				bout.fighters[i + 1].pos = body.pos + [Vector2(-62, -30), Vector2(0, -78), Vector2(62, -30)][i]
-		for other: Main.Fighter in bout.fighters:
-			other.velocity = Vector2.ZERO
-		stakes._rest = 0.0
-		_ticks(1)
-		var half := stakes._half * stakes._size * bout.arena.view.get_scale().y
-		var sign := Rect2(bout.arena.on_screen(stakes._at) - half, half * 2.0)
-		var clear := Rect2(Vector2.ZERO, Arena.SCREEN).encloses(sign) and not sign.intersects(stakes.SCORE)
-		for other: Main.Fighter in bout.fighters:
-			clear = clear and not sign.intersects(marks._figure(other)) and not sign.intersects(marks._marks[other.id].box())
-		if bout.job.carrier != body or stakes._seen < 1.0 or not clear or (spot.x == 200.0 and spot.y == 400.0 and stakes._goal != 0.0):
-			_fail("With its carrier at %s the ×2 at %s should hang clear of everyone, their numbers and the score" % [spot, sign])
-	bout._change_world(Main.Rules.World.SWING, body)
-	_ticks(8)
-	if not bout.arena.turn or stakes._seen < 1.0:
-		_fail("The ×2 at the gold should stay while the rock turns: %.2f of it did" % stakes._seen)
-
-
-# In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
-# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. Their
-# plate of the score has everyone they can back, with a golden shot below it, and then only whoever they did back, larger and with
-# the shot beside them. The score stays big for it.
-func _bets_shown() -> void:
-	_open_air(0, true)
-	var bout := game.series
-	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	var fan := bout.fighters[1]
-	fan.hp = 0
-	fan.pos.y = 600.0
-	var up: Array[Main.Fighter] = [bout.fighters[0], bout.fighters[2], bout.fighters[3]]
-	bout.bets.follow(up, bout.arena)
-	bout.bets.asked[1] = 1.0
-	var seen: Array[PackedInt32Array] = []
-	var stones: Array[PackedInt32Array] = []
-	for step: int in 3:
-		if step == 1:
-			bout.bets.backed[1] = 2
-		elif step == 2:
-			marks.hear(&"paid", 1, 2, Vector2.ZERO, 1)
-		marks.tick(1.0)
-		board.tick(1.0)
-		var image := await _picture()
-		var golden := _painted(image, Rect2i(board.area()), Main.Ui.Look.GOLD[1])
-		if (golden >= 40) != (step > 0) or board._picks[1] != (2 if step else -1) or not marks.SCORE.encloses(board.area()):
-			_fail("The score should say what P2 can win once they back P3, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
-		var below := Rect2i(board.area())
-		below.position.y = below.end.y
-		# Only the plus is exactly this color there, because the shot glows until then.
-		var hanging := _painted(image, below, Main.Ui.Look.GOLD[1])
-		if (hanging >= 15) != (step == 0):
-			_fail("What P2 can win should hang under the score until they back somebody: %d pixels at step %d" % [hanging, step])
-		var row := PackedInt32Array()
-		var stone := PackedInt32Array()
-		for body: Main.Fighter in up:
-			row.append(_painted(image, _all_of(marks._marks[body.id]), Main.Ui.Look.CREW[1][0]))
-			stone.append(_painted(image, Rect2i(board.area()), Main.Ui.Look.CREW[body.id][0]))
-		seen.append(row)
-		stones.append(stone)
-		if board._at_top() < 0.9:
-			_fail("The score should stay big for a bet, not at a scale of %.2f" % board._at_top())
-	for i: int in 3:
-		if (stones[1][i] > stones[0][i] * 1.1) != (i == 1) or (i != 1 and stones[0][i] < stones[1][i] * 1.2):
-			_fail("P2's plate should have P1, P3 and P4 on it, and then only P3, larger: %s" % [stones])
-			break
-	for i: int in 3:
-		if seen[0][i] < 30 or (seen[1][i] < 30) == (i == 1) or (i == 1 and seen[2][i] <= seen[1][i] + 20):
-			_fail("P2's color should be at all three, then at P3, then more of it: %s" % [seen])
-			break
-	# With somebody right under P3's feet, there's room for it over P3's marker.
-	var apart := up[2].pos
-	up[2].pos = up[1].pos + Vector2(0, 52)
-	for i: int in 3:
-		marks.tick(0.1)
-	var signs := marks._marks[2].fans.box
-	if not signs.has_area() or signs.intersects(marks._space(up[2])) or signs.intersects(marks._marks[3].box()):
-		_fail("What P2 has at P3 lies over P4: %s" % signs)
-	up[2].pos = apart
-	fan.hp = 1
-	fan.pos.y = up[0].pos.y
-	fan.capacity += 1
-	fan.ammo = fan.capacity
-	bout.bets.follow(bout.fighters, bout.arena)
-	board.tick(1.0)
-	if _painted(await _picture(), Rect2i(board.area()), Main.Ui.Look.GOLD[1]) >= 40:
-		_fail("The score still shows P2's bet after the round")
-	marks.open_map()
-	marks.still = false
-	var mine := marks._marks[1]
-	for stop: int in 3:
-		marks.tick([0.15, 0.9, 1.0][stop])
-		var image := await _picture()
-		var over := Rect2i(mine.at + Vector2(-20, -mine.half.y - 36), Vector2(40, 30))
-		var there := [_painted(image, _all_of(marks._marks[2]), Main.Ui.Look.CREW[1][0]) >= 30,
-			_painted(image, over, Main.Ui.Look.CREW[1][0]) >= 30, mine.ammo == fan.ammo]
-		if there.count(true) != 1 or not there[stop]:
-			_fail("P2's shot should be with P3, then over P2, then in P2's gun: %s at stop %d" % [there, stop])
-
-
-# The part of the screen around a marker and the fighter it belongs to.
-func _all_of(mark: Main.Ui.MatchHud.Marks.Mark) -> Rect2i:
-	return Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 62 + mark.half.y + game.series.arena.view.get_scale().y * 50.0 + 76))
+# The picture as things stand, without any time going by.
+func _as_it_is() -> Image:
+	game.stage.tick(0.0, true)
+	return await _picture()
 
 
 # The part of the screen this far around a place in the arena.
 func _around(at: Vector2, half: Vector2) -> Rect2i:
 	return Rect2i(game.series.arena.view * Rect2(at - half, half * 2))
-
-
-# The picture with this shot alone in the air.
-func _with_shot(shot: Series.Cast.Pulse) -> Image:
-	game.series.pulses.clear()
-	if shot:
-		game.series.pulses.append(shot)
-	game.stage.tick(0.0, true)
-	return await _picture()
 
 
 # How many pixels in this part of the screen look different in the other picture, by more than so much.
@@ -3096,21 +1662,20 @@ func _painted(image: Image, box: Rect2i, color: Color, slack := 0) -> int:
 
 # New rules keep coming, and every page of them has to fit in its panel.
 func _house_pages() -> void:
-	_fresh_game()
+	_fresh_3d()
 	_key(KEY_O)
-	for page: int in Settings.Page.CONTROLS:
-		game.settings.page = page as Settings.Page
-		var last := game.settings.row_rect(game.settings.count() - 1)
-		if last.end.y > Settings.TOP + Settings.TALL:
-			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
-	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
 	var screen := game.settings
-	for page: Settings.Page in [Settings.Page.MOVES, Settings.Page.FORMS, Settings.Page.WORLDS]:
+	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS, Settings.Page.SOUND]:
+		screen.page = page
+		if screen.row_rect(screen.count() - 1).end.y > Settings.TOP + Settings.TALL:
+			_fail("The %s page has more rows than its panel holds" % screen.title(page))
+	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
+	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS]:
 		screen.page = page
 		screen.index = 1
 		for lit: bool in [false, true, false]:
 			if screen.changed() != lit:
-				_fail("On the %s page there must be %s to save" % [Settings.TABS[page], "something" if lit else "nothing"])
+				_fail("On the %s page there must be %s to save" % [screen.title(page), "something" if lit else "nothing"])
 			_key(KEY_D)
 		_key(KEY_A)
 	screen.layouts[2].clear(0, 0, 0)
@@ -3121,8 +1686,9 @@ func _house_pages() -> void:
 # How loud things are and how hard pads shake can change while a match is paused. The rules of play can't.
 func _volumes() -> void:
 	var path := "user://test-volumes-%d.cfg" % OS.get_process_id()
-	_fresh_game(path)
-	_key(KEY_F)
+	_boot(path, true)
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
 	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
@@ -3156,13 +1722,14 @@ func _volumes() -> void:
 			_fail("Saving the volume from pause changed %s" % key)
 	if game.rules.music_volume != 7 or not game.series or not game.paused:
 		_fail("Saving the volume must take effect and return to the same break")
-	for file: String in [path, _controls_file(path)]:
-		DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(path)
 
 
 # Whoever changes how hard pads shake feels it in their own, and nobody else does.
 func _shakes() -> void:
-	_fresh_game()
+	_fresh_3d()
+	for i: int in 2:
+		_key(KEY_ENTER)
 	for button: JoyButton in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_DOWN]:
 		_pad(5, button)
 	_ticks(40)
@@ -3177,7 +1744,7 @@ func _shakes() -> void:
 		_fail("RUMBLE went to %s and shook %s" % [game.settings.value(2), felt])
 
 
-# The 3D title draws its own buttons, so each needs a click of its own.
+# The title draws its own buttons, so each needs a click of its own.
 func _title_buttons() -> void:
 	for key: Key in [KEY_ENTER, KEY_SPACE, KEY_O, KEY_H]:
 		_fresh_3d()
@@ -3191,124 +1758,11 @@ func _title_buttons() -> void:
 				_fail("Clicking the title's %s button went to the wrong place" % OS.get_keycode_string(key))
 
 
-# The guide says how to get back in after a knockout, as long as the match it's for has a way.
-func _ways_back() -> void:
-	_fresh_game()
-	for case: Array in [
-			[Series.Mode.LAST, false, Rules.Light.NIGHT, Drill.Again.HOP],
-			[Series.Mode.LAST, true, Rules.Light.MIX, Drill.Again.CLIMB],
-			[Series.Mode.LAST, true, Rules.Light.DAY, Drill.Again.HOP],
-			[Series.Mode.DESK, true, Rules.Light.NIGHT, Drill.Again.NEVER]]:
-		game.rules.mode = case[0]
-		game.rules.zombies = case[1]
-		game.rules.light = case[2]
-		_ticks(1)
-		_key(KEY_H)
-		_ticks(1)
-		if game.hud.drill.again != case[3]:
-			_fail("In mode %d with zombies %s and light %d the guide must say %d, not %d" % [case[0], case[1], case[2], case[3], game.hud.drill.again])
-		_key(KEY_H)
-		_ticks(1)
-	# A duel is over at once. A third goes on without whoever is out, but isn't a teammate for their head.
-	for case: Array in [
-			[2, Rules.Light.NIGHT, Drill.Again.NEVER],
-			[3, Rules.Light.NIGHT, Drill.Again.CLIMB],
-			[3, Rules.Light.DAY, Drill.Again.NEVER]]:
-		_fresh_game()
-		game.rules.zombies = true
-		game.rules.light = case[1]
-		_key(KEY_F)
-		for i: int in case[0] - 1:
-			_pad(7 + i, JOY_BUTTON_A)
-		_play()
-		_ticks(68)
-		_key(KEY_ESCAPE)
-		_ticks(30)
-		_key(KEY_H)
-		_ticks(1)
-		if game.series.players.size() != case[0] or game.hud.drill.again != case[2]:
-			_fail("With %d players and light %d the guide must say %d, not %d" % [game.series.players.size(), case[1], case[2], game.hud.drill.again])
-
-
-# At night the guide shows the whole way back: the floor stands up over whoever is out, then their hand comes up, and then
-# they bite. Each part has its own caption.
-func _dug_out() -> void:
-	_fresh_3d()
-	game.rules.zombies = true
-	game.rules.light = Rules.Light.NIGHT
-	_key(KEY_H)
-	_ticks(30)
-	_click(_sign_of(Drill.Move.BACK).get_center())
-	var mound: MultiMesh = game.hud._lobby._heap._mound.multimesh
-	var parts: Array[Array] = []
-	for i: int in 330:
-		_ticks(1)
-		var now := [game.hud.drill.extra, mound.visible_instance_count > 0]
-		if not parts or parts.back() != now:
-			parts.append(now)
-	if parts != [[0, false], [1, true], [1, false], [2, false]]:
-		_fail("Out at night, the captions and the mound must come in this order: 0, 1 with it, 1, 2, not %s" % [parts])
-
-
-# In Settings the zombies' row shows the hand, then the zombie, and the next row has an ordinary fighter again. For the
-# poison whoever is out gets the switch, and both have the gun it was left on.
-func _acted_out() -> void:
-	_fresh_3d()
-	_key(KEY_O)
-	game.settings.page = Settings.Page.MOVES
-	game.settings.index = Settings.ROWS[Settings.Page.MOVES].find(&"zombies")
-	game.settings.draft.zombies = true
-	var cast: Variant = game.hud._lobby.cast
-	var hand := false
-	var zombie := false
-	for i: int in 420:
-		_ticks(1)
-		if cast.hired(0):
-			hand = hand or cast.hire(0).rises >= 0.0
-			zombie = zombie or cast.hire(0).model.undead
-	if not hand or not zombie:
-		_fail("The zombies' row must show a hand and a zombie, not %s and %s" % [hand, zombie])
-	_key(KEY_S)
-	game.settings.draft.poison = true
-	_ticks(2)
-	if cast.hire(0).model.undead or cast.hire(0).rises >= 0.0:
-		_fail("On the next row nobody may be a zombie any more")
-	var demo: Variant = game.hud._lobby.demo
-	var suits := {}
-	var picked := -1
-	for i: int in 420:
-		_ticks(1)
-		var choosing: bool = demo._open > 0.0
-		if choosing:
-			picked = demo._guns[roundi(demo._switch.side)]
-		if cast.hired(0) and cast.hired(2) and cast.there(0):
-			var pair := [cast.hire(0).model.figure.suit, cast.hire(2).model.figure.suit]
-			if pair[0] != pair[1]:
-				_fail("Both must have the same gun, not %s" % [pair])
-				break
-			if not choosing and picked >= 0 and pair[0] != picked:
-				_fail("The switch was left on %d, and they have %d" % [picked, pair[0]])
-				break
-			suits[pair[0]] = true
-	if suits.size() < 2 or picked < 0:
-		_fail("The gun must change from one match to the next, by the switch: %s" % [suits.keys()])
-	_key(KEY_S)
-	for on: bool in [true, false]:
-		game.settings.draft.throw_gold = on
-		var had := {}
-		for i: int in 340:
-			_ticks(1)
-			had[demo._keeper] = true
-		had.erase(-1)
-		if had.size() != (2 if on else 1) or not had.has(0):
-			_fail("With the rule %s these had the gold: %s" % ["on" if on else "off", had.keys()])
-
-
-# With swords somebody loses theirs at the first cut and their head at the next, or their head right away. Every power-up is on
-# the sword while its row is chosen, and gone after that. Nobody who acts out a rule hides behind the tabs, and what he says
-# fits between his feet and the buttons.
+# Somebody loses their sword at the first cut and their head at the next, or their head right away. Every power-up is on the
+# sword while its row is chosen, and gone after that. Nobody who acts out a rule hides behind the tabs, and what he says fits
+# between his feet and the buttons.
 func _fenced_out() -> void:
-	_fresh_3d(true)
+	_fresh_3d()
 	_key(KEY_O)
 	var screen := game.settings
 	var cast: Variant = game.hud._lobby.cast
@@ -3360,7 +1814,7 @@ func _fenced_out() -> void:
 # once the settings are closed.
 func _tipped_over() -> void:
 	const LIES := 13.0
-	_fresh_3d(true)
+	_fresh_3d()
 	_key(KEY_O)
 	var screen := game.settings
 	var canyon: Variant = game.hud._lobby.canyon
@@ -3422,8 +1876,8 @@ func _tipped_over() -> void:
 		_fail("Once the settings are closed, the canyon must be back up and the shadow gone")
 
 
-# The controls guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter
-# of whoever pressed it does it.
+# The guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter of whoever
+# pressed it does it.
 func _every_move() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -3436,7 +1890,7 @@ func _every_move() -> void:
 	var second := game.controls.seat_of(5)
 	var asks := Rect2i(735, 565, 256, 26)
 	var asked := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
-	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
+	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.SHOOT, JOY_BUTTON_RIGHT_SHOULDER, second], [Drill.Move.DASH, JOY_BUTTON_X, second]]:
 		var move: int = press[0]
 		var plate := Rect2i(_sign_of(move))
 		var tint: Color = Main.Ui.Look.CREW[press[2]][0]
@@ -3456,45 +1910,18 @@ func _every_move() -> void:
 	var left := _painted(image, asks, Main.Ui.Look.GOLD[1])
 	if asked < 300 or left > asked / 10:
 		_fail("The guide must ask for a button until somebody tries one: %d, then %d golden pixels" % [asked, left])
-	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.DROP, second]]:
+	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.SHOOT, second]]:
 		var ticked := _painted(image, Rect2i(_sign_of(known[0])), Main.Ui.Look.CREW[known[1]][0])
 		if ticked < 80 or ticked > 500:
 			_fail("Move %d must have a check in the color of P%d, who has tried it, but %d pixels have it" % [known[0], known[1] + 1, ticked])
-	# Left alone, it goes on with the next one. Whoever dashed has sent a shot back.
+	# Left alone, it goes on with the next one.
 	var turns: Array[int] = []
-	var ball: Node3D = lobby._bolts.get_child(Bolts.MANY + second)
-	var flies: Array[float] = []
 	for i: int in 900:
 		_ticks(1)
-		if ball.visible:
-			flies.append(ball.position.x)
 		if not turns or turns.back() != drill.at:
 			turns.append(drill.at)
-	if turns != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.BACK]:
+	if turns.slice(0, 3) != [Drill.Move.DASH, Drill.Move.DROP, Drill.Move.MOVE]:
 		_fail("After the dash the others must come in turn, not %s" % [turns])
-	if flies.size() < 10 or flies[-1] - flies[0] < 1.0:
-		_fail("With Return to Sender the dash must send the shot back, in that player's colour: %s" % [flies])
-	# The one who shoots has the marker of a match over their head.
-	var says: Array[Array] = []
-	_click(_sign_of(Drill.Move.SHOOT).get_center())
-	_ticks(20)
-	_click(Vector2(640, 300))
-	for i: int in 120:
-		_ticks(1)
-		if not says or says.back() != [drill.tag.ammo, drill.tag.holds, drill.tag.gun_left]:
-			says.append([drill.tag.ammo, drill.tag.holds, drill.tag.gun_left])
-	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
-	if says.slice(-3) != [[2, kinds.SHOTS, false], [1, kinds.SHOTS, false], [0, kinds.FISTS, false]]:
-		_fail("The marker of the one who shoots must count down to a fist: %s" % [says])
-	# Two quick clicks are the two shots. The second one goes on from the first instead of starting over.
-	_ticks(30)
-	_click(Vector2(640, 300))
-	var page := drill.turn
-	_ticks(8)
-	_click(Vector2(640, 300))
-	_ticks(8)
-	if drill.turn != page or drill.tag.ammo:
-		_fail("Two quick clicks must be two shots, but %d are left on page %d, which was %d" % [drill.tag.ammo, drill.turn, page])
 	var loud := game.muted
 	_key(KEY_M)
 	if game.muted == loud or not game.guide:
@@ -3506,41 +1933,10 @@ func _every_move() -> void:
 	_ticks(120)
 	var moves: Variant = lobby.moves
 	for part: Node3D in [moves._pillar.node, moves._plank.node, moves._rock.node, moves._gift, moves._wind, moves._beam]:
-		if part.visible:
+		if part and part.visible:
 			_fail("Nothing from the guide may stay once it is closed, but %s does" % part)
 	if lobby.canyon.sunk > 0.0:
 		_fail("The ledge must come up again once the guide is closed")
-	game.rules.bro_fu = false
-	game.rules.rally = false
-	_key(KEY_H)
-	_ticks(30)
-	_key(KEY_E)
-	if Drill.Move.BRO in drill.stops() or drill.at == Drill.Move.BRO:
-		_fail("Without the Bro-Fu there must be nothing to try")
-	_key(KEY_SPACE)
-	var gains := false
-	for i: int in 330:
-		_ticks(1)
-		gains = gains or drill.gain < 1.0
-	if not gains:
-		_fail("Without Return to Sender a dash through a shot must be worth a shot")
-	_key(KEY_H)
-	_play()
-	_ticks(110)
-	_key(KEY_ESCAPE)
-	_ticks(30)
-	_key(KEY_H)
-	_ticks(2)
-	if not game.guide or game.hud._staged():
-		_fail("Over a paused match the guide must do without fighters")
-	# There every move has a row of its own, which lights up.
-	var row := Rect2i(Rect2(Ui.GuidePage.SHEET + Vector2(0, Ui.GuidePage.ROW.y + 14), Ui.GuidePage.ROW))
-	var dark := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
-	_key(KEY_W)
-	_ticks(1)
-	var bright := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
-	if bright < dark + 10000:
-		_fail("Over a paused match the row of a jump must light up: %d, then %d bright pixels" % [dark, bright])
 
 
 # Where the guide has the sign of a move.
@@ -3559,9 +1955,10 @@ func _signs() -> void:
 	for turn: Callable in [_click.bind(_sign_of(Drill.Move.DASH).get_center()), _key.bind(KEY_ENTER), _pad.bind(5, JOY_BUTTON_START), _key.bind(KEY_ENTER)]:
 		turn.call()
 		seen.append(drill.at)
-	if seen != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.BACK, Drill.Move.MOVE] or drill.tried.min() < INF:
-		_fail("A click on the dash, Enter, Start and Enter must show moves 5, 6, 7 and 0 and try nothing, not %s" % [seen])
+	if seen != [Drill.Move.DASH, Drill.Move.DROP, Drill.Move.MOVE, Drill.Move.SHOOT] or drill.tried.min() < INF:
+		_fail("A click on the dash, Enter, Start and Enter must show moves 5, 2, 0 and 4 and try nothing, not %s" % [seen])
 	# Whoever has run out of the picture is back as soon as somebody tries something else.
+	_click(_sign_of(Drill.Move.MOVE).get_center())
 	var model: Node3D = game.hud._lobby.cast.hire(drill.who).model
 	for i: int in 200:
 		_ticks(1)
@@ -3575,7 +1972,7 @@ func _signs() -> void:
 
 
 # In the guide a dash goes where the one who tries it points, even if they do that a moment later, and to the middle if
-# they don't. Up, their fighter gets the prize.
+# they don't.
 func _where_to() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -3594,22 +1991,12 @@ func _where_to() -> void:
 			break
 	_key(KEY_SPACE)
 	goes.call("Dash alone, on the right", Vector2.LEFT)
-	# After that dash a prize hangs there. It has a plate of its own, because the caption still says how to dash.
-	for i: int in 200:
-		_ticks(1)
-		if drill.hung > 0.3:
-			break
-	var plate := _painted(await _picture(), Rect2i(Vector2i(drill.prize) + Vector2i(64, -19), Vector2i(240, 38)), Main.Ui.Look.GOLD[1])
-	if drill.extra or plate < 3000:
-		_fail("The prize must have its own plate and the caption be about the dash: caption %d, %d golden pixels" % [drill.extra, plate])
+	_ticks(60)
 	_press(KEY_W, true)
 	_key(KEY_SPACE)
 	goes.call("W and Dash", Vector2.UP)
 	_press(KEY_W, false)
 	_ticks(30)
-	var suit: int = game.hud._lobby.cast.hire(0).model.figure.suit
-	if suit != Moves.Gift.SUIT:
-		_fail("Whoever dashes up in the guide must get what hangs there, not suit %d" % suit)
 	_key(KEY_SPACE)
 	_ticks(2)
 	_key(KEY_S)
@@ -3618,7 +2005,7 @@ func _where_to() -> void:
 		_fail("Down right after Dash belongs to the dash, and is no drop of its own")
 	_axis(5, JOY_AXIS_LEFT_X, -0.7)
 	_axis(5, JOY_AXIS_LEFT_Y, -0.7)
-	_pad(5, JOY_BUTTON_B)
+	_pad(5, JOY_BUTTON_X)
 	goes.call("A stick up to the left and Dash", Vector2(-1, -1).normalized())
 	game.rules.dash_ways = false
 	_key(KEY_H)
@@ -3634,59 +2021,52 @@ func _where_to() -> void:
 # Whatever somebody tries in the guide can be heard, one sound for each thing their fighter does. The fighters who take
 # turns by themselves are quiet.
 func _tried_out_loud() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+		_key(key)
 	var slashes := _click.bind(Vector2(640, 300))
-	for swords: bool in [false, true]:
-		_fresh_3d(swords)
-		for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
-			_key(key)
-		var heard: Array[String] = []
-		game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
-		var turns := {}
-		for i: int in 600:
-			_ticks(1)
-			turns[game.hud.drill.who] = true
-		if heard:
-			_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
-		if turns.size() < 3:
-			_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
-		for one: Array in [
-			[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash disarm lost stick slash cut"],
-			[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive boop stick land"],
-			[_key.bind(KEY_SPACE), "dash land sling dash dodge"],
-			[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
-		] if swords else [
-			[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive thud"],
-			[_key.bind(KEY_SPACE), "dash dash pickup dash land dash rally"], [_key.bind(KEY_E), "offer answer beam"],
-			[slashes, "cast dig cast throw windup punch"],
-		]:
-			heard.clear()
-			one[0].call()
-			_ticks(330)
-			if " ".join(heard) != one[1]:
-				_fail("A move in the guide %s swords must sound like %s, not %s" % ["with" if swords else "without", one[1], " ".join(heard)])
-		if not swords:
-			continue
-		# Whoever hammers a button gets to see all of it, too: no head comes off before the sword, and nobody throws again before
-		# they have it back.
-		for one: Array in [
-			[Drill.Move.SHOOT, slashes, ["disarm", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
-			[Drill.Move.PUNCH, slashes, ["sock"]],
-		]:
-			heard.clear()
-			_click(_sign_of(one[0]).get_center())
-			for i: int in 30:
-				one[1].call()
-				_ticks(7)
-			var told := heard.filter(func(kind: String) -> bool: return kind in one[2])
-			var turned := range(told.size()).all(func(i: int) -> bool: return told[i] == one[2][i % one[2].size()])
-			if told.size() < one[2].size() or not turned:
-				_fail("Hammering the button of move %d must show %s in turn, not %s" % [one[0], one[2], told])
+	var heard: Array[String] = []
+	game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
+	var turns := {}
+	for i: int in 600:
+		_ticks(1)
+		turns[game.hud.drill.who] = true
+	if heard:
+		_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
+	if turns.size() < 3:
+		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
+	for one: Array in [
+		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash disarm lost stick slash cut"],
+		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive boop stick land"],
+		[_key.bind(KEY_SPACE), "dash land sling dash dodge"],
+		[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
+	]:
+		heard.clear()
+		one[0].call()
+		_ticks(330)
+		if " ".join(heard) != one[1]:
+			_fail("A move in the guide must sound like %s, not %s" % [one[1], " ".join(heard)])
+	# Whoever hammers a button gets to see all of it, too: no head comes off before the sword, and nobody throws again before they
+	# have it back.
+	for one: Array in [
+		[Drill.Move.SHOOT, slashes, ["disarm", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
+		[Drill.Move.PUNCH, slashes, ["sock"]],
+	]:
+		heard.clear()
+		_click(_sign_of(one[0]).get_center())
+		for i: int in 30:
+			one[1].call()
+			_ticks(7)
+		var told := heard.filter(func(kind: String) -> bool: return kind in one[2])
+		var turned := range(told.size()).all(func(i: int) -> bool: return told[i] == one[2][i % one[2].size()])
+		if told.size() < one[2].size() or not turned:
+			_fail("Hammering the button of move %d must show %s in turn, not %s" % [one[0], one[2], told])
 
 
-# In the sword game the guide is about swords: it begins with a slash, and whatever a player presses shows what it does there. A
-# slash without a sword is a punch, and down only says where a jump goes.
+# The guide begins with a slash, and whatever a player presses shows what it does in a match: a slash without a sword is a punch,
+# and down only says where a jump goes.
 func _sword_moves() -> void:
-	_fresh_3d(true)
+	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
 		_key(key)
 	_pad(5, JOY_BUTTON_A)
@@ -3755,8 +2135,8 @@ func _sword_moves() -> void:
 	_key(KEY_W)
 	_ticks(1)
 	var bright := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
-	if not game.guide or bright < dark + 10000:
-		_fail("Over a paused match the row of a jump must light up: %d, then %d bright pixels" % [dark, bright])
+	if not game.guide or game.hud._staged() or bright < dark + 10000:
+		_fail("Over a paused match the row of a jump must light up, with no fighters in the way: %d, then %d bright pixels" % [dark, bright])
 
 
 # Whichever bro acts all of that out, nothing is in the way of a face: no tag, no sword in front of it, and not the signs above when
@@ -3765,7 +2145,7 @@ func _sword_moves() -> void:
 func _sword_scenes() -> void:
 	for who: int in Roster.LIST.size():
 		Lineup.FighterModel.cast.assign([who, who, who, who])
-		_fresh_3d(true)
+		_fresh_3d()
 		_key(KEY_H)
 		_ticks(60)
 		var drill: Drill = game.hud.drill
@@ -3816,20 +2196,21 @@ func _sword_scenes() -> void:
 	Lineup.FighterModel.cast.clear()
 
 
-# On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.
+# On the page that picks a game every block is a choice to click, and the arrows go round.
 func _block_pages() -> void:
 	_fresh_3d()
 	_key(KEY_ENTER)
 	var table := Choose.buttons(Controls.Page.MODE)
-	for i: int in [3, 0, 1]:
-		_click(Row.box(i, Series.Mode.size(), Row.MODES).get_center())
-		if game.rules.mode != i:
-			_fail("A click on the block of mode %d picked mode %d" % [i, game.rules.mode])
+	var modes: Array = Rules.modes(true)
+	for i: int in [2, 0, 1]:
+		_click(Row.box(i, modes.size(), Row.MODES).get_center())
+		if game.rules.mode != modes[i]:
+			_fail("A click on the block of mode %d picked mode %d" % [modes[i], game.rules.mode])
 	_click(table[KEY_D].get_center())
 	_pad(0, JOY_BUTTON_DPAD_RIGHT)
 	_click(table[KEY_A].get_center())
-	if game.rules.mode != 2:
-		_fail("Two steps on and one back from mode 1 must end at 2, not %d" % game.rules.mode)
+	if game.rules.mode != modes[2]:
+		_fail("Two steps on from the second of three games and one back must end at the third, not at mode %d" % game.rules.mode)
 	_click(table[KEY_ESCAPE].get_center())
 	if game.page != Controls.Page.TITLE:
 		_fail("The mode page's arrow must lead back to the title")
@@ -3837,38 +2218,6 @@ func _block_pages() -> void:
 	_click(table[KEY_ENTER].get_center())
 	if game.page != Controls.Page.FIGHTERS:
 		_fail("NEXT must lead from the modes to the fighters")
-	_key(KEY_ENTER)
-	table = Choose.buttons(Controls.Page.MODIFIERS)
-	var worlds := Rules.WORLD_NAMES.size() - 1
-	var flip := Row.box(2, worlds, Row.WORLDS)
-	var plate := Rect2i(int(flip.get_center().x) - 40, 340, 80, 80)
-	for click: Array in [[flip, false], [table[KEY_SPACE], true]]:
-		_click(click[0].get_center())
-		_ticks(60)
-		if (game.rules.worlds & 1 << 2 != 0) != click[1]:
-			_fail("A click must switch the modifier %s" % ("on" if click[1] else "off"))
-		var image := await _picture()
-		var white := 0
-		for y: int in range(plate.position.y, plate.end.y):
-			for x: int in range(plate.position.x, plate.end.x):
-				var color := image.get_pixel(x, y)
-				white += int(color.v > 0.9 and color.s < 0.15)
-		if (white > 1500) != click[1]:
-			_fail("The sign must be %s: %d white pixels" % ["lit" if click[1] else "dark", white])
-	for i: int in worlds:
-		_click(Row.box(i, worlds, Row.WORLDS).get_center())
-		_ticks(40)
-		var lit := game.rules.worlds & 1 << i != 0
-		var image := await _picture()
-		if _painted(image, Rect2i(Choose.bubble(Controls.Page.MODIFIERS, i)), Choose.Look.PAPER) < 600:
-			_fail("The fighter must say what modifier %d does" % (i + 1))
-		var corner := Vector2i(game.hud._lobby.modifiers.blocks[i].corner())
-		var green := _painted(image, Rect2i(corner - Vector2i(18, 18), Vector2i(36, 36)), Choose.Look.GOOD)
-		if (green > 300) != lit:
-			_fail("Modifier %d is %s, but its tick has %d green pixels" % [i + 1, "on" if lit else "off", green])
-	_click(table[KEY_ENTER].get_center())
-	if not game.series:
-		_fail("FIGHT! must start the match")
 
 
 # On the fighters page an open stone is there to take, and the seat someone chose has its own buttons.
@@ -3900,10 +2249,6 @@ func _line_up() -> void:
 		var plus := _painted(image, box, Choose.Look.HOT if slot == 2 else Choose.Look.PAPER)
 		if (flat[0] > 2000) != (slot == 2) or (flat[1] > 2000) != (slot == 3) or (plus > 1000) != (slot >= 2):
 			_fail("Stone %d must show %s: %d pixels in its colour, %d in the open one's and %d of a plus" % [slot + 1, ["a fighter", "a fighter", "who can join", "that it's open"][slot], flat[0], flat[1], plus])
-	for step: Array in [[KEY_D, 1], [KEY_A, 0]]:
-		_key(step[0])
-		if inputs.cursor != step[1]:
-			_fail("%s must go to the next stone, where seat %d stands, not %d" % [OS.get_keycode_string(step[0]), step[1], inputs.cursor])
 	press.call(KEY_A)
 	_key(KEY_C)
 	_seated([-4, -4, -2, -3], "one step back and C on the computer player who was there already")
@@ -3912,6 +2257,10 @@ func _line_up() -> void:
 	place.call(2)
 	press.call(KEY_C)
 	_seated([-4, -4, -2, -3], "- CPU")
+	# Once four are in, the same button takes them out again, until only as many are left as it takes.
+	for seats: Array in [[-3, -4, -2, -3], [-3, -3, -2, -3], [-3, -4, -2, -3], [-4, -4, -2, -3]]:
+		_key(KEY_C)
+		_seated(seats, "C once more")
 	_pad(5, JOY_BUTTON_A)
 	place.call(2)
 	_pad(6, JOY_BUTTON_A)
@@ -3919,13 +2268,8 @@ func _line_up() -> void:
 	for i: int in 3:
 		leave.call(0)
 	_seated([-4, -4, -4, -4], "LEAVE for all three")
-	press.call(KEY_ENTER)
-	_seated([-2, -4, -4, -3], "NEXT with nobody in")
-	if game.page != Controls.Page.MODIFIERS:
-		_fail("NEXT must lead from the fighters to the modifiers")
-	_key(KEY_ESCAPE)
 	press.call(KEY_T)
-	_seated([-2, -3, -3, -3], "2 VS 2")
+	_seated([-2, -3, -3, -3], "2V2 with nobody in")
 	leave.call(0)
 	place.call(0)
 	press.call(KEY_F)
@@ -3943,15 +2287,22 @@ func _line_up() -> void:
 	press.call(KEY_ESCAPE)
 	if game.page != Controls.Page.MODE:
 		_fail("The fighters page's arrow must lead back to the modes")
+	_key(KEY_ENTER)
+	for i: int in 2:
+		leave.call(0)
+	press.call(KEY_ENTER)
+	_seated([-2, -4, -4, -3], "FIGHT! with nobody in")
+	if not game.series:
+		_fail("FIGHT! must start the match")
 
 
-# On the fighters page of the sword game, nothing is in the way of anything else, least of all of a face. That goes for each bro on
-# any stone, whoever plays them and wherever somebody new goes, and for all they do while they stand there: Major Broblem only
-# raises his head after 4 s.
+# On the fighters page nothing is in the way of anything else, least of all of a face. That goes for each bro on any stone, whoever
+# plays them and wherever somebody new goes, and for all they do while they stand there: Major Broblem only raises his head after
+# 4 s.
 func _faces() -> void:
 	for who: int in Roster.LIST.size():
 		Lineup.FighterModel.cast.assign([who, who, who, who])
-		_fresh_3d(true)
+		_fresh_3d()
 		for i: int in 2:
 			_key(KEY_ENTER)
 		var bro: String = Roster.LIST[who].name
@@ -4041,11 +2392,11 @@ func _head(model: Lineup.FighterModel) -> Rect2:
 	return head
 
 
-# In the sword game, left and right make whoever is in somebody else, and so does the mouse, on the arrows beside his name or on
-# himself. He stands there at once, and soon as big as before. Where somebody new goes is still to choose, with the arrows at the
-# ends of their sign, and the robot's button fills every place before it takes anybody out.
+# Left and right make whoever is in somebody else, and so does the mouse, on the arrows beside his name or on himself. He stands
+# there at once, and soon as big as before. Where somebody new goes is still to choose, with the arrows at the ends of their sign,
+# and the robot's button fills every place before it takes anybody out.
 func _who_they_are() -> void:
-	_fresh_3d(true)
+	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
 		_key(key)
 	_ticks(100)
@@ -4099,8 +2450,8 @@ func _seated(expected: Array, after: String) -> void:
 		_fail("After %s the seats must hold %s, not %s" % [after, expected, found])
 
 
-# At a full table the sign says to take over, and a newcomer gets the computer player it stands at. It never
-# stands at a person, who just gets greeted by a click.
+# At a full table the sign says to take over, and a newcomer gets the computer player it stands at. It never stands at a person.
+# A click on one of them only changes who they are.
 func _take_over() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -4114,12 +2465,12 @@ func _take_over() -> void:
 	inputs.seat_identified.connect(func(id: int) -> void: greeted.append(id))
 	_click(Vector2(Lineup.PLACES[0], 300))
 	if greeted != [0] or Fighters.newcomer(inputs) == 0:
-		_fail("A click on a person must greet them and leave the sign alone (greeted %s)" % [greeted])
+		_fail("A click on a person must only change who they are and leave the sign alone (told %s)" % [greeted])
 	inputs.cursor = 0 # A match can end with it there.
 	for step: Array in [[KEY_D, 3], [KEY_D, 2], [KEY_A, 3]]:
-		_key(step[0])
+		_click(Fighters.buttons(inputs, 2)[step[0]].get_center())
 		if Fighters.newcomer(inputs) != step[1] or not Fighters.takes_over(inputs, 2):
-			_fail("%s must bring the sign to the computer player on seat %d, not %d" % [OS.get_keycode_string(step[0]), step[1], Fighters.newcomer(inputs)])
+			_fail("The sign's arrow %s must bring it to the computer player on seat %d, not %d" % [OS.get_keycode_string(step[0]), step[1], Fighters.newcomer(inputs)])
 	inputs.cursor = 0
 	var next := Fighters.newcomer(inputs)
 	_pad(5, JOY_BUTTON_A)
@@ -4200,11 +2551,11 @@ func _company() -> void:
 		_seated([-2, -3, 5, -3 if wait else -4], "a gamepad's button after that")
 
 
-# In the sword game, people set how good the computer players are where they add them. The switch is there while one of them
-# fights: V and the right trigger go on to the next level, a click on a face picks that one, and it's there next time.
+# People set how good the computer players are where they add them. The switch is there while one of them fights: V and the right
+# trigger go on to the next level, a click on a face picks that one, and it's there next time.
 func _how_good() -> void:
 	var path := "user://test-levels-%d.cfg" % OS.get_process_id()
-	_fresh_3d(true)
+	_fresh_3d()
 	game.settings_path = path
 	var inputs: Controls = game.controls
 	for key: Key in [KEY_ENTER, KEY_V, KEY_ENTER, KEY_F]:
@@ -4247,19 +2598,13 @@ func _how_good() -> void:
 	_key(KEY_V)
 	if Fighters.buttons(inputs, 2).has(KEY_V) or game.rules.skill != Rules.Skill.CRACKED:
 		_fail("Four people have no computer players to change")
-	# The defaults of the settings leave what was chosen on this page, and nobody back in the game with guns.
+	# The defaults of the settings leave what was chosen on this page.
 	game.rules.still = true
 	for key: Key in [KEY_O, KEY_R, KEY_R, KEY_ENTER]:
 		_key(key)
-	if game.settings or game.rules.still or not game.rules.swords or game.rules.skill != Rules.Skill.CRACKED:
-		_fail("Back to the defaults must keep the sword game and how good the computer players are")
+	if game.settings or game.rules.still or game.rules.skill != Rules.Skill.CRACKED:
+		_fail("Back to the defaults must keep how good the computer players are")
 	DirAccess.remove_absolute(path)
-	_fresh_3d()
-	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_V]:
-		_key(key)
-	_ticks(1)
-	if Fighters.buttons(game.controls, 2).has(KEY_V) or game.rules.skill != Rules.Skill.TRY_HARD or game.hud._lobby.lineup.level >= 0:
-		_fail("Computer players with guns are all the same, so there must be no switch")
 
 
 # The rules, the light on the switch and the file must agree on how good they are.
@@ -4350,7 +2695,7 @@ func _break_page() -> void:
 
 # The paused page says which button each power-up works with, unless it works by itself or a computer has it.
 func _kit_buttons() -> void:
-	_open_air(0, false, true)
+	_open_air()
 	var labels := []
 	game.controls.seats[0].layout.reset()
 	for perk: Perks.Perk in [Perks.Perk.GIANT, Perks.Perk.HOOK, Perks.Perk.TWIN]:
@@ -4361,53 +2706,55 @@ func _kit_buttons() -> void:
 	game.controls.seats[0].assign(Controls.CPU)
 	if Pause._button(game.controls.seats[0], Perks.Perk.GIANT):
 		_fail("A computer needs no button")
-	Main.Bindings.swords = false
 
 
-# The page shows which computer players make up the number, so NEXT has to add just those. They don't move
-# while someone looks around. Whoever fights stands on the left, people first, unless there are two teams.
+# The page shows which computer players make up the number, so FIGHT! has to add just those. They don't move while someone looks
+# around. Whoever fights stands on the left, people first, unless there are two teams.
 func _stand_ins() -> void:
 	_fresh_3d()
+	var seated := func(table: int) -> Array[int]:
+		var sources: Array[int] = []
+		for i: int in 4:
+			sources.append([Controls.EMPTY, Controls.CPU, Controls.WASD, 30 + i][table >> i * 2 & 3])
+		return sources
 	var inputs: Controls = game.controls
-	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.PAY]:
-		game.rules.mode = mode
-		for table: int in 256:
-			var sources: Array[int] = []
+	for table: int in 256:
+		var sources: Array[int] = seated.call(table)
+		if sources.count(Controls.WASD) > 1 or (sources.max() <= Controls.CPU and sources.count(Controls.CPU) < 2):
+			continue
+		var shown: Array[int] = []
+		for cursor: int in 4:
 			for i: int in 4:
-				sources.append([Controls.EMPTY, Controls.CPU, Controls.WASD, 30 + i][table >> i * 2 & 3])
-			if sources.count(Controls.WASD) > 1 or (sources.max() <= Controls.CPU and sources.count(Controls.CPU) < 2):
-				continue
-			var shown: Array[int] = []
-			for cursor: int in 4:
-				for i: int in 4:
-					inputs.seats[i].assign(sources[i])
-				inputs.cursor = cursor
-				var least: int = game._needed()
-				var promised := Fighters.stand_ins(inputs, least)
-				promised.sort()
-				if cursor == 0:
-					shown = promised
-				var row := Fighters.order(inputs, least)
-				var ranks := row.map(func(id: int) -> int:
-					if sources[id] not in [Controls.CPU, Controls.EMPTY]:
-						return 0
-					return 1 if sources[id] == Controls.CPU or id in promised else 2)
-				var ordered := ranks.duplicate()
-				ordered.sort()
-				var everyone := row.duplicate()
-				everyone.sort()
-				if everyone != [0, 1, 2, 3] or (ranks != ordered and inputs.lineup().size() < 4):
-					_fail("Mode %d, seats %s, seat %d chosen: the line-up is %s" % [mode, sources, cursor, row])
-					return
-				game.page = Controls.Page.FIGHTERS
-				_key(KEY_ENTER)
-				var filled: Array[int] = []
-				for i: int in 4:
-					if sources[i] == Controls.EMPTY and inputs.seats[i].source == Controls.CPU:
-						filled.append(i)
-				if filled != promised or promised != shown:
-					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s, or %s with the first chosen, and NEXT filled %s" % [mode, sources, cursor, promised, shown, filled])
-					return
+				inputs.seats[i].assign(sources[i])
+			inputs.cursor = cursor
+			var promised := Fighters.stand_ins(inputs, game._needed())
+			promised.sort()
+			if cursor == 0:
+				shown = promised
+			var row := Fighters.order(inputs, game._needed())
+			var ranks := row.map(func(id: int) -> int:
+				if sources[id] not in [Controls.CPU, Controls.EMPTY]:
+					return 0
+				return 1 if sources[id] == Controls.CPU or id in promised else 2)
+			var ordered := ranks.duplicate()
+			ordered.sort()
+			var everyone := row.duplicate()
+			everyone.sort()
+			if everyone != [0, 1, 2, 3] or (ranks != ordered and inputs.lineup().size() < 4) or promised != shown:
+				_fail("Seats %s, seat %d chosen: the line-up is %s with %s added, or %s with the first chosen" % [sources, cursor, row, promised, shown])
+				return
+	for table: int in [2, 2 << 4, 3 | 3 << 2, 2 | 1 << 6, 3 << 6]:
+		_fresh_3d()
+		var sources: Array[int] = seated.call(table)
+		for i: int in 4:
+			game.controls.seats[i].assign(sources[i])
+		var promised := Fighters.stand_ins(game.controls, game._needed())
+		promised.sort()
+		game.page = Controls.Page.FIGHTERS
+		_key(KEY_ENTER)
+		var filled := range(4).filter(func(i: int) -> bool: return sources[i] == Controls.EMPTY and game.controls.seats[i].source == Controls.CPU)
+		if filled != promised or not game.series:
+			_fail("Seats %s: the page promised %s, and FIGHT! filled %s" % [sources, promised, filled])
 
 
 # A seat the computer only keeps for a gamepad nobody has touched stands with the fighters, and says what to press. That press
@@ -4441,7 +2788,7 @@ func _kept_places() -> void:
 func _late_comer() -> void:
 	_fresh_3d()
 	game.next_seed = 108
-	for i: int in 4:
+	for i: int in 3:
 		_pad(5, JOY_BUTTON_START)
 	_ticks(110)
 	_pad(6, JOY_BUTTON_DPAD_RIGHT)
@@ -4539,7 +2886,7 @@ func _results() -> void:
 
 # The swords and the prize of a fight are gone from its results, and there again in the next one.
 func _put_away() -> void:
-	_fresh_3d(true)
+	_fresh_3d()
 	game.rules.mode = Series.Mode.SLAYER
 	game.page = Controls.Page.FIGHTERS
 	for id: int in [0, 2]:
