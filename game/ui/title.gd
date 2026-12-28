@@ -45,15 +45,17 @@ const EARLY := 1.0
 const STRETCHED := 0.86
 
 # ONLY FOR THE FILMS: what the hyphen is. 0 is the shot, 1 a sword that sticks in the F, 2 one that he throws there himself, and 3
-# one that he takes for a springboard. And its color, if it shouldn't be the usual one.
+# one that he takes for a springboard. And its color and its hilt, if they shouldn't be the usual ones, and how thick that is.
 static var hyphen := 0
 static var ink := Color.TRANSPARENT
+static var kind := -1
+static var stout := 2.7
 
 # How large that sword is, where it goes into the F, how far from there the middle of its hilt is, and how much that end is turned
 # towards us.
-const BIG := 3.0
+const BIG := 4.0
 const WOUND := Vector3(4.3, 4.05, -0.7)
-const OUT := 3.04
+const OUT := 2.945
 const SKEW := 0.35
 # How fast it flies, and from how far away it comes.
 const SPEED := 60.0
@@ -76,7 +78,7 @@ const THROWS := 14.9
 # far it gives way, how long that takes, how long it takes to snap back, and how high above the letters it throws him.
 const STEPS := -1.45
 const SPRINGS := 6.0
-const SEAT := Vector3(1.7, 4.33, 0.6)
+const SEAT := Vector3(1.53, 4.4, 0.6)
 const LEVER := 2.77
 const GIVE := 0.32
 const GIVES := 0.15
@@ -114,6 +116,7 @@ var _sunk := 0.0
 # The sword that's the hyphen: what it's doing and since when, how far it still has to fly, how hard it trembles and since when, how far
 # he's bending it down, and how much of its light is on the letters.
 var _sword := Node3D.new()
+var _grip: Node3D
 var _tail: MeshInstance3D
 var _state := ARRIVES
 var _since := 0.0
@@ -408,6 +411,8 @@ func _fly(dt: float) -> void:
 	_since += dt
 	_rung += dt
 	var at := _rest()
+	# It's larger as the hyphen than in his hand.
+	var big := BIG
 	if _state == ARRIVES:
 		_flies -= SPEED * dt
 		if _flies <= 0.0:
@@ -426,7 +431,9 @@ func _fly(dt: float) -> void:
 		var angle := lerp_angle(0.0, Vector2(-goes.x, -goes.y).angle(), smoothstep(0.0, 0.4, share))
 		var spot := at.origin.lerp(over, share).lerp(over.lerp(palm, share), share)
 		at = Transform3D(Basis(Vector3.BACK, angle) * Basis(Vector3.UP, SKEW * (1.0 - share)), spot)
+		big = lerpf(BIG, RUNNER, share)
 	elif _state == LEAVES:
+		big = RUNNER
 		at = Transform3D(Basis.IDENTITY, _left_at + Vector3(SPEED * _since, -1.5 * _since, 0))
 		if at.origin.x > 27.0:
 			_state = ARRIVES
@@ -435,15 +442,15 @@ func _fly(dt: float) -> void:
 		at.basis = Basis(Vector3.BACK, 0.05 * minf(1.0, (_calls - CALLS) / 0.15) * sin(_clock * 90.0)) * at.basis
 	_sword.visible = _state != HELD
 	_tail.visible = _state in [ARRIVES, LEAVES]
-	_sword.transform = Transform3D(at.basis * Basis.from_scale(Vector3.ONE * BIG), at.origin + _struck.position - _stands)
+	_grip.scale = Vector3(Hilts.HEFTY.x, stout, stout).lerp(Hilts.HEFTY, (BIG - big) / (BIG - RUNNER))
+	_sword.transform = Transform3D(at.basis * Basis.from_scale(Vector3.ONE * big), at.origin + _struck.position - _stands)
 
 
 # The hyphen as a sword: a hilt, the light of a giant one, a glow round it, and what it leaves behind it in the air.
 func _forge() -> void:
 	var color := _color()
-	var hilt := Hilts.build(Roster.LIST[FighterModel.bro_of(0)].hilt if hyphen == 2 else Hilts.PATROL)
-	hilt.scale = Hilts.HEFTY
-	_sword.add_child(hilt)
+	_grip = Hilts.build(kind if kind >= 0 else Roster.LIST[FighterModel.bro_of(0)].hilt if hyphen == 2 else Hilts.ENGINE)
+	_sword.add_child(_grip)
 	var light := Hilts.beam(color, [Rays.Blade.Perk.GIANT])
 	light.position.x = Hilts.MOUTH * Hilts.HEFTY.x
 	_sword.add_child(light)
@@ -462,7 +469,7 @@ func _forge() -> void:
 
 
 func _color() -> Color:
-	var usual: Array[Color] = [Look.GLOW, Look.NEON_PINK, Roster.INKS[0], Roster.INKS[2]]
+	var usual: Array[Color] = [Look.GLOW, Color("38e8ff"), Roster.INKS[0], Roster.INKS[2]]
 	return ink if ink.a > 0.0 else usual[hyphen]
 
 
