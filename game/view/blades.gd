@@ -179,7 +179,8 @@ func _process(dt: float) -> void:
 		if _pings[sword] >= RUNS + LATER or sword.in_hand():
 			_pings.erase(sword)
 	for sword: Sword in _thrusts.keys():
-		if series.freeze <= 0.0:
+		# What series.gd leaves of a freeze can be next to nothing, and that's over.
+		if series.freeze <= 0.0001:
 			_thrusts[sword].z -= dt / FLIES_ON
 		if _thrusts[sword].z <= 0.0 or sword.in_hand():
 			_thrusts.erase(sword)

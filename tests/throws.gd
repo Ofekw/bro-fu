@@ -4,6 +4,7 @@ extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -39,6 +40,7 @@ func _initialize() -> void:
 	_check_called_off()
 	_check_over_heads()
 	_check_help()
+	_check_drawn()
 	_check_sent_back()
 	_check_split()
 	_check_bounce()
@@ -203,6 +205,29 @@ func _check_help() -> void:
 		_ticks(60)
 		if ("ko 0>1 sword" in _said) != there[3]:
 			_fail("On a pad, held for %d ticks and %.1f rad off, at somebody %.0f px away: %s" % [there[1], there[2], there[0], _said])
+
+
+# Whoever it cuts is seen with it in them for a moment. After that it's drawn right where it lies, or its owner would look for it in the
+# wrong place.
+func _check_drawn() -> void:
+	var most := 0.0
+	for apart: float in [226.0, 232.0, 238.0, 244.0]:
+		_pair(LEFT, LEFT + Vector2(apart, 0))
+		var sword := _game.fighters[0].sword
+		var blades := Blades.new()
+		blades.show_match(_game)
+		_throw(Vector2.RIGHT, TAP)
+		var off := 0.0
+		for tick: int in 70:
+			_ticks(1)
+			blades._process(STEP)
+			off = blades._spot(_game.arena, sword).distance_to(_game.arena.on_screen(sword.pos))
+			most = maxf(most, off)
+		blades.free()
+		if "ko 0>1 sword" not in _said or sword.state != Sword.State.STUCK or off > 0.5:
+			_fail("After it has cut somebody %.0f px away a sword is in state %d and drawn %.1f px beside its place: %s" % [apart, sword.state, off, _said])
+	if most < 5.0:
+		_fail("Nobody is seen with a thrown sword in them: it's never further than %.1f px from its place" % most)
 
 
 # Whoever slashes at it in time sends it back, all the way to whoever threw it.
