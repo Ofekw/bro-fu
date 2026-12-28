@@ -53,13 +53,13 @@ TAKES = {}
 # there for half a beat, then his upper half goes up, sees his legs, and drops with the band.
 CUT = f(1)
 TAKES["chosen"] = {
-    **FOUR, "seed": 120, "from": 86, "frames": f(4) + TAIL, "pace": [[0, 0.2], [CUT - 1, 0.2], [CUT, 0.12], [f(1.5) - 1, 0.12], [f(1.5), 1.32]], "sync": ["ko", 92, CUT],
+    **FOUR, "seed": 120, "from": 86, "frames": f(3) + TAIL, "pace": [[0, 0.2], [CUT - 1, 0.2], [CUT, 0.12], [f(1.45) - 1, 0.12], [f(1.45), 2.2], [f(1.75), 2.2], [f(1.85), 1.55]], "sync": ["ko", 92, CUT],
     "puts": parked(120, 3, 4) + [[72, 1, 520, 340, 1], [72, 2, 612, 340, 1]], "moves": "82:1:B,86:1:",
-    "eye": [{"f": 0, "x": 604, "y": 321, "zoom": 6.0, "yaw": -8, "pitch": -2, "ease": "out"}, {"f": f(1.5), "x": 604, "y": 317, "zoom": 6.4, "yaw": 1, "pitch": 0},
-            {"f": f(2.2), "on": "W", "x": 2, "y": 10, "zoom": 6.4, "yaw": 4, "pitch": 0}, {"f": f(3.1), "on": "W", "x": 2, "y": 8, "zoom": 7.0, "yaw": 7, "pitch": 0},
-            {"f": f(3.2), "on": "hold", "zoom": 7.0, "yaw": 7, "pitch": 0}, {"f": f(4.4), "on": "hold", "zoom": 7.2, "yaw": 8, "pitch": 0}],
-    "words": [behind("THE CHOSEN BRO", 640, 112, 88, (604, 319, 6.3), yaw=-2.5, cut=CUT / FPS, angle=-9, tint=INKS[1])],
-    "shake": [[CUT, 16]], "stills": [0, 20, CUT + 4, f(1.5), f(2.4), f(3.2)]}
+    "eye": [{"f": 0, "x": 609, "y": 321, "zoom": 6.2, "yaw": -8, "pitch": -2, "ease": "out"}, {"f": f(1.45), "x": 610, "y": 317, "zoom": 6.6, "yaw": 1, "pitch": 0},
+            {"f": f(2.0), "on": "W", "x": 2, "y": 9, "zoom": 6.8, "yaw": 4, "pitch": 0}, {"f": f(2.75), "on": "W", "x": 2, "y": 7, "zoom": 7.6, "yaw": 7, "pitch": 0},
+            {"f": f(2.8), "on": "hold", "zoom": 7.6, "yaw": 7, "pitch": 0}, {"f": f(3.4), "on": "hold", "zoom": 7.7, "yaw": 8, "pitch": 0}],
+    "words": [behind("THE CHOSEN BRO", 652, 112, 88, (609, 319, 6.4), yaw=-3, cut=CUT / FPS, angle=-9, tint=INKS[1])],
+    "shake": [[CUT, 16]], "stills": [0, 20, CUT + 4, f(1.5), f(2.4), f(2.8)]}
 
 # Three more of them, each in his own card. They all charge, and each is cut by the hero of the next one. His upper half flies a little
 # faster than it would, to have more time for what it does once it has landed.
@@ -142,22 +142,23 @@ TAKES["stomps"] = wild(1024, 188, f(1), f(3),
     eye=[{"f": 0, "x": 552, "y": 415, "zoom": 2.7, "yaw": 7}, {"f": f(1), "x": 550, "y": 438, "zoom": 3.5, "yaw": 2}, {"f": f(3), "x": 545, "y": 420, "zoom": 4.0, "yaw": -5}], stills=[f(1) + 6, f(2) + 6])
 # The canyon falls onto its back with everybody in it. The game's own camera follows that, only slower. The match stands still for it.
 SLAM = f(7)
-TAKES["fall"] = {**wild(1013, 169, 0, f(8.5)), "lanes": False,
+TAKES["fall"] = {**wild(1013, 169, 0, f(9.5)), "lanes": False,
     "pace": [[0, 1.0], [131, 1.0], [132, 0.61], [180, 0.413], [SLAM - 1, 0.413], [SLAM, 1.0]],
-    "eye": [{"f": 0, "on": "game", "times": 1.25}, {"f": f(4.5), "on": "game", "times": 1.1}, {"f": SLAM, "on": "game", "times": 1.0}, {"f": f(8.5), "on": "game", "times": 1.12}],
-    "words": [rock("SOMETIMES", 775, 176, 62, f=f(0.5), enters="slam", until=f(2.7), **{"in": "canyon"}), rock("THE CANYON", 812, 172, 62, f=f(2.7), enters="slam", until=SLAM + 16, **{"in": "canyon"}),
-              rock("FALLS OVER.", 800, 250, 62, f=SLAM, enters="slam", z=0.6)],
-    "shake": [[SLAM, 26]], "every": 9, "stills": [f(1.5), f(3.6), f(5.5), f(6.3), SLAM + 4, f(8)]}
+    "eye": [{"f": 0, "x": 478, "y": 300, "zoom": 2.0}, {"f": f(2.5), "x": 545, "y": 320, "zoom": 1.6}, {"f": f(4.5), "x": 540, "y": 370, "zoom": 1.5}, {"f": SLAM, "x": 566, "y": 400, "zoom": 1.22, "ease": "out"},
+            {"f": f(9.5) + TAIL, "x": 545, "y": 394, "zoom": 1.36}],
+    "words": [behind("SOMETIMES", 780, 108, 104, (510, 310, 1.8), z=0.8, f=f(0.5), enters="slam", until=f(2.7)), rock("THE CANYON", 650, 178, 66, z=0.8, f=f(2.7), enters="slam", until=SLAM + 16),
+              rock("FALLS OVER.", 660, 252, 66, z=0.8, f=SLAM, enters="slam")],
+    "shake": [[SLAM, 26]], "every": 9, "stills": [f(1.5), f(3.6), f(5.5), f(6.3), SLAM + 4, f(8), f(9.3)]}
 # On its back everybody fights on. Three swords, three kills.
 TAKES["fallen"] = wild(1013, 473, f(0.5), f(2), speed=1.33, lanes=False,
     eye=[{"f": 0, "x": 520, "y": 95, "zoom": 2.4}, {"f": f(2.7), "x": 530, "y": 85, "zoom": 3.0}], stills=[24, 44, 62])
 # The fast part: a kill on every beat, and then on every half.
-TAKES["night1"] = wild(1077, 177, f(0.5), f(2), speed=1.155, eye=[{"f": 0, "x": 530, "y": 304, "zoom": 2.9, "yaw": -8}, {"f": f(2.4), "x": 526, "y": 294, "zoom": 3.6, "yaw": 4}], stills=[24, 54])
-TAKES["night2"] = wild(1093, 714, f(0.5), f(2), speed=1.12, eye=[{"f": 0, "x": 496, "y": 268, "zoom": 2.9, "yaw": 8}, {"f": f(2.4), "x": 484, "y": 256, "zoom": 3.6, "yaw": -4}], stills=[24, 54])
-TAKES["night3"] = {**wild(128, 178, f(0.5), f(0.75), eye=[{"f": 0, "x": 585, "y": 226, "zoom": 3.0, "yaw": -6}, {"f": f(1), "x": 583, "y": 222, "zoom": 3.5, "yaw": 0}], stills=[20]), "rules": ""}
-TAKES["night4"] = wild(1138, 183, f(0.25), f(0.5), eye=[{"f": 0, "x": 572, "y": 380, "zoom": 3.2, "yaw": 5}, {"f": f(0.8), "x": 580, "y": 382, "zoom": 3.6, "yaw": 0}], stills=[12])
-TAKES["day1"] = wild(1040, 2741, f(0.25), f(0.5), eye=[{"f": 0, "x": 496, "y": 358, "zoom": 3.0, "yaw": -5}, {"f": f(0.8), "x": 506, "y": 356, "zoom": 3.4, "yaw": 0}], stills=[12])
-TAKES["day2"] = wild(1238, 3779, f(0.25), f(0.75), eye=[{"f": 0, "x": 90, "y": 236, "zoom": 3.0, "yaw": 5}, {"f": f(1), "x": 96, "y": 232, "zoom": 3.5, "yaw": -2}], stills=[12, 20])
+TAKES["night1"] = wild(1077, 177, f(0.5), f(2), speed=1.155, eye=[{"f": 0, "x": 530, "y": 302, "zoom": 3.4, "yaw": -8}, {"f": f(2.4), "x": 526, "y": 292, "zoom": 4.3, "yaw": 4}], stills=[24, 54])
+TAKES["night2"] = wild(1093, 714, f(0.5), f(2), speed=1.12, eye=[{"f": 0, "x": 496, "y": 264, "zoom": 3.4, "yaw": 8}, {"f": f(2.4), "x": 482, "y": 254, "zoom": 4.3, "yaw": -4}], stills=[24, 54])
+TAKES["night3"] = {**wild(128, 178, f(0.5), f(0.75), eye=[{"f": 0, "x": 585, "y": 226, "zoom": 3.6, "yaw": -6}, {"f": f(1), "x": 583, "y": 220, "zoom": 4.2, "yaw": 0}], stills=[20]), "rules": ""}
+TAKES["night4"] = wild(1138, 183, f(0.25), f(0.5), eye=[{"f": 0, "x": 572, "y": 378, "zoom": 3.7, "yaw": 5}, {"f": f(0.8), "x": 580, "y": 380, "zoom": 4.2, "yaw": 0}], stills=[12])
+TAKES["day1"] = wild(1040, 2741, f(0.25), f(0.5), eye=[{"f": 0, "x": 496, "y": 356, "zoom": 3.4, "yaw": -5}, {"f": f(0.8), "x": 506, "y": 354, "zoom": 3.9, "yaw": 0}], stills=[12])
+TAKES["day2"] = wild(1238, 3779, f(0.25), f(0.75), eye=[{"f": 0, "x": 90, "y": 236, "zoom": 3.4, "yaw": 5}, {"f": f(1), "x": 96, "y": 232, "zoom": 4.0, "yaw": -2}], stills=[12, 20])
 
 if __name__ == "__main__":
     json.dump([{**TAKES[name], "name": name} for name in sys.argv[1:]], sys.stdout, indent=1)

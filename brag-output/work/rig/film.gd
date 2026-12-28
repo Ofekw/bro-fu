@@ -105,6 +105,8 @@ func _run() -> void:
 		for slab: Arena.Platform in bout.arena.platforms.duplicate():
 			if absf((slab.left() + slab.right()) * 0.5 - spot[0]) < 60.0 and absf(slab.surface(1.0) - spot[1]) < 60.0:
 				bout.arena.platforms.erase(slab)
+	if take.has("without") and game.stage:
+		game.stage.show_match(bout) # The rock was cut while they were still there.
 	for id: int in mini(kits.size(), styles.size()):
 		for perk: int in kits[id]:
 			bout.perks.give(id, perk)
@@ -207,6 +209,8 @@ func _step(bout: Series, pace: float) -> void:
 # Where everybody and the upper halves are, for planning the camera without a picture.
 func _note(bout: Series) -> void:
 	var line := {"kind":"where", "tick":snappedf(clock, 0.01), "frame":shot}
+	var looks := bout.arena.view.affine_inverse() * MID # Where the game's own camera is.
+	line["view"] = [roundi(looks.x), roundi(looks.y), snappedf(bout.arena.view.x.x, 0.01)]
 	for body: Fighter in bout.fighters:
 		line["P%d" % (body.id + 1)] = [roundi(body.center().x), roundi(body.center().y), body.hp]
 	if _sham:

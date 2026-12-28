@@ -119,7 +119,7 @@ def main():
                 if event["kind"] == "where":
                     if "--where" in sys.argv:
                         print(f"    picture {event['frame']:4d}  " + "  ".join(f"P{i}{'' if event[f'P{i}'][2] else ' dead'} {event[f'P{i}'][0]},{event[f'P{i}'][1]}" for i in range(1, 5))
-                              + "  halves " + " ".join(f"{x},{y}" for x, y in event.get("W", [])))
+                              + "  halves " + " ".join(f"{x},{y}" for x, y in event.get("W", [])) + f"  game's camera {event.get('view')}")
                     continue
                 if "--all" not in sys.argv and (event["kind"] not in MATTER or event["frame"] < -60):
                     continue
