@@ -3,7 +3,7 @@ extends RefCounted
 ## the rest of it. Every hole starts out as one of those. Where it meets another the two become one, and so they do where only
 ## a thin bit of rock would be left between them. So the edge of it all stays one clean line, however often somebody cuts there.
 ##
-## The shader can't look through all those sides. It gets a small picture, where every cell knows the two that are nearest.
+## The shader can't look through all those sides. It gets a small picture, where every cell knows the few that matter there.
 
 const Ground = preload("res://game/ground.gd")
 const Relief = preload("res://game/relief.gd")
@@ -26,25 +26,49 @@ const ROW := 8
 # Two holes only count as near if they'd have this many square pixels in common once one of them was that much wider. A hole
 # that's smaller than the second of these doesn't show.
 const TOUCH := 40.0
-const CRUMB := 100.0
+const CRUMB := 180.0
 # A corner of the rock that sticks out less than this goes, and so do one of a hole and a side that's shorter than this.
 const BLUNT := 5.5
 const BUMP := 2.5
 const SHORT := 9.0
+# One of the rock that's sharper than 45 degrees loses its tip. This is the cosine of that.
+const SHARP := 0.707
 # So does what's left standing in the middle of a hole, if there's less of it than this, in square pixels.
 const SPECK := 900.0
-# How far from a side a cell still has to know of it: into the hole and out of it. All the others are either on its floor or
-# nowhere near. Nothing further away than the third of these is looked at, and this is how many cells that is.
-const DEEP := 16.0
+# How far a side goes into the hole for every pixel that it goes down. Those that face whoever is watching are walls. Those that
+# face away would be hidden behind the rock in front of them, so they're ramps that everybody can see: the more they face away,
+# the closer to the second of these. The shader has the same two numbers.
+const STEEP := 0.32
+const RAMP := 1.2
+# On the side towards the viewer a hole goes this much further out than the rock has really gone, because the ramp there would
+# leave nothing of the floor. The less a side of it looks that way, the less it does so.
+const APRON := 12.0
+# Whatever goes down more than this for every pixel looks like a wall. A ramp that's shorter than the second of these is one as
+# well if it meets a wall in a corner of the rock, or it would stand there like a wedge.
+const LEVEL := 1.0 / 0.75
+const BRIEF := 48.0
+# A side can matter this far to its left and right, this far up the map from it, and this far down. No further along than the
+# fourth of these, either way, and it's written down how far away it is up to these two: into the hole, and out of it.
+const BESIDE := 50.0
+const BEYOND := 62.0
+const BEFORE := 36.0
+const SIDEWAYS := 72.0
+const DEEP := 66.0
+const AWAY := 16.0
+# A cell in the rock only has to know of sides that are nearer than this.
 const NEAR := 9.0
-const FURTHEST := 20.0
-const REACH := FURTHEST / CELL + 0.5
-# A side is written down as which way it looks, times how far it is from the middle of the cell. This comes on top of that, so
-# it's never 0, and that for the second one if the two meet in a corner of the rock and not in one of the hole.
+# A side is written down as which way it looks, times how far it is from the middle of the cell. The first of these comes on top
+# of that, so it's never 0. For the second one of a pair that meets in a corner of the rock it's so many times as much: of those
+# two the lower one counts, and everywhere else it's the higher one. And it's so many times as much for a wall that looks the way
+# a ramp does.
 const PLUS := 32.0
-const SPUR := 48.0
-# A cell on the floor has this instead: 54, 0, 54 and 0 as half floats. One that's nowhere near has 0 everywhere.
-const FLOOR := 0x52c0 | 0x52c0 << 32
+const SPUR := 8.0
+const SHEER := 64.0
+# A pair with nothing in it is this: 98, 0, 98 and 0 as half floats, which is deeper than any hole. A cell that's nowhere near
+# has 0 everywhere.
+const FLOOR := 0x5620 | 0x5620 << 32
+# How high a cliff has to have been somewhere for its foot to go along with the rock, in sixths of a pixel.
+const FOOT := 18
 
 # What a cell is: open or accounted for, rock, or rock that has gone and no hole has said so yet.
 enum { CLEAR, SOLID, GONE }
@@ -74,19 +98,13 @@ class Hollow:
 		return other
 
 
-	func holds(point: Vector2) -> bool:
-		if not Geometry2D.is_point_in_polygon(point, edge):
-			return false
-		for island: PackedVector2Array in islands:
-			if Geometry2D.is_point_in_polygon(point, island):
-				return false
-		return true
-
-
 ## Which cells are rock, or were before somebody cut them away.
 var whole := PackedByteArray()
-## The picture for the shader, with four half floats for every cell: two for each of the two sides.
+## The picture for the shader. It's twice as wide as the map, and every cell has two spots in it: one in the left half and one in
+## the right. Both are four half floats, for two sides each.
 var rims := PackedByteArray()
+## Which cells are in a hole.
+var dug := PackedByteArray()
 var _ground: Ground
 var _grid := Vector2i.ONE
 var _size := Vector2.ONE
@@ -96,6 +114,9 @@ var _hollows: Array[Hollow] = []
 var _holed := 0
 # Where the last one has changed any edges.
 var _fresh := Rect2()
+# Where cells have to find out again which sides matter, once all of them have done that for the first time.
+var _stale: Array[Rect2] = []
+var _settled := false
 
 
 func _init(ground: Ground) -> void:
@@ -104,7 +125,8 @@ func _init(ground: Ground) -> void:
 	_size = Vector2(_grid) * CELL
 	whole.resize(_grid.x * _grid.y)
 	_state.resize(_grid.x * _grid.y)
-	rims.resize(_grid.x * _grid.y * 8)
+	rims.resize(_grid.x * _grid.y * 16)
+	dug.resize(_grid.x * _grid.y)
 
 
 ## What's rock in these rows of cells, and what has gone. That comes first, for all of them.
@@ -147,7 +169,9 @@ func mop(area: Rect2i) -> void:
 					_state[posmod(y + size.y, _grid.y) * _grid.x + posmod(x + i, _grid.x)] = CLEAR
 				size.y += 1
 			var half := Vector2(size) * CELL * 0.5
-			_join(_hew(Vector2(x, y) * CELL + half, Vector2.ZERO, PackedVector3Array([Vector3(0, -1, half.y), Vector3(1, 0, half.x), Vector3(0, 1, half.y), Vector3(-1, 0, half.x)]), 4))
+			# The foot of a cliff is no rock, so nothing goes down from there.
+			var front := half.y + (APRON if whole[posmod(y, _grid.y) * _grid.x + posmod(x, _grid.x)] else 0.0)
+			_join(_hew(Vector2(x, y) * CELL + half, Vector2.ZERO, PackedVector3Array([Vector3(0, -1, half.y), Vector3(1, 0, half.x), Vector3(0, 1, front), Vector3(-1, 0, half.x)]), 4))
 
 
 # Whether so many cells in a row have gone and no hole has said so.
@@ -232,7 +256,9 @@ func _shape(hole: Ground.Hole) -> PackedVector2Array:
 		if ends > 0 and one.x > 0.1 or ends > 1 and one.x < -0.1:
 			continue
 		var way := axis * one.x + across * one.y
-		sides.append(Vector3(way.x, way.y, minf(one.z * radius, _furthest(gone, way)) if stuck else one.z * radius))
+		var far := one.z * radius
+		var most := _furthest(gone, way) if stuck else INF
+		sides.append(Vector3(way.x, way.y, most if most < far - CELL * 0.5 else far + APRON * maxf(way.y, 0.0)))
 	for i: int in ends:
 		var way := -axis if i else axis
 		sides.append(Vector3(way.x, way.y, _furthest(gone, way)))
@@ -368,7 +394,19 @@ func _join(points: PackedVector2Array) -> void:
 		islands.append(island)
 	hollow.islands = islands
 	_hollows.append(hollow)
-	_settle(_fresh.grow(FURTHEST))
+	if not _settled:
+		return
+	# A short side goes by the ones next to it as well, so all of it could be different now.
+	var changed := _fresh.grow(1.0)
+	var rings: Array[PackedVector2Array] = [hollow.edge]
+	rings.append_array(islands)
+	for ring: PackedVector2Array in rings:
+		var a := ring[-1]
+		for b: Vector2 in ring:
+			if changed.has_point(a) != changed.has_point(b) and a.distance_squared_to(b) < BRIEF * BRIEF:
+				_fresh = _fresh.expand(a).expand(b)
+			a = b
+	_stale.append(_fresh.grow_individual(BESIDE, BEYOND, BESIDE, BEFORE))
 
 
 # How far a box has to go, by whole maps, to touch another one.
@@ -428,8 +466,45 @@ func _unite(one: Hollow, other: Hollow) -> Hollow:
 	return both
 
 
+# Takes the tips off splinters of rock round here, back to where they're thick enough to stand.
+func _blunt(points: PackedVector2Array, home: Rect2) -> void:
+	var i := 0
+	var tries := points.size() * 2
+	while i < points.size() and tries > 0:
+		tries -= 1
+		var tip := points[i]
+		var last := points[i - 1]
+		var next := points[(i + 1) % points.size()]
+		var back := (last - tip).normalized()
+		var on := (next - tip).normalized()
+		var sharp := back.dot(on)
+		if sharp < SHARP or back.cross(on) <= 0.0 or not home.has_point(tip):
+			i += 1
+			continue
+		var far := THIN * 0.5 / sqrt(maxf((1.0 - sharp) * 0.5, 0.0001))
+		var stays := far < tip.distance_to(last) - 1.0
+		var goes_on := far < tip.distance_to(next) - 1.0
+		_fresh = _fresh.expand(tip).expand(tip + back * far if stays else last).expand(tip + on * far if goes_on else next)
+		if stays:
+			points[i] = tip + back * far
+			i += 1
+			if goes_on:
+				points.insert(i, tip + on * far)
+				i += 1
+			continue
+		if goes_on:
+			points[i] = tip + on * far
+		elif points.size() > 3:
+			points.remove_at(i)
+		else:
+			i += 1
+			continue
+		i = maxi(i - 1, 0)
+
+
 # Takes out the corners round here that hardly stick out, the least first, and then the shortest sides.
 func _tidy(points: PackedVector2Array, home: Rect2) -> PackedVector2Array:
+	_blunt(points, home)
 	var near := PackedInt32Array()
 	for i: int in points.size():
 		if home.has_point(points[i]):
@@ -484,122 +559,339 @@ func _drop(points: PackedVector2Array, near: PackedInt32Array, which: int) -> vo
 			near[i] -= 1
 
 
-# Every cell in an area of the map finds out which two sides are the nearest to its middle.
-func _settle(where: Rect2) -> void:
-	var from := Vector2i((where.position / CELL).floor())
-	var size := (Vector2i((where.end / CELL).ceil()) - from).min(_grid)
+## Every cell in this area finds out which sides matter there. To begin with that's done for the whole map, a few rows at a time.
+func settle(area: Rect2i) -> void:
+	_settled = true
+	# Only where there are holes, and just next to them.
+	var near := Rect2(area.position * CELL, area.size.min(_grid) * CELL)
+	var there: Array[Hollow] = []
+	var shifts := PackedVector2Array()
+	var covers := Rect2()
+	for hollow: Hollow in _hollows:
+		var box := hollow.box.grow(NEAR + CELL)
+		for shift: Vector2 in _images(box, near):
+			var part := Rect2(box.position + shift, box.size).intersection(near)
+			if part.has_area():
+				covers = covers.merge(part) if there else part
+				there.append(hollow)
+				shifts.append(shift)
+	if not there:
+		return
+	var from := Vector2i((covers.position / CELL).floor())
+	var size := Vector2i((covers.end / CELL).ceil()) - from
 	for y: int in size.y:
 		var line := posmod(from.y + y, _grid.y) * _grid.x
 		for x: int in size.x:
-			rims.encode_u64(8 * (line + posmod(from.x + x, _grid.x)), 0)
-	# How far each of them is from the edge, with less than 0 for one in a hole. In two holes at once, the deeper one counts.
+			var cell := line + posmod(from.x + x, _grid.x)
+			rims.encode_u64(8 * (line + cell), 0)
+			rims.encode_u64(8 * (line + cell + _grid.x), 0)
+			dug[cell] = 0
+	# How high above the edge of a hole each of them is, with less than 0 for one in it. In two holes at once, the lower one counts.
 	var depths := PackedFloat32Array()
 	depths.resize(size.x * size.y)
 	depths.fill(NEAR)
-	var near := Rect2(Vector2(from) * CELL, Vector2(size) * CELL).grow(FURTHEST)
-	for hollow: Hollow in _hollows:
-		for shift: Vector2 in _images(hollow.box, near):
-			_sink(hollow, shift, from, size, depths)
+	for i: int in there.size():
+		_sink(there[i], shifts[i], from, size, depths)
 
 
-# Does that for one hole, or one of its repeats.
+## Does that again wherever a new hole has changed something.
+func catch_up() -> void:
+	while _stale:
+		var area: Rect2 = _stale.pop_back()
+		var i := 0
+		while i < _stale.size():
+			if area.intersects(_stale[i]):
+				area = area.merge(_stale[i])
+				_stale.remove_at(i)
+				i = 0
+			else:
+				i += 1
+		var from := Vector2i((area.position / CELL).floor())
+		settle(Rect2i(from, Vector2i((area.end / CELL).ceil()) - from))
+
+
+## Where the rock has gone, the foot of its cliff goes as well. "cuts" has two bytes for every cell: how high it is there now, and
+## how high it was before anybody dug.
+func sweep(area: Rect2i, cuts: PackedByteArray) -> void:
+	var some := false
+	for y: int in range(area.position.y, area.end.y):
+		var line := posmod(y, _grid.y) * _grid.x
+		for x: int in range(area.position.x, area.end.x):
+			var cell := line + posmod(x, _grid.x)
+			if not dug[cell] and _state[cell] == CLEAR and cuts[2 * cell + 1] >= FOOT and cuts[2 * cell] * 4 < cuts[2 * cell + 1]:
+				_state[cell] = GONE
+				some = true
+	if some:
+		mop(area)
+
+
+# Settles an area for one hole, or one of its repeats. All of it is seen from the middle of the first cell there.
 func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depths: PackedFloat32Array) -> void:
-	var start := Vector2(from) * CELL - shift
-	var low := start - Vector2.ONE * FURTHEST
-	var high := start + Vector2(size) * CELL + Vector2.ONE * FURTHEST
-	# The nearest side of every cell, how far away that is, and how far the line is that it's on.
-	var whose := PackedInt32Array()
-	whose.resize(size.x * size.y)
-	whose.fill(-1)
-	var least := PackedFloat32Array()
-	least.resize(size.x * size.y)
-	least.fill(FURTHEST)
-	var lines := PackedFloat32Array()
-	lines.resize(size.x * size.y)
-	# All the sides that are near, with four corners each: the one before it, its own two, and the one after.
-	var sides := PackedVector2Array()
-	for i: int in hollow.islands.size() + 1:
-		var edge := hollow.islands[i - 1] if i else hollow.edge
-		var a := edge[-1]
-		for k: int in edge.size():
-			var b := edge[k]
-			if a.x < low.x and b.x < low.x or a.x > high.x and b.x > high.x or a.y < low.y and b.y < low.y or a.y > high.y and b.y > high.y:
-				a = b
-				continue
-			var long := a.distance_to(b)
-			var way := (b - a) / maxf(long, 0.001)
-			var first := Vector2i(((a.min(b) - start) / CELL - Vector2.ONE * REACH).ceil()).max(Vector2i.ZERO)
-			var last := Vector2i(((a.max(b) - start) / CELL + Vector2.ONE * REACH).floor()).min(size)
-			for y: int in range(first.y, last.y):
-				var down := start.y + (y + 0.5) * CELL - a.y
-				var cell := y * size.x + first.x
-				for x: int in range(first.x, last.x):
-					var across := start.x + (x + 0.5) * CELL - a.x
-					var off := across * way.y - down * way.x
-					var span := absf(off)
-					if span < least[cell] + 0.01:
-						var past := across * way.x + down * way.y
-						if past < 0.0:
-							span = sqrt(off * off + past * past)
-						elif past > long:
-							span = sqrt(off * off + (past - long) * (past - long))
-						# At a corner both sides are as far away as each other, and the one that looks this way counts.
-						if span < least[cell] - 0.01 or span < least[cell] + 0.01 and absf(off) > absf(lines[cell]):
-							least[cell] = span
-							lines[cell] = off
-							whose[cell] = sides.size()
-					cell += 1
-			sides.append_array(PackedVector2Array([edge[k - 2], a, b, edge[(k + 1) % edge.size()]]))
+	var start := (Vector2(from) + Vector2(0.5, 0.5)) * CELL - shift
+	var low := start - Vector2(BESIDE + CELL, BEFORE + CELL)
+	var high := start + Vector2(size) * CELL + Vector2(BESIDE, BEYOND)
+	var count := size.x * size.y
+	var rings: Array[PackedVector2Array] = [hollow.edge]
+	rings.append_array(hollow.islands)
+	# A cell is in the hole if there's an odd number of sides to the left of it.
+	var inside := PackedByteArray()
+	inside.resize(count)
+	inside.fill(0)
+	for ring: PackedVector2Array in rings:
+		var a := ring[-1]
+		for b: Vector2 in ring:
+			for y: int in range(maxi(ceili((minf(a.y, b.y) - start.y) / CELL), 0), mini(ceili((maxf(a.y, b.y) - start.y) / CELL), size.y)):
+				var x := floori((a.x + (start.y + y * CELL - a.y) / (b.y - a.y) * (b.x - a.x) - start.x) / CELL) + 1
+				if x < size.x:
+					inside[y * size.x + maxi(x, 0)] ^= 1
 			a = b
 	for y: int in size.y:
-		var line := posmod(from.y + y, _grid.y) * _grid.x
-		var inside := false
+		for cell: int in range(y * size.x + 1, (y + 1) * size.x):
+			inside[cell] ^= inside[cell - 1]
+	# Each gets a list of all the sides that it might belong to. In the hole it goes by how high each of those is there, and
+	# everywhere else by how near, as less than 0.
+	var heads := PackedInt32Array()
+	heads.resize(count)
+	heads.fill(-1)
+	var nexts := PackedInt32Array()
+	var whose := PackedInt32Array()
+	var highs := PackedFloat32Array()
+	# All the sides, the ones before and after them, and how close to those they have to be at a corner of the rock (see _meet).
+	var lines := PackedVector4Array()
+	var befores := PackedInt32Array()
+	var afters := PackedInt32Array()
+	var spurs := PackedVector2Array()
+	for ring: PackedVector2Array in rings:
+		var sides := ring.size()
+		var base := lines.size()
+		var blank := PackedVector4Array()
+		blank.resize(sides)
+		blank.fill(Vector4.ZERO)
+		lines.append_array(blank)
+		befores.resize(base + sides)
+		afters.resize(base + sides)
+		spurs.resize(base + sides)
+		for i: int in sides:
+			var a := ring[i]
+			var b := ring[(i + 1) % sides]
+			if a.x < low.x and b.x < low.x or a.x > high.x and b.x > high.x or a.y < low.y and b.y < low.y or a.y > high.y and b.y > high.y:
+				continue
+			var here := base + i
+			var before := base + posmod(i - 1, sides)
+			var after := base + (i + 1) % sides
+			if not lines[here].w:
+				lines[here] = _side(ring, i, start)
+			if not lines[before].w:
+				lines[before] = _side(ring, posmod(i - 1, sides), start)
+			if not lines[after].w:
+				lines[after] = _side(ring, (i + 1) % sides, start)
+			var line := lines[here]
+			var one := lines[before]
+			var other := lines[after]
+			var turn := one.x * line.y - one.y * line.x
+			var bend := line.x * other.y - line.y * other.x
+			var first := _meet(line, one, turn)
+			var last := _meet(line, other, bend)
+			befores[here] = before
+			afters[here] = after
+			spurs[here] = Vector2(first.z if turn < 0.0 else 0.0, last.z if bend < 0.0 else 0.0)
+			# Where it might be the one that counts: down to the lowest floor there is, or to where its neighbours meet, and
+			# between those two. That's a shape with up to six straight sides, and how far in and how far along they are.
+			var long := a.distance_to(b)
+			var deep := Relief.HIGH / line.w + 6.0
+			if (first.x + last.x) * deep > long + first.y + last.y:
+				deep = (long + first.y + last.y) / (first.x + last.x)
+			var least_along := -first.y - maxf(first.x * NEAR, -first.x * deep)
+			var most_along := long + last.y + maxf(last.x * NEAR, -last.x * deep)
+			var limits := PackedVector3Array([Vector3(1.0, 0.0, deep), Vector3(-1.0, 0.0, NEAR), Vector3(first.x, 1.0, first.y), Vector3(last.x, -1.0, long + last.y)])
+			if least_along < -SIDEWAYS:
+				least_along = -SIDEWAYS
+				limits.append(Vector3(0.0, 1.0, SIDEWAYS))
+			if most_along > long + SIDEWAYS:
+				most_along = long + SIDEWAYS
+				limits.append(Vector3(0.0, -1.0, long + SIDEWAYS))
+			var past := (start - a).dot(Vector2(-line.y, line.x))
+			var top := (a.y - start.y + minf(-deep * line.y, NEAR * line.y) + minf(least_along * line.x, most_along * line.x)) / CELL
+			var bottom := (a.y - start.y + maxf(-deep * line.y, NEAR * line.y) + maxf(least_along * line.x, most_along * line.x)) / CELL
+			# In every row of cells it goes from the furthest right of the left ends to the furthest left of the right ones.
+			var lefts := PackedVector2Array()
+			var rights := PackedVector2Array()
+			for limit: Vector3 in limits:
+				var across := (limit.x * line.x - limit.y * line.y) * CELL
+				var down := (limit.x * line.y + limit.y * line.x) * CELL
+				var rest := limit.x * line.z + limit.y * past + limit.z
+				if across > 0.001:
+					lefts.append(Vector2(-rest / across, -down / across))
+				elif across < -0.001:
+					rights.append(Vector2(-rest / across, -down / across))
+				elif down > 0.001:
+					top = maxf(top, -rest / down)
+				elif down < -0.001:
+					bottom = minf(bottom, -rest / down)
+			for y: int in range(maxi(ceili(top), 0), mini(floori(bottom), size.y - 1) + 1):
+				var left := 0.0
+				for limit: Vector2 in lefts:
+					left = maxf(left, limit.x + limit.y * y)
+				var right := size.x - 1.0
+				for limit: Vector2 in rights:
+					right = minf(right, limit.x + limit.y * y)
+				for x: int in range(ceili(left), floori(right) + 1):
+					var cell := y * size.x + x
+					var off := line.z + (x * line.x + y * line.y) * CELL
+					var level := off * line.w
+					if inside[cell]:
+						# If this is behind it, there's only thin rock in between.
+						if off > 0.01:
+							continue
+					else:
+						var along := past + (y * line.x - x * line.y) * CELL
+						level = -Vector2(off, minf(along, 0.0) + maxf(along - long, 0.0)).length()
+						if level < -NEAR:
+							continue
+					nexts.append(heads[cell])
+					heads[cell] = whose.size()
+					whose.append(here)
+					highs.append(level)
+	var wide := 8 * _grid.x
+	for y: int in size.y:
+		var row := posmod(from.y + y, _grid.y) * _grid.x
 		for x: int in size.x:
 			var cell := y * size.x + x
-			var at := 8 * (line + posmod(from.x + x, _grid.x))
-			var middle := start + Vector2(x + 0.5, y + 0.5) * CELL
-			var side := whose[cell]
-			if side < 0:
-				# With no side anywhere near, a cell is wherever the one beside it is.
-				if x == 0:
-					inside = hollow.holds(middle)
-				if inside:
-					depths[cell] = -DEEP
-					rims.encode_u64(at, FLOOR)
+			if heads[cell] < 0 and not inside[cell]:
 				continue
-			var a := sides[side + 1]
-			var b := sides[side + 2]
-			var way := (b - a).normalized()
-			# The other side is the one before it or the one after.
-			var other: Vector2
-			var turn: float
-			var second: float
-			if _span(middle, sides[side], a) < _span(middle, b, sides[side + 3]):
-				other = (a - sides[side]).normalized()
-				turn = other.cross(way)
-				second = (middle - a).cross(other)
-			else:
-				other = (sides[side + 3] - b).normalized()
-				turn = way.cross(other)
-				second = (middle - b).cross(other)
-			var deep := minf(lines[cell], second) if turn < 0.0 else maxf(lines[cell], second)
-			inside = deep < 0.0
-			if deep >= depths[cell]:
+			var spot := row + posmod(from.x + x, _grid.x)
+			var to := 8 * (row + spot)
+			if not inside[cell]:
+				var least := -depths[cell]
+				var first := -1
+				var i := heads[cell]
+				while i >= 0:
+					if highs[i] > least:
+						least = highs[i]
+						first = whose[i]
+					i = nexts[i]
+				if first < 0:
+					continue
+				depths[cell] = -least
+				# The one after that matters if the two meet in a corner, or if the rock is so thin that this is behind both.
+				var second := first
+				var times := 1.0
+				least = -INF
+				i = heads[cell]
+				while i >= 0:
+					var other := whose[i]
+					if other != first and highs[i] > least:
+						var spur := spurs[first].x if other == befores[first] else spurs[first].y if other == afters[first] else _height(lines[other], x, y) + 0.01
+						if spur >= 0.0:
+							least = highs[i]
+							second = other
+							times = SPUR if spur > 0.0 else 1.0
+					i = nexts[i]
+				_put(to, lines[first], x, y, 1.0)
+				_put(to + 4, lines[second], x, y, times)
+				rims.encode_u64(to + wide, FLOOR)
 				continue
-			depths[cell] = deep
-			if deep <= -DEEP:
-				rims.encode_u64(at, FLOOR)
-				continue
-			var far := PLUS - clampf(lines[cell], -DEEP, DEEP)
-			rims.encode_half(at, way.y * far)
-			rims.encode_half(at + 2, -way.x * far)
-			far = PLUS - clampf(second, -DEEP, DEEP) + (SPUR if turn < 0.0 else 0.0)
-			rims.encode_half(at + 4, other.y * far)
-			rims.encode_half(at + 6, -other.x * far)
+			# There's room for four of them. Two that meet in a corner of the rock have to stay together.
+			var room := 4
+			var singles := 0
+			var pairs := 0
+			while room:
+				var most := -999.0
+				var best := -1
+				var i := heads[cell]
+				while i >= 0:
+					if highs[i] > most:
+						most = highs[i]
+						best = i
+					i = nexts[i]
+				if room == 4:
+					if depths[cell] <= most:
+						break
+					depths[cell] = most
+					dug[spot] = 1
+					rims.encode_u64(to, FLOOR)
+					rims.encode_u64(to + wide, FLOOR)
+				if best < 0:
+					break
+				highs[best] = -1000.0
+				var here := whose[best]
+				var ends := spurs[here]
+				var mate := -1
+				if room > 1:
+					var gap := INF
+					if ends.x > 0.0:
+						gap = _height(lines[befores[here]], x, y) - most
+						if gap < ends.x:
+							mate = befores[here]
+						else:
+							gap = INF
+					if ends.y > 0.0 and _height(lines[afters[here]], x, y) - most < minf(gap, ends.y):
+						mate = afters[here]
+				if mate < 0:
+					_put(to + 4 * singles + (wide - 8 if singles > 1 else 0), lines[here], x, y, 1.0)
+					singles += 1
+					room -= 1
+					continue
+				i = heads[cell]
+				while i >= 0:
+					if whose[i] == mate:
+						highs[i] = -1000.0
+					i = nexts[i]
+				_put(to if pairs else to + wide, lines[here], x, y, 1.0)
+				_put(to + 4 if pairs else to + wide + 4, lines[mate], x, y, SPUR)
+				pairs += 1
+				room -= 2
 
 
-static func _span(point: Vector2, a: Vector2, b: Vector2) -> float:
-	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b))
+# How much of a ramp a side is that looks this far down the map.
+static func _slant(down: float) -> float:
+	return clampf(down * 2.0 - 0.6, 0.0, 1.0)
+
+
+# The line that a side is on: which way it looks, how far behind it a point is, and how much it goes down for every pixel.
+static func _line(a: Vector2, b: Vector2, from: Vector2) -> Vector4:
+	var way := (b - a).normalized()
+	var turned := Vector2(way.y, -way.x)
+	return Vector4(turned.x, turned.y, (from - a).dot(turned), 1.0 / lerpf(STEEP, RAMP, _slant(turned.y)))
+
+
+# The same for one side of a ring. A short ramp that meets a wall in a corner of the rock is a wall too.
+static func _side(ring: PackedVector2Array, which: int, from: Vector2) -> Vector4:
+	var sides := ring.size()
+	var a := ring[which]
+	var b := ring[(which + 1) % sides]
+	var line := _line(a, b, from)
+	if line.w > LEVEL or a.distance_squared_to(b) > BRIEF * BRIEF:
+		return line
+	var before := _line(ring[which - 1], a, from)
+	var after := _line(b, ring[(which + 2) % sides], from)
+	if before.w > LEVEL and before.x * line.y < before.y * line.x or after.w > LEVEL and line.x * after.y < line.y * after.x:
+		line.w = 1.0 / STEEP
+	return line
+
+
+# Where two sides that share a corner are equally high. That's how far along the first one from there, for every pixel into the
+# rock, then how much further a cell may be to touch that line with one of its own corners, and how much higher it may be.
+static func _meet(one: Vector4, other: Vector4, turn: float) -> Vector3:
+	var wide := maxf(other.w * absf(turn), 0.02)
+	var slack := CELL * 0.71 * Vector2(one.x * one.w - other.x * other.w, one.y * one.w - other.y * other.w).length() + 0.01
+	var bend := one.w - other.w * (one.x * other.x + one.y * other.y)
+	return Vector3((bend if turn > 0.0 else -bend) / wide, slack / wide, slack)
+
+
+# How high the middle of a cell is on that line, seen from the edge.
+static func _height(line: Vector4, x: int, y: int) -> float:
+	var off := line.z + (x * line.x + y * line.y) * CELL
+	return off * line.w if off < 0.0 else off
+
+
+# Writes a side down for the shader.
+func _put(at: int, line: Vector4, x: int, y: int, times: float) -> void:
+	var far := (PLUS - clampf(line.z + (x * line.x + y * line.y) * CELL, -DEEP, AWAY)) * times
+	if line.w > 3.0 and line.y > 0.4:
+		far *= SHEER
+	rims.encode_half(at, line.x * far)
+	rims.encode_half(at + 2, line.y * far)
 
 
 static func _box(points: PackedVector2Array) -> Rect2:

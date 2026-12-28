@@ -182,7 +182,7 @@ var _time := 0.0
 
 
 func _init() -> void:
-	_ink.shader = load("res://game/view/upland.gdshader")
+	_ink.shader = _shader()
 	_pieces.append(_make_piece())
 	_shaft = _make_piece()
 
@@ -340,6 +340,16 @@ func dress() -> void:
 		_ink.set_shader_parameter(name, colors[name])
 
 
+# The shader for the one look that the hills have.
+static func _shader() -> Shader:
+	var plain: Shader = load("res://game/view/upland.gdshader")
+	if Look.hills == 0:
+		return plain
+	var other := Shader.new()
+	other.code = plain.code.replace("const int hills = 0;", "const int hills = %d;" % Look.hills)
+	return other
+
+
 func _start() -> void:
 	relief = _arena.relief
 	relief.changes.clear()
@@ -372,10 +382,12 @@ func _start() -> void:
 		_pieces.append(_make_piece())
 	for i: int in _pieces.size():
 		_pieces[i].visible = i < pieces
-	for todo: Callable in [_hollows.fill, _split, _level, _keep, _hollows.mop, _sort, _narrow, _seek]:
+	for todo: Callable in [_hollows.fill, _split, _level, _keep, _hollows.mop, _hollows.settle, _sweep, _sort, _narrow, _seek]:
 		if todo == _hollows.mop:
 			for i: int in ceili(ground.holes.size() / float(HOLES)):
 				_jobs.append(_hollows.cut_next.bind(HOLES))
+		elif todo == _sort:
+			_jobs.append(_hollows.catch_up)
 		elif todo == _seek:
 			_jobs.append(_sink.bind(Rect2(-_size, _size * 3.0)))
 			if Look.hills == 2:
@@ -439,6 +451,11 @@ func _keep(area: Rect2i) -> void:
 			_cuts[2 * here + 1] = roundi((_cliffs[here] + _cliffs[below + posmod(column + 1, _grid.x)]) * 0.5 * FINE)
 
 
+# The feet of cliffs that aren't there any more go as well.
+func _sweep(area: Rect2i) -> void:
+	_hollows.sweep(area, _cuts)
+
+
 # Some rock has gone, and it shows at once.
 func _dig() -> void:
 	for area: Rect2i in relief.changes:
@@ -446,13 +463,17 @@ func _dig() -> void:
 		_hollows.note(area)
 	for area: Rect2i in relief.changes:
 		_hollows.mop(area)
+	_hollows.catch_up()
+	for area: Rect2i in relief.changes:
+		_sweep(area)
+	_hollows.catch_up()
 	relief.changes.clear()
 	_print()
 
 
 func _print() -> void:
 	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RG8, _cuts)
-	var other := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBAH, _hollows.rims)
+	var other := Image.create_from_data(2 * _grid.x, _grid.y, false, Image.FORMAT_RGBAH, _hollows.rims)
 	if _lids:
 		_lids.update(image)
 		_edges.update(other)

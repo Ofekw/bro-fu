@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 
 uniform sampler2D cuts : repeat_enable, filter_linear; // for every cell, how high the cliff really is, and how high it was before anybody cut into it
-uniform sampler2D rims : repeat_enable, filter_nearest; // the two flat sides of a hole that are the nearest to each of them: which way each one looks, into the rock, times how far it is from the middle of the cell with 32 pixels on top. There are 48 more on the second if the two meet in a corner of the rock and not in one of the hole. Far from any hole it's all 0
+uniform sampler2D rims : repeat_enable, filter_nearest; // up to four flat sides of holes that matter in each of them, two in the left half of this and two in the right: which way each one looks, into the rock, times how far it is from the middle of the cell with 32 pixels on top. That's 8 times as much for the second of two that meet in a corner of the rock, and 64 times as much for a wall that looks the way a ramp does. Far from any hole it's all 0
 uniform sampler2D banks : repeat_enable, filter_linear; // how far off the river every other one is. 1 is the bank
 uniform vec2 extent; // of the map, in pixels
 uniform float rise; // how far up the screen something shows for every pixel of height
@@ -40,8 +40,9 @@ uniform float jolt = -1000000.0; // how far up the maps the jolt has come that g
 uniform float since = -1.0; // how many seconds ago that was
 uniform float buckle = 28.0; // how far the ground jumps up at the foot of a cliff then, in pixels
 // Which look the hills have, until one of the three is picked: 0 as they were, 1 with soft slopes in two tones, and 2 like the
-// sandstone of The Wave, with layers on the sides of the rocks and one side of every hill in the light.
-uniform int hills;
+// sandstone of The Wave, with layers on the sides of the rocks and one side of every hill in the light. upland.gd puts the number
+// in here, because this takes a second longer to build if it has to be ready for all of them.
+const int hills = 0;
 uniform vec3 bright : source_color; // for 1, the slopes of the rocks in the light and out of it
 uniform vec3 dull : source_color;
 uniform vec4 waves[7]; // for 2, the ground from the lowest up. a is how high each colour goes, in pixels
@@ -52,7 +53,7 @@ uniform vec4 dusk[7]; // the layers that the sides of the rocks show out of the 
 uniform vec4 chasm[4]; // the layers of the side of a pit from its edge down. a is how far down each one goes, as a share
 uniform vec3 abyss : source_color; // its floor
 uniform vec4 brink : source_color; // the line round it. a is how wide that is, in pixels
-uniform float hem; // how much of the line at the front of a hole goes on all the way round it
+uniform float hem; // how much of a light line there is all the way round a hole
 uniform vec3 gloom; // what's left in there where the sun doesn't reach
 uniform vec4 wells[2]; // pits that have only just opened, until the ground is built anew: where, how wide they are by now, and how much wider the line round them is than it will be
 uniform vec4 marks[4]; // where people are about to land: where, how wide the ring is, less than 0 for one down in a pit, and how much of it shows
@@ -71,6 +72,10 @@ const float FLOOR = 0.7; // how high the floor of a hole is, as a share of how h
 const float BACK = 0.25; // how much further from the eye all the ground is, so it hides nobody who stands in a hole
 const float CELL = 8.0;
 const float LEAN = 0.32; // how far the wall of a hole goes in for every pixel it goes down
+const float RAMP = 1.2; // and how far a side does that faces away from the viewer. The rock in front of it would hide a wall there
+const float REST = 0.35; // how much of the light line there is along one of those
+const float REACHES = 0.6; // how long the shadow of a wall is for every pixel it goes down, and what that leaves of the light
+const float DUSK = 0.6;
 const float PANELS = 10.0; // the rock behind a hole gets so many flat sides
 const float SHINE = 0.5; // how much of the light in a pit is left where its floor meets its side
 
@@ -88,23 +93,65 @@ vec2 cut_at(vec2 at) {
 	return textureLod(cuts, at / extent, 0.0).rg * 42.5;
 }
 
-// How far it is to the edge of the nearest hole, less than 0 inside, and which way the flat side there looks: into the rock.
-// Far from any hole that's 0.
-vec3 edge_at(vec2 at) {
-	vec2 cell = floor(at / CELL);
-	vec2 off = at - (cell + 0.5) * CELL;
-	vec4 two = texelFetch(rims, ivec2(mod(cell, vec2(textureSize(rims, 0)))), 0);
-	vec2 span = vec2(length(two.xy), length(two.zw));
-	vec2 first = two.xy / max(span.x, 0.001);
-	vec2 second = two.zw / max(span.y, 0.001);
-	bool spur = span.y > 59.0;
-	float one = dot(first, off) - span.x + 32.0;
-	float other = dot(second, off) - span.y + (spur ? 80.0 : 32.0);
-	return (one > other) != spur ? vec3(one, first) : vec3(other, second);
+// How far a side of a hole goes in for every pixel it goes down. This is how much the rock behind it is towards the viewer.
+float lean(float front) {
+	return mix(LEAN, RAMP, clamp(front * 2.0 - 0.6, 0.0, 1.0));
 }
 
-vec3 dug_at(vec2 at) {
-	return vec3(edge_at(at).x, cut_at(at));
+// One of the sides that a cell knows of, seen from this far off its middle: how far away its edge is, or in the hole how far
+// down this side of it is there, as less than 0. Then which way it looks, and how far it goes in for every pixel it goes down.
+// How long that line is also says whether it's a wall although it looks the way a ramp does, and whether it's a spur.
+vec4 side_of(vec2 line, vec2 off, out bool spur) {
+	float span = length(line);
+	vec2 way = line / max(span, 0.001);
+	bool sheer = span > 900.0;
+	float into = sheer ? LEAN : lean(way.y);
+	span /= sheer ? 64.0 : 1.0;
+	spur = span > 112.0;
+	span /= spur ? 8.0 : 1.0;
+	float past = dot(way, off) - span + 32.0;
+	return vec4(past < 0.0 ? past / into : past, way, into);
+}
+
+// Two of them, and whether they meet in a corner of the rock. Then the lower one counts and not the higher one.
+bool sides_of(vec4 two, vec2 off, out vec4 one, out vec4 other) {
+	bool spur;
+	one = side_of(two.xy, off, spur);
+	other = side_of(two.zw, off, spur);
+	return spur;
+}
+
+// How far it is to the edge of the nearest hole, or in one how far down its side is, as less than 0. Then which way that side
+// looks: into the rock. Far from any hole that's 0. And how far it goes in for every pixel it goes down.
+vec4 edge_in(vec2 cell, vec2 at) {
+	vec2 off = at - (cell + 0.5) * CELL;
+	ivec2 grid = textureSize(rims, 0) / ivec2(2, 1);
+	ivec2 from = ivec2(mod(cell, vec2(grid)));
+	vec4 most = vec4(-1000.0, 0.0, 0.0, 1.0);
+	for (int i = 0; i < 2; i++) {
+		vec4 one;
+		vec4 other;
+		bool spur = sides_of(texelFetch(rims, from + ivec2(grid.x * i, 0), 0), off, one, other);
+		vec4 found = (one.x > other.x) != spur ? one : other;
+		most = found.x > most.x ? found : most;
+	}
+	return most;
+}
+
+vec4 edge_at(vec2 at) {
+	return edge_in(floor(at / CELL), at);
+}
+
+// Every side has a shade of its own, and two that look nearly the same way have nearly the same.
+float tone_of(vec2 way) {
+	vec2 twice = vec2(2.0 * way.x * way.y, way.x * way.x - way.y * way.y);
+	return (twice.x * twice.y * 1.0806 + (twice.y * twice.y - twice.x * twice.x) * 0.8415) * 0.5;
+}
+
+// How much the side of a rock is turned to the viewer and how much away. In hills with sides of light and shade it's how much
+// it's turned to the light.
+vec2 turned_by(vec2 way) {
+	return hills == 2 ? vec2(0.5 + 0.5 * dot(way, LAMP), 0.0) : vec2(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y));
 }
 
 // How high the rock is where it's still there. A facet can be a little higher there than the rock was, or lower.
@@ -112,10 +159,21 @@ float roof(float was, float extra) {
 	return max(was + min(extra, was), 0.0);
 }
 
-// How high the ground is with everything that has been cut away: the rock, the wall of a hole or its floor.
-float ground(vec3 cut, float extra) {
-	float full = roof(cut.z, extra);
-	return max(min(FLOOR * cut.y, full), full + min(cut.x, 0.0) / LEAN);
+// If something changes evenly along a way, from a to b: where it gets to 0 or more, and up to where it stays there, as shares of
+// that way. If it never gets there, the first is behind the last.
+vec2 within(float a, float b) {
+	float zero = a == b ? 0.0 : a / (a - b);
+	return vec2(a >= 0.0 ? 0.0 : (b >= 0.0 ? zero : 2.0), b >= 0.0 ? 1.0 : (a >= 0.0 ? zero : -1.0));
+}
+
+// The same for a bit of the line of sight, for where it's in the rock behind one side of a hole. "over" is how much higher that
+// rock would be than the line at both ends with nothing cut away, and "bit" how far the line gets across the map.
+vec2 behind(vec2 line, vec2 off, vec2 bit, vec2 over, out bool spur) {
+	vec4 wall = side_of(line, off, spur);
+	float high = wall.x > 0.0 ? wall.x / wall.w : wall.x;
+	vec2 rock = within(over.x, over.y);
+	vec2 shares = within(over.x + high, over.y + high + dot(wall.yz, bit) / wall.w);
+	return vec2(max(rock.x, shares.x), min(rock.y, shares.y));
 }
 
 vec3 layer(float tall, float soft) {
@@ -222,95 +280,167 @@ void fragment() {
 	float dusky = 0.0;
 	// How far across the map the line of sight gets for every pixel it goes down.
 	vec2 sight = vec2(-look.x, look.y) / min(look.z, -0.05 * length(look)) * nearer - vec2(0.0, rise);
-	vec3 verge = sunken ? vec3(32.0, 0.0, 0.0) : edge_at(spot);
+	vec4 verge = sunken ? vec4(32.0, 0.0, 0.0, 1.0) : edge_at(spot);
 	vec3 cut = vec3(verge.x, cut_at(spot));
-	// How far away the edge of a hole is, how far it goes down there, and which way.
-	float brow = cut.x;
+	// How far away the edge of a hole is, how far it goes down there, and how much of a light line there may be along it.
+	float brow = cut.x * (cut.x < 0.0 ? verge.w : 1.0);
 	float drop = own.y - FLOOR * cut.y;
-	vec2 outward = verge.yz;
+	float shows = mix(1.0, REST, smoothstep(-0.3, 0.3, verge.z));
+	// How high it would be with nothing cut away.
+	float peak = own.y;
 	bool dug = false;
 	float still = 1.0;
 	float steep = 0.0;
+	float sloped = 0.0; // how much of this is a ramp out of a hole
 	vec3 front = face;
 	if (!sunken && cut.x < 0.0 && (tall > 0.0 || cliff > 0.0)) {
-		// The rock is gone here. Go on down until there's some again, or the wall or the floor of the hole. Right at the edge some
-		// of what was here still shows, or it would have steps.
-		still = smoothstep(-2.0 * blur, 0.0, cut.x);
+		// The rock is gone here. Go on down until there's some again, or the wall or the floor of the hole. Within a cell all of
+		// them are flat, so cell by cell it's clear where the line of sight meets the first one. Right at the edge some of what was
+		// here still shows, or it would have steps.
+		still = smoothstep(-2.0 * blur, 0.0, brow);
 		float start = max(own.y, 0.0);
 		float extra = start - cut.z;
-		float from = start;
-		float to = start;
-		float over = start - ground(cut, extra);
-		float below = 0.0;
-		for (int i = 1; i <= 7; i++) {
-			to = start * (1.0 - float(i) / 7.0);
-			below = ground(dug_at(place.xy + (start - to) * sight), extra) - to;
-			if (below >= 0.0) {
+		vec2 along = vec2(sight.x + (abs(sight.x) < 0.001 ? 0.002 : 0.0), sight.y);
+		vec2 cell = floor(spot / CELL);
+		ivec2 grid = textureSize(rims, 0) / ivec2(2, 1);
+		vec2 last = cut.yz;
+		float from = 0.0;
+		tall = 0.0;
+		for (int i = 0; i < 9; i++) {
+			// How far down it gets to the end of the cell.
+			vec2 ends = ((cell + step(0.0, along)) * CELL - place.xy) / along;
+			float to = clamp(min(ends.x, ends.y), from, start);
+			vec2 next = cut_at(place.xy + along * to);
+			vec2 ray = start - vec2(from, to);
+			vec2 whole = vec2(roof(last.y, extra), roof(next.y, extra));
+			vec2 floors = min(FLOOR * vec2(last.x, next.x), whole) - ray;
+			float first = within(floors.x, floors.y).x;
+			vec2 off = place.xy + along * from - (cell + 0.5) * CELL;
+			ivec2 texel = ivec2(mod(cell, vec2(grid)));
+			for (int k = 0; k < 2; k++) {
+				vec4 two = texelFetch(rims, texel + ivec2(grid.x * k, 0), 0);
+				bool spur;
+				vec2 one = behind(two.xy, off, along * (to - from), whole - ray, spur);
+				vec2 other = behind(two.zw, off, along * (to - from), whole - ray, spur);
+				// In a corner of the rock it has to be behind both.
+				one = spur ? vec2(max(one.x, other.x), min(one.y, other.y)) : one;
+				other = spur ? one : other;
+				first = min(first, min(one.x > one.y ? 2.0 : one.x, other.x > other.y ? 2.0 : other.x));
+			}
+			if (first <= 1.0) {
+				tall = start - mix(from, to, first);
 				break;
 			}
+			last = next;
 			from = to;
-			over = -below;
+			cell += ends.x < ends.y ? vec2(sign(along.x), 0.0) : vec2(0.0, sign(along.y));
 		}
-		// Three times more in between, and the corners are sharp.
-		for (int i = 0; i < 3; i++) {
-			float middle = mix(from, to, clamp(over / max(over + below, 0.001), 0.0, 1.0));
-			float past = ground(dug_at(place.xy + (start - middle) * sight), extra) - middle;
-			if (past >= 0.0) {
-				to = middle;
-				below = past;
-			} else {
-				from = middle;
-				over = -past;
-			}
+		spot = place.xy + (start - tall) * along;
+		// All the sides that this cell knows of. The highest one counts, but in a corner of the rock it's the lower one of the two.
+		vec4 sides[5];
+		float gaps[5];
+		vec2 off = spot - (cell + 0.5) * CELL;
+		ivec2 texel = ivec2(mod(cell, vec2(grid)));
+		verge = vec4(-1000.0, 0.0, 0.0, 1.0);
+		for (int k = 0; k < 2; k++) {
+			vec4 one;
+			vec4 other;
+			bool spur = sides_of(texelFetch(rims, texel + ivec2(grid.x * k, 0), 0), off, one, other);
+			vec4 found = (one.x > other.x) != spur ? one : other;
+			verge = found.x > verge.x ? found : verge;
+			sides[k * 2] = one;
+			sides[k * 2 + 1] = other;
+			gaps[k * 2] = abs(one.x - found.x) - found.x;
+			gaps[k * 2 + 1] = abs(other.x - found.x) - found.x;
 		}
-		tall = mix(from, to, clamp(over / max(over + below, 0.001), 0.0, 1.0));
-		spot = place.xy + (start - tall) * sight;
-		verge = edge_at(spot);
 		cut = vec3(verge.x, cut_at(spot));
 		// The way is over the edge of the hole on the far side if the rock is lower there.
 		bool above = cut.x >= 0.0;
-		// Which way it's turned. A wall has flat sides, and so does whatever is left of the rock.
-		vec2 way = -verge.yz;
 		float full = roof(cut.z, extra);
+		float bottom = min(FLOOR * cut.y, full) - full;
 		if (above) {
+			// Whatever is left of the rock has flat sides as well.
 			vec2 beside = vec2(5.0, 0.0);
-			way = vec2(roof(cut_at(spot - beside.xy).y, extra) - roof(cut_at(spot + beside.xy).y, extra),
+			vec2 way = vec2(roof(cut_at(spot - beside.xy).y, extra) - roof(cut_at(spot + beside.xy).y, extra),
 					roof(cut_at(spot - beside.yx).y, extra) - roof(cut_at(spot + beside.yx).y, extra));
 			cliff = smoothstep(3.5, 4.5, length(way));
 			float panel = floor((dot(way, way) > 0.0 ? atan(way.y, way.x) : 1.57) / TAU * PANELS);
 			way = vec2(cos((panel + 0.5) * TAU / PANELS), sin((panel + 0.5) * TAU / PANELS));
+			tone = tone_of(way) * cliff;
+			face = normalize(vec3(way.x * cliff, -way.y * cliff, 1.0));
+			about = vec4(turned_by(way * cliff), tall / 96.0, about.a);
 			brow = cut.x;
 			drop = tall - FLOOR * cut.y;
-			outward = verge.yz;
+			shows = mix(1.0, REST, smoothstep(-0.3, 0.3, verge.z));
 		} else {
-			cliff = smoothstep(-blur, blur, LEAN * (full - FLOOR * cut.y) + cut.x);
+			// The floor is one more of them. Where two of them meet a bit of both shows, or that line would have steps.
+			sides[4] = vec4(bottom, 0.0, 0.0, 1.0);
+			gaps[4] = -bottom;
+			vec4 highest = verge.x > bottom ? verge : sides[4];
+			// How fast it rises across the map, and how fast the line of sight gets nearer to it. The same for each of the others
+			// says how far away on the screen the line is where the two of them meet.
+			vec2 climb = highest.yz / highest.w;
+			float nears = 1.0 + dot(climb, along);
+			// One that's hardly any lower than the rock is no wall and no ramp.
+			float stands = smoothstep(2.0, 6.0, -bottom);
+			float sum = 0.0;
+			float walls = 0.0;
+			cliff = 0.0;
+			tone = 0.0;
+			face = vec3(0.0);
+			about.rgb = vec3(0.0);
+			for (int i = 0; i < 5; i++) {
+				vec2 way = -sides[i].yz;
+				vec2 rises = sides[i].yz / sides[i].w;
+				float comes = 1.0 + dot(rises, along);
+				float gap = gaps[i] + highest.x;
+				float much = gap <= 0.0 ? 1.0 : 0.0;
+				if (gap > 0.0 && min(nears, comes) > 0.05) {
+					much = max(1.0 - gap * nears / (blur * max(length(rises * nears - climb * comes), 0.001)), 0.0);
+				}
+				// A ramp isn't as steep as a wall, so it looks like open ground, and all of it has the colour of its middle.
+				bool upright = sides[i].w < 0.75;
+				float wall = upright ? stands : 0.0;
+				float slide = i < 4 ? 1.0 - wall : 0.0;
+				float counts = hills == 2 ? much : much * wall;
+				sum += much;
+				sloped += upright || i > 3 ? 0.0 : much;
+				walls += counts;
+				cliff += much * wall;
+				tone += much * tone_of(way);
+				face += much * normalize(vec3(way.x, -way.y, mix(sides[i].w, 1.0, wall)));
+				about.rg += counts * turned_by(way);
+				about.b += much * mix(tall, full + 0.5 * bottom, slide) * 0.4 / 96.0;
+			}
+			cliff /= sum;
+			sloped *= stands / sum;
+			tone /= sum;
+			face = normalize(face);
+			about.rg /= max(walls, 0.001);
+			about.b /= sum;
 		}
-		// Every side has a shade of its own, and two that look nearly the same way have nearly the same.
-		vec2 twice = vec2(2.0 * way.x * way.y, way.x * way.x - way.y * way.y);
-		tone = (twice.x * twice.y * 1.0806 + (twice.y * twice.y - twice.x * twice.x) * 0.8415) * 0.5 * cliff;
-		face = normalize(mix(vec3(0.0, 0.0, 1.0), vec3(way.x, -way.y, 1.0), cliff));
-		about.r = hills == 2 ? 0.5 + 0.5 * dot(way, LAMP) * cliff : smoothstep(0.3, 0.42, way.y);
-		about.g = hills == 2 ? (place.z - own.y) / 96.0 : smoothstep(0.42, 0.54, -way.y);
-		about.b = tall * (above ? 1.0 : 0.4) / 96.0;
+		if (hills == 2) {
+			about.g = (place.z - own.y) / 96.0;
+		}
 		// The edge at the top gets narrower where the wall gets lower.
 		crest = above ? -1.0 : full + lip.a * (1.0 - smoothstep(0.0, 20.0, full - FLOOR * cut.y));
-		// If there's rock towards the light it throws a shadow on the floor.
-		vec3 ahead = dug_at(spot + (hills == 2 ? LAMP : shady.xy) * max(cut.z - tall, 0.0) * 0.45);
-		dusky = above ? 0.0 : smoothstep(2.0, 8.0, ground(ahead, extra) - tall) * (1.0 - cliff);
+		// If there's rock towards the light it throws a shadow on the floor, with the same corners as the edge has.
+		vec4 ahead = edge_at(spot + (hills == 2 ? LAMP : shady.xy) * (full - tall) * REACHES);
+		dusky = above ? 0.0 : smoothstep(-1.0, 1.0, ahead.x * (ahead.x < 0.0 ? ahead.w : 1.0)) * smoothstep(1.0, 4.0, full - tall) * (1.0 - cliff);
 		steep = cliff;
 		front = face;
+		peak = mix(above ? tall : full, own.y, still);
 		tall = mix(tall, own.y, still);
 		face = mix(face, slant, still);
 		cliff = mix(cliff, float(what & 1), still);
 		crest = (what & 1) == 1 ? mix(crest, own.w, still) : crest;
 		about = mix(about, kind, still);
+		sloped *= 1.0 - still;
 		dug = still <= 0.5;
 		tone = dug ? tone : own.x - 0.5;
 	}
-	// The edge of a hole on level ground catches the light where it hides the wall below it, and that's towards the viewer. In
-	// the dark it does so all round, or nobody could tell a hole from the shade.
-	float fringe = sunken ? 0.0 : smoothstep(-2.0 * blur, 0.0, brow) * (1.0 - smoothstep(2.0 - blur, 2.0 + blur, brow))
-			* mix(smoothstep(5.0, 14.0, drop) * smoothstep(0.1, 0.8, outward.y) * float(1 - (what & 1)), smoothstep(8.0, 18.0, drop), hem);
+	// In the dark the edge of a hole catches the light where it's steep, or nobody could tell a hole from the shade.
+	float fringe = sunken ? 0.0 : shows * smoothstep(-2.0 * blur, 0.0, brow) * (1.0 - smoothstep(2.0 - blur, 2.0 + blur, brow)) * smoothstep(8.0, 18.0, drop) * hem;
 
 	// A pit that has only just opened is a hole in the ground as it was. This is where that would be for whatever shows through it.
 	vec2 seen = spot + vec2(0.0, what > 7 ? rise * own.w * DEEP : 0.0);
@@ -336,6 +466,8 @@ void fragment() {
 	float soft = min(fwidth(tall), most) * 0.7 + 0.001;
 	vec3 level = mix(low, top, smoothstep(5.0, 29.0, about.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
+	// The ramp that leads out of a hole has the colour of rock in the sun, or nobody could tell it from the floor.
+	level = mix(level, side, sloped);
 	float high = tall + hill;
 	float fine = soft;
 	if (hills == 1) {
@@ -411,7 +543,7 @@ void fragment() {
 		float shine = about.r * 2.0 - 1.0;
 		if (ramp < 1.0) {
 			tint = mix(vec4(mix(cool.rgb, dusk[6].rgb, smoothstep(24.0, 50.0, (about.b + about.g) * 96.0)), cool.a), warm, smoothstep(-0.4, 0.4, shine));
-			tint.a *= smoothstep(0.05, 0.2, length(face.xy)) * mix(gentle, 1.0, smoothstep(10.0, 30.0, about.b * 96.0)) * smoothstep(2.0, 16.0, (about.b + about.g) * 96.0);
+			tint.a *= smoothstep(0.05, 0.2, length(face.xy)) * mix(gentle, 1.0, max(smoothstep(10.0, 30.0, about.b * 96.0), sloped)) * max(smoothstep(2.0, 16.0, (about.b + about.g) * 96.0), sloped);
 		}
 		if (ramp > 0.0) {
 			color = mix(color, shaded(high, fine) * (1.0 + tone * 0.1), ramp * (1.0 - smoothstep(-0.15, 0.1, shine)));
@@ -422,15 +554,16 @@ void fragment() {
 	color = mix(color, tint.rgb, tint.a * open) * mix(vec3(1.0), light, open);
 	// Where a bit of both shows, each has its own light.
 	float facing = hills > 0 ? 1.0 : mix(sunlit(front + nick, steep), sunlit(slant + nick, float(what & 1)), still);
-	// Whatever cliff is higher than the way to the light is in it.
+	// Whatever cliff is higher than the way to the light is in it. A hole only has the shadow of its own walls, or its floor would
+	// be half light and half dark.
 	float hidden = -8.0;
 	if (!sunken && hills != 2) {
 		for (int i = 1; i <= 7; i++) {
 			float ahead = float(i) * 13.0;
-			hidden = max(hidden, cut_at(spot + shady.xy * ahead).x - tall - ahead * shady.z);
+			hidden = max(hidden, cut_at(spot + shady.xy * ahead).x - peak - ahead * shady.z);
 		}
 	}
-	facing *= min(mix(1.0, 0.36, smoothstep(2.0, 4.0, hidden)), mix(1.0, 0.65, dusky * (1.0 - still)));
+	facing *= min(mix(1.0, 0.36, smoothstep(4.0, 6.0, hidden)), mix(1.0, DUSK, dusky * (1.0 - still)));
 	float brim = sunken ? ASIDE : min(about.a * ASIDE, rim);
 	float hard = min(fwidth(brim), most) * 0.7 + 0.001;
 	color = mix(color, brink.rgb, (1.0 - smoothstep(brink.a - hard, brink.a + hard, brim)) * smoothstep(0.2, 0.7, swell));
