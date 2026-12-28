@@ -79,7 +79,7 @@ const BITE := Vector2(18, 30)
 const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
-const TO_WIN := 4
+const TO_WIN := 7
 # With Photo Finish on: how many maps win a match of one of the jobs, how many seconds at the end of each pay double, and
 # how long a map that's level can go on for after that.
 const JOB_WIN := 2
