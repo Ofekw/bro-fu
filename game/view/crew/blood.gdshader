@@ -12,6 +12,8 @@ render_mode unshaded, cull_back, fog_disabled, skip_vertex_transform;
 // Colour: when each of a rope's first four beads lands, in seconds from its birth. The rest of the
 // tail is too fine to come down.
 uniform float beads = 1.0;
+// How much is left of all of it. Down to 0 as the canyon starts to turn.
+uniform float left = 1.0;
 // How much slower the tail is than the front. gore.gd works out the same path for the landings.
 uniform float lag = 0.0;
 // Roughly how long a rope holds together.
@@ -87,7 +89,7 @@ void vertex() {
 	vec3 go = MODEL_MATRIX[0].xyz;
 	float age = clock - MODEL_MATRIX[1].x;
 	float life = abs(MODEL_MATRIX[1].y);
-	float wide = MODEL_MATRIX[1].z;
+	float wide = MODEL_MATRIX[1].z * left;
 	vec3 traits = MODEL_MATRIX[2].xyz;
 	float dice = fract(traits.x);
 	line = UV.x;
@@ -170,7 +172,7 @@ void vertex() {
 		vec3 off = out_from * wider + (wider > 0.05 ? normalize(out_from + up * lean) : up * sign(lean) * 1.4) * skin;
 		round = normalize(out_from + up * lean);
 		hue = fract(dice * 31.7);
-		hewn = quick ? 0.0 : step(9.0, wide);
+		hewn = quick ? 0.0 : step(9.0 * left, wide);
 		dim = 0.0;
 		for (int i = 0; i < watched; i++) {
 			vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;

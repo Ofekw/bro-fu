@@ -1705,11 +1705,15 @@ func _turn(which: int, problems: PackedStringArray) -> void:
 	var near: Dictionary = gore._stains
 	var count := near.size()
 	var hung: Array = gore.wrecks[0].pieces.map(func(piece: Wreck.Piece) -> Vector2: return piece.at)
+	var aloft := gore._ropes.swarm.visible_instance_count + gore._drops.swarm.visible_instance_count
 	arena.set_world(Rules.World.SWING)
 	for tick: int in 40:
 		gore.tick(STEP)
 	if hung != gore.wrecks[0].pieces.map(func(piece: Wreck.Piece) -> Vector2: return piece.at):
 		problems.append("%s: the pieces move while the map turns" % Roster.LIST[which].name)
+	var stuck := gore._ropes.swarm.visible_instance_count + gore._drops.swarm.visible_instance_count
+	if not aloft or stuck:
+		problems.append("%s: %d drops fly as the map starts to turn, and %d still hang there half a second later" % [Roster.LIST[which].name, aloft, stuck])
 	arena.turn = null
 	for tick: int in 300:
 		gore.tick(STEP)

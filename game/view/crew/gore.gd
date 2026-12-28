@@ -281,6 +281,8 @@ var _spots: Array[Blot] = []
 var _next_blot := 0
 # How much is left of all of them. None goes along when the canyon gets up.
 var _left := 1.0
+# And how much of what's in the air, once the canyon has started to turn.
+var _aloft := 1.0
 # Whether the canyon lay on its back a tick ago.
 var _lay := false
 var _scraps: Scraps
@@ -561,6 +563,7 @@ func _clear() -> void:
 	_mess.visible_instance_count = 0
 	_dry_up()
 	_left = 1.0
+	_aloft = 1.0
 	_turned = -10.0
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"turned", _turned)
@@ -596,6 +599,11 @@ func tick(dt: float, quiet := false) -> void:
 				if not wreck.stays():
 					wreck.uproot()
 					wreck.vanish(dt)
+		elif _aloft > 0.0:
+			# Somebody who hangs there is being held up. Drops look stuck to the screen while the rock goes round behind them.
+			_aloft = move_toward(_aloft, 0.0, dt * 4.0)
+			if _aloft == 0.0:
+				_empty_air()
 		_hung = true
 		_take(quiet)
 		_light()
@@ -607,6 +615,7 @@ func tick(dt: float, quiet := false) -> void:
 	if _hung:
 		_hung = false
 		_left = 1.0
+		_aloft = 1.0
 		_uproot()
 	elif _lay != surfaces.arena.lies:
 		_start_over()
@@ -707,6 +716,7 @@ func _light() -> void:
 	seen.resize(SEEN)
 	for ink: ShaderMaterial in _air_inks:
 		ink.set_shader_parameter(&"pull", surfaces.pour)
+		ink.set_shader_parameter(&"left", _aloft)
 		ink.set_shader_parameter(&"seen", seen)
 		ink.set_shader_parameter(&"watched", watched)
 	for ink: ShaderMaterial in _mess_inks:
