@@ -38,23 +38,20 @@ const SEAM := 0.35
 # The arrow runs along a ring round the line that the canyon turns about, in halves of the sign: the middle of that ring, how far it
 # is to the ring, from where to where the arrow goes, and how far the ring is turned and tipped so that it doesn't look like a
 # straight line. A swing starts from the point of it that's nearest to us and goes right, TILT goes up from there and over the top to
-# the back, and a roll and a flip start at the top. An arrow that only goes up would look as if the canyon did. A flip has a second
-# one across from the first, so nobody takes it for a roll: one goes down on this side while the other comes up on that one.
+# the back, and a roll starts at the top. An arrow that only goes up would look as if the canyon did.
 const RINGS: Dictionary[Rules.World, Vector3] = {
 	Rules.World.SWING: Vector3(0, 0.42, 0), Rules.World.ROLL: Vector3(0, 0, 0.3), Rules.World.TILT: Vector3(0.9, 0, 0),
-	Rules.World.FLIP: Vector3(0, 0, 0.3),
 }
-const REACHES: Dictionary[Rules.World, float] = {
-	Rules.World.SWING: 1.28, Rules.World.ROLL: 1.18, Rules.World.TILT: 1.16, Rules.World.FLIP: 1.18,
-}
+const REACHES: Dictionary[Rules.World, float] = {Rules.World.SWING: 1.28, Rules.World.ROLL: 1.18, Rules.World.TILT: 1.16}
 const ARCS: Dictionary[Rules.World, Vector2] = {
 	Rules.World.SWING: Vector2(-115, 78), Rules.World.ROLL: Vector2(-150, 72), Rules.World.TILT: Vector2(20, 165),
-	Rules.World.FLIP: Vector2(15, 160),
 }
 const LEANS: Dictionary[Rules.World, Vector2] = {
 	Rules.World.SWING: Vector2(0, -24), Rules.World.ROLL: Vector2(0, 0), Rules.World.TILT: Vector2(-36, -4),
-	Rules.World.FLIP: Vector2(0, 0),
 }
+# A flip has two straight ones instead, down on this side and up on that one: how far out they are and how far up and down they go.
+# Bent round it they'd be the sign for loading something again, and too much like a roll's.
+const BESIDE := Vector2(1.14, 0.98)
 # How many pieces its line has, how wide that is, how long and how wide its head is, and how far its dark rim reaches.
 const BENDS := 32
 const LINE := 0.32
@@ -138,15 +135,20 @@ static func _cut(turn: Rules.World, turned: float, way: int, back: bool) -> Arra
 
 # The outline of that arrow: along one side of its line, round its head, and back along the other side.
 static func _arrow(turn: Rules.World, way: int, back: bool) -> PackedVector2Array:
-	var pose := Basis(Vector3.RIGHT, deg_to_rad(LEANS[turn].y)) * Basis(Vector3.UP, deg_to_rad(LEANS[turn].x))
+	var lean: Vector2 = LEANS.get(turn, Vector2.ZERO)
+	var pose := Basis(Vector3.RIGHT, deg_to_rad(lean.y)) * Basis(Vector3.UP, deg_to_rad(lean.x))
 	var spots := PackedVector2Array()
 	var sizes := PackedFloat32Array()
 	for i: int in BENDS + 1:
+		if turn == Rules.World.FLIP:
+			sizes.append(1.0)
+			spots.append(Vector2(BESIDE.x, lerpf(-BESIDE.y, BESIDE.y, float(i) / BENDS)) * HALF)
+			continue
 		var on_ring := Vector2.from_angle(deg_to_rad(lerpf(ARCS[turn].x, ARCS[turn].y, float(i) / BENDS))) * REACHES[turn]
 		var at := Vector3(0, -on_ring.y, on_ring.x)
 		if turn == Rules.World.SWING:
 			at = Vector3(on_ring.y, 0, on_ring.x)
-		elif turn in [Rules.World.ROLL, Rules.World.FLIP]:
+		elif turn == Rules.World.ROLL:
 			at = Vector3(on_ring.y, -on_ring.x, 0)
 		at = pose * (RINGS[turn] + at)
 		sizes.append(VIEW / (VIEW - at.z))
