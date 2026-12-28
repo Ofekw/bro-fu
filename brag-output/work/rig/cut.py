@@ -7,10 +7,10 @@ Every cut is on a beat, and so is every blow that matters.
 import json
 import sys
 
-from takes import BACK, ENDS, FAST, FPS, HITS, SLAM, SQUASH, TAKES, TEMPO, f
+from takes import BACK, BOOM, FAST, FPS, HITS, HOME, SLAM, SQUASH, TAKES, TEMPO, f
 
 BEATS = 63  # Thirty seconds.
-OUT = 62  # The film goes the way everybody in it does: a last blade cuts the picture in two, and what's behind it is nothing.
+OUT = 62  # The film goes the way everybody in it does: he calls his sword back, it cuts the picture in two, and what's behind that is nothing.
 BEAT = 60 / TEMPO
 
 
@@ -32,12 +32,12 @@ def kills(zoom=0.05, flash=0.0):
 EDIT = [
     (0, "chosen", None, blow(f(1), zoom=0.06, flash=0.5)),
     (3, "chain", None, kills(zoom=0.04)),
-    (8, "recall", blade("P2", 12), blow(f(1), f(4), BACK, flash=0.25)),
-    (18, "giant", blade("P4", -10), blow(f(2), zoom=0.09, flash=0.45)),
-    (22, "brotocol", blade("P3", 14), blow(SQUASH, zoom=0.08, flash=0.35)),
-    (26, "fall", None, blow(f(1), f(2), f(9), f(10), zoom=0.045, flash=0.2) + blow(SLAM, zoom=0.08, flash=0.4)),
-    (37.5, "broblem", blade("P1", -14), blow(ENDS, flash=0.35)),
-    *[(42 + beat, take, None, kills(zoom=0.05)) for beat, take in FAST],
+    (11, "recall", blade("P2", 12), blow(f(1), f(4), BACK, flash=0.25)),
+    (21, "giant", blade("P4", -10), blow(f(2), zoom=0.09, flash=0.45)),
+    (25, "brotocol", blade("P3", 14), blow(SQUASH, zoom=0.08, flash=0.35)),
+    (29, "broblem", blade("P1", -14), blow(BOOM, zoom=0.10, flash=0.8)),
+    (33, "fall", None, blow(f(1), f(2), f(9), f(10), zoom=0.045, flash=0.2) + blow(SLAM, zoom=0.08, flash=0.4)),
+    *[(45 + beat, take, None, kills(zoom=0.05)) for beat, take in FAST],
     (49, "finale", blade("P4", -12), blow(*HITS, zoom=0.045, flash=0.3)),
 ]
 
@@ -51,12 +51,12 @@ def shots():
             shot["change"] = change
         if TAKES[take].get("speed", 1.0) != 1.0:
             shot["speed"] = TAKES[take]["speed"]
-        if take in ("chosen", "finale"):
+        if take in ("chosen", "finale", "broblem"):
             shot["slow"] = 0.5
         if take != "fall":
             shot["mute"] = ["omen"]  # The canyon only turns in the shot that's about it.
         made.append(shot)
-    made[-1]["ends"] = {"f": f(OUT) - f(EDIT[-1][0]), "tint": "P2", "angle": -11, "frames": 14, "ease": 1.7}
+    made[-1]["ends"] = {"f": HOME, "tint": "P4", "angle": 184, "y": 0.72, "frames": 14, "ease": 1.7}
     return made
 
 
@@ -81,11 +81,13 @@ def song(start, end, first, layers, sticks=(), **more):
 MUSIC = [
     {"from": 0, "to": 1, "song": 60, "short": 28, "layers": {"band": 2, "tune": 2}, "filter": [700, 4000]},
     {"from": 1, "to": 1.5, "song": 61, "short": 29, "layers": {"stutter": 0}},
-    *song(3, 30.5, 0, FULL, sticks=(6, 9, 12, 15, 20, 24.5, 27)),
-    {"from": 30.5, "to": 32.4, "song": 27.5, "layers": FULL, "tape": 0.08, "filter": [9000, 220]},
+    # It stops while the Major looks at his problem.
+    *song(3, 30.25, 0, FULL, sticks=(6, 7, 12, 15, 18, 23, 27.5)),
+    *song(32, 37.5, 29, FULL, sticks=(34,)),
+    {"from": 37.5, "to": 39.4, "song": 34.5, "layers": FULL, "tape": 0.08, "filter": [9000, 220]},
     # It has landed, and for a moment there's nothing. The band is back when their swords meet again.
-    {"from": 34, "to": 35, "song": 43, "layers": {"under": -2}, "filter": [200, 1500]},
-    *song(35, 49, 44, FAST, sticks=(36, 39.5)),
+    {"from": 41, "to": 42, "song": 46, "layers": {"under": -2}, "filter": [200, 1500]},
+    *song(42, 49, 47, FAST, sticks=(43,)),
     {"from": 49, "to": 52, "song": 57, "short": 25, "layers": {"under": -1}, "filter": [320, 1400]},
     {"from": 52, "to": 56, "song": 60, "short": 28, "layers": FULL},
     {"from": 56, "to": OUT, "song": 4.042, "layers": {"fanfare": [0, -7]}},
@@ -101,16 +103,17 @@ EXTRA = [
     {"at": at(1.6), "clip": "riser", "db": -17, "long": 1.4 * BEAT},
     {"at": at(3), "clip": "boom", "db": -20},
     {"at": at(2.12), "clip": "says_chosen_ko_2", "db": -4},
-    {"at": at(15.9), "clip": "says_chosen_ko_3", "db": -6},
-    {"at": at(22.7), "clip": "says_brotocol_ko_1", "db": -8},
-    {"at": at(32.0), "clip": "riser", "db": -19, "long": 1.0 * BEAT, "low": 120, "high": 2500},
-    {"at": at(33), "clip": "boom", "db": -14, "long": 2.2},
-    {"at": at(38.0), "clip": "says_broblem_ko_2", "db": -8, "long": 0.75, "fade": 0.12},
+    {"at": at(18.9), "clip": "says_chosen_ko_3", "db": -6},
+    {"at": at(25.7), "clip": "says_brotocol_ko_1", "db": -8},
+    {"at": at(39.0), "clip": "riser", "db": -19, "long": 1.0 * BEAT, "low": 120, "high": 2500},
+    {"at": at(40), "clip": "boom", "db": -14, "long": 2.2},
+    {"at": at(30.32), "clip": "says_broblem_robbed_1", "db": -4, "long": 0.56, "fade": 0.02},
     {"at": at(49.4), "clip": "says_bro800_ko_1", "db": -8},
     {"at": at(50.2), "clip": "riser", "db": -18, "long": 1.8 * BEAT},
     *[{"at": at(beat), "clip": "boom", "db": -19, "long": 1.1} for beat in (52, 53, 54)],
     {"at": at(56.3), "clip": "says_bro800_win_1", "db": -5},
-    {"at": at(OUT, -0.05), "clip": "slash_glass_2", "db": -13},
+    {"at": at(OUT, -0.05), "clip": "slash_hot_2", "db": -13},
+    {"at": at(20.6), "clip": "flop_1", "db": -15},
     {"at": at(OUT), "clip": "cut_5", "db": -8},
     {"at": at(OUT + 0.55), "clip": "plop_2", "db": -13},
 ]
@@ -123,7 +126,7 @@ for beat, _, change, _ in EDIT:
 
 def cut():
     needed = [name for _, name, _, _ in EDIT]
-    return {"takes": [{**TAKES[name], "name": name} for name in dict.fromkeys(needed)], "shots": shots(), "poster": 58.5 * BEAT, "every": 10,
+    return {"takes": [{**TAKES[name], "name": name} for name in dict.fromkeys(needed)], "shots": shots(), "poster": 56.4 * BEAT, "every": 10,
             "sound": {"beats": BEATS, "music": MUSIC, "extra": EXTRA, "dips": [], "loud": 3.0, "effects": -1.0, "lufs": -14, "fade": 0.04}}
 
 

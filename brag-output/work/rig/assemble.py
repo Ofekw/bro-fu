@@ -167,7 +167,7 @@ def join(cut, made, target):
         coming = after.get("change") if after else None
         cutter = Blade(wide, high, coming.get("angle", -14), coming.get("x", 0.5), coming.get("y", 0.5)) if coming and coming["kind"] == "blade" else None
         ends = shot.get("ends")  # How the film itself comes to its end.
-        last = Blade(wide, high, ends["angle"]) if ends else None
+        last = Blade(wide, high, ends["angle"], ends.get("x", 0.5), ends.get("y", 0.5)) if ends else None
         for i in range(shot["frames"]):
             picture = reels[number].frame(shot.get("skip", 0) + round(i * shot.get("speed", 1.0)))
             for hit in hits:  # A blow makes the picture jump towards us, and maybe flash.

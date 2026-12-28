@@ -30,7 +30,10 @@ class Cues:
             self.put(at, f"slash_{blade}_{self.take('slash')}", -21 + loud, pan, **low)
         elif kind == "ko":
             self.dips.append({"at": round(at, 4), "long": 0.16, "db": -5})
-            if event["how"] == "stomp":
+            if event["how"] == "blast":
+                self.put(at + 0.02, f"ko_chunk_{self.take('ko_chunk')}", -11 + loud, pan * 0.5)
+                self.put(at + 0.06, f"ko_burst_{self.take('ko_burst')}", -10 + loud, pan)
+            elif event["how"] == "stomp":
                 self.put(at, f"stomp_{self.take('stomp')}", -9 + loud, pan * 0.5)
                 self.put(at + 0.12, f"stomp_pop_{self.take('stomp_pop')}", -14 + loud, pan)
                 self.put(at, f"ko_burst_{self.take('ko_burst')}", -15 + loud, pan)
@@ -45,6 +48,10 @@ class Cues:
         elif kind == "throw":
             self.put(at, f"whoosh_{self.take('whoosh')}", -17 + loud, pan, **low)
             self.put(at, f"fly_{blade}_1", -24 + loud, pan, long=0.6, fade=0.25, **low)
+        elif kind == "hum":
+            self.put(at, "hum_1", -7 + loud, pan, pitch=max(0.6, slow))
+        elif kind == "boom":
+            self.put(at, "boom_1", -5 + loud, pan * 0.5)
         elif kind == "stick":
             self.put(at, f"stick_{blade}_1", -19 + loud, pan)
         elif kind == "recall":

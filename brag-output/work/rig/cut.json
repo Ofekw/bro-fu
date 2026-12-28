@@ -177,9 +177,9 @@
     "way"
    ],
    "from": 51,
-   "frames": 149,
+   "frames": 230,
    "speed": 0.94,
-   "lag": 0.12,
+   "lag": 0.16,
    "eye": [
     {
      "f": 0,
@@ -189,7 +189,7 @@
      "yaw": -8
     },
     {
-     "f": 62,
+     "f": 59,
      "x": 604,
      "y": 284,
      "zoom": 1.62,
@@ -197,17 +197,35 @@
     },
     {
      "f": 81,
-     "x": 622,
-     "y": 206,
-     "zoom": 3.0,
+     "on": "P1",
+     "x": 6,
+     "y": 4,
+     "zoom": 2.9,
      "yaw": -2
     },
     {
-     "f": 148,
-     "x": 624,
-     "y": 226,
-     "zoom": 3.4,
-     "yaw": 3
+     "f": 156,
+     "on": "P1",
+     "x": 4,
+     "y": 4,
+     "zoom": 3.1,
+     "yaw": 2
+    },
+    {
+     "f": 185,
+     "on": "P1",
+     "x": 4,
+     "y": -14,
+     "zoom": 4.4,
+     "yaw": 5
+    },
+    {
+     "f": 228,
+     "on": "P1",
+     "x": 4,
+     "y": -20,
+     "zoom": 5.2,
+     "yaw": 9
     }
    ],
    "words": [
@@ -221,7 +239,7 @@
      "enters": "slam",
      "rides": 0.92,
      "f": 2,
-     "until": 79
+     "until": 78
     },
     {
      "text": "1 SCREEN",
@@ -233,15 +251,29 @@
      "enters": "slam",
      "rides": 0.92,
      "f": 19,
-     "until": 79
+     "until": 78
+    },
+    {
+     "text": "1 BRO LEFT.",
+     "sx": 640,
+     "sy": 140,
+     "high": 104,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "rides": 0.92,
+     "f": 166
     }
    ],
    "stills": [
     22,
     54,
     88,
-    116
+    116,
+    161,
+    204
    ],
+   "hold": true,
    "name": "chain"
   },
   {
@@ -298,6 +330,22 @@
     [
      210,
      1.15
+    ],
+    [
+     218,
+     1.15
+    ],
+    [
+     222,
+     2.0
+    ],
+    [
+     246,
+     2.0
+    ],
+    [
+     250,
+     1.1
     ]
    ],
    "puts": [
@@ -715,6 +763,173 @@
    "name": "brotocol"
   },
   {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:128,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 153,
+   "kits": ",,BLAST,",
+   "prize": 1040,
+   "from": 93,
+   "frames": 128,
+   "sync": [
+    "boom",
+    150,
+    71
+   ],
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     37,
+     1.0
+    ],
+    [
+     38,
+     0.58
+    ],
+    [
+     71,
+     0.58
+    ],
+    [
+     72,
+     1.0
+    ]
+   ],
+   "puts": [
+    [
+     72,
+     2,
+     1010,
+     300,
+     1
+    ],
+    [
+     72,
+     4,
+     1090,
+     300,
+     1
+    ],
+    [
+     72,
+     1,
+     548,
+     340,
+     1
+    ],
+    [
+     72,
+     3,
+     1050,
+     300,
+     -1
+    ],
+    [
+     110,
+     3,
+     870,
+     330,
+     -1
+    ]
+   ],
+   "moves": "106:3:B,111:3:",
+   "eye": [
+    {
+     "f": 0,
+     "x": 566,
+     "y": 319,
+     "zoom": 5.4,
+     "yaw": 11,
+     "pitch": 2
+    },
+    {
+     "f": 36,
+     "x": 566,
+     "y": 319,
+     "zoom": 5.5,
+     "yaw": 5,
+     "pitch": 0
+    },
+    {
+     "f": 70,
+     "x": 566,
+     "y": 322,
+     "zoom": 6.0,
+     "yaw": 1,
+     "pitch": 0,
+     "ease": "snap"
+    },
+    {
+     "f": 85,
+     "x": 556,
+     "y": 306,
+     "zoom": 4.4,
+     "yaw": -1,
+     "pitch": 0
+    },
+    {
+     "f": 128,
+     "x": 552,
+     "y": 310,
+     "zoom": 4.9,
+     "yaw": -6,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 0,
+     "text": "MAJOR BROBLEM",
+     "x": 575.7196641074739,
+     "y": 252.79938164758374,
+     "tall": 26.822664332444525,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "burst": [
+      1.1833333333333333,
+      590,
+      355
+     ]
+    }
+   ],
+   "shake": [
+    [
+     0,
+     8
+    ],
+    [
+     36,
+     5
+    ],
+    [
+     71,
+     28
+    ]
+   ],
+   "stills": [
+    24,
+    42,
+    69,
+    74,
+    83,
+    103
+   ],
+   "name": "broblem"
+  },
+  {
    "every": 11,
    "columns": 5,
    "rows": 6,
@@ -729,7 +944,7 @@
    "lag": 0.1,
    "seed": 194,
    "from": 159,
-   "frames": 343,
+   "frames": 357,
    "turns": [
     [
      228,
@@ -851,7 +1066,7 @@
      "zoom": 3.3
     },
     {
-     "f": 343,
+     "f": 357,
      "x": 578,
      "y": 256,
      "zoom": 4.0
@@ -942,175 +1157,6 @@
    "rows": 6,
    "cell": 384,
    "lead": 40,
-   "seats": "tape,tape,tape,tape",
-   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
-   "hide": [
-    "hud",
-    "way"
-   ],
-   "lag": 0.05,
-   "seed": 153,
-   "from": 135,
-   "frames": 143,
-   "pace": [
-    [
-     0,
-     1.0
-    ],
-    [
-     65,
-     1.0
-    ],
-    [
-     69,
-     1.6
-    ],
-    [
-     91,
-     1.6
-    ],
-    [
-     97,
-     1.0
-    ]
-   ],
-   "sync": [
-    "ko",
-    192,
-    57
-   ],
-   "puts": [
-    [
-     72,
-     2,
-     1010,
-     300,
-     1
-    ],
-    [
-     72,
-     4,
-     1090,
-     300,
-     1
-    ],
-    [
-     72,
-     1,
-     554,
-     340,
-     1
-    ],
-    [
-     72,
-     3,
-     684,
-     340,
-     -1
-    ]
-   ],
-   "moves": "178:1:R,192:1:,179:3:L,187:3:LF,190:3:L,195:3:",
-   "eye": [
-    {
-     "f": 0,
-     "x": 566,
-     "y": 319,
-     "zoom": 5.5,
-     "yaw": 12,
-     "pitch": 2
-    },
-    {
-     "f": 49,
-     "x": 570,
-     "y": 320,
-     "zoom": 5.6,
-     "yaw": 5,
-     "pitch": 0
-    },
-    {
-     "f": 61,
-     "x": 578,
-     "y": 318,
-     "zoom": 5.4,
-     "yaw": 3,
-     "pitch": 0
-    },
-    {
-     "f": 75,
-     "on": "W",
-     "x": 12,
-     "y": 34,
-     "zoom": 4.4,
-     "yaw": -1,
-     "pitch": 0
-    },
-    {
-     "f": 86,
-     "on": "W",
-     "x": 10,
-     "y": 14,
-     "zoom": 4.6,
-     "yaw": -2,
-     "pitch": 0
-    },
-    {
-     "f": 99,
-     "on": "W",
-     "x": 8,
-     "y": -13,
-     "zoom": 6.4,
-     "yaw": -4,
-     "pitch": 0
-    },
-    {
-     "f": 143,
-     "on": "W",
-     "x": 5,
-     "y": -10,
-     "zoom": 8.2,
-     "yaw": -7,
-     "pitch": 0
-    }
-   ],
-   "words": [
-    {
-     "f": 0,
-     "text": "MAJOR BROBLEM",
-     "x": 580.3913814735249,
-     "y": 254.1793980276001,
-     "tall": 28.370949126034443,
-     "z": -3.2,
-     "style": "rock",
-     "enters": "slam",
-     "cut": 0.95,
-     "angle": 9,
-     "tint": "2fa2ff"
-    }
-   ],
-   "shake": [
-    [
-     0,
-     8
-    ],
-    [
-     57,
-     12
-    ]
-   ],
-   "stills": [
-    24,
-    60,
-    80,
-    120
-   ],
-   "name": "broblem"
-  },
-  {
-   "every": 8,
-   "columns": 5,
-   "rows": 6,
-   "cell": 384,
-   "lead": 40,
    "seed": 1156,
    "rules": "solo:true",
    "hide": [
@@ -1118,7 +1164,7 @@
     "way"
    ],
    "from": 8630,
-   "frames": 119,
+   "frames": 134,
    "speed": 1.05,
    "lag": 0.12,
    "eye": [
@@ -1141,10 +1187,10 @@
      "zoom": 2.9
     },
     {
-     "f": 111,
+     "f": 132,
      "x": 605,
-     "y": 470,
-     "zoom": 3.3
+     "y": 462,
+     "zoom": 3.4
     }
    ],
    "words": [],
@@ -1155,82 +1201,6 @@
    ],
    "lanes": false,
    "name": "roll"
-  },
-  {
-   "every": 8,
-   "columns": 5,
-   "rows": 6,
-   "cell": 384,
-   "lead": 40,
-   "seed": 1267,
-   "rules": "solo:true",
-   "hide": [
-    "hud",
-    "way"
-   ],
-   "from": 4361,
-   "frames": 64,
-   "speed": 1.0,
-   "lag": 0.12,
-   "eye": [
-    {
-     "f": 0,
-     "x": 590,
-     "y": 267,
-     "zoom": 2.6,
-     "yaw": -5
-    },
-    {
-     "f": 57,
-     "x": 590,
-     "y": 267,
-     "zoom": 3.2,
-     "yaw": 3
-    }
-   ],
-   "words": [],
-   "stills": [
-    29
-   ],
-   "name": "bounce1"
-  },
-  {
-   "every": 8,
-   "columns": 5,
-   "rows": 6,
-   "cell": 384,
-   "lead": 40,
-   "seed": 1374,
-   "rules": "solo:true",
-   "hide": [
-    "hud",
-    "way"
-   ],
-   "from": 5427,
-   "frames": 64,
-   "speed": 1.0,
-   "lag": 0.12,
-   "eye": [
-    {
-     "f": 0,
-     "x": 724,
-     "y": 352,
-     "zoom": 2.6,
-     "yaw": -5
-    },
-    {
-     "f": 57,
-     "x": 724,
-     "y": 352,
-     "zoom": 3.2,
-     "yaw": 3
-    }
-   ],
-   "words": [],
-   "stills": [
-    29
-   ],
-   "name": "hook2"
   },
   {
    "every": 13,
@@ -1274,6 +1244,22 @@
     [
      155,
      1.0
+    ],
+    [
+     350,
+     1.0
+    ],
+    [
+     352,
+     0.6
+    ],
+    [
+     373,
+     0.6
+    ],
+    [
+     375,
+     1.0
     ]
    ],
    "puts": [
@@ -1306,7 +1292,7 @@
      -1
     ]
    ],
-   "moves": "134:4:B,174:4:,160:3:L,160:2:L,160:1:L,200:3:,200:2:,200:1:",
+   "moves": "134:4:B,174:4:,160:3:L,160:2:L,160:1:L,200:3:,200:2:,200:1:,384:4:B,430:4:",
    "aim": "134:4:1:0.3",
    "eye": [
     {
@@ -1491,7 +1477,7 @@
   {
    "take": "chain",
    "beat": 3,
-   "frames": 143,
+   "frames": 228,
    "hits": [
     {
      "on": "ko",
@@ -1506,8 +1492,8 @@
   },
   {
    "take": "recall",
-   "beat": 8,
-   "frames": 285,
+   "beat": 11,
+   "frames": 286,
    "hits": [
     {
      "f": 29,
@@ -1537,8 +1523,8 @@
   },
   {
    "take": "giant",
-   "beat": 18,
-   "frames": 115,
+   "beat": 21,
+   "frames": 114,
    "hits": [
     {
      "f": 57,
@@ -1558,8 +1544,8 @@
   },
   {
    "take": "brotocol",
-   "beat": 22,
-   "frames": 114,
+   "beat": 25,
+   "frames": 115,
    "hits": [
     {
      "f": 71,
@@ -1578,9 +1564,31 @@
    ]
   },
   {
+   "take": "broblem",
+   "beat": 29,
+   "frames": 114,
+   "hits": [
+    {
+     "f": 71,
+     "zoom": 0.1,
+     "flash": 0.8
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P1",
+    "angle": -14,
+    "frames": 12
+   },
+   "slow": 0.5,
+   "mute": [
+    "omen"
+   ]
+  },
+  {
    "take": "fall",
-   "beat": 26,
-   "frames": 328,
+   "beat": 33,
+   "frames": 343,
    "hits": [
     {
      "f": 29,
@@ -1610,30 +1618,9 @@
    ]
   },
   {
-   "take": "broblem",
-   "beat": 37.5,
-   "frames": 129,
-   "hits": [
-    {
-     "f": 57,
-     "zoom": 0.05,
-     "flash": 0.35
-    }
-   ],
-   "change": {
-    "kind": "blade",
-    "tint": "P1",
-    "angle": -14,
-    "frames": 12
-   },
-   "mute": [
-    "omen"
-   ]
-  },
-  {
    "take": "roll",
-   "beat": 42,
-   "frames": 100,
+   "beat": 45,
+   "frames": 114,
    "hits": [
     {
      "on": "ko",
@@ -1642,36 +1629,6 @@
     }
    ],
    "speed": 1.05,
-   "mute": [
-    "omen"
-   ]
-  },
-  {
-   "take": "bounce1",
-   "beat": 45.5,
-   "frames": 50,
-   "hits": [
-    {
-     "on": "ko",
-     "zoom": 0.05,
-     "flash": 0.0
-    }
-   ],
-   "mute": [
-    "omen"
-   ]
-  },
-  {
-   "take": "hook2",
-   "beat": 47.25,
-   "frames": 50,
-   "hits": [
-    {
-     "on": "ko",
-     "zoom": 0.05,
-     "flash": 0.0
-    }
-   ],
    "mute": [
     "omen"
    ]
@@ -1709,14 +1666,15 @@
    ],
    "ends": {
     "f": 371,
-    "tint": "P2",
-    "angle": -11,
+    "tint": "P4",
+    "angle": 184,
+    "y": 0.72,
     "frames": 14,
     "ease": 1.7
    }
   }
  ],
- "poster": 27.857142857142854,
+ "poster": 26.857142857142854,
  "every": 10,
  "sound": {
   "beats": 63,
@@ -1767,7 +1725,7 @@
    },
    {
     "from": 6.5,
-    "to": 9,
+    "to": 7,
     "song": 3.5,
     "layers": {
      "band": 0,
@@ -1777,9 +1735,9 @@
     "goes": true
    },
    {
-    "from": 9,
-    "to": 9.5,
-    "song": 6,
+    "from": 7,
+    "to": 7.5,
+    "song": 4,
     "layers": {
      "stutter": 0
     },
@@ -1787,9 +1745,9 @@
     "goes": true
    },
    {
-    "from": 9.5,
+    "from": 7.5,
     "to": 12,
-    "song": 6.5,
+    "song": 4.5,
     "layers": {
      "band": 0,
      "tune": 0
@@ -1830,7 +1788,7 @@
    },
    {
     "from": 15.5,
-    "to": 20,
+    "to": 18,
     "song": 12.5,
     "layers": {
      "band": 0,
@@ -1840,9 +1798,9 @@
     "goes": true
    },
    {
-    "from": 20,
-    "to": 20.5,
-    "song": 17,
+    "from": 18,
+    "to": 18.5,
+    "song": 15,
     "layers": {
      "stutter": 0
     },
@@ -1850,9 +1808,9 @@
     "goes": true
    },
    {
-    "from": 20.5,
-    "to": 24.5,
-    "song": 17.5,
+    "from": 18.5,
+    "to": 23,
+    "song": 15.5,
     "layers": {
      "band": 0,
      "tune": 0
@@ -1861,9 +1819,9 @@
     "goes": true
    },
    {
-    "from": 24.5,
-    "to": 25.0,
-    "song": 21.5,
+    "from": 23,
+    "to": 23.5,
+    "song": 20,
     "layers": {
      "stutter": 0
     },
@@ -1871,30 +1829,30 @@
     "goes": true
    },
    {
-    "from": 25.0,
-    "to": 27,
-    "song": 22.0,
-    "layers": {
-     "band": 0,
-     "tune": 0
-    },
-    "joins": true,
-    "goes": true
-   },
-   {
-    "from": 27,
+    "from": 23.5,
     "to": 27.5,
-    "song": 24,
+    "song": 20.5,
     "layers": {
-     "stutter": 0
+     "band": 0,
+     "tune": 0
     },
     "joins": true,
     "goes": true
    },
    {
     "from": 27.5,
-    "to": 30.5,
+    "to": 28.0,
     "song": 24.5,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 28.0,
+    "to": 30.25,
+    "song": 25.0,
     "layers": {
      "band": 0,
      "tune": 0
@@ -1903,9 +1861,41 @@
     "goes": false
    },
    {
-    "from": 30.5,
-    "to": 32.4,
-    "song": 27.5,
+    "from": 32,
+    "to": 34,
+    "song": 29,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": false,
+    "goes": true
+   },
+   {
+    "from": 34,
+    "to": 34.5,
+    "song": 31,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 34.5,
+    "to": 37.5,
+    "song": 31.5,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": false
+   },
+   {
+    "from": 37.5,
+    "to": 39.4,
+    "song": 34.5,
     "layers": {
      "band": 0,
      "tune": 0
@@ -1917,9 +1907,9 @@
     ]
    },
    {
-    "from": 34,
-    "to": 35,
-    "song": 43,
+    "from": 41,
+    "to": 42,
+    "song": 46,
     "layers": {
      "under": -2
     },
@@ -1929,9 +1919,9 @@
     ]
    },
    {
-    "from": 35,
-    "to": 36,
-    "song": 44,
+    "from": 42,
+    "to": 43,
+    "song": 47,
     "layers": {
      "band": 0,
      "tune": 0,
@@ -1941,9 +1931,9 @@
     "goes": true
    },
    {
-    "from": 36,
-    "to": 36.5,
-    "song": 45,
+    "from": 43,
+    "to": 43.5,
+    "song": 48,
     "layers": {
      "stutter": 0
     },
@@ -1951,31 +1941,9 @@
     "goes": true
    },
    {
-    "from": 36.5,
-    "to": 39.5,
-    "song": 45.5,
-    "layers": {
-     "band": 0,
-     "tune": 0,
-     "close": -4
-    },
-    "joins": true,
-    "goes": true
-   },
-   {
-    "from": 39.5,
-    "to": 40.0,
-    "song": 48.5,
-    "layers": {
-     "stutter": 0
-    },
-    "joins": true,
-    "goes": true
-   },
-   {
-    "from": 40.0,
+    "from": 43.5,
     "to": 49,
-    "song": 49.0,
+    "song": 48.5,
     "layers": {
      "band": 0,
      "tune": 0,
@@ -2037,17 +2005,17 @@
     "db": -4
    },
    {
-    "at": 7.5714,
+    "at": 9.0,
     "clip": "says_chosen_ko_3",
     "db": -6
    },
    {
-    "at": 10.8095,
+    "at": 12.2381,
     "clip": "says_brotocol_ko_1",
     "db": -8
    },
    {
-    "at": 15.2381,
+    "at": 18.5714,
     "clip": "riser",
     "db": -19,
     "long": 0.47619047619047616,
@@ -2055,17 +2023,17 @@
     "high": 2500
    },
    {
-    "at": 15.7143,
+    "at": 19.0476,
     "clip": "boom",
     "db": -14,
     "long": 2.2
    },
    {
-    "at": 18.0952,
-    "clip": "says_broblem_ko_2",
-    "db": -8,
-    "long": 0.75,
-    "fade": 0.12
+    "at": 14.4381,
+    "clip": "says_broblem_robbed_1",
+    "db": -4,
+    "long": 0.56,
+    "fade": 0.02
    },
    {
     "at": 23.5238,
@@ -2103,8 +2071,13 @@
    },
    {
     "at": 29.4738,
-    "clip": "slash_glass_2",
+    "clip": "slash_hot_2",
     "db": -13
+   },
+   {
+    "at": 9.8095,
+    "clip": "flop_1",
+    "db": -15
    },
    {
     "at": 29.5238,
@@ -2117,42 +2090,42 @@
     "db": -13
    },
    {
-    "at": 3.7595,
+    "at": 5.1881,
     "clip": "slash_glass_1",
     "db": -14
    },
    {
-    "at": 3.7895,
+    "at": 5.2181,
     "clip": "whoosh_1",
     "db": -15
    },
    {
-    "at": 8.5214,
+    "at": 9.95,
     "clip": "slash_hot_1",
     "db": -14
    },
    {
-    "at": 8.5514,
+    "at": 9.98,
     "clip": "whoosh_1",
     "db": -15
    },
    {
-    "at": 10.4262,
+    "at": 11.8548,
     "clip": "slash_steel_1",
     "db": -14
    },
    {
-    "at": 10.4562,
+    "at": 11.8848,
     "clip": "whoosh_1",
     "db": -15
    },
    {
-    "at": 17.8071,
+    "at": 13.7595,
     "clip": "slash_deep_1",
     "db": -14
    },
    {
-    "at": 17.8371,
+    "at": 13.7895,
     "clip": "whoosh_1",
     "db": -15
    },

@@ -42,6 +42,9 @@ class Word:
 	# When boots land on it, and when it drops as it is.
 	var flat := INF
 	var drops := INF
+	# When something blows up near it, and where that is as the word sees it.
+	var burst := INF
+	var blast := Vector3.ZERO
 	# When it goes to another place and grows, how, and from where. And when it loses which of its letters.
 	var steps: Array[Array] = []
 	# How it was hung up, for one that rides along with the camera.
@@ -100,6 +103,9 @@ func hang(spec: Dictionary, camera: Camera3D, reach: float, now: float) -> Word:
 	word.step = spec.get("step", 1.0)
 	word.flat = spec.get("flat", INF)
 	word.drops = spec.get("drops", INF)
+	if spec.has("burst"):
+		word.burst = float(spec.burst[0])
+		word.blast = word.node.transform.affine_inverse() * Vector3(float(spec.burst[1]) / 32.0, -float(spec.burst[2]) / 32.0, 0.0)
 	var text: String = spec.text
 	var spot := Vector2(spec.get("sx", 640.0), spec.get("sy", 360.0))
 	var high: float = spec.get("high", 120.0)
@@ -325,6 +331,8 @@ func tick(now: float) -> void:
 			if past < 0.0:
 				if age >= word.loses.get(bit.index, INF):
 					_drop(word, bit, age - word.loses[bit.index])
+				elif age >= word.burst:
+					_burst(word, bit, age - word.burst)
 				elif age >= word.flat:
 					_press(word, bit, age - word.flat)
 				elif age >= word.drops:
@@ -338,7 +346,8 @@ func tick(now: float) -> void:
 		if word.line:
 			word.line.visible = past >= 0.0 and past < 0.30
 			word.glow.set_shader_parameter(&"power", clampf(1.0 - past / 0.30, 0.0, 1.0))
-		word.ink.set_shader_parameter(&"power", clampf(1.0 - past / 0.35, 0.0, 1.0) if past >= 0.0 and past < 0.35 else 0.0)
+		var lit := past if past >= 0.0 else age - word.burst
+		word.ink.set_shader_parameter(&"power", clampf(1.0 - lit / 0.35, 0.0, 1.0) if lit >= 0.0 and lit < 0.35 else 0.0)
 		for chip: Array in word.chips:
 			var since := past - float(chip[5]) * 0.06
 			var node: MeshInstance3D = chip[0]
@@ -389,6 +398,14 @@ func _press(word: Word, bit: Bit, past: float) -> void:
 	var falling := maxf(0.0, past - 0.5 - 0.02 * bit.index)
 	var at := Vector3(bit.home.x * wide, bit.home.y - 0.5 * tall * 9.0 * falling * falling, 0)
 	bit.node.transform = Transform3D(Basis(Vector3.BACK, bit.spin.z * falling) * Basis.from_scale(Vector3(wide, high, 1.0)), at)
+
+
+# Something has blown up: every letter goes its own way, away from there and towards us.
+func _burst(word: Word, bit: Bit, past: float) -> void:
+	var tall := absf(bit.home.y) * 2.0
+	var way := (bit.home + bit.hub - word.blast).normalized()
+	var at := bit.home + way * tall * 7.5 * bit.push.x * past + Vector3(0, -4.5 * tall * past * past, tall * (1.0 + 3.0 * bit.push.z) * past)
+	bit.node.transform = Transform3D(Basis.IDENTITY, at + bit.hub) * Transform3D(Basis.from_euler(bit.spin * past * 7.0), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -bit.hub)
 
 
 # Nothing holds it any more.

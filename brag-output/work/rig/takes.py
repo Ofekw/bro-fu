@@ -72,19 +72,17 @@ TAKES["chosen"] = {
     "words": [behind("THE CHOSEN BRO", 652, 112, 88, (609, G - 41, 6.4), yaw=-3, cut=CUT / FPS, angle=-9, tint=INKS[1])],
     "shake": [[CUT, 16]], "stills": [0, 20, CUT + 4, f(1.5), f(2.4), f(2.8)]}
 
-# The Major in his own card, by night. He charges, and that's the end of him, but not of his arms. His upper half flies a little faster
-# than it would, to have more time for what it does once it has landed.
-ENDS = f(2)
-FLIES = [[0, 1.0], [ENDS + 8, 1.0], [ENDS + 12, 1.6], [ENDS + 34, 1.6], [ENDS + 40, 1.0]]
+# The Major in his own card, by night. A sword lands in front of his feet, and it hums. He has a major problem. It blows up, and so does his name.
+LANDS, BOOM = f(1.25), f(2.5)
 G = GROUND[153]
 TAKES["broblem"] = {
-    **FOUR, "seed": 153, "lag": 0.05, "from": 135, "frames": f(4.5) + TAIL, "pace": FLIES, "sync": ["ko", 192, ENDS],
-    "puts": parked(2, 4) + [on(153, 1, 554, 1), on(153, 3, 684, -1)], "moves": "178:1:R,192:1:,179:3:L,187:3:LF,190:3:L,195:3:",
-    "eye": [{"f": 0, "x": 566, "y": G - 41, "zoom": 5.5, "yaw": 12, "pitch": 2}, {"f": ENDS - 8, "x": 570, "y": G - 40, "zoom": 5.6, "yaw": 5, "pitch": 0},
-            {"f": ENDS + 4, "x": 578, "y": G - 42, "zoom": 5.4, "yaw": 3, "pitch": 0}, {"f": ENDS + 18, "on": "W", "x": 12, "y": 34, "zoom": 4.4, "yaw": -1, "pitch": 0},
-            {"f": ENDS + 29, "on": "W", "x": 10, "y": 14, "zoom": 4.6, "yaw": -2, "pitch": 0}, {"f": ENDS + 42, "on": "W", "x": 8, "y": -13, "zoom": 6.4, "yaw": -4, "pitch": 0}, {"f": f(4.5) + TAIL, "on": "W", "x": 5, "y": -10, "zoom": 8.2, "yaw": -7, "pitch": 0}],
-    "words": [behind("MAJOR BROBLEM", 640, 128, 100, (566, G - 40, 5.55), yaw=8, f=0, enters="slam", cut=ENDS / FPS, angle=9, tint=INKS[3])],
-    "shake": [[0, 8], [ENDS, 12]], "stills": [24, ENDS + 3, f(2.8), f(4.2)]}
+    **FOUR, "seed": 153, "rules": BARE.replace("perks:0", "perks:128"), "kits": ",,BLAST,", "prize": 1040, "from": 93, "frames": f(4) + TAIL, "sync": ["boom", 150, BOOM],
+    "pace": [[0, 1.0], [LANDS + 1, 1.0], [LANDS + 2, 0.58], [BOOM, 0.58], [BOOM + 1, 1.0]],
+    "puts": parked(2, 4) + [on(153, 1, 548, 1), [72, 3, 1050, 300, -1], [110, 3, 870, G - 30, -1]], "moves": "106:3:B,111:3:",
+    "eye": [{"f": 0, "x": 566, "y": G - 41, "zoom": 5.4, "yaw": 11, "pitch": 2}, {"f": LANDS, "x": 566, "y": G - 41, "zoom": 5.5, "yaw": 5, "pitch": 0}, {"f": BOOM - 1, "x": 566, "y": G - 38, "zoom": 6.0, "yaw": 1, "pitch": 0, "ease": "snap"},
+            {"f": BOOM + 14, "x": 556, "y": G - 54, "zoom": 4.4, "yaw": -1, "pitch": 0}, {"f": f(4) + TAIL, "x": 552, "y": G - 50, "zoom": 4.9, "yaw": -6, "pitch": 0}],
+    "words": [behind("MAJOR BROBLEM", 630, 128, 94, (566, G - 41, 5.5), yaw=7, f=0, enters="slam", burst=[BOOM / FPS, 590, G - 5])],
+    "shake": [[0, 8], [LANDS, 5], [BOOM, 28]], "stills": [24, LANDS + 6, BOOM - 2, BOOM + 3, BOOM + 12, f(3.6)]}
 
 # One scene and three tricks. He throws it through one of them. Now he stands there with empty hands and the next one is on him, so he
 # calls it back, and that one's in the way. And then he throws it at the third, who slashes it back at him.
@@ -92,7 +90,7 @@ G = GROUND[166]
 AGAIN, BACK = f(6), f(7)
 TAKES["recall"] = {
     **FOUR, "seed": 166, "from": 77, "frames": f(10) + TAIL, "hold": True, "sync": ["ko", 105, f(1)],
-    "pace": [[0, 1.0], [AGAIN - 1, 1.0], [AGAIN + 1, 0.325], [BACK, 0.325], [BACK + 1, 1.0], [BACK + 3, 2.2], [BACK + 8, 2.2], [BACK + 10, 1.15]],
+    "pace": [[0, 1.0], [AGAIN - 1, 1.0], [AGAIN + 1, 0.325], [BACK, 0.325], [BACK + 1, 1.0], [BACK + 3, 2.2], [BACK + 8, 2.2], [BACK + 10, 1.15], [BACK + 18, 1.15], [BACK + 22, 2.0], [BACK + 46, 2.0], [BACK + 50, 1.1]],
     "puts": [[72, 3, 1010, 300, 1], on(166, 2, 490, 1, 74), on(166, 1, 612, 1, 74), [74, 4, 1090, 300, 1], [130, 4, 576, G - 250, -1], [204, 3, 664, G - 160, -1]],
     "moves": "94:2:B,100:2:,177:2:B,215:2:,243:2:B,247:2:,252:3:F,255:3:",
     "eye": [{"f": 0, "x": 560, "y": G - 40, "zoom": 4.6, "yaw": 10, "pitch": 0}, {"f": f(2), "x": 576, "y": G - 42, "zoom": 4.4, "yaw": 2, "pitch": 0}, {"f": f(4), "x": 553, "y": G - 42, "zoom": 5.0, "yaw": -4, "pitch": 0},
@@ -127,19 +125,21 @@ TAKES["brotocol"] = {
 SLAM, TIPS = f(7), 288
 G = GROUND[194]
 TAKES["fall"] = {
-    **FOUR, "seed": 194, "from": 159, "frames": f(11.5) + TAIL, "turns": [[TIPS - 60, 1, 8]], "sync": ["clash", 188, f(1)], "out_of_it": [[74, 3], [74, 4]],
+    **FOUR, "seed": 194, "from": 159, "frames": f(12) + TAIL, "turns": [[TIPS - 60, 1, 8]], "sync": ["clash", 188, f(1)], "out_of_it": [[74, 3], [74, 4]],
     "puts": [[72, 3, 1126, 300, 1], [72, 4, 8, 300, 1]] + [on(194, 2, 492, 1), on(194, 1, 652, -1)],
     "moves": "176:2:R,176:1:L,186:2:RF,186:1:LF,188:2:,188:1:,200:2:R,200:1:L,214:2:RF,214:1:LF,216:2:,216:1:,361:2:R,361:1:L,378:2:RF,378:1:LF,380:2:,380:1:,392:2:R,392:1:L,404:2:RF,409:1:,409:2:",
     "pace": [[0, 1.0], [f(4.5), 1.0], [f(4.5) + 1, 0.60], [180, 0.36], [SLAM - 1, 0.36], [SLAM, 1.05]],
     "eye": [{"f": 0, "x": 572, "y": G - 36, "zoom": 3.2, "yaw": -6}, {"f": f(2.2), "x": 572, "y": G - 40, "zoom": 3.5, "yaw": 2}, {"f": f(4.5), "x": 572, "y": G - 30, "zoom": 2.5, "yaw": 0}, {"f": SLAM, "x": 572, "y": G - 14, "zoom": 2.2, "ease": "out"},
-            {"f": SLAM + 24, "x": 572, "y": G - 74, "zoom": 2.4}, {"f": f(9), "x": 574, "y": G - 84, "zoom": 3.3}, {"f": f(11.5) + TAIL, "x": 578, "y": G - 88, "zoom": 4.0}],
+            {"f": SLAM + 24, "x": 572, "y": G - 74, "zoom": 2.4}, {"f": f(9), "x": 574, "y": G - 84, "zoom": 3.3}, {"f": f(12) + TAIL, "x": 578, "y": G - 88, "zoom": 4.0}],
     "words": [behind("SOMETIMES", 640, 104, 104, (572, G - 38, 3.2), z=0.8, f=f(2.6), enters="slam", until=f(4.1)), behind("THE CANYON", 640, 104, 104, (572, G - 27, 2.4), z=0.8, f=f(4.1), enters="slam", until=SLAM),
               behind("FALLS OVER.", 640, 126, 104, (572, G - 62, 2.36), z=0.8, f=SLAM, enters="slam", until=f(8.3)), rides("ANYWAY.", 640, 112, 116, z=0.8, f=f(8.3))],
     "shake": [[f(1), 9], [f(2), 9], [SLAM, 26], [f(9), 9], [f(10), 12]], "every": 11, "stills": [f(1) + 2, f(3.5), f(5.5), f(6.4), SLAM + 4, f(8), f(9) + 3]}
 
 # The end. The Bro-800 gets a card as well, but he's the one who throws, and it goes through all three who come for him. Every blow does
 # something to his name, too: it loses THE, then a sword knocks the hyphen out of it and the number goes, and then there's the game's.
+# At the very end he calls his sword back, and that's what cuts the film itself in two.
 HITS = [f(3), f(4), f(5)]
+HOME = f(62) - f(49)  # When the sword is back in his hand.
 G = GROUND[168]
 END = (566, G - 52, 3.8)
 # The name as on the title: its letters this high on the screen, and BRO, the gap and FU side by side in the middle of it.
@@ -151,9 +151,9 @@ WHOLE = {key: behind("BRO-800", 640, 146, 165, END)[key] for key in ("x", "y", "
 STUCK = behind("F", EDGE, 146, HIGH, END)
 TAKES["finale"] = {
     **FOUR, "seed": 168, "from": 64, "frames": f(14), "hold": True, "sync": ["ko", 172, HITS[0]],
-    "pace": [[0, 1.0], [HITS[0] - 12, 1.0], [HITS[0] - 4, 0.28], [HITS[2] + 4, 0.28], [HITS[2] + 12, 1.0]],
+    "pace": [[0, 1.0], [HITS[0] - 12, 1.0], [HITS[0] - 4, 0.28], [HITS[2] + 4, 0.28], [HITS[2] + 12, 1.0], [HOME - 21, 1.0], [HOME - 19, 0.6], [HOME + 2, 0.6], [HOME + 4, 1.0]],
     "puts": [on(168, 4, 456, 1, 74), on(168, 3, 578, -1, 74), on(168, 2, 630, -1, 74), on(168, 1, 678, -1, 74)],
-    "moves": "134:4:B,174:4:,160:3:L,160:2:L,160:1:L,200:3:,200:2:,200:1:", "aim": "134:4:1:0.3",
+    "moves": "134:4:B,174:4:,160:3:L,160:2:L,160:1:L,200:3:,200:2:,200:1:,384:4:B,430:4:", "aim": "134:4:1:0.3",
     "eye": [{"f": 0, "x": 496, "y": G - 42, "zoom": 5.6, "yaw": 12, "pitch": 2}, {"f": f(1.9), "x": 500, "y": G - 42, "zoom": 5.8, "yaw": 4, "pitch": 0, "ease": "io"}, {"f": HITS[0] - 3, "x": 564, "y": G - 60, "zoom": 4.0, "yaw": -3, "pitch": 0},
             {"f": HITS[2] + 6, "x": 566, "y": G - 60, "zoom": 3.95, "yaw": 0, "pitch": 0, "ease": "snap"}, {"f": HITS[2] + 40, "x": END[0], "y": END[1] - 8, "zoom": 3.5, "yaw": 1, "pitch": 0}, {"f": f(14), "x": END[0] - 2, "y": END[1] - 5, "zoom": 3.75, "yaw": 3, "pitch": 0}],
     "words": [behind("THE BRO-800", 640, 124, 108, (499, G - 42, 5.7), yaw=7, f=6, enters="slam",
@@ -179,21 +179,22 @@ def wild(seed, tick, picture, frames, speed=1.0, **more):
             "eye": eye, "words": words, "stills": stills, **more}
 
 
-# Everybody in one picture, and a moment later two of them are gone.
-TAKES["chain"] = wild(1516, 133, f(3), f(5), speed=0.94,
-    eye=[{"f": 0, "x": 588, "y": 300, "zoom": 1.5, "yaw": -8}, {"f": f(2.3), "x": 604, "y": 284, "zoom": 1.62, "yaw": -4}, {"f": f(3), "x": 622, "y": 206, "zoom": 3.0, "yaw": -2}, {"f": f(5.5), "x": 624, "y": 226, "zoom": 3.4, "yaw": 3}],
-    words=[rides("4 PLAYERS", 300, 92, 84, f=2, until=f(2.95)), rides("1 SCREEN", 985, 92, 84, f=f(0.7), until=f(2.95))],
-    stills=[f(0.8), f(2), f(3.3), f(4.3)])
+# Everybody in one picture. Then the camera stays with the Major, who gets one after the other, and shows us what he's made of.
+TAKES["chain"] = {**wild(1516, 133, f(3), f(8), speed=0.94,
+    eye=[{"f": 0, "x": 588, "y": 300, "zoom": 1.5, "yaw": -8}, {"f": f(2.2), "x": 604, "y": 284, "zoom": 1.62, "yaw": -4}, {"f": f(3), "on": "P1", "x": 6, "y": 4, "zoom": 2.9, "yaw": -2}, {"f": f(5.8), "on": "P1", "x": 4, "y": 4, "zoom": 3.1, "yaw": 2},
+         {"f": f(6.9), "on": "P1", "x": 4, "y": -14, "zoom": 4.4, "yaw": 5}, {"f": f(8) + TAIL, "on": "P1", "x": 4, "y": -20, "zoom": 5.2, "yaw": 9}],
+    words=[rides("4 PLAYERS", 300, 92, 84, f=2, until=f(2.9)), rides("1 SCREEN", 985, 92, 84, f=f(0.7), until=f(2.9)), rides("1 BRO LEFT.", 640, 140, 104, f=f(6.2))],
+    stills=[f(0.8), f(2), f(3.3), f(4.3), f(6), f(7.6)]), "hold": True, "lag": 0.16}
 
 # The canyon can do more than fall over: it rolls onto its side, and it swings round like a door. Nobody lets that stop them.
-TAKES["roll"] = wild(1156, 8646, f(0.5), f(3.5), speed=1.05, lanes=False, stills=[f(1), f(1.9), f(3.2)],
-    eye=[{"f": 0, "x": 640, "y": 480, "zoom": 2.6}, {"f": f(1.4), "x": 602, "y": 446, "zoom": 1.8}, {"f": f(3), "x": 605, "y": 478, "zoom": 2.9}, {"f": f(3.7), "x": 605, "y": 470, "zoom": 3.3}])
+TAKES["roll"] = wild(1156, 8646, f(0.5), f(4), speed=1.05, lanes=False, stills=[f(1), f(1.9), f(3.2)],
+    eye=[{"f": 0, "x": 640, "y": 480, "zoom": 2.6}, {"f": f(1.4), "x": 602, "y": 446, "zoom": 1.8}, {"f": f(3), "x": 605, "y": 478, "zoom": 2.9}, {"f": f(4.4), "x": 605, "y": 462, "zoom": 3.4}])
 TAKES["swing"] = wild(1142, 5640, f(2), f(3), speed=1.0, lanes=False, stills=[f(0.9), f(2.1), f(2.6)],
     eye=[{"f": 0, "x": 560, "y": 344, "zoom": 2.0}, {"f": f(1.2), "x": 560, "y": 342, "zoom": 1.8}, {"f": f(2), "x": 566, "y": 342, "zoom": 2.9}, {"f": f(3.2), "x": 552, "y": 326, "zoom": 3.4}])
 # Toys, all from real matches: a sword that bounces and gets two, a hook that flies whoever holds it right through people, and one that blows up.
 for name, seed, tick, x, y in [("bounce1", 1267, 4391, 590, 267), ("bounce2", 1205, 9505, 517, 392), ("hook1", 1311, 7469, 580, 565), ("hook2", 1374, 5457, 724, 352), ("blast1", 1209, 9601, 576, 251), ("blast2", 1148, 11508, 500, 304)]:
     TAKES[name] = wild(seed, tick, f(1), f(1.75), eye=[{"f": 0, "x": x, "y": y, "zoom": 2.6, "yaw": -5}, {"f": f(2), "x": x, "y": y, "zoom": 3.2, "yaw": 3}], stills=[f(1)])
-FAST = [(0, "roll"), (3.5, "bounce1"), (5.25, "hook2")]
+FAST = [(0, "roll")]
 
 # Two hyphens to compare, both with the dark line that the letters have: the title's cyan, and red.
 for name, more in {"hyphen-a": {"rim": 0.06, "halo": 0.12}, "hyphen-b": {"rim": 0.06, "halo": 0.12, "ink": "ff2f58"}}.items():
