@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Swing, Roll and the fall: every map has other sides, and the fight carries on from one to another. About once a round the
-# canyon turns by itself. What the prizes do that turn it is in perks.gd.
+# Swing, Roll, the fall and the flip: every map has other sides, and the fight carries on from one to another. About once a
+# round the canyon turns by itself. What the prizes do that turn it is in perks.gd.
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
@@ -18,10 +18,12 @@ const STEP := 1.0 / 60
 const SWING := Rules.World.SWING
 const ROLL := Rules.World.ROLL
 const TILT := Rules.World.TILT
+const FLIP := Rules.World.FLIP
 const NORMAL := Rules.World.NORMAL
-# In ticks: how long a turn takes, how soon after a map opens its first prize can be one that turns it, and how long people
-# wait at the least before a map starts.
+# In ticks: how long a turn takes and how long half a turn does, how soon after a map opens its first prize can be one that turns
+# it, and how long people wait at the least before a map starts.
 const TURN := 42
+const HALF := 63
 const TO_PRIZE := 150
 const WAIT := 44
 
@@ -29,16 +31,25 @@ var _failed := false
 
 
 func _initialize() -> void:
-	for effect: Rules.World in [SWING, ROLL]:
+	for effect: Rules.World in [SWING, ROLL, FLIP]:
+		Rules.upends = effect == FLIP
 		_check_growing(effect)
 		_check_handover(effect)
 		_check_landing(effect)
 		_check_marks(effect)
 		_check_freeze(effect)
-	_check_holes()
+		if effect != SWING:
+			_check_holes(effect)
+			_check_camera(effect)
 	_check_both()
-	_check_camera()
 	_check_leaks()
+	Rules.upends = false
+	for flip: Rules.Flip in [Rules.Flip.UP, Rules.Flip.OVER]:
+		Rules.upends = flip == Rules.Flip.OVER
+		_check_restless(Series.Mode.LAST, flip)
+		_check_restless(Series.Mode.SLAYER, flip)
+		_check_cpus(flip)
+	Rules.upends = false
 	_check_restless(Series.Mode.LAST)
 	_check_restless(Series.Mode.PAY)
 	_check_patience()
@@ -75,6 +86,8 @@ func _check_growing(effect: Rules.World) -> void:
 			var same := _alike(arena.ground, side.ground)
 			if same < 0.9:
 				_fail("Seed %d: only %d%% of the rock is still the same once it's tipped over" % [key, same * 100])
+		if effect == FLIP and not _turned_round(arena, side):
+			_fail("Seed %d: on its head it isn't the same canyon" % key)
 		level += int(absf(side.heart.y - arena.heart.y) <= 32)
 		var fresh := Paths.new(side.ground, side.platforms)
 		if side._paths.tough != fresh.tough or side._paths.height != fresh.height or side._paths.holds != fresh.holds:
@@ -84,7 +97,7 @@ func _check_growing(effect: Rules.World) -> void:
 	print("%s: grown in up to %d ticks, %d of 24 middles level with the near one" % [Rules.WORLD_NAMES[effect], slowest, level])
 	if slowest > TO_PRIZE:
 		_fail("A far side can still be growing when the first prize is due")
-	if effect == ROLL:
+	if effect != SWING:
 		return
 	if level < 20:
 		_fail("Too few far sides have their middle level with the near one")
@@ -106,6 +119,16 @@ func _alike(level: Ground, tipped: Ground) -> float:
 			var there := Vector2i(level.rows - 1 - row, column) if tipped.tipped > 0 else Vector2i(row, level.rows - 1 - column)
 			same += int(bool(level.value(level.wing + column, row)) == bool(tipped.value(level.wing + there.x, there.y)))
 	return float(same) / (level.rows * level.rows)
+
+
+# Whether one side is exactly the other turned by half. The base rock lies across the seam, so it comes to lie where it was.
+func _turned_round(arena: Arena, side: Arena.Slice) -> bool:
+	var rock := arena.ground
+	for row: int in rock.rows:
+		for column: int in rock.columns:
+			if rock.value(column, row) != side.ground.value(rock.columns - 1 - column, posmod(-2 - row, rock.rows)):
+				return false
+	return true
 
 
 func _layout(side: Arena.Slice) -> Array:
@@ -175,13 +198,13 @@ func _check_landing(effect: Rules.World) -> void:
 			for j: int in 4:
 				moved += int(arena.turn.aside[j] != Vector2.ZERO)
 			holes += arena.turn.holes.size()
-			_ticks(game, TURN - 6)
+			_ticks(game, _long(effect) - 6)
 			var spots := _middles(game)
 			for tick: int in 8:
 				if arena.turn:
 					_tick(game)
 			if arena.turn:
-				_fail("Seed %d: still turning after %d ticks" % [key, TURN + 2])
+				_fail("Seed %d: still turning after %d ticks" % [key, _long(effect) + 2])
 				return
 			if _middles(game) != spots:
 				_fail("Seed %d: people are still being moved at the very end of a turn" % key)
@@ -226,16 +249,17 @@ func _check_marks(effect: Rules.World) -> void:
 		game.coming_in = Series.HEADS_UP
 		var preview := Landing.new()
 		var down := {}
-		for tick: int in 60 + TURN + 45:
+		var over := 60 + _long(effect)
+		for tick: int in over + 45:
 			_tick(game)
 			preview.tick(STEP, game)
 			var there := preview.marks.keys()
 			there.sort()
-			if tick in [20, 60 + TURN / 2] and there != [0, 2]:
+			if tick in [20, 60 + _long(effect) / 2] and there != [0, 2]:
 				_fail("Seed %d: %d ticks after the warning the marks are those of %s" % [key, tick, there])
 				return
 			for body: Fighter in game.fighters:
-				if tick < 60 + TURN or not body.ground or body.id in down or body.id not in preview.marks:
+				if tick < over or not body.ground or body.id in down or body.id not in preview.marks:
 					continue
 				down[body.id] = true
 				landed += 1
@@ -252,13 +276,18 @@ func _check_marks(effect: Rules.World) -> void:
 		_fail("Too few people came down on their mark")
 
 
+# How many ticks this turn takes.
+func _long(effect: Rules.World) -> int:
+	return HALF if effect == FLIP else TURN
+
+
 func _middles(game: Series) -> Array:
 	return game.fighters.map(func(body: Fighter) -> Vector2: return body.center())
 
 
 # While the rock turns nothing else happens, and only a press near the end still counts.
 func _check_freeze(effect: Rules.World) -> void:
-	for when: int in [20, TURN - 4]:
+	for when: int in [20, _long(effect) - 4]:
 		var game := _match(4, _rules(true), 2)
 		var dashes := []
 		game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
@@ -271,7 +300,7 @@ func _check_freeze(effect: Rules.World) -> void:
 		game.fighters[1].sword.rest = 0.25
 		_turn(game, effect)
 		var before := _clocks(game)
-		for tick: int in TURN:
+		for tick: int in _long(effect):
 			game.controls.seats[0].button(Controls.DODGE, tick == when)
 			_tick(game)
 			if game.arena.turn and _clocks(game) != before:
@@ -290,7 +319,7 @@ func _clocks(game: Series) -> Array:
 
 
 # Computers get going again on the new side, and a match that turns still plays out the same every time.
-func _check_cpus() -> void:
+func _check_cpus(flip := Rules.Flip.OFF) -> void:
 	var turns := 0
 	var watched := 0
 	var idle := 0
@@ -298,6 +327,7 @@ func _check_cpus() -> void:
 	for key: int in [0, 1, 2, 0]:
 		var rules := _rules(key % 2 == 0)
 		rules.restless = true
+		rules.flip = flip
 		var game := _match(key, rules, 4, Series.Mode.SLAYER, true)
 		var minds: Array[Cpu] = []
 		for id: int in 4:
@@ -309,10 +339,10 @@ func _check_cpus() -> void:
 			for i: int in 4:
 				if game.fighters[i].hp > 0:
 					minds[i].drive(STEP, game, game.fighters[i], game.controls.seats[i])
-			var turning := game.arena.turn != null
+			var turning := game.arena.turn != null or game.coming == FLIP
 			_tick(game)
 			since += 1
-			if turning and not game.arena.turn:
+			if turning and not game.arena.turn and not game.coming:
 				turns += 1
 				since = 0
 				spots.clear()
@@ -329,7 +359,7 @@ func _check_cpus() -> void:
 		var end := [game.fighters.map(func(body: Fighter) -> Vector2: return body.center()), game.scores]
 		if ends.get_or_add(key, end) != end:
 			_fail("Seed %d didn't play out the same way twice" % key)
-	print("Computers saw it turn %d times, %d of %d were still where they landed after 1.5 s" % [turns, idle, watched])
+	print("%s: computers saw it turn %d times, %d of %d were still where they landed after 1.5 s" % [Rules.Flip.find_key(flip), turns, idle, watched])
 	if turns < 6:
 		_fail("The rock hardly ever turns while computers play")
 	if idle * 4 > watched:
@@ -338,8 +368,8 @@ func _check_cpus() -> void:
 
 # Tipped over it's still the same rock, so a hole in one side goes through the other as well: one
 # from before that grew, one from while it did, one from after, and one from the tipped side. The
-# view rounds off the holes on the list, so each has to be on it.
-func _check_holes() -> void:
+# view rounds off the holes on the list, so each has to be on it. The same goes for a canyon on its head, from end to end.
+func _check_holes(kind: Rules.World) -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
 	var open := 0
@@ -349,23 +379,23 @@ func _check_holes() -> void:
 	for key: int in 8:
 		# No prize brings the tipped side here, so it's up to us when it grows.
 		var arena := Arena.new(key, 4, _rules(key % 2 == 0, SWING))
-		for effect: Rules.World in [ROLL, NORMAL]:
+		for effect: Rules.World in [kind, NORMAL]:
 			var dug: Array[Vector2] = []
 			for i: int in 30:
 				var spot := Vector2(dice.randf_range(0, arena.width), dice.randf_range(Arena.TOP, arena.bottom))
-				if arena.dig(spot, 32) and absf(spot.x - arena.width * 0.5) < arena.height * 0.5 - Ground.CELL:
+				if arena.dig(spot, 32) and (kind == FLIP or absf(spot.x - arena.width * 0.5) < arena.height * 0.5 - Ground.CELL):
 					dug.append(spot)
 				for tick: int in 10:
 					arena.work()
-					if i >= 10 and not arena._sides.has(ROLL):
-						arena._explore(ROLL)
+					if i >= 10 and not arena._sides.has(kind):
+						arena._explore(kind)
 			arena.set_world(effect)
 			var turn := arena.turn
 			arena.turn = null
 			var holes := arena.ground.holes
 			for spot: Vector2 in dug:
 				var off := spot - turn.pivot
-				var there := turn.pivot + Vector2(-off.y, off.x) * turn.way
+				var there := turn.pivot + (-off if kind == FLIP else Vector2(-off.y, off.x) * turn.way)
 				# Rough floors get smoothed as that side grows, so what's under the middle may be back.
 				for near: Vector2 in [Vector2.ZERO, Vector2(8, 0), Vector2(-8, 0), Vector2(0, -8)]:
 					var value := arena.ground.at(there + near)
@@ -376,7 +406,7 @@ func _check_holes() -> void:
 					made += 1
 				through += 1
 				listed += int(holes.any(func(hole: Ground.Hole) -> bool: return hole.at.distance_to(there) < 0.1))
-	print("Holes: %d of %d places dug on one side are open on the other, %d of %d on its list" % [open, made, listed, through])
+	print("%s: %d of %d places dug on one side are open on the other, %d of %d on its list" % [Rules.WORLD_NAMES[kind], open, made, listed, through])
 	if open < made * 0.9:
 		_fail("Too much bedrock turns up where there was a hole")
 	# The odd one comes out where there was no rock left to dig.
@@ -387,7 +417,7 @@ func _check_holes() -> void:
 # One map can do both, one after the other. Each time, the side that's next is the one on show for the next turn.
 func _check_both() -> void:
 	var arena := Arena.new(2, 4, _rules(true))
-	for effect: Rules.World in [SWING, ROLL, SWING]:
+	for effect: Rules.World in [SWING, ROLL, FLIP, SWING]:
 		arena.expect(effect)
 		_grow(arena)
 		for there: bool in [true, false]:
@@ -402,10 +432,11 @@ func _check_both() -> void:
 			_grow(arena)
 
 
-# The rock tips over about the middle of the map, so by then the camera has glided there.
-func _check_camera() -> void:
+# The rock tips over about the middle of the map, so by then the camera has glided there. Half a turn can go about the edge of the
+# map as well, whichever is nearer.
+func _check_camera(effect: Rules.World) -> void:
 	for where: float in [0.02, 0.3, 0.55, 0.97]:
-		var rules := _rules(true, ROLL)
+		var rules := _rules(true, effect)
 		rules.dynamic_camera = true
 		var game := _match(6, rules, 2)
 		var arena := game.arena
@@ -413,25 +444,28 @@ func _check_camera() -> void:
 		for i: int in 2:
 			game.fighters[i].center_on(Vector2(arena.width * where + i * 40, Arena.TOP + 60))
 		game._framing = Framing.new(arena, game.fighters)
-		arena.other_side(ROLL)
-		game.coming = ROLL
+		arena.other_side(effect)
+		game.coming = effect
 		game.coming_in = 1.0
 		game._bringer = game.fighters[0]
 		var scale := arena.view.get_scale().x
 		var middle := arena.view.affine_inverse() * Vector2(Arena.SCREEN.x * 0.5, 0)
+		var start := middle.x
 		var fastest := 0.0
 		for tick: int in 90:
 			_tick(game)
 			var now := arena.view.affine_inverse() * Vector2(Arena.SCREEN.x * 0.5, 0)
 			fastest = maxf(fastest, absf(now.x - middle.x) * scale / STEP)
 			middle = now
-			if arena.turn and absf(fposmod(middle.x, arena.width) - arena.width * 0.5) > 0.01:
+			if arena.turn and absf(arena.delta(arena.turn.pivot, middle).x) > 0.01:
 				_fail("With the fight at %.2f, the rock tips over while the camera is still at %.1f" % [where, middle.x])
 				return
 		if not arena.turn:
 			_fail("The rock never tipped over")
 		if fastest > 1000:
 			_fail("With the fight at %.2f, the camera races to the middle at %d px/s" % [where, fastest])
+		if effect == FLIP and absf(middle.x - start) > arena.width * 0.26:
+			_fail("With the fight at %.2f, the camera goes %d px for half a turn" % [where, middle.x - start])
 
 
 # A match that has turned goes when nobody needs it any more, and so does a far side half grown.
@@ -465,14 +499,16 @@ func _leave() -> Dictionary:
 
 
 # With nobody taking anything, the canyon turns by itself once: inside its window, with a full second's warning, to a side
-# that has grown by then. It stays like that until the map is over.
-func _check_restless(mode: Series.Mode) -> void:
+# that has grown by then. It stays like that until the map is over. While a flip is being tried out, that's all it ever does. If
+# everybody falls up the rock stays put, so that one needs no other side.
+func _check_restless(mode: Series.Mode, flip := Rules.Flip.OFF) -> void:
 	var timed := mode != Series.Mode.LAST
 	var window := Arena.FIRST_TIMED_STIR if timed else Arena.FIRST_STIR
 	var kinds := {}
 	for key: int in 24:
 		var rules := _rules(key % 2 == 0)
 		rules.restless = true
+		rules.flip = flip
 		var game := _match(key, rules, 2 + key % 3, mode)
 		var arena := game.arena
 		for tick: int in WAIT:
@@ -480,19 +516,22 @@ func _check_restless(mode: Series.Mode) -> void:
 		var told := _heard(game, rules.seconds if timed else game.walls_from)
 		var kind: int = told[0][3] if told else NORMAL
 		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
-		if story != [[&"omen", -1, kind], [&"world", -1, kind], [&"turned", -1, kind]] or arena.world != kind or arena.world_left != INF:
+		var wanted := [[&"omen", -1, kind], [&"world", -1, kind], [&"turned", -1, kind]].slice(0, 2 if flip == Rules.Flip.UP else 3)
+		if story != wanted or arena.world != kind or arena.world_left != INF:
 			_fail("Seed %d: left alone, the canyon should turn once and stay like that, but %s" % [key, told])
 			continue
+		if arena.down != (-1.0 if flip == Rules.Flip.UP else 1.0) or bool(arena.ground.upended) != (flip == Rules.Flip.OVER):
+			_fail("Seed %d: with flip %d, down is %d and the canyon on its head: %s" % [key, flip, arena.down, arena.ground.upended])
 		kinds[kind] = true
 		# The match clock stops for a turn.
 		if (told[0][0] < window.x - 2 * STEP or told[0][0] > window.y + 2 * STEP
-				or absf(told[1][0] - told[0][0] - Series.HEADS_UP) > 2 * STEP or told[2][0] - told[1][0] > 2 * STEP):
+				or absf(told[1][0] - told[0][0] - Series.HEADS_UP) > 2 * STEP or told[-1][0] - told[1][0] > 2 * STEP):
 			_fail("Seed %d: left alone, the canyon did this: %s" % [key, told])
 		if kind == ROLL and told[0][4] != arena._sides[ROLL].ground.tipped:
 			_fail("Seed %d: the canyon says it rolls the way it didn't grow" % key)
-		if not told[0][5]:
+		if not told[0][5] and flip != Rules.Flip.UP:
 			_fail("Seed %d: the side the canyon turns to was still growing when it said so" % key)
-	if kinds.size() != Arena.STIRS.size() or kinds.has(NORMAL):
+	if kinds.has(FLIP) != (flip != Rules.Flip.OFF) or kinds.size() != (1 if flip else Arena.STIRS.size()) or kinds.has(NORMAL):
 		_fail("Left alone, the canyon only makes these turns: %s" % [kinds.keys()])
 
 

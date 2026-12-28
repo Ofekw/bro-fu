@@ -48,7 +48,7 @@ const AFLOAT := 0.12
 const THROW := 14.0
 # The turns the canyon makes by itself, with nobody taking a prize for them. Those are for good: it stays that way until the
 # round is over. In a flip the rock stays where it is, and everybody on it falls up.
-const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP]
+const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL]
 # How long everybody hangs in the air after a flip before they fall the other way, and how long it takes after that until
 # they have all of their weight again.
 const WEIGHTLESS := 0.25
@@ -494,7 +494,7 @@ var world := Rules.World.NORMAL
 ## How long that lasts. INF if it stays until the round is over.
 var world_left := 0.0
 var down: float:
-	get: return -1.0 if world == Rules.World.FLIP and not Rules.UPENDS else 1.0
+	get: return -1.0 if world == Rules.World.FLIP and not Rules.upends else 1.0
 var gravity: float:
 	get: return 0.60 if world == Rules.World.FLOAT else 1.38 if world == Rules.World.HEAVY else 1.0
 ## How long ago up and down last changed places, and how much of their weight everybody has got back since then.
@@ -1187,8 +1187,10 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 		# It can only tip over the way that side grew, and back.
 		way = ground.tipped if ground.tipped else -far.ground.tipped
 	elif kind == Rules.World.FLIP:
-		# Round here its base rock comes to lie right where it was.
-		turn.pivot.y = TOP + (height - Ground.CELL) * 0.5
+		# Round here its base rock comes to lie right where it was. The map repeats, so half a turn about its edge ends the same way
+		# as one about its middle, and the camera is on one of the two.
+		var seen := (SCREEN.x * 0.5 - view.origin.x) / view.x.x
+		turn.pivot = Vector2(fposmod(snappedf(seen, width * 0.5), width), TOP + (height - Ground.CELL) * 0.5)
 		turn.quarters = 2
 		turn.length = UPEND_TIME
 	turn.way = way
@@ -1264,7 +1266,7 @@ func wind(timed: bool, fall := false) -> void:
 func _wind(wait: Vector2) -> void:
 	_stir = Rules.World.NORMAL
 	_stir_in = INF
-	if not rules.restless or not wait:
+	if not (rules.restless or rules.flip) or not wait:
 		return
 	var turns := _quarter_turns()
 	var wanted := _upcoming().filter(func(effect: Rules.World) -> bool: return effect in turns)
@@ -1277,6 +1279,8 @@ func _wind(wait: Vector2) -> void:
 
 # The ones that the rules allow.
 func _quarter_turns() -> Array:
+	if rules.flip:
+		return [Rules.World.FLIP]
 	var off := Rules.ALL_WORLDS & ~rules.worlds
 	return STIRS.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
 

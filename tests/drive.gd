@@ -744,7 +744,7 @@ func _parse() -> bool:
 					if options.get(setting) is int:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save.
-					if setting not in [&"all_turns", &"arc", &"swing"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"arc", &"swing", &"flip"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:

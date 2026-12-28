@@ -397,6 +397,8 @@ func _open_map() -> void:
 # Of every four maps the canyon falls over on one of the first two, and lies there on one of the others. Nobody can tell
 # which. Where the round was over before it fell, it does so on the next one instead.
 func _next_plan() -> Plan:
+	if rules.flip:
+		return Plan.STAND
 	if rules.tilt == Rules.Tilt.ALWAYS:
 		return Plan.LIE
 	if rules.tilt == Rules.Tilt.NEVER or not rules.swords or mode not in [Mode.LAST, Mode.SLAYER]:
@@ -571,7 +573,7 @@ func step(dt: float) -> void:
 		if pane.timer == Arena.GLASS_WARNING:
 			event.emit(&"crack", -1, -1, pane.pos, int(pane.width))
 	if _framing:
-		_framing.advance(dt, arena, fighters, _middle_in())
+		_framing.advance(dt, arena, fighters, _middle_in(), true, _turns_half())
 	# Clicks use the image at input time. A resting cursor tracks the new image.
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
@@ -823,7 +825,7 @@ func _demo_aim(body: Fighter, climb: float) -> Vector2:
 # Nobody can move for now. They can still aim, and a press right at the end counts once it's over.
 func _wait(dt: float, ending: bool) -> void:
 	if _framing:
-		_framing.advance(dt, arena, fighters, _tips_in())
+		_framing.advance(dt, arena, fighters, _tips_in(), true, _turns_half())
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
@@ -862,7 +864,12 @@ func _tips_in() -> float:
 
 # Whether the rock goes round like a wheel for this, about the middle of the map.
 static func _wheels(world: Rules.World) -> bool:
-	return world == Rules.World.ROLL or (Rules.UPENDS and world == Rules.World.FLIP)
+	return world == Rules.World.ROLL or (Rules.upends and world == Rules.World.FLIP)
+
+
+# Half a turn can go about the edge of the map as well as about its middle, so the camera has less far to go for one.
+func _turns_half() -> bool:
+	return (arena.turn.kind if arena.turn else coming if coming else arena.world) == Rules.World.FLIP and _tips_in() < INF
 
 
 # CPUs work out their next move while everybody waits.

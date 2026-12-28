@@ -129,13 +129,13 @@ class Track:
 
 	# Glide to a middle of the map and come to rest on it just in time. The map repeats, so there's one either side. It takes
 	# the one where those at the controls are, or they'd leave the picture at one edge and turn up at the other. If it would
-	# have to race there, it takes the nearest.
-	func centre(dt: float, left: float, dear: Array[Vector2] = []) -> void:
+	# have to race there, it takes the nearest. With "half" the edge between two of them will do as well.
+	func centre(dt: float, left: float, dear: Array[Vector2] = [], half := false) -> void:
 		slack = INF
 		if pivot == INF:
-			pivot = _middle_at(focus + _away(dear))
+			pivot = _middle_at(focus + _away(dear), half)
 			if absf(pivot - focus) * 1.5 > TOP_SPEED / zoom * left:
-				pivot = _middle_at(focus)
+				pivot = _middle_at(focus, half)
 		if left <= dt:
 			focus = pivot
 			speed = 0.0
@@ -145,9 +145,9 @@ class Track:
 			speed += push * dt
 		goal = focus
 
-	# The middle of whichever repeat of the map this is on.
-	func _middle_at(place: float) -> float:
-		return roundf((place - home) / span) * span + home
+	# The middle of whichever repeat of the map this is on, or with "half" the edge of it if that's nearer.
+	func _middle_at(place: float, half := false) -> float:
+		return snappedf(place - home, span * 0.5 if half else span) + home
 
 	# How far from the camera they show, on average.
 	func _away(spots: Array[Vector2]) -> float:
@@ -241,9 +241,9 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 
 
 ## The rock tips over about the middle of the map, so the camera has to be there by then. "Tips_in" is
-## how long that leaves it. The ring at the end of a sword fight is there as well. Once a round is over a canyon that was about
-## to get up stays down, so "gets_up" is false.
-func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, gets_up := true) -> void:
+## how long that leaves it. If it turns by "half", the edge of the map will do as well. The ring at the end of a sword fight is in
+## the middle, too. Once a round is over a canyon that was about to get up stays down, so "gets_up" is false.
+func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, gets_up := true, half := false) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
 		var going := body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
@@ -253,7 +253,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, 
 	var dear := _dear(fighters, spots)
 	var only := _only(fighters, dear)
 	if tips_in < INF:
-		_across.centre(dt, tips_in, dear)
+		_across.centre(dt, tips_in, dear, half)
 	else:
 		_across.follow(dt, spots, dear, only.x)
 	if not _lies(arena):

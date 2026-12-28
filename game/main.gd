@@ -26,6 +26,7 @@ const ASKED := {
 	"onecut=1": [&"disarms", false], "onecut=0": [&"disarms", true], "turns=1": [&"all_turns", true],
 	"throw=arc": [&"arc", true], "throw=flat": [&"arc", false],
 	"swing=combo": [&"swing", Rules.Swing.COMBO], "swing=beam": [&"swing", Rules.Swing.BEAM],
+	"flip=up": [&"flip", Rules.Flip.UP], "flip=over": [&"flip", Rules.Flip.OVER],
 	"skill=0": [&"skill", Rules.Skill.CHILLER], "skill=1": [&"skill", Rules.Skill.TRY_HARD], "skill=2": [&"skill", Rules.Skill.CRACKED],
 }
 
@@ -98,6 +99,7 @@ func _ready() -> void:
 	for option: String in ASKED:
 		if _asked_for(option):
 			_lend(ASKED[option][0], ASKED[option][1])
+	Rules.upends = rules.flip == Rules.Flip.OVER
 	if _asked_for("tilt=0"):
 		# Then no prize lays it on its back, either.
 		_lend(&"perks", rules.perks & ~int(Rules.CARDS[Rules.World.TILT]))

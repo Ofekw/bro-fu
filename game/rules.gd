@@ -13,6 +13,9 @@ enum Skill { CHILLER, TRY_HARD, CRACKED }
 ## What becomes of whoever hammers on Slash: nothing. Or the third in a row is a big one, and then the beam is out for a moment.
 ## Or each slash into nothing makes the beam shorter, until it goes out.
 enum Swing { FREE, COMBO, BEAM }
+## What the canyon does in every round while both ways of a flip are being tried out: nothing of the kind, everybody falls up, or
+## it turns onto its head with everybody still the right way up.
+enum Flip { OFF, UP, OVER }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const SKILL_NAMES := ["CHILLER", "TRY-HARD", "CRACKED"]
@@ -38,8 +41,7 @@ const ALL_WORLDS := (1 << World.ROLL) - 1
 const SWORD_PERKS := (1 << 8) - 1
 const CARDS := {World.TILT: 1 << 8, World.ROLL: 1 << 9, World.SWING: 1 << 10}
 const ALL_PERKS := (1 << 11) - 1
-## Whether a flip turns the whole canyon onto its head. If not, the rock stays where it is and everybody on it falls up.
-const UPENDS := false
+
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
@@ -149,6 +151,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var swords := false
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
+## Only the page's address asks for one of the two flips, and it's never saved.
+@export var flip := Flip.OFF
 ## Every prize turns the canyon. Only the page's address asks for that, and it's never saved.
 @export var all_turns := false
 ## A sword flies in an arc, and the longer they wind up the further it goes. Without it, it flies straight ahead and then drops.
@@ -168,9 +172,15 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var worlds := ALL_WORLDS
 @export var perks := ALL_PERKS
 
+## Whether a flip turns the whole canyon onto its head. If not, the rock stays where it is and everybody on it falls up. Main says
+## so when it starts, and that's how it is from then on.
+static var upends := false
+
 
 ## Whether a prize may turn the canyon this way and back again. TILT WORLD only says what it does by itself.
 func brings(turn: World) -> bool:
+	if flip:
+		return false
 	var cards := perks & ~SWORD_PERKS
 	if all_turns and not cards:
 		cards = ALL_PERKS
@@ -207,7 +217,7 @@ func starting_power(seed_key: int, early := false, other := false) -> int:
 
 ## Whether an effect turns the whole map. The fight waits while it does, and there's always a warning.
 static func turns(effect: int) -> bool:
-	return effect >= World.SWING or (UPENDS and effect == World.FLIP)
+	return effect >= World.SWING or (upends and effect == World.FLIP)
 
 
 ## What an effect is called on screen.
