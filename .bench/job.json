@@ -1,0 +1,10 @@
+{
+ "on": "linux",
+ "minutes": 30,
+ "commands": [
+  [
+   "suites"
+  ]
+ ],
+ "revs": {}
+}

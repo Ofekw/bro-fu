@@ -2,13 +2,16 @@ extends Node3D
 ## The rock people fight on and everything fixed to it, from both sides. Only the side in play
 ## shows until a turn brings the other one round. In a Swing they are neighbouring faces of one big
 ## block, which spins a quarter of the way about its middle. In a Roll they lie flat across each
-## other and tip over together. And in a Tilt it's the same side that falls onto its back.
+## other and tip over together, and in a Flip they go on until the canyon stands on its head. And in
+## a Tilt it's the same side that falls onto its back.
 
 const Arena = preload("res://game/arena.gd")
 const Block = preload("res://game/view/block.gd")
 const Whirl = preload("res://game/view/whirl.gd")
 const Boulders = preload("res://game/view/boulders.gd")
 const Fall = preload("res://game/view/fall.gd")
+const Keel = preload("res://game/view/keel.gd")
+const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Props = preload("res://game/view/props.gd")
@@ -28,6 +31,9 @@ const TRAIL := 0.45
 const DONE := 0.78
 # How much of the way over it takes to fold a side's ledges and props away, or to bring them out.
 const FOLD := 0.3
+# How far the canyon goes on to either side while it turns onto its head, in maps. The corners of the view reach further than
+# half a map from its middle, and nobody should see it end.
+const AROUND := 0.75
 
 ## How much of the hush behind the fighters to show, and whether it lies right behind them, over the block,
 ## instead of over the canyon.
@@ -36,6 +42,8 @@ var close := false
 ## How far over the canyon lies, for whatever goes with it: 0 while it's level and a quarter turn
 ## either way on its side. It stays 0 for players who want the scenery still.
 var tilt := 0.0
+## Whether it only passes through its side, on its way onto its head or back.
+var passes := false
 ## How far the eye has climbed over the canyon as that falls onto its back. A quarter turn is right above it.
 var climb := 0.0
 ## Whether it falls or gets up right now, and whether it landed or stood up this very moment.
@@ -56,10 +64,11 @@ var _way := 1
 # Whatever has come loose from the side in play.
 var _boulders := Boulders.new()
 var _props := Props.new()
+var _keel := Keel.new()
 
 
 func _init() -> void:
-	for thing: Node3D in [_near, _far, _block, _whirl, _fall, _boulders, _props]:
+	for thing: Node3D in [_near, _far, _block, _whirl, _fall, _boulders, _props, _keel]:
 		add_child(thing)
 
 
@@ -82,6 +91,7 @@ func dress(night: bool) -> void:
 	_props.dress(night)
 	_whirl.dress(night)
 	_fall.dress()
+	_keel.clear()
 
 
 ## The colour of the rock's layers at this point.
@@ -130,8 +140,12 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 			seen.size.x = _arena.width * 3.0
 			_topple(seen)
 		elif _arena.turn:
+			_turn = _arena.turn
 			seen.position.x = left
 			seen.size.x = _arena.width
+			if _turn.quarters == 2 and not flat.still:
+				seen.position.x = _square().x
+				seen.size.x = _square().y - _square().x
 			_swing(flat.still, seen, eye)
 		else:
 			if _turn or not _near.visible:
@@ -139,7 +153,10 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 			_near.position = _fall.tremble
 			_boulders.position = _fall.tremble
 			# By the time it goes, the ones to either side have to be there.
-			seen = seen.grow_individual(_arena.width * _fall.soon, 0, _arena.width * _fall.soon, 0)
+			var soon := 0.0 if flat.still else _soon(flat.series)
+			var more := _arena.width * maxf(_fall.soon, (AROUND - 0.5) * soon)
+			seen = seen.grow_individual(more, 0, more, 0)
+			_bare(soon, seen.get_center().x)
 		_near.tick(seen)
 		_boulders.tick(_arena, _near, seen, flat.still)
 		# The far side only ever turns up the right way round, so an upside-down spell leaves it be.
@@ -156,6 +173,7 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 		if _far.visible:
 			_props.furnish(_arena.far, _far.transform, _far.ends, _square() if tips else Vector2.ZERO, _grown(false) if tips else 1.0)
 	tilt = _tilt_now() if _arena and not flat.still else 0.0
+	passes = _turn != null and _turn.quarters == 2
 	_props.finish()
 
 
@@ -181,6 +199,7 @@ func _rest() -> void:
 	_near.visible = true
 	_far.visible = false
 	_whirl.visible = false
+	_keel.visible = false
 	_boulders.visible = true
 	_boulders.transform = Transform3D.IDENTITY
 
@@ -197,6 +216,24 @@ func _tilt_now() -> float:
 	elif _tips():
 		over = lerpf(_turn.from.ground.tipped, _turn.to.ground.tipped, _ease(_turn.progress))
 	return -PI * 0.5 * over
+
+
+# How soon the canyon goes onto its head, or back onto its feet: 0 until a second before, and 1 when it goes.
+func _soon(series: Series) -> float:
+	var flip := Rules.World.FLIP
+	var due := series.coming_in if series.coming == flip else _arena.world_left if _arena.world == flip else INF
+	return clampf(1.0 - due, 0.0, 1.0) if Rules.turns(flip) else 0.0
+
+
+# Just before the canyon goes onto its head the picture leans, and its corners look past both feet of it.
+func _bare(soon: float, middle: float) -> void:
+	if soon > 0.0:
+		_keel.transform = Transform3D.IDENTITY
+		_keel.hang(_arena.ground, middle)
+	var shows := Lean.turn != Basis.IDENTITY and (soon > 0.0 or _keel.visible)
+	if shows != _keel.visible:
+		_keel.visible = shows
+		_near.trim(shows)
 
 
 # The block comes up behind the fight just before a Swing, goes round with it and sinks again.
@@ -216,7 +253,6 @@ func _raise(flat: Overlay, dt: float, left: float) -> void:
 
 
 func _swing(still: bool, seen: Rect2, eye: Vector3) -> void:
-	_turn = _arena.turn
 	if still:
 		_wipe(seen.position.x, seen.end.x)
 	elif _tips():
@@ -248,23 +284,31 @@ func _topple(seen: Rect2) -> void:
 func _tip() -> void:
 	var pivot := _arena.nearest(_turn.pivot)
 	var left := pivot.x - _arena.width * 0.5
+	var half := _turn.quarters == 2
+	var ends := _square() if half else Vector2(left, left + _arena.width)
 	var share := _ease(_turn.progress)
 	var axis := Transform3D(Basis.IDENTITY, Vector3(pivot.x, -pivot.y, 0) / UNIT)
 	for side: Terrain in [_far, _near]:
 		var fresh := side == _near
 		var angle := _turn.way * PI * 0.5 * _turn.quarters * (float(fresh) - share)
 		var hollow := fresh == (share < 0.5)
-		side.visible = true
 		side.transform = axis * Transform3D(Basis(Vector3.BACK, angle), Vector3.ZERO) * axis.affine_inverse()
-		# Half a turn takes the ledges along, so they change hands with the rock.
-		side.cut_loose(left, left + _arena.width, _square(), hollow, float(not hollow) if _turn.quarters == 2 else _grown(fresh))
+		# Half a turn takes the ledges along, so they change hands with the rock and nothing's left of the other side.
+		side.visible = not half or not hollow
+		side.spread(half)
+		side.cut_loose(ends.x, ends.y, _square(), hollow, 1.0 if half else _grown(fresh), half)
+	if half:
+		_keel.hang(_turn.from.ground, pivot.x, true)
+		_keel.transform = _far.transform
+	_keel.visible = half
 	hush = 1.0
 
 
-# The middle of the canyon, from left to right, where both sides have ledges and props of their own.
+# The middle of the canyon, from left to right, where both sides have ledges and props of their own. If it turns by half, that's
+# all of it.
 func _square() -> Vector2:
 	var middle := _arena.nearest(_turn.pivot).x
-	var half := (_arena.width if _turn.quarters == 2 else _arena.height) * 0.5
+	var half := _arena.width * AROUND if _turn.quarters == 2 else _arena.height * 0.5
 	return Vector2(middle - half, middle + half)
 
 
