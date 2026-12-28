@@ -1383,7 +1383,7 @@ func _cuts() -> void:
 				stopped.append(ears.now)
 			if _rest(ears, false) <= Sound.SILENT_DB:
 				silent.append(ears.now)
-		if stopped.size() != roundi((Series.LAST_FREEZE if over else Series.CUT_FREEZE) / STEP) or silent != stopped:
+		if stopped.size() != roundi(Series.CUT_FREEZE / STEP) or silent != stopped:
 			_fail("Somebody is %s. Everything stops on %s and is silent on %s" % [story, stopped, silent])
 			continue
 		if not over and (not flying.playing or flying.volume_db <= Sound.SILENT_DB):
@@ -2277,7 +2277,7 @@ func _perks() -> void:
 	var hums := ears.when(&"hum")
 	if hums != ears.when(&"stick_deep").slice(0, 1) or ears.when(&"boom") != [bang] or rest <= Sound.SILENT_DB:
 		_fail("A sword blows somebody up with %s, and the rest is at %.1f dB" % [ears.told, rest])
-	elif ears.when(&"ko_blow") != [bang + roundi(Series.LAST_FREEZE / STEP)]:
+	elif ears.when(&"ko_blow") != [bang + roundi(Series.CUT_FREEZE / STEP)]:
 		_fail("A sword blows up on tick %d, and somebody bursts on %s" % [bang, ears.when(&"ko_blow")])
 	elif hums[0] not in felt.get(1, []) or hums[0] in felt.get(0, []):
 		_fail("A sword starts to hum on tick %d, and that can be felt on %s" % [hums[0], felt])

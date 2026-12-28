@@ -701,12 +701,12 @@ func _check_freeze() -> void:
 		_ticks(1)
 		if _dead():
 			break
-	if not is_equal_approx(_game.freeze, Series.LAST_FREEZE - Series.LAST_MOMENT):
-		_fail("The cut that decides a round stops everything for another %.2f s" % _game.freeze)
+	if not is_equal_approx(_game.freeze, Series.CUT_FREEZE - Series.LAST_MOMENT):
+		_fail("A cut stops everything for another %.2f s" % _game.freeze)
 	var at := body.pos
-	_ticks(5)
+	_ticks(1)
 	_press(0, Controls.JUMP)
-	_ticks(6)
+	_ticks(2)
 	if body.pos != at:
 		_fail("Someone moves %s while everything stands still" % (body.pos - at))
 	_ticks(6)
@@ -744,9 +744,9 @@ func _check_last_moment() -> void:
 		_expect("Pressing Slash when a slash gets to somebody who %s" % why, said)
 
 	# That's part of how long it stands still anyway, and there's nothing to wait for if they can't be hurt.
-	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE, Series.LAST_FREEZE]:
+	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE]:
 		_disarms = long == Series.DISARM_FREEZE
-		_pair(50, Series.Mode.LAST if long == Series.LAST_FREEZE else Series.Mode.SLAYER)
+		_pair(50)
 		_game.fighters[1].protection = 1.0 if long == 0.0 else 0.0
 		_slash_at(0)
 		var still := 0

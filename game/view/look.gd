@@ -84,7 +84,8 @@ static func along(stops: Array, t: float) -> Color:
 # what lies in the valley, and veil how much of it there is over the nearest rock. Hush is laid
 # over the scenery close behind each player: by day everybody needs shade there, red and blue the most,
 # because rock and sky are close to those. Somebody all in black needs light at any hour, whoever plays
-# him. Dim is laid over all of the canyon for the cut that decides a round. Glow is how strong the light round what burns is, and how much of what's behind it hides.
+# him. Dim is laid over all of the canyon while everybody looks at the cut that decides a round. Glow is how
+# strong the light round what burns is, and how much of what's behind it hides.
 #
 # Everything behind the fight keeps to a calm range: pastels in a lilac haze by day, cobalt and
 # violet by night, when nothing down there but a thin edge is lit. No fighter wears it, so people,

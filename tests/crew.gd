@@ -1522,7 +1522,7 @@ func _hold_back(which: int, problems: PackedStringArray) -> void:
 	var series := Series.new(inputs, 108 + which, Series.Mode.LAST, rules)
 	var gore := Gore.new()
 	gore.show_match(series)
-	for long: float in [Series.CUT_FREEZE, Series.LAST_FREEZE]:
+	for long: float in [Series.CUT_FREEZE - Series.LAST_MOMENT, Series.CUT_FREEZE]:
 		gore.reset(series.arena)
 		var model := _knock_out(which % 2, series.arena, which, &"slash")
 		Model.fallen[-1].material.set_shader_parameter(&"gore", 0.15)
