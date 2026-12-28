@@ -11,9 +11,6 @@ const Layer = Forms.Layer
 ## How long a wake is before anything stretches it.
 const WAKE := 60.0
 
-# How far below the far edge of a canyon that lands that point is where all the dust behind it comes from, as in burst.gdshader.
-const HUB := 1.1
-
 
 # One of the twelve that burst out of whoever is knocked out. Side by side they make a closed star.
 static func ray() -> ArrayMesh:
@@ -82,20 +79,19 @@ static func puff() -> ArrayMesh:
 	return form.mesh()
 
 
-# A heap of dust 2 wide and 1 tall with its foot at 0: a big lump, two at its shoulders, and small ones at its ends and its feet.
-# The light runs over the whole of it and not over each lump, or it would be a pile of balls. For puffs.gdshader every lump knows
-# its middle and when it goes, the small ones first.
+# A heap of dust 2 wide and 1 tall with its foot at 0, in flat facets: a big lump on top, two at its shoulders, small ones at its
+# ends, and a broad one below that fills the gaps between them. For puffs.gdshader every facet knows how high up it is, and every
+# lump knows its middle and when it goes, the small ones first.
 static func heap() -> ArrayMesh:
 	# The middle of each lump and how big it is.
-	var lumps: PackedVector4Array = [Vector4(-0.04, 0.42, -0.12, 0.56), Vector4(-0.5, 0.24, -0.06, 0.42), Vector4(0.47, 0.28, -0.06, 0.4),
-			Vector4(-0.86, 0.07, 0, 0.23), Vector4(0.83, 0.09, 0, 0.25), Vector4(-0.28, 0.05, 0.36, 0.25), Vector4(0.17, 0.03, 0.42, 0.21),
-			Vector4(0.55, 0.03, 0.3, 0.22), Vector4(-0.64, 0.02, 0.28, 0.19)]
+	var lumps: PackedVector4Array = [Vector4(0, 0.38, -0.12, 0.6), Vector4(-0.52, 0.22, -0.05, 0.44), Vector4(0.5, 0.26, -0.05, 0.46),
+			Vector4(-0.86, 0.06, 0, 0.26), Vector4(0.86, 0.08, 0, 0.27), Vector4(0, -0.3, -0.14, 0.95)]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i: int in lumps.size():
 		var middle := Vector3(lumps[i].x, lumps[i].y, lumps[i].z)
 		var size := lumps[i].w
-		var ball := Shape.sphere(1, 0.1, i + 1)
+		var ball := Shape.sphere(1, 0.24, i + 1)
 		tool.set_uv(Vector2(middle.x, middle.y))
 		tool.set_uv2(Vector2(middle.z, 0.2 + 0.9 * size))
 		for j: int in range(0, ball.size(), 3):
@@ -104,71 +100,17 @@ static func heap() -> ArrayMesh:
 			var hidden := corners.all(func(at: Vector3) -> bool: return at.z < -0.35 or at.y < -0.12)
 			for other: Vector4 in lumps:
 				if other.w > size and not hidden:
-					hidden = corners.all(func(at: Vector3) -> bool: return at.distance_to(Vector3(other.x, other.y, other.z)) < other.w * 0.85)
+					hidden = corners.all(func(at: Vector3) -> bool: return at.distance_to(Vector3(other.x, other.y, other.z)) < other.w * 0.78)
 			if hidden:
 				continue
-			for n: int in 3:
-				var at := corners[n]
-				tool.set_color(Color(clampf(at.y, 0.0, 1.0), 0, 0))
-				tool.set_normal(ball[j + n].lerp(Vector3(at.x, at.y / 0.9, at.z / 0.4).normalized(), 0.55).normalized())
-				tool.add_vertex(at)
+			var face := (corners[0] + corners[1] + corners[2]) / 3.0
+			var side := (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
+			tool.set_color(Color(clampf(face.y, 0.0, 1.0), 0, 0))
+			tool.set_normal(side.lerp(Vector3(face.x, face.y / 0.9, face.z / 0.4).normalized(), 0.2).normalized())
+			for corner: Vector3 in corners:
+				tool.add_vertex(corner)
 	tool.index()
 	return tool.commit()
-
-
-# The wave of dust behind the far edge of a canyon that lands, for burst.gdshader: a crown of long points from one end of the
-# view to the other, and a taller one behind it. Together they're high enough everywhere to hide what's behind. Sizes are
-# shares of how tall the map is.
-static func surge() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 11
-	_crown(tool, dice, 11, Vector2(0.54, 0.62), Vector2(0.95, 1.5), -0.16, 1.0)
-	_crown(tool, dice, 12, Vector2(0.24, 0.32), Vector2(0.5, 0.92), 0.0, 0.0)
-	return tool.commit()
-
-
-# One of the two. The notches and the tips are so high, at least and at most.
-static func _crown(tool: SurfaceTool, dice: RandomNumberGenerator, count: int, notches: Vector2, tips: Vector2, near: float, back: float) -> void:
-	const BROAD := 1.62
-	var places := PackedFloat32Array()
-	for i: int in count * 2 + 1:
-		places.append(((i + (dice.randf_range(-0.28, 0.28) if i % (count * 2) else 0.0)) / count - 1.0) * BROAD)
-	# The foot, a point halfway up and the end of every notch.
-	var valleys: Array[PackedVector3Array] = []
-	for i: int in count + 1:
-		var high := dice.randf_range(notches.x, notches.y)
-		valleys.append([Vector3(places[i * 2], 0, 0), _along(places[i * 2], high * 0.5, -0.03), _along(places[i * 2], high, 0.0)])
-	for i: int in count:
-		var x := places[i * 2 + 1]
-		# A long one, then a short one.
-		var high := lerpf(tips.x, tips.y, dice.randf_range(0.0, 0.3) + (0.7 if i & 1 else 0.0))
-		var foot := Vector3(x, 0, 0.13)
-		var fold := _along(x, high * 0.4, 0.14)
-		var tip := _along(x, high, 0.02)
-		for valley: PackedVector3Array in [valleys[i], valleys[i + 1]]:
-			# It gets thin soon.
-			var waist := _along(lerpf(valley[0].x, x, 0.64), lerpf(valley[2].y, high, 0.4), 0.03)
-			for corners: PackedVector3Array in [[valley[0], valley[1], foot], [foot, valley[1], fold], [valley[1], valley[2], fold], [valley[2], waist, fold], [waist, tip, fold]]:
-				_facet(tool, dice, corners, near, back)
-		# A shard that has come off it.
-		var off := _along(x + dice.randf_range(-0.02, 0.02), high * dice.randf_range(1.1, 1.2), 0.02)
-		var way := (off - tip).normalized() * dice.randf_range(0.03, 0.06)
-		var aside := Vector3(way.y, -way.x, 0) * dice.randf_range(0.3, 0.45)
-		_facet(tool, dice, [off - way, off - aside, off + way * 1.6], near, back)
-		_facet(tool, dice, [off - way, off + way * 1.6, off + aside], near, back)
-
-
-# Where the way out over a place on the line is so high up.
-static func _along(x: float, high: float, near: float) -> Vector3:
-	return Vector3(x * (1.0 + high / HUB), high, near)
-
-
-static func _facet(tool: SurfaceTool, dice: RandomNumberGenerator, corners: PackedVector3Array, near: float, back: float) -> void:
-	tool.set_color(Color(dice.randf(), clampf((corners[0].y + corners[1].y + corners[2].y) / 3.6, 0.0, 1.0), back))
-	for corner: Vector3 in corners:
-		tool.add_vertex(corner + Vector3(0, 0, near))
 
 
 # Sand that runs down, 1 long and 1 wide. Its head is at 0, and it gets thin towards where it comes from.

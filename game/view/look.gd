@@ -295,12 +295,8 @@ const DAY := {
 		"lip": Color("f6a28e", 0.0),
 		"bands": [Color("ea8266", 11.0), Color("e77678", 19.0), Color("ef8a84", 27.0), Color("f6a28e", 99.0), Color("e2407a", 99.0)],
 	}],
-	# The dust that flies up as it lands and gets up, from the light down into the shade. Burst is for the crown in front
-	# and then for the one behind it.
-	"slam": {
-		"dust": [Color("ffebc8"), Color("fcc797"), Color("bd7cbc")],
-		"burst": [Color("fff3d6"), Color("ffd6a0"), Color("f7a274"), Color("ffc084"), Color("fa9a68"), Color("e66f7c")],
-	},
+	# The dust that rolls up as it lands and gets up, from its top down to where it comes out of the ground.
+	"slam": [Color("ffebc8"), Color("fcc797"), Color("f3ac7e")],
 }
 const NIGHT := {
 	"sky": NIGHT_SKY,
@@ -460,10 +456,7 @@ const NIGHT := {
 		"lip": Color("7e36c0", 0.0),
 		"bands": [Color("3016a0", 12.0), Color("4620b4", 20.0), Color("622cbc", 28.0), Color("7e36c0", 99.0), Color("8c1478", 99.0)],
 	}],
-	"slam": {
-		"dust": [Color("8f6fd8"), Color("5a37b4"), Color("2e1a88")],
-		"burst": [Color("f0b4ff"), Color("d67cf4"), Color("a040d8"), Color("b050ea"), Color("8a34cc"), Color("5c20a8")],
-	},
+	"slam": [Color("b483dc"), Color("9560c8"), Color("7443b2")],
 }
 
 # The bands of a rainbow, from the outside in.
@@ -529,14 +522,9 @@ static func blow() -> ShaderMaterial:
 	return _material(&"blow", "res://game/view/blow.gdshader")
 
 
-# Dust that bursts up, in three tones of its own.
+# Dust that rolls up, in three tones of its own.
 static func puffs() -> ShaderMaterial:
 	return _material(&"puffs", "res://game/view/puffs.gdshader")
-
-
-# The same for dust that shoots out as the canyon lands.
-static func burst() -> ShaderMaterial:
-	return _material(&"burst", "res://game/view/burst.gdshader")
 
 
 # The shield round somebody.
@@ -579,8 +567,7 @@ static func apply(next: Dictionary) -> void:
 		ink.set_shader_parameter(&"ink", INK)
 		ink.set_shader_parameter(&"neon", hour.neon)
 	for i: int in 3:
-		puffs().set_shader_parameter([&"pale", &"plain", &"deep"][i], hour.slam.dust[i])
-	burst().set_shader_parameter(&"inks", _layers(hour.slam.burst))
+		puffs().set_shader_parameter([&"pale", &"plain", &"deep"][i], hour.slam[i])
 	glow().set_shader_parameter(&"halo", HALO)
 	glow().set_shader_parameter(&"glow", hour.glow)
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)

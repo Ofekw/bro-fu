@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled;
-// A heap of dust in three soft tones, from the light down into the shade. It swells up from flat and sinks down again, and
-// its lumps get smaller one after another. UV and UV2.x are the middle of a lump, UV2.y is the share of the heap's life
-// when it starts to go, and COLOR.r is how high up this is. INSTANCE_CUSTOM.x is how much of its life the heap has behind
-// it, y is how much of it has come up, z how much paler it is, and w is where its lumps are in their heaving.
+// A heap of dust in three soft tones. It's darkest at its foot, where it comes out of the ground, and pale on top, and which way
+// a facet looks makes little difference. It swells up from flat and sinks down again, and its lumps get smaller one after
+// another. UV and UV2.x are the middle of a lump, UV2.y is the share of the heap's life when it starts to go, and COLOR.r is how
+// high up this facet is. INSTANCE_CUSTOM.x is how much of its life the heap has behind it, y is how much of it has come up, z how
+// much paler it is, and w is where its lumps are in their heaving.
 
 #include "res://game/view/light.gdshaderinc"
 
@@ -14,8 +15,7 @@ uniform vec4 deep;
 // How much of that life it takes a lump to go.
 const float GOES = 0.3;
 
-varying vec3 slant;
-varying float high;
+varying vec3 tone;
 
 void vertex() {
 	vec3 middle = vec3(UV, UV2.x);
@@ -26,11 +26,11 @@ void vertex() {
 	VERTEX = (VERTEX - middle) * size + middle * vec3(mix(0.8, 1.0, up), 1.0, 1.0);
 	VERTEX.y *= mix(0.08, 1.0, up) * (1.0 - smoothstep(0.3, 1.0, gone));
 	mat3 turn = mat3(MODEL_MATRIX);
-	slant = turn * (NORMAL / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2])));
-	high = COLOR.r + INSTANCE_CUSTOM.z;
+	vec3 slant = turn * (NORMAL / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2])));
+	float lit = look_facing(normalize(slant)) * 0.35 + (COLOR.r + INSTANCE_CUSTOM.z) * 0.9 - 0.15;
+	tone = mix(mix(deep.rgb, plain.rgb, smoothstep(0.2, 0.42, lit)), pale.rgb, smoothstep(0.55, 0.8, lit));
 }
 
 void fragment() {
-	float lit = look_facing(normalize(slant)) * 0.8 + high * 0.42 - 0.16;
-	ALBEDO = mix(mix(deep.rgb, plain.rgb, smoothstep(0.2, 0.42, lit)), pale.rgb, smoothstep(0.55, 0.8, lit));
+	ALBEDO = tone;
 }

@@ -37,8 +37,6 @@ const SINK := Relief.HIGH / UNIT + 0.36
 # that way. It goes slower after a fall, with the wave of dust standing on it.
 const BEYOND := Vector2(12.7, 22.5)
 const PACE := Vector2(0.0067, 0.037)
-# From when to when the dust it throws up settles, as shares of the whole turn.
-const SETTLES := Vector2(0.77, 0.9)
 # How fast the jolt of it landing goes up the map through the low ground, in pixels a second.
 const JOLT := 2400.0
 # How much nearer to the eye high ground is than low ground, as a share of its height.
@@ -157,8 +155,8 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not _upland.shown:
 		_upland.finish()
 	var share := turn.progress if goes else 1.0
-	# How much of the dust along the line where the ground ends has come up, and how much of it has settled. It hides that
-	# the ground goes on behind it.
+	# As it gets up, how much of the dust along the line where the ground ends has come up, and how much of it has settled. It
+	# hides that the ground goes on behind it.
 	var up := 0.0
 	var gone := 1.0
 	if flat.still:
@@ -175,8 +173,6 @@ func tick(flat: Overlay, dt: float) -> void:
 		if lies:
 			over -= _hop(share - Arena.SLAM)
 		grown = smoothstep(0.7 * Arena.SLAM, 0.15 * Arena.SLAM, share)
-		up = float(lies)
-		gone = smoothstep(SETTLES.x, SETTLES.y, share)
 		if not lies:
 			_share_out(series)
 	else:
@@ -200,12 +196,11 @@ func tick(flat: Overlay, dt: float) -> void:
 		elif not down and _was < Arena.STANDS and share >= Arena.STANDS:
 			slams = true
 			_slam.lock(_arena)
-		if up > 0.0 and gone < 1.0:
-			var ground := _flat((over if lies else QUARTER) - climb)
-			if down:
-				_slam.wave(_arena, ground, laps, since, gone)
-			else:
-				_slam.bank(_arena, ground, laps, up, gone)
+		var ground := _flat((over if lies else QUARTER) - climb)
+		if since >= 0.0:
+			_slam.wave(_arena, ground, laps, since)
+		elif up > 0.0 and gone < 1.0:
+			_slam.bank(_arena, ground, laps, up, gone)
 	_was = share
 	_down = lies
 	var crumbs := 0.0 if down or lies or flat.still else (share - HEAVE) / CRUMBLES
