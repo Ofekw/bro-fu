@@ -270,9 +270,10 @@ func _check_what_you_see() -> void:
 		_expect("A slash over %d px of rock" % high, said)
 	for high: float in [-34.0, -12.0, 36.0, 58.0]:
 		_pair(300)
-		_game.rules.arc = false
 		var at := _game.fighters[1].center() + Vector2(0, -200)
-		_game.fighters[0].sword.fly(at + Vector2(-70, -high), Vector2.RIGHT)
+		var sword := _game.fighters[0].sword
+		sword.fly(at + Vector2(-70, -high), Vector2.RIGHT)
+		sword.set_out(sword.launch_at(Vector2(70, 0), Sword.SPEED))
 		for tick: int in 10:
 			_keep(1, at)
 			_ticks(1)

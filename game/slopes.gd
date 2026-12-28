@@ -49,8 +49,6 @@ const DOWNHILL := 0.35
 const DOWNFALL := 0.004
 const SLOWEST := 0.75
 const FASTEST := 1.3
-# There's little for a sword to stick in there, so it comes down after this much of the time it would fly level for.
-const RANGE := 0.55
 # How far one that skips over the ground gets each time, as a share of the time before.
 const SKIP := 0.65
 # A sword never comes to rest over a pit, nor this close to it. It slides on to the edge, and no slower than this.
@@ -646,17 +644,12 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	if sword.state != Sword.State.FLYING:
 		return Vector2.INF
 	var stage := sword.stage
-	var arcs: bool = sword.hot and stage.rules.arc
-	var sinks: bool = arcs or not sword.hot or sword.age > sword.straight * RANGE
-	if arcs:
+	if sword.hot:
 		sword.over += (sword.rising - 0.5 * Sword.WEIGHT * dt) * dt
 		sword.rising -= Sword.WEIGHT * dt
-	elif sinks:
+	else:
 		sword.rising -= Sword.WEIGHT * dt
 		sword.over += sword.rising * dt
-	else:
-		sword.rising = 0.0
-		sword.over = move_toward(sword.over, HAND, 240.0 * dt)
 	var travel := sword.velocity * dt
 	if sword.hot:
 		sword.way = sword.velocity.normalized()
@@ -678,7 +671,7 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	else:
 		sword.way = Vector2.from_angle(rotate_toward(sword.way.angle(), PI * 0.5, Sword.TUMBLE * dt))
 	sword.pos = along(stage, sword.pos, travel)
-	if sinks and sword.over <= 0.0:
+	if sword.over <= 0.0:
 		sword.over = 0.0
 		var pit := stage.relief.pit_at(sword.pos, LIP)
 		if pit:
@@ -702,11 +695,8 @@ static func haste(stage: Arena, at: Vector2, threw_from: float) -> float:
 ## A sword that has come down goes on over the ground like a stone over water, for the nth time.
 static func skip(sword: Sword, times: int) -> void:
 	sword.go(Sword.State.FLYING)
-	if sword.stage.rules.arc:
-		sword.over = 0.1
-		sword.rising = Sword.WEIGHT * sword.airtime * 0.5 * pow(SKIP, times)
-		return
-	sword.age = sword.straight * RANGE * (1.0 - pow(SKIP, times))
+	sword.over = 0.1
+	sword.rising = Sword.WEIGHT * sword.airtime * 0.5 * pow(SKIP, times)
 
 
 ## Where something gets to that goes this far on the screen and stays as high above the ground as it was.

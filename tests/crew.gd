@@ -609,7 +609,7 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 				"slashes":
 					body.sword.slash()
 				"winds up":
-					body.drawn = STEP / Fighter.DRAW_TIME
+					body.drawn = STEP / Fighter.WIND_TIME
 				"throws":
 					body.drawn = 1.0
 					_pass(model, body, 4)

@@ -1045,7 +1045,7 @@ func _winds() -> void:
 	const STEPS := [7, 12, 17, 22, 27, 32]
 	var thrown := {}
 	for deed: Array in [["all the way", 60, STEPS, [36]], ["for a toss", 6, [], []], ["and then slashes", 60, [7, 12], []],
-			["through a standstill", 60, [7, 12, 23, 28, 33, 38], [42]], ["among computers", 60, [], []], ["for a straight throw", 60, [], []]]:
+			["through a standstill", 60, [7, 12, 23, 28, 33, 38], [42]], ["among computers", 60, [], []]]:
 		var story: String = deed[0]
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
@@ -1057,7 +1057,6 @@ func _winds() -> void:
 		Stage.rock(duel.game.arena, Vector2(800, Stage.FLOOR - 400), Vector2(816, Stage.FLOOR))
 		if story == "among computers":
 			seat.source = Controls.CPU
-		duel.game.rules.arc = story != "for a straight throw"
 		seat.aim = Vector2.RIGHT
 		seat.button(Controls.THROW, true)
 		for i: int in deed[1]:

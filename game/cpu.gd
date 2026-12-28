@@ -67,7 +67,7 @@ const TOSS_FAR := 460.0
 const TOSS_ODDS := 0.03
 const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
-# In an arc also how much too little or too much they wind it up.
+# And how much too little or too much they wind it up.
 const WIND_ERROR := 0.1
 # How much more often with another one in the other hand or if we can fly right after it, and how often to throw one through rock.
 const TOSS_FREE := 2.5
@@ -177,10 +177,10 @@ var _shove_left := 0.0
 # Where to run with the golden sword, and how long before thinking again.
 var _haven := Vector2.INF
 var _haven_left := 0.0
-# How far off a throw goes, in radians, and how much too far in an arc, from 0 to 1.
+# How far off a throw goes, in radians, and how much too far, from 0 to 1.
 var _askew := 0.0
 var _slack := 0.0
-# In an arc: how far away they were a moment ago, on the side of the map it means to throw to.
+# How far away they were a moment ago, on the side of the map it means to throw to.
 var _gap := Vector2.ZERO
 # Whether to dive at the next good moment.
 var _keen := false
@@ -337,12 +337,11 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if rival:
 			var there := _throw_way(stage, body, rival)
 			seat.aim = there.normalized().rotated(_askew)
-			if game.rules.arc:
-				var far := clampf(body.sword.winds(there.length()) + _slack, 0.0, 1.0)
-				seat.button(Controls.THROW, body.wound() < far)
-				var how := body.sword.launch_at(there, body.sword.power(far))
-				if how:
-					seat.aim = body.sword.aim_for(how, far).rotated(_askew)
+			var far := clampf(body.sword.winds(there.length()) + _slack, 0.0, 1.0)
+			seat.button(Controls.THROW, body.wound() < far)
+			var how := body.sword.launch_at(there, body.sword.power(far))
+			if how:
+				seat.aim = body.sword.aim_for(how, far).rotated(_askew)
 		return
 	# None of this can wait for the next decision.
 	if not armed and _deft and Habits.just_missed(game, body):
@@ -697,8 +696,7 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	if not _throws_clear(stage, body, gap) and not (body.has(Perks.Perk.PIERCE) and _rng.randf() < TOSS_BLIND):
 		return false
 	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR) * _habits.wild
-	if stage.rules.arc:
-		_slack = _rng.randf_range(-WIND_ERROR, WIND_ERROR) * _habits.wild
+	_slack = _rng.randf_range(-WIND_ERROR, WIND_ERROR) * _habits.wild
 	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
 	_deft = _rng.randf() < Habits.DEFT * _habits.sharp
@@ -708,21 +706,17 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 # To where they'll be when it gets there, if they carry on like this.
 func _throw_way(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	var gap := stage.delta(body.center(), rival.center())
-	var flight := gap.length() / body.sword.speed + (1.0 - body.drawn) * Fighter.DRAW_TIME
-	if stage.rules.arc:
-		if body.drawn > 0.0:
-			# With its arm back it doesn't change its mind, even if the way over the edge of the map gets shorter.
-			gap = _gap + stage.delta(_gap, gap)
-		_gap = gap
-		var far := body.sword.winds(gap.length())
-		flight = gap.length() / (body.sword.power(far) * cos(Sword.LOFT.y)) + maxf(0.0, Fighter.winds_for(far) - body.drawn * Fighter.WIND_TIME)
+	if body.drawn > 0.0:
+		# With its arm back it doesn't change its mind, even if the way over the edge of the map gets shorter.
+		gap = _gap + stage.delta(_gap, gap)
+	_gap = gap
+	var far := body.sword.winds(gap.length())
+	var flight := gap.length() / (body.sword.power(far) * cos(Sword.LOFT.y)) + maxf(0.0, Fighter.winds_for(far) - body.drawn * Fighter.WIND_TIME)
 	return gap + rival.estimated_travel(flight, Fighter.SPEED)
 
 
 # Whether nothing is in the way of a throw to the end of this gap.
 func _throws_clear(stage: Arena, body: Fighter, gap: Vector2) -> bool:
-	if not stage.rules.arc:
-		return stage.shot_cover(body.center(), gap).fraction > 1
 	var how := body.sword.launch_at(gap, body.sword.power(body.sword.winds(gap.length())))
 	return how != Vector2.ZERO and body.sword.clear_to(body.center(), how, gap)
 

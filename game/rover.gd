@@ -43,7 +43,7 @@ const RUSH_TIME := 1.1
 const DASH := Vector2(110, 200)
 # How often it throws at somebody without a sword instead of running after them, and from how close.
 const SPEAR := 0.5
-# In an arc it winds up this much further than it has to, so that a throw doesn't come down in front of them.
+# It winds up this much further than it has to, so that a throw doesn't come down in front of them.
 const SPARE := 0.12
 const SPEAR_NEAR := 70.0
 # How much closer somebody without a sword seems to be, and in how many steps it looks for a place to catch them.
@@ -138,7 +138,7 @@ var _round := 1.0
 var _nerve := 0.0
 # Which way it throws while its arm is back, and whether it means to press Throw again if that just misses.
 var _aim := Vector2.ZERO
-# In an arc: how much it winds a throw up, and how far off its aim is.
+# How much it winds a throw up, and how far off its aim is.
 var _far := 0.0
 var _askew := 0.0
 var _way_there := Vector2.ZERO
@@ -224,7 +224,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seat.motion(Vector2.ZERO, false)
 		return
 	_trap = _find_trap(_rival)
-	if body.drawn > 0.0 and game.rules.arc:
+	if body.drawn > 0.0:
 		# With its arm back it doesn't change its mind, even if the way over the edge of the map gets shorter.
 		_way_there += game.arena.delta(_way_there, Slopes.towards(body, _rival))
 		var left := _flight(body, _way_there.length()) - body.drawn * Fighter.WIND_TIME
@@ -460,8 +460,6 @@ func _gets_over(body: Fighter, way: Vector2) -> bool:
 
 # How long a throw takes to get this far, from the press on.
 func _flight(body: Fighter, far: float) -> float:
-	if not body.stage.rules.arc:
-		return far / body.sword.speed + Fighter.DRAW_TIME
 	var wound := body.sword.winds(far)
 	return Fighter.winds_for(wound) + far / (body.sword.power(wound) * cos(Sword.LOW))
 

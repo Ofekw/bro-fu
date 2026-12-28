@@ -421,7 +421,6 @@ class Late extends Cpu:
 # The same hands, on somebody who's used to them. It plays for where everyone will be once its hands do what it wants, if they
 # all carry on as they are. That's how people do it: nobody slashes at where a rival was a moment ago.
 class Person extends Late:
-	const DRAWN := 6
 	# How often it slashes at somebody who comes close, and by how many seconds it gets the moment wrong.
 	const EAGER := 0.9
 	const TIMING := 0.08
@@ -446,16 +445,14 @@ class Person extends Late:
 		if _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
 			super(dt, bout, body, seat)
 			return
-		var arc: bool = bout.rules.get(&"arc") == true # Older versions don't have it.
-		var drawn := _winds(body, seat) if arc else _draws(body, seat)
-		if drawn < 0 or (drawn >= DRAWN and not arc):
+		var drawn := _winds(body, seat)
+		if drawn < 0:
 			# By then it's on its way, so there's nothing to do but watch.
 			_hands.button(Controls.ATTACK, false)
-			if arc:
-				_hands.button(Controls.THROW, false)
+			_hands.button(Controls.THROW, false)
 			return
 		if drawn > 0:
-			_pretend(body, &"drawn", minf(1.0, drawn * STEP / Fighter.WIND_TIME) if arc else drawn / float(DRAWN))
+			_pretend(body, &"drawn", minf(1.0, drawn * STEP / Fighter.WIND_TIME))
 		var wait := LAG * STEP
 		for who: Fighter in bout.fighters:
 			if who.hp <= 0:
@@ -487,20 +484,7 @@ class Person extends Late:
 		what.set(which, value)
 
 
-	# For how many ticks it will have had its arm back to throw, or 0.
-	func _draws(body: Fighter, seat: Controls.Seat) -> int:
-		if not body.sword.in_hand():
-			return 0
-		var ticks := DRAWN if body.drawn > 0.0 else 0
-		var before := seat.held
-		for i: int in LAG:
-			if _queue[i].held & ~before & Controls.THROW:
-				ticks = LAG - i
-			before = _queue[i].held
-		return ticks
-
-
-	# For how many ticks it will have wound up a throw in an arc by then, or -1 if it will have let go.
+	# For how many ticks it will have wound up a throw by then, or -1 if it will have let go.
 	func _winds(body: Fighter, seat: Controls.Seat) -> int:
 		if not body.sword.in_hand():
 			return 0
@@ -767,7 +751,7 @@ func _parse() -> bool:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
 					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"arc", &"flip", &"swords"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"flip", &"swords"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
@@ -1082,7 +1066,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.perk = Perks.NAMES[data] if data >= 0 else Main.Rules.world_name(-data)
 		if kind == &"touch":
 			report.kills = bool(data)
-		if kind == &"throw" and match_now.rules.get(&"arc"):
+		if kind == &"throw":
 			report.wound = snappedf(match_now.fighters[match_now.players.find(actor)].sword.wound, 0.01)
 		if kind == &"disarm":
 			report.how = [&"slash", &"sword", &"blast"][data]

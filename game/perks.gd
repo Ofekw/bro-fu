@@ -335,9 +335,9 @@ static func _fit(sword: Sword, kit: Array) -> void:
 	if Perk.PIERCE in kit:
 		fresh.hole *= BORE
 		fresh.speed *= NEEDLE_SPEED
-		fresh.straight *= NEEDLE_DROPS
+		fresh.drives *= NEEDLE_DROPS
 		fresh.reach *= NEEDLE_REACH
-	for value: StringName in [&"reach", &"arc", &"speed", &"straight", &"length", &"edge", &"hole", &"pace"]:
+	for value: StringName in [&"reach", &"arc", &"speed", &"drives", &"length", &"edge", &"hole", &"pace"]:
 		sword.set(value, fresh.get(value))
 
 
@@ -414,7 +414,7 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 	var stopped := sword.pos.distance_to(trip.met) < 1.0
 	trip.met = sword.pos
 	if Perk.PIERCE in kit and normal and not stopped and not _is_bedrock(stage, at, sword.way) \
-			and sword.age <= (sword.airtime if stage.rules.arc else sword.straight):
+			and sword.age <= sword.airtime:
 		var ahead := stage.wrap_point(at + sword.way * AHEAD)
 		if stage.dig(ahead, sword.hole, Arena.Ground.MAKE_WAY, sword.by):
 			_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(sword.hole))
@@ -632,11 +632,9 @@ func _hunt(sword: Sword) -> void:
 	_bout().event.emit(&"ricochet", sword.owner, -1, sword.pos, trip.bounces)
 
 
-# Off to the end of this gap, or just on the way it goes if there isn't any. In an arc it flies like a ball and keeps its pace.
+# Off to the end of this gap, or just on the way it goes if there isn't any. It flies like a ball and keeps its pace.
 func _fly_on(sword: Sword, gap: Vector2) -> void:
-	if not sword.stage.rules.arc:
-		sword.steer(gap.normalized() if gap else sword.velocity.normalized())
-	elif gap and not sword.stage.lies:
+	if gap and not sword.stage.lies:
 		sword.head_for(gap, sword.velocity.length())
 	else:
 		sword.way = gap.normalized() if gap else sword.velocity.normalized()

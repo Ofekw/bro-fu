@@ -316,16 +316,14 @@ func _check_edges() -> void:
 		_fail("At somebody across the edge of the map: %s" % [_said])
 
 
-# A computer player winds up for as long as it has to. Most of its throws at somebody who just stands there get them. The first
-# numbers are what it was like when a sword flew straight.
+# A computer player winds up for as long as it has to. Most of its throws at somebody who just stands there get them.
 func _check_computers() -> void:
-	for arc: bool in [false, true]:
-		for lies: bool in [false, true]:
-			for far: float in [150.0, 300.0, 440.0]:
-				_check_aims(arc, lies, far)
+	for lies: bool in [false, true]:
+		for far: float in [150.0, 300.0, 440.0]:
+			_check_aims(lies, far)
 
 
-func _check_aims(arc: bool, lies: bool, far: float) -> void:
+func _check_aims(lies: bool, far: float) -> void:
 	var thrown := 0
 	var hit := 0
 	for key: int in 40:
@@ -333,7 +331,6 @@ func _check_aims(arc: bool, lies: bool, far: float) -> void:
 			_lie(Vector2(-far * 0.5, 0), Vector2(far * 0.5, 0))
 		else:
 			_pair(Stage.MIDDLE + Vector2(-far * 0.5, -16), Stage.MIDDLE + Vector2(far * 0.5, -16))
-		_game.rules.arc = arc
 		var body := _game.fighters[0]
 		var seat := _game.controls.seats[0]
 		seat.source = Controls.CPU
@@ -354,8 +351,8 @@ func _check_aims(arc: bool, lies: bool, far: float) -> void:
 				break
 		thrown += int("throw 0" in _said)
 		hit += int("ko 0>1 sword" in _said)
-	print("%s, %s, at %.0f px: %d of 40 computers throw, and %d of them hit" % ["In an arc" if arc else "Straight", "lying" if lies else "standing", far, thrown, hit])
-	if arc and thrown > 8 and hit < thrown * 0.4:
+	print("%s, at %.0f px: %d of 40 computers throw, and %d of them hit" % ["Lying" if lies else "Standing", far, thrown, hit])
+	if thrown > 8 and hit < thrown * 0.4:
 		_fail("Only %d of %d throws over %.0f px hit somebody who stands still%s" % [hit, thrown, far, ", lying" if lies else ""])
 
 
@@ -392,7 +389,6 @@ func _open(_kit: Array) -> void:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
 	rules.swords = true
-	rules.arc = true
 	rules.disarms = false
 	rules.worlds = 0
 	rules.restless = false

@@ -305,7 +305,7 @@ var _two := false
 # Whether the one in his hand is the golden one, and for how long.
 var _gilt := false
 var _shone := 0.0
-# How far he has wound up for a throw in an arc, and how much is left of the flash once he can't any further.
+# How far he has wound up for a throw, and how much is left of the flash once he can't any further.
 var _charge := 0.0
 var _flash := 0.0
 # The way of his slash: where he aims in the picture, how far it goes to either side of that and how many pixels out, and which
@@ -593,12 +593,12 @@ func pose(body: Fighter, dt: float) -> void:
 	else:
 		# A sword that's drawn back goes where he aims.
 		windup = body.drawn
-		if windup > 0.0 and body.stage.rules.arc:
+		if windup > 0.0:
 			# His arm goes back at once, and along the way it's going to set out, which is a little above that.
-			windup = minf(1.0, body.drawn * Fighter.WIND_TIME / Fighter.DRAW_TIME)
+			windup = minf(1.0, body.drawn * Fighter.WIND_TIME / Fighter.TAP)
 			strain = body.wound()
 			aim = body.sword.launch(aim, strain).normalized()
-	var wound := body.wound() if body.stage.rules.arc and body.sword.in_hand() else 0.0
+	var wound := body.wound() if body.sword.in_hand() else 0.0
 	_flash = 0.0 if wound < 1.0 else 1.0 if _charge < 1.0 else maxf(0.0, _flash - dt / FLASHES)
 	_charge = wound
 	var bare := not body.sword.in_hand()

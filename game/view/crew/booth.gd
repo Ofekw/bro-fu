@@ -26,7 +26,7 @@ extends SceneTree
 # --zoom enlarges the finished sheet that many times, pixel by pixel
 # --dense=2 is the look in a window with twice as many pixels as 720 from top to bottom: ask for twice the --ppu too
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
-# --strain from 0 to 1: how far a throw is wound up in a canyon where swords fly in an arc, with --windup=1.
+# --strain from 0 to 1: how far a throw is wound up, with --windup=1.
 # --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
 #          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws his sword N ticks
 #          before the picture.

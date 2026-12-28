@@ -208,10 +208,9 @@ func _draw() -> void:
 				var turn := body.daze * 9.0 + TAU * i / 3.0
 				var star := body.center() + Vector2(cos(turn) * 11.0, -24.0 * body.down + sin(turn) * 3.0)
 				draw_circle(_show(stage, star, body.height), 2.5 * zoom, Color.WHITE)
-	if series.rules.arc:
-		for body: Fighter in series.fighters:
-			if body.hp > 0 and body.sword.in_hand() and body.drawn * Fighter.WIND_TIME > Fighter.TAP and series.controls.seats[body.id].used:
-				_show_way(stage, body)
+	for body: Fighter in series.fighters:
+		if body.hp > 0 and body.sword.in_hand() and body.drawn * Fighter.WIND_TIME > Fighter.TAP and series.controls.seats[body.id].used:
+			_show_way(stage, body)
 	for sword: Sword in _pings:
 		_point_out(stage, sword, _pings[sword])
 	for sword: Sword in series.swords:

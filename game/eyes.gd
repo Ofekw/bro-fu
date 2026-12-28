@@ -271,7 +271,7 @@ func _fly_on(sword: Sword, wait: float) -> void:
 		return
 	var stage := sword.stage
 	var way := sword.velocity * wait
-	if stage.rules.arc and not stage.lies and not sword.called:
+	if not stage.lies and not sword.called:
 		var pull := Vector2(0, stage.down * Sword.PULL * stage.gravity * wait)
 		way += pull * 0.5 * wait
 		sword.velocity += pull

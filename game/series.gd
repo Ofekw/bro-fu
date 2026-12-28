@@ -95,7 +95,7 @@ const THROW_HELP := 0.2
 const SLASH_HELP := 1.05
 # Half of the way from one of eight directions to the next.
 const EIGHTH := PI / 8.0
-# In an arc that also makes up for winding up too much or too little. But it gets no further than this much of the way it would go.
+# That also makes up for winding up too much or too little. But it gets no further than this much of the way it would go.
 const STRETCH := 1.2
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
@@ -1078,7 +1078,7 @@ func _handle(body: Fighter, dt: float) -> void:
 		Fighter.Blade.DRAW:
 			event.emit(&"draw", body.id, -1, body.center(), 0)
 		Fighter.Blade.THROW:
-			_help_throw(body)
+			body.sword.set_out(sets_out(body, body.swing, body.sword.wound))
 			body.sword.thrown = not body.sword.golden
 			if perks:
 				perks.throw(body.sword)
@@ -1141,31 +1141,8 @@ func _sends_back(body: Fighter) -> bool:
 	return false
 
 
-# A stick is hard to aim with, so a throw that's nearly right gets there.
-func _help_throw(body: Fighter) -> void:
-	if rules.arc:
-		body.sword.set_out(sets_out(body, body.swing, body.sword.wound))
-		return
-	if controls.seats[body.id].source < 0:
-		return
-	var best := THROW_HELP
-	var way := Vector2.ZERO
-	for rival: Fighter in fighters:
-		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
-			continue
-		var gap := Slopes.towards(body, rival)
-		gap += rival.estimated_travel(gap.length() / body.sword.speed, Fighter.SPEED)
-		var off := absf(body.swing.angle_to(gap))
-		if off < best and arena.shot_cover(body.center(), gap, 2.0, true, false, body.hand_level()).fraction > 1:
-			best = off
-			way = gap
-	if way:
-		body.swing = way.normalized()
-		body.sword.steer(body.swing)
-
-
-## How their sword sets out in an arc if they throw it this way, wound up this far. The dots that show the way ask this too, so they
-## bend to whoever it's going to get to.
+## How their sword sets out if they throw it this way, wound up this far. A stick is hard to aim with, so one that's nearly right gets
+## there. The dots that show the way ask this too, so they bend to whoever it's going to get to.
 func sets_out(body: Fighter, heading: Vector2, wound: float) -> Vector2:
 	var sword := body.sword
 	var how := sword.launch(heading, wound)

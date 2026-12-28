@@ -99,16 +99,13 @@ const LEVEL := 24.0
 # A slash takes them this fast towards a rival who's only just too far away.
 const STEP_IN := 300.0
 const STEP_ROOM := 38.0
-# How long the arm takes to go back for a throw. It stays back for as long as the button is held, and slows them down.
-# Without their sword they're faster.
-const DRAW_TIME := 0.1
-const DRAWN_PACE := 0.7
-# In an arc it goes further the longer they hold it, up to this long, and that doesn't slow them down. Anything shorter than a tap
-# goes as far as a tap.
+# A throw goes further the longer they hold the button, up to this long. Anything shorter than a tap goes as far as a tap, and by the
+# end of one the arm is back.
 const WIND_TIME := 0.6
 const TAP := 0.1
 # Everybody hears and feels that: it clicks this often, and with the last one it won't go any further.
 const CLICKS := 7
+# Without their sword they're faster.
 const BARE_PACE := 1.18
 # How long they hold Throw before the sword they've thrown sets out for them.
 const CALL_TIME := 0.15
@@ -796,11 +793,10 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 			_throw_buffer = 2.0 * dt
 		return Blade.NONE
 	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
-	var full := WIND_TIME if stage.rules.arc else DRAW_TIME
 	if drawn > 0.0 and not slashes:
 		var far := wound()
-		drawn = minf(1.0, drawn + dt / full)
-		if (drawn < 0.9999 and not stage.rules.arc) or seat.held & Controls.THROW:
+		drawn = minf(1.0, drawn + dt / WIND_TIME)
+		if seat.held & Controls.THROW:
 			return Blade.NONE
 		drawn = 0.0
 		spend_fire()
@@ -810,7 +806,7 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 		return Blade.THROW
 	if _throw_buffer > 0.0 and not slashes:
 		_throw_buffer = 0.0
-		drawn = dt / full
+		drawn = dt / WIND_TIME
 		return Blade.DRAW
 	if not slashes:
 		return Blade.NONE
@@ -827,14 +823,14 @@ func aims_throw() -> bool:
 	return drawn > 0.0 and _fist_buffer <= 0.0
 
 
-## How far they've wound up for a throw in an arc, 0 to 1.
+## How far they've wound up for a throw, 0 to 1.
 func wound() -> float:
 	return clampf((drawn * WIND_TIME - TAP) / (WIND_TIME - TAP), 0.0, 1.0)
 
 
 ## How often that has clicked by now. A tap doesn't click at all.
 func clicks() -> int:
-	if hp <= 0 or not sword or not sword.in_hand() or not stage.rules.arc:
+	if hp <= 0 or not sword or not sword.in_hand():
 		return 0
 	return CLICKS if wound() > 0.9999 else ceili(wound() * (CLICKS - 1) - 0.01)
 
@@ -844,11 +840,9 @@ static func winds_for(how_far: float) -> float:
 	return TAP + (WIND_TIME - TAP) * how_far if how_far > 0.0 else 0.0
 
 
-# How fast they run with their sword in the hand, drawn back or gone, as a share of the usual speed.
+# How fast they run with their sword in the hand or without it, as a share of the usual speed.
 func _sword_pace() -> float:
-	if not sword:
-		return 1.0
-	return BARE_PACE if not sword.in_hand() else DRAWN_PACE if drawn >= 0.9999 and not stage.rules.arc else 1.0
+	return BARE_PACE if sword and not sword.in_hand() else 1.0
 
 
 func _swing_at_aim() -> void:
