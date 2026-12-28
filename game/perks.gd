@@ -877,7 +877,7 @@ func _offer(dt: float) -> void:
 		var present: Vector2i = presents.pop_front()
 		_given += 1
 		give(present.x, present.y as Perk)
-	if not prize and not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
+	if not prize and not bout.timed and not bout.rules.outs and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
 		# Whoever is out must not miss anything new. What's up already stays, or many a prize would only flash.
 		_put_back()
 		return
@@ -955,7 +955,9 @@ func _hold_out(dt: float) -> void:
 		bout.turn_over(taker, found.world)
 	else:
 		give(taker.id, found.perk)
-	_plan_next(NEXT)
+		if bout.rules.share and bout.pairs:
+			give((taker.id + 2) % 4, found.perk)
+	_plan_next(bout.rules.gap)
 
 
 # Whoever is closest. A seeded order keeps a tie fair. Nobody can be knocked into it.
