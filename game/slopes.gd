@@ -18,8 +18,9 @@ const CLEAR := 14.0
 const GRASP := 44.0
 ## From above everyone is round. This is how far it is from their middle to the outside.
 const GIRTH := 11.0
-## How close to somebody's middle boots have to come down to land on their head.
-const TREAD := 28.0
+## How close to somebody's middle boots have to come down to land on their head, and how far above it that already counts.
+const TREAD := 24.0
+const CROWN := 8.0
 # Whoever hops at somebody comes down on their head if they'd have missed it by no more than this, or this if they don't
 # steer, and by this much more for every pixel they jump off from higher up.
 const HOMES := 60.0
@@ -31,8 +32,7 @@ const SWOOP := 437.0
 # How far above somebody's feet they aim, and how close they are when it no longer matters which way they steer.
 const HEAD := 26.0
 const CLOSE := 12.0
-# How much longer boots from HIGH up keep somebody down, as a share of the usual time.
-const HEAVY := 0.45
+
 const HOP := 460.0
 # Off somebody's head they get higher.
 const SPRING := 1.15
@@ -369,12 +369,12 @@ static func _onto(body: Fighter, rising: float, rival: Fighter) -> float:
 	var low := body.stage.relief.under(rival.center())
 	var time := _falls(rising, body.height - low - HEAD)
 	if time <= 0.0 or Fighter.GRAVITY * time - rising < Fighter.HOP_TREAD \
-			or _safe_for(rival) > time or (not rival.ground and _until(rival, low) > time):
+			or maxf(rival.entry, rival.protection) > time or (not rival.ground and _until(rival, low) > time):
 		return -1.0
 	return time
 
 
-# Seconds until boots and fists do anything to them again.
+# Seconds until a fist does anything to them again.
 static func _safe_for(body: Fighter) -> float:
 	return maxf(body.entry, maxf(body.protection, body._steady))
 
@@ -617,15 +617,12 @@ static func face(body: Fighter, travel: Vector2) -> Vector2:
 	return Vector2.INF
 
 
-## Whether they've come down on the head of somebody who's here, with their feet this high up.
-static func tramples(body: Fighter, at: Vector2, high: float) -> bool:
-	return body.stage.delta(body.center(), at).length() <= TREAD \
-		and absf(body.height - high - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
-
-
-## How much longer than usual somebody stays down under them.
-static func weight(body: Fighter, rival: Fighter) -> float:
-	return 1.0 + HEAVY * minf(1.0, above(body, rival.height) / Relief.HIGH)
+## Whether they've just come down on somebody's head.
+static func tramples(body: Fighter, rival: Fighter) -> bool:
+	var over := body.height - rival.height - 2.0 * Fighter.HALF_HEIGHT
+	var closer := (rival.rising - body.rising) / 60.0
+	return body.stage.delta(body.center(), rival.center()).length() <= TREAD \
+		and over <= CROWN and closer > 0.0 and over + closer >= -Fighter.SINKS
 
 
 static func perch(body: Fighter, at: Vector2, high: float) -> void:

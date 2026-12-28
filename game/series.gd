@@ -1792,7 +1792,7 @@ func _fence(dt: float) -> void:
 	for hit: Array in hits:
 		var sword: Sword = hit[0]
 		var rival: Fighter = hit[1]
-		if rival.aloft() or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
+		if _over(rival, sword, &"slash") or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
 			cut(sword, rival, &"slash")
 			continue
 		sword.mark(rival.id)
@@ -1909,11 +1909,18 @@ func only_disarms() -> bool:
 	return rules.disarms and (timed or elapsed < sudden)
 
 
+# Whether it goes by under somebody's hop. Whoever is about to land on a head comes down right into a slash at them.
+func _over(rival: Fighter, sword: Sword, means: StringName) -> bool:
+	if not rival.aloft():
+		return false
+	var by := fighters[players.find(sword.by)]
+	return means != &"slash" or rival.prey != by.id or not by.wards(rival)
+
+
 ## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it
 ## last has the credit.
 func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -> Fighter.Hit:
-	# It goes by under a hop.
-	if rival.aloft():
+	if _over(rival, sword, means):
 		return Fighter.Hit.NONE
 	sword.mark(rival.id)
 	var by := fighters[players.find(sword.by)]
@@ -2006,34 +2013,27 @@ func _bounce(sword: Sword) -> void:
 	sword.drop(sword.pos, sword.velocity * -0.3 - (Vector2.ZERO if arena.lies else Vector2(0, 200.0 * arena.down)))
 
 
-## A punch, a pair of boots or falling rock knocks them down. It hurts nobody, but they lose hold of their sword.
+## A punch or falling rock knocks them down. It hurts nobody, but they lose hold of their sword.
 func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) -> Fighter.Hit:
-	if rival.aloft() and means != &"stomp":
+	if rival.aloft():
 		return Fighter.Hit.NONE
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
-	var boots := means != &"punch"
-	var time := Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME
-	if boots and arena.lies and by:
-		# From up on a rock they come down harder.
-		time *= Slopes.weight(by, rival)
-	var force := 0.0 if boots else Slopes.KNOCK if arena.lies else Fighter.KNOCK
-	var hit := rival.knock_down(way, force, time)
+	var rock := means == &"rock"
+	var force := 0.0 if rock else Slopes.KNOCK if arena.lies else Fighter.KNOCK
+	var hit := rival.knock_down(way, force, Fighter.SQUASH_TIME if rock else Fighter.DAZE_TIME)
 	if hit == Fighter.Hit.ABSORB:
 		_impact(hit, rival, by, 0, means)
 	if hit != Fighter.Hit.CLONK:
 		return hit
 	how = means
-	event.emit(&"boop" if boots else &"knock", by.id if by else -1, rival.id, rival.center(), 0)
+	event.emit(&"boop" if rock else &"knock", by.id if by else -1, rival.id, rival.center(), 0)
 	how = &""
 	if rival.sword.in_hand():
 		_lose_sword(rival, by, way)
 		_let_go(rival)
-	if perks and by:
-		if means == &"stomp":
-			perks.stomp(by, rival)
-		elif means == &"punch":
-			perks.punch(by, rival)
+	if perks and by and not rock:
+		perks.punch(by, rival)
 	return hit
 
 
@@ -2231,7 +2231,9 @@ func _blows() -> void:
 		if body.hp <= 0 or (body.lunge <= 0.0 and not body.diving and not body.treads()):
 			continue
 		for rival: Fighter in fighters:
-			if rival.hp > 0 and rival.side != body.side and body.reaches(rival.id, rival.center(), rival.height):
+			# Boots bounce off a partner's head as well.
+			if rival.hp > 0 and rival != body and (rival.side != body.side or (body.sword and body.lunge <= 0.0)) \
+					and body.reaches(rival):
 				blows.append(Blow.new(body, rival))
 	var clashed: Array[Fighter] = []
 	for blow: Blow in blows:
@@ -2268,11 +2270,9 @@ func _land(blow: Blow) -> void:
 	var middle := rival.center()
 	var high := rival.height
 	if body.sword:
-		var fall := knock_down(rival, body, Vector2(0, body.down) if blow.boots else body.swing, &"stomp" if blow.boots else &"punch")
-		if blow.boots and body.hp > 0:
-			# However little it does to them, everybody bounces off a head.
-			body.perch(middle, high)
-		elif fall != Fighter.Hit.NONE:
+		if blow.boots:
+			_tread(body, rival)
+		elif knock_down(rival, body, body.swing, &"punch") != Fighter.Hit.NONE:
 			body.landed_on(rival.id)
 		return
 	var loot := 1 if blow.boots else clampi(rival.ammo, 1, 2)
@@ -2290,6 +2290,33 @@ func _land(blow: Blow) -> void:
 		body.ammo += loot
 		body.refill_flash = 0.24
 		event.emit(&"loot", body.id, rival.id, body.center(), loot)
+
+
+# Boots on somebody's head kill them, armed or not. A dash saves them, and so does a slash at whoever is coming, which gets
+# the one who jumps. However little it does to them, everybody bounces off a head, and off a partner's that's all.
+func _tread(body: Fighter, rival: Fighter) -> void:
+	var middle := rival.center()
+	var high := rival.height
+	if rival.side == body.side:
+		event.emit(&"boing", body.id, rival.id, body.pos, 0)
+	elif rival.wards(body) or _touches.any(func(hit: Array) -> bool: return hit[0] == rival.sword and hit[1] == body):
+		return
+	elif not (perks and perks.struck(rival, body, &"stomp")):
+		var way := Vector2(0, body.down)
+		var head := middle - way * Fighter.HALF_HEIGHT
+		if arena.lies:
+			way = body.velocity.normalized() if body.velocity else body.heading
+			head = middle
+		var hit := rival.strike(0, way)
+		if hit == Fighter.Hit.KO:
+			event.emit(&"stomp", body.id, rival.id, arena.wrap_point(head), 0)
+		_impact(hit, rival, body, 0, &"stomp")
+		if hit == Fighter.Hit.KO:
+			freeze = CUT_FREEZE
+			if perks:
+				perks.stomp(body, rival)
+	if body.hp > 0:
+		body.perch(middle, high)
 
 
 func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, way: StringName) -> void:

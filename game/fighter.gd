@@ -59,8 +59,8 @@ const FIST_REACH := 30.0
 const FIST_WIDTH := 15.0
 const FIST_HOLE := 22.0
 # In a sword fight a punch comes sooner, and it knocks people down: how fast they fly, how long they lie there, and how
-# long after that nobody can knock them down again. A jump on their head only squashes them. It costs them their sword but
-# not their life, since nobody can hurt them until they're nearly up again.
+# long after that nobody can knock them down again. Falling rock only squashes them. It costs them their sword but not their
+# life, since nobody can hurt them until they're nearly up again.
 const JAB_TIME := 0.16
 const KNOCK := 620.0
 const KNOCK_LIFT := 320.0
@@ -95,9 +95,15 @@ const TAP := 0.1
 const BARE_PACE := 1.18
 # How long they hold Throw before the sword they've thrown sets out for them.
 const CALL_TIME := 0.15
-# How fast they have to come down on a head to squash it. That takes a fall of about 40 px, or a hop while the canyon lies.
+# How fast they have to come down on a head to kill. That takes a fall of about 40 px, or a hop while the canyon lies. With
+# swords their middles are at most this far apart then, and the tick before their feet were no further than this below the
+# top of that head, so brushing past somebody or running into them in the air isn't a landing. A slash within this angle of
+# straight up gets whoever comes down.
 const TREAD := 420.0
 const HOP_TREAD := 240.0
+const SOLES := 14.0
+const SINKS := 4.0
+const UPWARD := 1.0
 # Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
 const CURL_TIME := 0.28
 const CURL_BRAKE := 3300.0
@@ -886,6 +892,17 @@ func fends(at: Vector2) -> bool:
 	return slashing() and _ahead(_nearest_bit(at), maxf(Sword.GUARD, sword.arc))
 
 
+## Whether they're slashing at whoever is about to come down on their head: upwards, or to where they come from while the
+## canyon lies on its back.
+func wards(other: Fighter) -> bool:
+	if not slashing():
+		return false
+	if stage.lies:
+		var from := -other.velocity if other.velocity.length() > 60.0 else stage.delta(center(), other.center())
+		return absf(swing.angle_to(from)) <= sword.arc
+	return absf(swing.angle_to(Vector2(0, -down))) <= UPWARD
+
+
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
 	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
@@ -1034,13 +1051,13 @@ func _lunge() -> void:
 	thrown = false
 
 
-# Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here. While the canyon lies on its back
-# their feet are this high up. No fist gets down into a pit.
-func reaches(rival: int, at: Vector2, high := 0.0) -> bool:
-	if (lunge > 0.0 or diving) and _struck & (1 << rival):
+# Whether this punch, dive or jump has got to someone it hasn't hit yet. No fist gets down into a pit.
+func reaches(rival: Fighter) -> bool:
+	if (lunge > 0.0 or diving) and _struck & (1 << rival.id):
 		return false
+	var at := rival.center()
 	if lunge > 0.0:
-		if stage.lies and high < stage.relief.at(at) - Slopes.STEP:
+		if stage.lies and rival.height < stage.relief.at(at) - Slopes.STEP:
 			return false
 		var gap := stage.delta(center(), at)
 		var spine := _spine()
@@ -1049,14 +1066,18 @@ func reaches(rival: int, at: Vector2, high := 0.0) -> bool:
 			and stage.shot_cover(center(), near[1], 0.0, false, false, hand_level()).fraction > 1
 	if treads():
 		if stage.lies:
-			return Slopes.tramples(self, at, high)
+			return Slopes.tramples(self, rival)
 		var gap := stage.delta(at, pos)
-		# Whoever only drops has to come from above.
-		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y and (diving or gap.y * down < 0.0)
+		if not sword:
+			return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y
+		# How far their feet are above that middle, and how much closer they've come on this tick.
+		var above := -gap.y * down
+		var closer := (velocity.y - rival.velocity.y) * down / 60.0
+		return absf(gap.x) <= SOLES and above <= BOOTS.y and closer > 0.0 and above + closer >= HALF_HEIGHT - SINKS
 	return false
 
 
-## Whether they squash whoever they come down on. With swords an ordinary jump does that too.
+## Whether they'd kill whoever they come down on. With swords an ordinary jump does that too.
 func treads() -> bool:
 	if diving:
 		return hang <= 0.0
