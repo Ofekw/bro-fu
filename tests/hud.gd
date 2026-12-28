@@ -1674,7 +1674,7 @@ func _house_pages() -> void:
 	var screen := game.settings
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS, Settings.Page.SOUND]:
 		screen.page = page
-		if screen.row_rect(screen.count() - 1).end.y > Settings.TOP + Settings.TALL:
+		if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.SAVE.position.y:
 			_fail("The %s page has more rows than its panel holds" % screen.title(page))
 	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS]:
@@ -1766,8 +1766,8 @@ func _title_buttons() -> void:
 
 
 # Somebody loses their sword at the first cut and their head at the next, or their head right away. Every power-up is on the
-# sword while its row is chosen, and gone after that. Nobody who acts out a rule hides behind the tabs, and what he says fits
-# between his feet and the buttons.
+# sword while its row is chosen, a card that turns the canyon hangs in front of him, and both are gone after that. Nobody who acts out
+# a rule hides behind the tabs, and what he says fits between his feet and the buttons.
 func _fenced_out() -> void:
 	_fresh_3d()
 	_key(KEY_O)
@@ -1786,8 +1786,15 @@ func _fenced_out() -> void:
 					highest = minf(highest, _head(cast.hire(0).model).position.y)
 			if highest < tabs + 10:
 				_fail("%s under %s: his head goes up to %d, behind the tabs, which end at %d" % [screen.label(row), screen.title(page), highest, tabs])
-			if page == Settings.Page.PERKS and row and demo._kit != [row - 1]:
-				_fail("%s must be on the sword, not %s" % [screen.label(row), demo._kit])
+			if page == Settings.Page.PERKS and row:
+				var card := screen.card(row)
+				if demo._kit != ([] if card >= 0 else [row - 1]) or demo._card != (Perks.TURNS[card] if card >= 0 else Rules.World.NORMAL):
+					_fail("%s must be on show, not %s on the sword and card %d" % [screen.label(row), demo._kit, demo._card])
+				_key(KEY_RIGHT)
+				_ticks(2)
+				if demo._kit or demo._card:
+					_fail("%s is off, so it can't be on show" % screen.label(row))
+				_key(KEY_RIGHT)
 			var before := screen.draft
 			screen.draft = before.duplicate() as Rules
 			for mode: Rules.Mode in Rules.modes(true):
@@ -1819,8 +1826,8 @@ func _fenced_out() -> void:
 			_fail("With one cut %s, somebody with a sword must go through this: %s" % ["enough" if at_once else "too few", goes])
 		if takes.position.x < Options.LEFT + Options.WIDE - 4 or takes.end.x > 1280 or takes.position.y < tabs:
 			_fail("The halves must stay beside the rules, in the picture and below the tabs, not at %s" % takes)
-		if demo._kit:
-			_fail("Only the page of the power-ups may put any on the sword, but it still has %s" % [demo._kit])
+		if demo._kit or demo._card:
+			_fail("Only the page of the power-ups may show any, but there's still %s and card %d" % [demo._kit, demo._card])
 	_key(KEY_DOWN)
 	_ticks(45)
 	if demo._victim.wreck:
