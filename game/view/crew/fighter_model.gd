@@ -48,6 +48,10 @@ const THROW := 0.18
 # met throw the hands up, and how long a sword is held up high once it's back.
 const HURL := 0.36
 const SPENT := 0.12
+# Between when and when the arm goes from the way the sword flies back to where he aims, and how far he can have turned round by then.
+# If it's more than that, he lets it go.
+const FOLLOWS := Vector2(0.10, 0.36)
+const TURNS_AWAY := 1.4
 # How far a slash has come round when another blade stops it, as a share of the way to where it kills.
 const LOCKS := 0.33
 # How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
@@ -292,6 +296,9 @@ var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
 var _throw_time := 1.0
+# The way the last thing he threw went, and the sword he had in his hand a moment ago.
+var _threw := Vector2.RIGHT
+var _wielded: Sword
 # How far through a slash with the sword, from 0 to 1, or below 0 without one.
 var swipe := -1.0
 # What's left of one afterwards, from 1 to 0, and how long ago two blades met and a lost sword came back.
@@ -614,11 +621,6 @@ func muzzle() -> Vector3:
 	return spot(Physique.GUN, Suits.MUZZLES[figure.suit]) if figure.kitted() else spot(Physique.HAND, CANNON)
 
 
-# The knuckles of the arm that's up for a Bro-Fu, where its line and its beam start.
-func fist() -> Vector3:
-	return spot(Physique.MITT, Vector3(0, Physique.KNUCKLES, 0))
-
-
 func paint(parameter: StringName, value: Variant) -> void:
 	_material.set_shader_parameter(parameter, value)
 
@@ -683,6 +685,7 @@ func fire() -> void:
 # Throws the empty gun. Somebody with a gun for an arm fires the end of it off.
 func throw() -> void:
 	_throw_time = 0.0
+	_threw = aim
 	if bro >= 0:
 		# The arm has come over with it, so there's nothing left to lower.
 		_raised = 0.0
@@ -845,6 +848,9 @@ func pose(body: Fighter, dt: float) -> void:
 		_rob(body)
 	elif (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
 		throw()
+		# It sets out higher than he aims, and he follows it with his arm and his eyes.
+		if _wielded and _wielded.hot and not _wielded.in_hand():
+			_threw = _wielded.way
 	elif body.sword and not bare and (unarmed or known and _two and not had):
 		_regained = 0.0
 		_throw_time = 1.0
@@ -854,7 +860,9 @@ func pose(body: Fighter, dt: float) -> void:
 			_regained = REGAINED
 	elif _heave > 0.9 and body.heave <= 0.0:
 		_throw_time = 0.0
+		_threw = aim
 	_heave = body.heave
+	_wielded = body.sword if body.sword and body.sword.in_hand() else null
 	# Nobody has a hand to spare for their gun with gold in their arms.
 	unarmed = bare or body.laden
 	# The others have no hilt yet for the sword that blades.gd draws at them, but a gun as well would be wrong.
@@ -878,6 +886,9 @@ func pose(body: Fighter, dt: float) -> void:
 		aim = _heading(body)
 	elif act == Act.CATCH:
 		aim = body.dash_way
+	elif bro >= 0 and _throw_time < HURL and windup <= 0.0 and absf(_threw.angle_to(aim)) < TURNS_AWAY:
+		# He follows what he threw for a moment, wherever he aims by now, unless he has turned round.
+		aim = _threw.rotated(_threw.angle_to(aim) * smoothstep(FOLLOWS.x, FOLLOWS.y, _throw_time))
 	if body.sword:
 		_fence(body, act, dt)
 	perform(act, dt, shift)
@@ -1632,6 +1643,12 @@ func hilts() -> Array[Transform3D]:
 		if _two:
 			held.append(_straight(_inner.transform * figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())))
 	return held
+
+
+# The middle of the fist that a sword has just left, in this node's space. Of two it was the one in his far hand.
+func fist() -> Vector3:
+	var hand: Transform3D = figure.bones[Physique.OFF_HAND if figure.armed > 0.5 else Physique.HAND]
+	return _inner.transform * (hand.origin + hand.basis.orthonormalized() * figure.grasp)
 
 
 # The middle of the hand that a bro calls his sword with, in this node's space.
