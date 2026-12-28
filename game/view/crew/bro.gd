@@ -40,6 +40,9 @@ const USUAL := 0.662
 # once they've been seen falling apart.
 const LUNGES := 0.6
 const RETURNS := 0.05
+# How far a sword has to be drawn back until it lies flat behind him, as a share of all he has. And how far a blade gets from his fist.
+const TIPPED := 0.6
+const BEAM := 1.3
 # How much bigger than usual the open hand gets that he holds out for his sword.
 const BEGS := 0.60
 # How far the rock is from the middle of somebody on a wall, in his own units: he's drawn a third bigger than the box the rules
@@ -1201,11 +1204,12 @@ func hurl(t: float) -> void:
 		scowl = 0.6
 
 
-# A sword that's drawn back. The longer he holds it, the further it's going to fly, so that has to show in all of him and
-# not one arm in three places. For a toss he stands up straight with the sword over his head. For a throw he goes up on one
-# leg like a pitcher, with his arm stretched out behind him and the sword across his chest. And for all he has he's bent over
-# backwards like a bow, with his hand down at his heels. Most throws leave on the way to the second one, so none of that is
-# rushed. Nothing else he does looks like any of them. Without a sword it's the wind-up of a punch.
+# A sword that's drawn back. The longer he holds it, the further it's going to fly, and that shows like on a clock. For a toss
+# the blade stands up behind his head, and from there it tips over backwards, with his fist going down from his ear to his
+# hip, until it lies flat out behind him. Most throws leave on the way there, so that takes its time, and his front leg goes up
+# with it like a pitcher's. After that all of him bends over backwards like a bow, for all he has. So it's never across his
+# face, and never in whoever he's going to throw it at. Seen from in front or from behind on the canyon's back it goes round beside
+# him instead, on the side of his sword arm. Without a sword it's the wind-up of a punch.
 func cock(by: float, strain: float, footing: Footing) -> void:
 	if armed < 0.5:
 		super(by, strain, footing)
@@ -1229,32 +1233,35 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 		dials[TWIST] += lerpf(lerpf(0.40, 0.80, on.x), 1.0, on.y) * by * side
 	# Seen from in front or from behind, over his head would be across his face, so there it's beside him.
 	var over := (pictured(Vector3(-flat.y, flat.x, 0)) * pow(cos(bearing), 2) + Vector3(0, 0, side) * absf(sin(bearing))).normalized()
-	# From over his head to below his chin in a moment, because in between it's across his face. Steep upwards it stays behind him, and
-	# beside him if he's seen from in front or from behind, so there it can take its time.
-	var falls := smoothstep(0.03, 0.17, strain)
-	var level := smoothstep(0.35, 0.55, absf(flat.x))
-	var first := lerpf(2.0, 1.15, level)
-	var second := lerpf(0.90, -0.50, level)
-	var third := lerpf(lerpf(1.20, 0.35, absf(sin(bearing))), -0.30, level)
-	var round := lerpf(lerpf(first, second, lerpf(on.x, falls, level)), third, on.y)
-	var back := (over * sin(round) - fly * cos(round)) * whole * lerpf(0.80, 0.98, falls)
-	if not _pair:
-		# Aimed downwards it comes from above his shoulder and passes in front of his chest.
-		var low := over * clears - fly * lerpf(0.35, 0.98, on.x) * whole
-		back = back.lerp(low, smoothstep(0.15, 0.36, -flat.y) * pow(cos(bearing), 2))
+	var tips := minf(strain / TIPPED, 1.0)
+	var to := Vector2(absf(flat.x), flat.y).angle()
+	var round := -1.0 if absf(bearing) > 0.5 else 1.0
+	var from := to if round < 0.0 else 0.0
+	var lowest := TAU if bearing else PI + 0.35
+	var turns := lerpf(from + round * (PI - 1.15), to + round * (PI + 0.25 * absf(flat.x)), tips)
+	# One with a blade at both ends goes behind his back like a staff.
+	var back := pictured(Vector3(cos(turns), sin(turns), -0.5 if _double and not _pair else 0.0).normalized()) * whole * lerpf(0.80, 0.98, tips)
 	if footing in [Footing.STANDING, Footing.RUNNING]:
 		back = _off_the_floor(back, side, 0.09 + 0.12 * absf(fly.y))
+		if not bearing:
+			lowest = PI + asin(clampf((_at_shoulder(side).y + back.y - 0.12) / BEAM, 0.0, 0.35))
 	elif held > 0.0:
-		back = _sheathed(on, fly, falls).lerp(back, 1.0 - held)
+		back = _sheathed(on, fly, strain).lerp(back, 1.0 - held)
 	elif footing == Footing.WALLED and grip < 0.0:
 		back = _up_the_wall(back, side)
+	turns = lerpf(from + round * (PI - 1.30), minf(to + round * PI, lowest), tips)
+	var blade := pictured(Vector3(cos(turns), sin(turns), 0))
+	var near := Vector3.ZERO
+	if footing == Footing.WALLED:
+		# With the rock behind him there's no room for that, so there it lies along the way it's going to fly.
+		near = pictured(Vector3(0, 0, side)) * smoothstep(0.03, 0.17, strain)
+		blade = fly if _pair else fly + near * 0.22
 	# With all he has he can hardly hold it any longer.
 	var shake := 0.040 * sin(clock * 70.0) * smoothstep(0.8, 1.0, strain) * by
-	var near := pictured(Vector3(0, 0, side)) * falls
 	var elbow := (over * 0.3 - fly + Vector3(0, 0, 0.9 * side)).lerp(Vector3(-0.2, -0.6, 0.9), held)
 	_ease(OFF_X if _pair else GUN_X, back + over * shake + Vector3(0, 0, 0.05 * side) + near * 0.10, elbow, by)
 	_ease(GUN_X if _pair else OFF_X, fly * whole * lerpf(0.78, 0.97, on.x) - over * shake, Vector3(0, -1, -0.3 * side), by)
-	_point(fly if _pair else fly + near * 0.22, by, TWIN_X if _pair else BLADE_X)
+	_point(blade, by, TWIN_X if _pair else BLADE_X)
 	if _pair:
 		_point(fly * 0.6 + over, by)
 	_wants = 0.0
@@ -1270,8 +1277,7 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 
 # An arm behind him that would go through the floor lies along it instead, just as long.
 func _off_the_floor(back: Vector3, side: float, clear: float) -> Vector3:
-	var from := dials[HIP_Y] + _bend(0.0).y.y * loin + _bend(0.5).y.y * trunk + (_bend(1.0) * (shoulder * Vector3(1, 1, side))).y
-	var low := clear - from
+	var low := clear - _at_shoulder(side).y
 	if back.y >= low:
 		return back
 	var out := Vector3(back.x, 0, back.z)
@@ -1281,7 +1287,7 @@ func _off_the_floor(back: Vector3, side: float, clear: float) -> Vector3:
 
 # The same with the rock at his back: what doesn't fit between him and it goes up, just as long.
 func _up_the_wall(back: Vector3, side: float) -> Vector3:
-	var room := 0.04 - ROCK - _shouldered(side)
+	var room := 0.04 - ROCK - _at_shoulder(side).x
 	if back.x >= room:
 		return back
 	var up := Vector3(0, maxf(back.y, 0.2), back.z).normalized()
@@ -1291,20 +1297,20 @@ func _up_the_wall(back: Vector3, side: float) -> Vector3:
 # One arm holds him on the rock behind him, and there's no room there for the other one. So he draws his sword back along himself, and
 # the longer he holds it, the lower: from where he keeps it for a toss down to his heels. For somebody above him it comes from in front
 # of his hip, and for somebody below him from over his shoulder.
-func _sheathed(on: Vector2, fly: Vector3, falls: float) -> Vector3:
+func _sheathed(on: Vector2, fly: Vector3, strain: float) -> Vector3:
 	var above := smoothstep(0.3, 0.9, fly.y)
 	var below := smoothstep(0.3, 0.9, -fly.y)
 	# From over his head it's past his face in a moment.
-	var down := lerpf(on.x, falls, smoothstep(0.3, 0.8, draws.y))
+	var down := lerpf(on.x, smoothstep(0.03, 0.17, strain), smoothstep(0.3, 0.8, draws.y))
 	var to := Vector2(lerpf(draws.x, -0.55, down), lerpf(lerpf(draws.y, -0.35, down), -0.75, on.y))
 	to = to.lerp(Vector2(-0.40, lerpf(-0.45, -0.75, on.x)), above).lerp(Vector2(-0.10, lerpf(0.30, 0.75, on.x)), below) * (arm + fore)
 	# Never into the rock.
-	return Vector3(maxf(to.x, 0.06 - ROCK - _shouldered(1.0)), to.y, 0.10)
+	return Vector3(maxf(to.x, 0.06 - ROCK - _at_shoulder(1.0).x), to.y, 0.10)
 
 
-# Where that shoulder is, seen from the middle of him.
-func _shouldered(side: float) -> float:
-	return dials[HIP_X] + _bend(0.0).y.x * loin + _bend(0.5).y.x * trunk + (_bend(1.0) * (shoulder * Vector3(1, 1, side))).x
+# Where that shoulder is, seen from between his feet.
+func _at_shoulder(side: float) -> Vector3:
+	return Vector3(dials[HIP_X], dials[HIP_Y], 0) + _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
 
 
 # What the rest of him does for that. Whoever is running or on a wall has no leg to spare, and in the air it's his heels that

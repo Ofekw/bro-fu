@@ -979,9 +979,9 @@ func _empower(which: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
-# A bro who's about to throw holds his sword behind his head along the line it's going to fly, and that goes for every aim. One
-# whose sword is knocked away has that arm up over his head from the very first tick, because the game stands still on it. He
-# hasn't thrown it, he keeps the other one of a pair, and he's over it before the sword is back.
+# A bro who's about to throw has his hand and his whole blade behind him, whatever he aims at, and the longer he holds it, the further
+# the blade has tipped over. One whose sword is knocked away has that arm up over his head from the very first tick, because the
+# game stands still on it. He hasn't thrown it, he keeps the other one of a pair, and he's over it before the sword is back.
 func _rob(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
@@ -997,26 +997,36 @@ func _rob(which: int, problems: PackedStringArray) -> void:
 			body.other = Sword.new(1, arena)
 			for sword: Sword in [body.sword, body.other]:
 				perks._fit(sword, body.kit)
-		var off := 0.0
+		var fore := -INF
 		var ahead := -INF
 		for turn: int in 12:
 			var way := Vector2.from_angle(TAU * turn / 12)
 			body.aim = way
 			body.drawn = 0.0
-			for tick: int in 20:
-				model.pose(body, STEP)
+			_pass(model, body, 20)
 			body.drawn = 1.0
-			for tick: int in 12:
-				model.pose(body, STEP)
-			var blade: Transform3D = model.hilts()[-1]
-			var line := _flat(blade.basis.x)
-			# He holds it along the way it's going to set out, which is a little above that.
-			off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(body.sword.launch(way, body.wound()))))
+			_pass(model, body, 12)
+			fore = maxf(fore, _blade(model).dot(body.sword.launch(way, body.wound()).normalized()))
 			var hand := _flat(model.spot(Physique.OFF_HAND if pair else Physique.HAND, Vector3.ZERO) - model.spot(Physique.CHEST, Vector3.ZERO))
 			ahead = maxf(ahead, Vector2(hand.x, -hand.y).dot(way) * Model.UNIT)
-		print("%s: about to throw his sword is at most %.2f off and his hand %.0f px or more behind his chest" % [title, off, -ahead])
-		if off > 0.35 or ahead > 0.0:
-			problems.append("%s: about to throw his sword is %.2f off and his hand %.0f px ahead of his chest" % [title, off, ahead])
+		print("%s: about to throw his blade gets %.2f of its length nearer to there at most, and his hand is %.0f px or more behind his chest" % [title, fore, -ahead])
+		if fore > 0.1 or ahead > 0.0:
+			problems.append("%s: about to throw his blade gets %.2f of its length nearer to there, and his hand is %.0f px ahead of his chest" % [title, fore, ahead])
+		for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT]:
+			body.aim = way
+			body.drawn = 0.0
+			_pass(model, body, 20)
+			var tipped := 0.0
+			var line := ""
+			for share: float in [0.0, 0.15, 0.3, 0.45, 0.6]:
+				body.drawn = lerpf(Fighter.TAP, Fighter.WIND_TIME, share) / Fighter.WIND_TIME
+				_pass(model, body, 6)
+				var now := absf(_blade(model).angle_to(Vector2.UP))
+				line += " %.2f" % now
+				if now < tipped + 0.15 or _blade(model).dot(way) > 0.0:
+					problems.append("%s: drawn back %.2f his blade has tipped over by %.2f, and before that by %.2f" % [title, share, now, tipped])
+				tipped = now
+			print("%s: how far his blade tips over the longer he holds it:%s" % [title, line])
 		body.drawn = 0.0
 		for push: float in [-1.0, 1.0]:
 			body.aim = Vector2.RIGHT
@@ -1952,7 +1962,7 @@ func _point_it_out(which: int, problems: PackedStringArray) -> void:
 
 
 # On the canyon's back he turns to where he runs, but his blade is still where the rules have it: a slash ends as far round on the
-# map as anywhere else, and he's about to throw along the line it's going to fly. Up and down is a hop there, not a fall.
+# map as anywhere else. And about to throw he has it behind him. Up and down is a hop there, not a fall.
 func _lie(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
@@ -1964,7 +1974,7 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 	var model: Node3D = Model.build(1, which)
 	var astray := 0.0
 	var off := 0.0
-	var aside := 0.0
+	var fore := -INF
 	for angle: int in range(0, 360, 30):
 		var way := Vector2.from_angle(deg_to_rad(angle))
 		body.sword.state = Sword.State.HAND
@@ -1982,8 +1992,7 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 		for tick: int in 12:
 			model.pose(body, STEP)
 		body.drawn = 0.0
-		var line := _flat(model.hilts()[0].basis.x)
-		aside = maxf(aside, absf(Vector2(line.x, -line.y).angle_to(way)))
+		fore = maxf(fore, _blade(model).dot(way))
 		# And at somebody who's beside him.
 		var swing := way.orthogonal()
 		body.sword.state = Sword.State.SLASH
@@ -1991,11 +2000,10 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 		for tick: int in 10:
 			body.sword.age = tick * STEP
 			model.pose(body, STEP)
-		line = _flat(model.hilts()[0].basis.x)
-		off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(swing.rotated(body.sword.arc * model._side))))
-	print("%s on the canyon's back: %.2f from where he runs at most, %.2f from where he throws and %.2f from where he cuts" % [name, astray, aside, off])
-	if astray > 0.6 or aside > 0.35 or off > 0.5:
-		problems.append("%s on the canyon's back: %.2f from where he runs, %.2f from where he throws, %.2f from where he cuts" % [name, astray, aside, off])
+		off = maxf(off, absf(_blade(model).angle_to(swing.rotated(body.sword.arc * model._side))))
+	print("%s on the canyon's back: %.2f from where he runs at most, %.2f from where he cuts, and about to throw %.2f of his blade is ahead of him" % [name, astray, off, fore])
+	if astray > 0.6 or fore > 0.1 or off > 0.5:
+		problems.append("%s on the canyon's back: %.2f from where he runs, %.2f from where he cuts, and about to throw %.2f of his blade is ahead of him" % [name, astray, off, fore])
 	body.sword.state = Sword.State.HAND
 	body.velocity = Vector2.DOWN * 300.0
 	body.ground = null
@@ -2010,6 +2018,12 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 			problems.append("%s has a bone nowhere on the canyon's back" % name)
 			break
 	model.free()
+
+
+# Which way the sword points that he'd throw, on the map.
+func _blade(model: Node3D) -> Vector2:
+	var line := _flat(model.hilts()[-1].basis.x)
+	return Vector2(line.x, -line.y).normalized()
 
 
 # Knocks somebody out while the canyon lies on its back. All that's left of them comes down on the map around them, at the height
