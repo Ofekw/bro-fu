@@ -52,6 +52,13 @@ const CHARGED: Array[float] = [0.13, 0.058, 0.04]
 const STRETCHED := 0.65
 const EARLY := 0.7
 const FLASHES: Array[float] = [0.05, 0.03, 0.075]
+# A light that can't cut is solid and as big as ever, but all of it is a step darker: nothing glows, what had the colour is a dark rim,
+# and what was white has the colour. How bright those two are and how much wider the inner one is than the white, how bright solid gold
+# is then, and how big the pale light and the rays round that still are.
+const DULL: Array[float] = [0.25, 0.9, 0.0]
+const INNER := 0.014
+const DULL_GOLD := 0.45
+const HUSHED := 0.5
 # What the golden sword is: a beam like everybody's, solid gold, a beam that makes its holder king, or both. Whoever is king has a
 # crown on their number and rays round the blade. It's both, and the others are only still there for the address. What a slash with
 # solid gold leaves in the air.
@@ -211,13 +218,19 @@ static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: flo
 	into.surface_end()
 
 
-# Makes the glow of a light "by" times as wide as it usually is. "share" is how far somebody has wound up for a throw, and "flash" how
-# much is left of the flash once they can't any further, both 0 to 1.
+# Makes the glow of a light "by" times as wide as it usually is, or turns it off if that's 0, because it can't cut. "share" is how far
+# somebody has wound up for a throw, and "flash" how much is left of the flash once they can't any further, both 0 to 1.
 static func kindle(light: Node3D, by: float, share: float, flash := 0.0) -> void:
 	for i: int in LAYERS.size():
-		var more: Vector2 = LAYERS[i][1] * (by if i == 0 else 1.0)
+		var from: Array = LAYERS[i] if by > 0.0 else LAYERS[mini(i + 1, 2)]
+		var more: Vector2 = from[1] * (by if by > 0.0 and i == 0 else 1.0)
 		more.x += CHARGED[i] * pow(share, EARLY) + FLASHES[i] * flash
-		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", more)
+		if by <= 0.0 and i == 1:
+			more.x += INNER
+		var layer: ShaderMaterial = (light.get_child(i) as MeshInstance3D).material_override
+		layer.set_shader_parameter(&"wide", from[0])
+		layer.set_shader_parameter(&"more", more)
+		layer.set_shader_parameter(&"lit", 1.0 if by > 0.0 else DULL[i])
 
 
 static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:
