@@ -119,7 +119,7 @@ func _init() -> void:
 	shoulder = Vector3(0, 0.135, 0.112)
 	stands = 0.840
 	finale = Finale.HANGS
-	lasts = Vector2(0.72, 1.1)
+	lasts = Vector2(0.72, 0.8)
 	startled = Vector2(1.45, 1.45)
 	stoops = 0.140
 	clears = 0.04
