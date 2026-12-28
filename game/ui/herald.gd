@@ -120,8 +120,8 @@ class Gift extends RefCounted:
 		return Rect2(at - half, half * 2.0) if at.is_finite() else Rect2()
 
 
-## Where the number over somebody's head is on the screen, with all that belongs to it, and where the skulls are of everyone who has just
-## been knocked out.
+## Where the number over somebody's head is on the screen, with all that belongs to it, and where the skulls are of whoever has just been
+## knocked out or lies there until their partner comes.
 var tag: Callable
 var skulls: Callable
 ## The arrow for the next turn, or nothing.
@@ -321,8 +321,7 @@ static func _apart(one: Rect2, other: Rect2) -> float:
 	return ((one.get_center() - other.get_center()).abs() - (one.size + other.size) * 0.5).max(Vector2.ZERO).length()
 
 
-# What it shouldn't hang behind: everyone with their marker and every sword out of its hand, now and soon, and the skulls of whoever
-# was just knocked out.
+# What it shouldn't hang behind: everyone with their marker and every sword out of its hand, now and soon, and the skulls.
 func _others() -> Array[Rect2]:
 	var zoom := _arena.view.get_scale().y
 	var all: Array[Rect2] = []

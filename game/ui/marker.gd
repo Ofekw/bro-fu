@@ -90,9 +90,9 @@ var by := -1
 var told := 0.0
 # Nothing is left of the marker but a big skull, and whoever did it.
 var lone := false
-# Whether they can be brought back. Then it stays, and goes to the left end of the bar they lie on, from 0 to 1.
+# It's only a small one, at the end of the bar they lie on, and whether it still is there, because they can be brought back.
+var sits := false
 var stays := false
-var sits := 0.0
 # The light rim goes out while their dash comes back.
 var rim := true
 # How solid everything beside the stone is.
@@ -264,7 +264,7 @@ func _draw_skull(on: CanvasItem, strength: float) -> void:
 		_draw_number(on, by, STONE * NUMBER, dark)
 	on.draw_set_transform(middle, 0.0, Vector2.ONE * size)
 	Type.draw(on, Icon.SKULL, Vector2(0, -LONE * 0.5), LONE, Color(Look.CREW[id][0], strength), Type.MID, BOLD, dark)
-	Type.draw(on, str(id + 1), Vector2(0, BROW.y - LONE * 0.5), BROW.x * lerpf(1.0, CLEARER, sits), dark, Type.MID)
+	Type.draw(on, str(id + 1), Vector2(0, BROW.y - LONE * 0.5), BROW.x * (CLEARER if sits else 1.0), dark, Type.MID)
 	on.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

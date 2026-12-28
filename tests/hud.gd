@@ -180,7 +180,7 @@ func _markers() -> void:
 
 
 # A knockout's skull wears the color of whoever is out, not of whoever did it, and covers nobody who's still fighting. The stone of
-# whoever did it is only there if somebody did.
+# whoever did it is only there if somebody did. It grows to its size, so it never takes more room than it has looked for.
 func _skull() -> void:
 	_open_air()
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
@@ -206,6 +206,16 @@ func _skull() -> void:
 		marks.tick(0.2)
 	if skull.by != 0 or marks._marks[2].by >= 0:
 		_fail("Only the skull of somebody who was cut should name who did it")
+	marks.still = false
+	fighters[3].hp = 0
+	marks.hear(&"ko", 0, 3, fighters[3].center())
+	var last := marks._marks[3]
+	var largest := 0.0
+	for i: int in 24:
+		marks.tick(1.0 / 60)
+		largest = maxf(largest, last.box().size.x * float(marks._shown(last) > 0.0))
+	if not largest or largest > last.box().size.x + 0.5:
+		_fail("P4's skull should grow to its size of %.0f px, not come down to it from %.0f" % [last.box().size.x, largest])
 
 
 # How much of the middle of a marker's stone is plainly its player's color, and how much is their dark number.
@@ -926,8 +936,9 @@ func _brought_along() -> void:
 			_fail("Once the fight is on, nothing of that should be left")
 
 
-# Somebody whose partner can bring them back lies on a bar in their own colour, with their skull at its left end, whoever is standing there.
-# While their partner does the bar fills up. Once they're back all of it is gone.
+# Somebody whose partner can bring them back lies on a bar in their own colour. Their skull is at its left end from its first picture on,
+# whoever is standing there, and it doesn't say who did it. While their partner stands there the bar fills up. Once they're back all of it
+# is gone, and once the round is over too.
 func _brought_back() -> void:
 	_open_air()
 	var bout := game.series
@@ -936,13 +947,27 @@ func _brought_back() -> void:
 	game.hud._match.marks.still = false
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var skull := marks._marks[1]
-	bout.cut(bout.fighters[0].sword, bout.fighters[1], &"slash")
-	_ticks(150)
 	var out := bout.fighters[1]
-	var strip := _around(out.pos + Vector2(0, 12), Vector2(Series.BESIDE.x, 10))
+	var on_bar := func() -> Rect2i: return _around(out.pos + Vector2(0, 12), Vector2(Series.BESIDE.x, 10))
+	var beside := func() -> bool:
+		var bar: Rect2i = on_bar.call()
+		return marks._is_there(skull) and skull.seen == 1.0 and bar.grow(14).has_point(skull.at) and skull.at.x < bar.position.x
+	bout.cut(bout.fighters[0].sword, out, &"slash")
+	var largest := 0.0
+	for i: int in 150:
+		_ticks(1)
+		if marks._shown(skull) <= 0.0:
+			continue
+		largest = maxf(largest, skull.box().size.x)
+		if not beside.call() or skull.by >= 0:
+			_fail("P2's skull should be at the end of their bar from its first picture on and name nobody, not at %s with P%d in tick %d" % [
+				skull.at, skull.by + 1, i])
+			break
+	if not largest or largest > skull.box().size.x + 0.5:
+		_fail("P2's skull should grow to its size of %.0f px, not come down to it from %.0f" % [skull.box().size.x, largest])
+	var strip: Rect2i = on_bar.call()
 	var empty := await _as_it_is()
 	var lit := _painted(empty, strip, Main.Ui.Look.CREW[1][0], 90)
-	var beside := func() -> bool: return marks._is_there(skull) and skull.seen == 1.0 and strip.grow(14).has_point(skull.at) and skull.at.x < strip.position.x
 	if lit < 60 or not beside.call():
 		_fail("P2 lies there, with %d pixels of their colour on the ground and their skull at %s, not on the left of %s" % [lit, skull.at, strip])
 	bout.fighters[3].center_on(out.center())
@@ -965,6 +990,12 @@ func _brought_back() -> void:
 	var bars := [0, 1].map(func(id: int) -> Vector2: return game.stage.beds.middle(bout.fighters[id], bout))
 	if absf(bars[0].x - bars[1].x) > 1.0 or absf(bars[0].y - bars[1].y) < 24.0:
 		_fail("P1 and P2 lie in the same place, with their bars at %s" % [bars])
+	if not marks._is_there(marks._marks[0]) or not marks._is_there(marks._marks[1]):
+		_fail("P1 and P2 should each have their skull at their own bar")
+	bout.cut(bout.fighters[2].sword, bout.fighters[3], &"slash")
+	_ticks(30)
+	if bout.phase != Series.Phase.RESULT or marks._is_there(marks._marks[0]) or marks._is_there(marks._marks[1]):
+		_fail("Once the round is over nobody can be brought back, so nothing of that should be left")
 
 
 # Where a side's row is while the score is open between two maps.

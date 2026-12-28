@@ -47,11 +47,7 @@ const BIG := 1.6
 # How long a marker stays where its fighter went down, how far it may move from there so it hides nobody who is still
 # fighting, to the side and away from the ground, and the gap it leaves beside them.
 const DOWN := 1.1
-# How long it says who did it if they get up again, because then it isn't the end.
-const NAMED := 0.6
-# In how many seconds the skull of somebody who can be brought back goes to the left end of their bar, how big it still is there, and
-# how far it is past that end, in pixels of the map.
-const SETTLES := 0.25
+# How big the skull of somebody is who can be brought back, and how far it is past the end of their bar, in pixels of the map.
 const SMALL := 0.7
 const PAST := 11.0
 const ASIDE := 110.0
@@ -113,7 +109,8 @@ const BLINK := 0.06
 const RAISED_BY := 1.65
 const LINGERS := 0.08
 # Whoever is out goes without a marker for the blow itself. Everything stands still for the cut, then the blood comes, and this long
-# after that the skull. So first you see what happened and then who did it. Then it's news, so for this long it's this much bigger.
+# after that the skull. So first you see what happened and then who did it. Unless they can be brought back it's news then, so for this
+# long it's this much bigger.
 const SPLASH := 6.0 / 60.0
 const FRESH := 0.6
 const NEWS := 1.5
@@ -323,13 +320,13 @@ func tag(id: int) -> Rect2:
 	return _marks[id].box()
 
 
-## Where the skulls are of whoever has just been knocked out.
+## Where the skulls are of whoever has just been knocked out or lies there until their partner comes.
 func skulls() -> Array[Rect2]:
-	var fresh: Array[Rect2] = []
+	var found: Array[Rect2] = []
 	for mark: Mark in _marks:
-		if mark.news > 0.0:
-			fresh.append(mark.box())
-	return fresh
+		if mark.news > 0.0 or (mark.sits and mark.stays):
+			found.append(mark.box())
+	return found
 
 
 # Somebody has taken over this fighter in the middle of a match: their marker flashes, its stone is big for a moment, and
@@ -358,7 +355,7 @@ func _take(mark: Mark, by: int) -> void:
 
 
 # Keeps the marker of whoever is out away for the blow itself. Then it says who did that, if anyone did, for as long as a
-# skull stays.
+# skull stays. If they can be brought back it says no more than that they're out.
 func _hold_back(mark: Mark, by: int) -> void:
 	mark.late = SPLASH
 	mark.whole = 0.0
@@ -372,14 +369,14 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, TALL)
 	mark.lone = true
-	mark.sits = 0.0
+	mark.sits = false
 	mark.taken = 0.0
 	mark.gone = 0.0
 	mark.rim = true
 	mark.named = 0.0
 	mark.calm = 0.0
 	mark.tight = 0.0
-	mark.bump = 0.6
+	mark.bump = 0.0
 	mark.seen = 1.0
 	_find_room(mark)
 
@@ -692,18 +689,13 @@ func tick(dt: float) -> void:
 		mark.news = maxf(0.0, mark.news - passed)
 		mark.fresh *= exp(-dt * 22.0)
 		if waits and not mark.late:
-			if not _in_play(body):
-				# The blow has sent everyone off by now, so it's clearer where there will be room.
-				_find_room(mark)
-			if not still:
-				# It lands like a stamp.
-				mark.fresh = -0.3
-				mark.bump = 0.6
+			_show_out(body, mark)
 		mark.exposed = body.hp > 0 and body.sword != null and not body.sword.in_hand()
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		else:
-			_wait_for(body, mark, dt)
+			# While the rock goes round there's no telling where they'll lie.
+			mark.stays = series.waits(body) and not arena.turn
 			if not waits:
 				mark.gone += dt
 	_place(dt)
@@ -712,21 +704,24 @@ func tick(dt: float) -> void:
 	queue_redraw()
 
 
-# The skull of whoever is out goes after a moment. But if their partner can bring them back it stays, and says whose bar that is.
-func _wait_for(body: Fighter, mark: Mark, dt: float) -> void:
-	mark.stays = series.waits(body)
-	mark.sits = move_toward(mark.sits, float(mark.stays and mark.by < 0), 1.0 if still else dt / SETTLES)
-	if not mark.stays:
-		return
-	mark.feet += arena.delta(mark.feet, _feet(body)) * (1.0 - exp(-dt * 6.0))
-	if mark.gone > NAMED and mark.by >= 0:
-		# That's long enough to read who did it. The skull stays where it is, and from there it goes to their bar.
+# The blow is over, so now it shows who's out. If their partner can bring them back that isn't the end yet, and a small skull says whose
+# bar they're lying on. Otherwise a big one says who did it, wherever there's room for it.
+func _show_out(body: Fighter, mark: Mark) -> void:
+	if series.waits(body):
+		mark.sits = true
 		mark.by = -1
-		mark.aside.x += Marker.APART.y * mark.zoom
+		mark.news = 0.0
+		mark.seen = 1.0
+	elif not _in_play(body):
+		# The blow has sent everyone off by now, so it's clearer where that is.
+		_find_room(mark)
+	if not still:
+		# It grows to its size and never past it, or it would be in somebody's way after all.
+		mark.fresh = 1.0
 
 
 func _is_there(mark: Mark) -> bool:
-	return mark.gone < DOWN or mark.stays
+	return mark.stays or mark.whole > 0.0 if mark.sits else mark.gone < DOWN
 
 
 # Before the controls open. It's the time to find yourself.
@@ -781,7 +776,7 @@ func _near() -> float:
 
 func _size(mark: Mark, dt := INF) -> void:
 	mark.zoom = lerpf(FAR, 1.0, _near()) * _popped(mark) * lerpf(1.0, Marker.SNUG, mark.tight) \
-		* lerpf(1.0, NEWS, smoothstep(0.0, SHRINK, mark.news)) * lerpf(1.0, SMALL, mark.sits)
+		* lerpf(1.0, NEWS, smoothstep(0.0, SHRINK, mark.news)) * (SMALL if mark.sits else 1.0)
 	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, SHRINK, mark.named))
 	mark.measure(dt)
 
@@ -891,7 +886,8 @@ func _place(dt: float) -> void:
 		if mark.tight > 0.0:
 			mark.near = _way_to(body, mark)
 		mark.waits = LINGERS if _in_way(mark.box(), ways) else maxf(0.0, mark.waits - dt)
-		var whole := 0.0 if mark.late else 1.0 if mark.exposed or mark.sits else 0.0 if mark.waits > 0.0 else _room_for(body, mark.box(), blows)
+		var whole := 0.0 if mark.late else 1.0 if mark.exposed else float(mark.stays) if mark.sits \
+			else 0.0 if mark.waits > 0.0 else _room_for(body, mark.box(), blows)
 		var warned := whole == FAINT
 		if warned:
 			whole = FAINT_STONE
@@ -905,24 +901,31 @@ func _place(dt: float) -> void:
 			mark.dart_seen = move_toward(mark.dart_seen, clear, dt / (0.05 if clear < mark.dart_seen else 0.12))
 		elif _is_there(mark):
 			_size(mark, dt)
-			var hang := _hang(mark)
-			mark.out = 1 if hang.y > 1.0 else -1
-			_put_down(mark, hang + mark.aside)
-			if not mark.sits:
-				hides = _slip(mark, dt)
-			if hides and mark.news > 0.0 and mark.seen <= BEHIND + 0.05 and fmod(mark.told, TRIES) < dt:
-				_find_room(mark)
-			if hides:
-				least = BEHIND
-			_put_down(mark, hang + mark.aside)
 			if mark.sits:
-				var end := Beds.middle(body, series) - Vector2((Series.BESIDE.x if arena.lies else body.berth) + PAST, 0)
-				mark.at = mark.at.lerp(pin(end), smoothstep(0.0, 1.0, mark.sits))
+				mark.at = _beside_bar(body, mark)
+			else:
+				var hang := _hang(mark)
+				mark.out = 1 if hang.y > 1.0 else -1
+				_put_down(mark, hang + mark.aside)
+				hides = _slip(mark, dt)
+				if hides and mark.news > 0.0 and mark.seen <= BEHIND + 0.05 and fmod(mark.told, TRIES) < dt:
+					_find_room(mark)
+				if hides:
+					least = BEHIND
+				_put_down(mark, hang + mark.aside)
 			# Markers don't dim a skull, because they lie on top.
 			hides = hides or series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))
 		# In front of a warning only the stone stays, and what somebody has become.
 		var seen := minf(least if hides else 1.0, FAINT / FAINT_STONE if warned and not mark.lasts() else 1.0)
 		mark.seen = 1.0 if mark.exposed else move_toward(mark.seen, seen, dt / 0.12)
+
+
+# At the left end of the bar somebody lies on, or at the right one where the screen ends.
+func _beside_bar(body: Fighter, mark: Mark) -> Vector2:
+	var middle := Beds.middle(body, series)
+	var end := Vector2((Series.BESIDE.x if arena.lies else body.berth) + PAST, 0)
+	var left := pin(middle - end)
+	return left if left.x >= mark.half.x else pin(middle + end)
 
 
 # Hangs everyone's marker, and those that would lie on somebody in a scrum around all of them. The ones of whoever has lost
@@ -1143,7 +1146,7 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		if not _in_play(body) and _is_there(mark):
-			mark.draw(self, _shown(mark) * (1.0 if mark.stays else 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
+			mark.draw(self, _shown(mark) * (1.0 if mark.sits else 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
 	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
 		if _in_play(body):
