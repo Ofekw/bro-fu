@@ -477,14 +477,12 @@ func _to_their_sword() -> void:
 		if (drawn > 25) != (way.length() > 200.0):
 			_fail("P2's arrows cover %d pixels with their sword %d px away" % [drawn, way.length()])
 	body.sword.home()
-	# With their sword back in their hand, it only shows if they point somewhere else than they look, and not while they aim a throw.
-	for case: Array in [[Vector2.UP, 0.0, true], [Vector2(0.7, 0.7), 0.0, true], [Vector2.RIGHT, 0.0, false], [Vector2.UP, 0.5, false]]:
-		body.aim = case[0]
-		body.drawn = case[1]
-		marks.tick(1.0 / 60)
-		if absf((mark.dart - middle).angle_to(case[0])) > 0.05 or marks._points_aside(body) != case[2]:
-			_fail("P2 points %s with their arm %.1f back, and their arrow is at %s" % [case[0], case[1], mark.dart - middle])
-	body.drawn = 0.0
+	# Back in their hand, the sword itself shows where they point, and nothing else does.
+	body.aim = Vector2.UP
+	marks.tick(1.0 / 60)
+	var left := _painted(await _picture(), Rect2i(Rect2(mark.dart, Vector2.ZERO).grow(12)), tint)
+	if left > 25:
+		_fail("With their sword in their hand, P2 shouldn't have an arrow, but there are %d pixels of one" % left)
 
 
 # The beam in somebody's hand is all that says where their next slash goes. So the number over their head never covers any of it,

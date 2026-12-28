@@ -152,8 +152,6 @@ const SHINES := 5.0
 const ARM := 24.0
 const REACH := 30.0
 const AROUND := 9.0
-# Slower than this they stand still.
-const STANDS := 60.0
 const RECOIL := 10.0
 # Without a sword it points at theirs instead: a pair of arrows with a light that runs along them. How big they are and how
 # far apart. A sword nearby shines brightly enough on its own, so they go out this close to it and come back this far away.
@@ -1150,14 +1148,6 @@ static func _waits(body: Fighter, mark: Mark) -> float:
 	return mark.rest / Fighter.POUNCE_REST if body.undead else clampf(body.cooldown / mark.reload, 0.0, 1.0)
 
 
-# Whether nothing else shows yet where somebody at a gamepad points: up, down or at a slant, or anywhere while they stand still in a
-# canyon that lies on its back. A mouse is where it is, and dots show the way of a throw.
-func _points_aside(body: Fighter) -> bool:
-	if body.drawn > 0.0 or series.controls.seats[body.id].source < 0:
-		return false
-	return body.velocity.length() < STANDS if arena.lies else absf(body.aim.y) > 0.1
-
-
 # Which way they'd go, or their shot.
 static func _way(body: Fighter) -> Vector2:
 	return body.grave.aim if _rising(body) else body.pounce_way() if body.undead else body.aim
@@ -1807,7 +1797,8 @@ func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
 	return Vector2(at.x, maxf(at.y, PLUS.y))
 
 
-# Which way the next shot goes. White at its heart means the gun is ready. Whoever has lost their sword sees where that is.
+# Which way the next shot goes. White at its heart means the gun is ready. A sword points the way by itself, and whoever has lost
+# theirs sees where it is.
 func _dart(body: Fighter, mark: Mark) -> void:
 	if series.phase > Series.Phase.PLAY or _waiting():
 		return
@@ -1821,9 +1812,7 @@ func _dart(body: Fighter, mark: Mark) -> void:
 			draw_mesh(_darts[body.id], null, place, Color(1, 1, 1, lit))
 			draw_mesh(_dart_core, null, place, Color(1, 1, 1, lit))
 		return
-	if (series.carrying(body) and not body.laden) or _bracing(body):
-		return
-	if body.sword and not _points_aside(body):
+	if body.sword or (series.carrying(body) and not body.laden) or _bracing(body):
 		return
 	var ready := _can_go(body, mark)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
