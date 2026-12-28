@@ -1058,7 +1058,7 @@ func _help_slash(body: Fighter) -> Fighter:
 		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
 			continue
 		# In a hop they're out of reach, unless they're about to come down on this very head.
-		var hops := rival.aloft()
+		var hops := rival.over(body)
 		if hops and (rival.prey != body.id or rival.rising > 0.0):
 			continue
 		if body.wards(rival) if hops else body.cuts(rival.center()):
@@ -1297,10 +1297,10 @@ func only_disarms() -> bool:
 
 # Whether somebody's hop takes them over it. On their way down onto a head they come right into a slash at them.
 func _clears(rival: Fighter, sword: Sword, means: StringName) -> bool:
-	if not rival.aloft():
-		return false
+	if means != &"slash":
+		return rival.aloft()
 	var by := fighters[players.find(sword.by)]
-	return means != &"slash" or rival.prey != by.id or rival.rising > 0.0 or not by.wards(rival)
+	return rival.over(by) and (rival.prey != by.id or rival.rising > 0.0 or not by.wards(rival))
 
 
 ## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it

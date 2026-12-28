@@ -553,7 +553,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 		_trap = _find_trap(rival)
 		if _breath > 0.0 or Slopes.sunk(rival) or (not rival.sword.in_hand() and _sends(body.center()) <= 0.0):
 			soon = INF
-	if soon == INF or rival.aloft() or _habits.spares(rival) or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+	if soon == INF or (rival.over(body) if armed else rival.aloft()) or _habits.spares(rival) or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
 		soon = INF

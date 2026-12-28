@@ -94,6 +94,8 @@ const MERCY := 0.5
 const FIRM := 0.5
 # They meet a little further out than they cut.
 const CLASH_ROOM := 16.0
+# Two who are in a hop at once can cut each other as long as one of them isn't this much higher up, in pixels.
+const LEVEL := 24.0
 # A slash takes them this fast towards a rival who's only just too far away.
 const STEP_IN := 300.0
 const STEP_ROOM := 38.0
@@ -957,6 +959,11 @@ func hand_level() -> float:
 ## Whether they're so high up in a hop, or over a hollow, that swords and fists go by under them.
 func aloft() -> bool:
 	return stage.lies and not ground and daze <= 0.0 and height > stage.relief.at(center()) + Slopes.CLEAR
+
+
+## Whether a slash of theirs goes by under this one. Whoever is up there with them gets them all the same.
+func over(by: Fighter) -> bool:
+	return aloft() and not (by.aloft() and absf(height - by.height) < LEVEL)
 
 
 # Whether that lies within this angle of the way they slash. Right up close everything does.

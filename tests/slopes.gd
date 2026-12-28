@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_check_edges()
 	_check_dash()
 	_check_hop()
+	_check_air()
 	_check_boots()
 	_check_heads()
 	_check_throws()
@@ -202,6 +203,22 @@ func _check_hop() -> void:
 				_fail("A %s %s them%s" % ["slash" if bit == Controls.ATTACK else "throw", "misses" if body.hp else "gets", " in a hop" if hops else ""])
 			if hops and (top < 40 or top > 60 or not body.ground):
 				_fail("A hop took them %.0f px up" % top)
+
+
+# Two who are on their way up together cut each other as they would on the ground. Whoever is well above a slash is still over it.
+func _check_air() -> void:
+	for higher: float in [0.0, 40.0]:
+		_pair(Vector2(-25, 0), Vector2(25, 0))
+		var body := _game.fighters[1]
+		_aim(0)
+		_press(0, Controls.JUMP)
+		_press(1, Controls.JUMP)
+		_ticks(3)
+		body.height += higher
+		_press(0, Controls.ATTACK)
+		_ticks(9)
+		if (body.hp > 0) != (higher > 0.0):
+			_fail("A slash in a hop %s somebody %.0f px higher up in a hop of their own" % ["misses" if body.hp else "gets", higher])
 
 
 # Whoever comes down on somebody's head kills them, armed or not, and bounces off higher than a hop. A slash as they come down
