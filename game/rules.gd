@@ -37,8 +37,8 @@ const ALL_WORLDS := (1 << World.ROLL) - 1
 ## Every power-up for a sword, one bit each in the order of Perks.Perk. Above those is one for each way that a prize can turn the
 ## canyon, in the order of Perks.TURNS.
 const SWORD_PERKS := (1 << 8) - 1
-const CARDS := {World.TILT: 1 << 8, World.ROLL: 1 << 9, World.SWING: 1 << 10}
-const ALL_PERKS := (1 << 11) - 1
+const CARDS := {World.TILT: 1 << 8, World.ROLL: 1 << 9, World.SWING: 1 << 10, World.FLIP: 1 << 11}
+const ALL_PERKS := (1 << 12) - 1
 
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
@@ -178,9 +178,9 @@ var swords: bool:
 @export var worlds := ALL_WORLDS
 @export var perks := ALL_PERKS
 
-## Whether a flip turns the whole canyon onto its head. If not, the rock stays where it is and everybody on it falls up. Main says
-## so when it starts, and that's how it is from then on.
-static var upends := false
+## Whether a flip turns the whole canyon onto its head, as its card says. Only with flip=up in the page's address the rock stays where
+## it is and everybody on it falls up. Main says so when it starts, and that's how it is from then on.
+static var upends := true
 
 
 ## Whether a prize may turn the canyon this way and back again. TILT WORLD only says what it does by itself.

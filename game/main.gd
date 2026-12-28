@@ -94,14 +94,15 @@ func _ready() -> void:
 	for option: String in ASKED:
 		if _asked_for(option):
 			_lend(ASKED[option][0], ASKED[option][1])
-	Rules.upends = rules.flip == Rules.Flip.OVER
+	Rules.upends = rules.flip != Rules.Flip.UP
 	if _asked_for("tilt=0"):
 		# Then no prize lays it on its back, either.
 		_lend(&"perks", rules.perks & ~int(Rules.CARDS[Rules.World.TILT]))
-	# Only the power-ups that are asked for by name, one or more: ?perk=hook&perk=bounce.
+	# Only the power-ups that are asked for by name, one or more: ?perk=hook&perk=flip.
 	var dealt := 0
-	for perk: int in Series.Perks.NAMES.size():
-		dealt |= int(_asked_for("perk=" + Series.Perks.NAMES[perk].to_lower())) << perk
+	var names: Array[String] = Series.Perks.NAMES + Series.Perks.TURN_NAMES
+	for perk: int in names.size():
+		dealt |= int(_asked_for("perk=" + names[perk].to_lower())) << perk
 	if dealt:
 		_lend(&"perks", dealt)
 	# A file from the game with guns can say which ways the canyon may turn, or have a mode that's gone.

@@ -27,6 +27,7 @@ var relit := PackedFloat32Array()
 
 
 func _initialize() -> void:
+	Rules.upends = false # Here a flip makes everybody fall up.
 	_check_what_falls()
 	_check_islands()
 	_check_rule()

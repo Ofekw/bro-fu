@@ -31,12 +31,13 @@ const BUTTONS: Array[int] = [4, -1, 4, 6, 6, 6, 6, 6]
 ## How many somebody can carry. One more pushes out the oldest.
 const MOST := 3
 ## The ways a prize can turn the canyon, in the order of their bits in the rules, and what people read about each of them.
-const TURNS: Array[Rules.World] = [Rules.World.TILT, Rules.World.ROLL, Rules.World.SWING]
-const TURN_NAMES: Array[String] = ["TILT", "ROLL", "SWING"]
+const TURNS: Array[Rules.World] = [Rules.World.TILT, Rules.World.ROLL, Rules.World.SWING, Rules.World.FLIP]
+const TURN_NAMES: Array[String] = ["TILT", "ROLL", "SWING", "FLIP"]
 const TURN_HINTS: Array[String] = [
 	"THE CANYON FALLS ONTO ITS BACK, OR GETS UP AGAIN.",
 	"THE CANYON TIPS OVER, OR TIPS BACK.",
 	"THE CANYON TURNS TO ITS OTHER SIDE, OR TURNS BACK.",
+	"THE CANYON TURNS UPSIDE DOWN, OR TURNS BACK.",
 ]
 
 # A double one hits all round. Thrown it spins, so it's as wide as it's long, and it's slower.

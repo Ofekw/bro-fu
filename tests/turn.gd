@@ -32,7 +32,6 @@ var _failed := false
 
 func _initialize() -> void:
 	for effect: Rules.World in [SWING, ROLL, FLIP]:
-		Rules.upends = effect == FLIP
 		_check_growing(effect)
 		_check_handover(effect)
 		_check_landing(effect)
@@ -43,13 +42,12 @@ func _initialize() -> void:
 			_check_camera(effect)
 	_check_both()
 	_check_leaks()
-	Rules.upends = false
 	for flip: Rules.Flip in [Rules.Flip.UP, Rules.Flip.OVER]:
 		Rules.upends = flip == Rules.Flip.OVER
 		_check_restless(Series.Mode.LAST, flip)
 		_check_restless(Series.Mode.SLAYER, flip)
 		_check_cpus(flip)
-	Rules.upends = false
+	Rules.upends = true
 	_check_restless(Series.Mode.LAST)
 	_check_restless(Series.Mode.PAY)
 	_check_patience()

@@ -2068,6 +2068,7 @@ func _flood(who: int, problems: PackedStringArray) -> void:
 	gore.reset(arena)
 	gore._pool(_middle_floor(arena), Vector2.UP, null, 900.0)
 	gore._leaks.clear()
+	Rules.upends = false
 	arena.set_world(Rules.World.FLIP)
 	gore.tick(STEP)
 	if gore._leaks.size() < 5:
@@ -2076,6 +2077,7 @@ func _flood(who: int, problems: PackedStringArray) -> void:
 		gore.tick(STEP)
 	_held(gore, who, problems)
 	gore.free()
+	Rules.upends = true
 
 
 # Whatever runs down needs rock behind it all the way. Off a ceiling it's only a few pixels.

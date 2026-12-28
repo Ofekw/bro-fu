@@ -16,6 +16,7 @@ var failures := 0
 
 
 func _initialize() -> void:
+	Arena.Rules.upends = false # Here a flip makes everybody fall up.
 	for down: float in [1.0, -1.0]:
 		_check_lips(down)
 		_check_slopes(down)

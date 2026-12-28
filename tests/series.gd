@@ -13,6 +13,7 @@ var failures := 0
 
 
 func _initialize() -> void:
+	Arena.Rules.upends = false # Here a flip makes everybody fall up.
 	_check_sides()
 	_check_starts()
 	_solo_match()

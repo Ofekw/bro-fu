@@ -120,6 +120,7 @@ func _markers() -> void:
 	var row := func(id: int) -> Rect2: return marks._marks[id].box()
 	fighters[2].pos = Vector2(1000, 650)
 	fighters[3].pos = Vector2(1150, 650)
+	Rules.upends = false
 	for flipped: bool in [false, true]:
 		bout.arena.world = Rules.World.FLIP if flipped else Rules.World.NORMAL
 		for spot: Vector2 in [Vector2(640, 90), Vector2(640, 718), Vector2(1, 400), Vector2(1279, 400)]:
@@ -135,6 +136,7 @@ func _markers() -> void:
 			if row.call(0).intersects(row.call(1)):
 				_fail("P1's and P2's markers must not cover each other (%s)" % where)
 	bout.arena.world = Rules.World.NORMAL
+	Rules.upends = true
 	marks.still = false
 	for step: int in 121:
 		for id: int in 2:
@@ -1562,7 +1564,7 @@ func _turning_card() -> void:
 	var ages := [Card.WAITS * 0.9, Card.WAITS + Card.TURNS * 0.5, Card.WAITS + Card.TURNS + Card.HOLDS * 0.5]
 	bout.arena.far = null
 	bout.arena.way = 1
-	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP, Rules.World.TILT]:
 		var prize := Series.Perks.Prize.new(Vector2(640, 250), Series.Perks.Perk.GIANT, world)
 		bout.perks.prize = prize
 		var box := _around(prize.center(), Vector2(45, 45))
@@ -1597,13 +1599,33 @@ func _turning_card() -> void:
 		if world == Rules.World.ROLL:
 			if places[0].y > -3 or places[2].x < 3:
 				_fail("The card of ROLL should tip over to the right: %s" % [places])
-			var arrow := _middle_of(shown, box, Main.Ui.Look.PAPER).x
+		if world == Rules.World.FLIP:
+			if places[0].y > -3 or places[1].x < 3 or places[2].y < 3:
+				_fail("The card of FLIP should go over to the right and end up on its head: %s" % [places])
+			# On its head already, the canyon goes back the way it came, so past the right again.
+			bout.arena.world = world
 			bout.arena.way = -1
-			prize.age = ages[0]
+			prize.age = ages[1]
 			blades.queue_redraw()
-			var other := _middle_of(await _picture(), box, Main.Ui.Look.PAPER).x
-			if other - arrow < 4:
-				_fail("The arrow should go the way the canyon will turn: %s %s" % [arrow, other])
+			var beside := _middle_of(await _picture(), box, Card.SKY).x - 45
+			if beside < 3:
+				_fail("The card of FLIP should turn back over the right, not %.0f px from its middle" % beside)
+		if world != Rules.World.TILT:
+			# Whether it's the way there or back, the arrow goes the way the canyon will. If that's to the right, a swing's head and a
+			# flip's are low on that side. A roll's is high there, but if it goes to the left, that's where its tail hangs down.
+			var right := Rect2i(box.position + Vector2i(45, 0), Vector2i(45, 90))
+			var arrows: Array[Vector2] = []
+			prize.age = ages[0]
+			for back: bool in [false, true]:
+				for way: int in [1, -1]:
+					bout.arena.world = world if back else Rules.World.NORMAL
+					bout.arena.way = way
+					blades.queue_redraw()
+					arrows.append(_middle_of(await _picture(), right, Main.Ui.Look.PAPER))
+			var lower := (arrows[0].y - arrows[1].y) * (-1 if world == Rules.World.ROLL else 1)
+			if lower < 1 or arrows[0].distance_to(arrows[2]) > 0.5 or arrows[1].distance_to(arrows[3]) > 0.5:
+				_fail("The arrow of %s should go the way the canyon will turn, there and back: %s" % [Rules.world_name(world), arrows])
+			bout.arena.world = Rules.World.NORMAL
 			bout.arena.way = 1
 	bout.arena.start_lying()
 	var there := Vector2i(blades._put(bout.arena, bout.perks.prize.center(bout.arena.down)))

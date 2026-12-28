@@ -38,16 +38,22 @@ const SEAM := 0.35
 # The arrow runs along a ring round the line that the canyon turns about, in halves of the sign: the middle of that ring, how far it
 # is to the ring, from where to where the arrow goes, and how far the ring is turned and tipped so that it doesn't look like a
 # straight line. A swing starts from the point of it that's nearest to us and goes right, TILT goes up from there and over the top to
-# the back, and a roll starts at the top. An arrow that only goes up would look as if the canyon did.
+# the back, and a roll and a flip start at the top. An arrow that only goes up would look as if the canyon did. A flip has a second
+# one across from the first, so nobody takes it for a roll: one goes down on this side while the other comes up on that one.
 const RINGS: Dictionary[Rules.World, Vector3] = {
 	Rules.World.SWING: Vector3(0, 0.42, 0), Rules.World.ROLL: Vector3(0, 0, 0.3), Rules.World.TILT: Vector3(0.9, 0, 0),
+	Rules.World.FLIP: Vector3(0, 0, 0.3),
 }
-const REACHES: Dictionary[Rules.World, float] = {Rules.World.SWING: 1.28, Rules.World.ROLL: 1.18, Rules.World.TILT: 1.16}
+const REACHES: Dictionary[Rules.World, float] = {
+	Rules.World.SWING: 1.28, Rules.World.ROLL: 1.18, Rules.World.TILT: 1.16, Rules.World.FLIP: 1.18,
+}
 const ARCS: Dictionary[Rules.World, Vector2] = {
 	Rules.World.SWING: Vector2(-115, 78), Rules.World.ROLL: Vector2(-150, 72), Rules.World.TILT: Vector2(20, 165),
+	Rules.World.FLIP: Vector2(15, 160),
 }
 const LEANS: Dictionary[Rules.World, Vector2] = {
 	Rules.World.SWING: Vector2(0, -24), Rules.World.ROLL: Vector2(0, 0), Rules.World.TILT: Vector2(-36, -4),
+	Rules.World.FLIP: Vector2(0, 0),
 }
 # How many pieces its line has, how wide that is, how long and how wide its head is, and how far its dark rim reaches.
 const BENDS := 32
@@ -75,7 +81,8 @@ static func paint(on: CanvasItem, turn: Rules.World, middle: Vector2, half: floa
 	on.draw_mesh(_steps[step], null, Transform2D(0.0, Vector2.ONE * half / HALF, 0.0, middle))
 
 
-# A swing turns it like a door, a roll tips it over to that side, and TILT lays it on its back, away from whoever looks at it.
+# A swing turns it like a door, a roll tips it over to that side and a flip on past that onto its head, and TILT lays it on its back,
+# away from whoever looks at it.
 static func _cut(turn: Rules.World, turned: float, way: int, back: bool) -> ArrayMesh:
 	var yaw := YAW
 	var pitch := PITCH
@@ -85,6 +92,8 @@ static func _cut(turn: Rules.World, turned: float, way: int, back: bool) -> Arra
 			yaw += PI * turned * way
 		Rules.World.ROLL:
 			roll = PI * 0.5 * turned * way
+		Rules.World.FLIP:
+			roll = PI * turned * way
 		_:
 			yaw *= 1.0 - turned
 			pitch = lerpf(PITCH, LIES, turned)
@@ -117,9 +126,13 @@ static func _cut(turn: Rules.World, turned: float, way: int, back: bool) -> Arra
 				var spots: PackedVector2Array = show.call(faces[i])
 				if _faces_us(spots) == (side > 0):
 					_fill(sheet, spots, SHADE if i < 3 else TOP if i == 3 else TONES[rock][i - 4])
-	var arrow := _arrow(turn, way, back)
-	_fill(sheet, arrow, Look.INK, EDGE * HALF)
-	_fill(sheet, arrow, Look.PAPER, 0.0)
+	var arrows: Array[PackedVector2Array] = [_arrow(turn, way, back)]
+	if turn == Rules.World.FLIP:
+		arrows.append(Transform2D(PI, Vector2.ZERO) * arrows[0])
+	for arrow: PackedVector2Array in arrows:
+		_fill(sheet, arrow, Look.INK, EDGE * HALF)
+	for arrow: PackedVector2Array in arrows:
+		_fill(sheet, arrow, Look.PAPER, 0.0)
 	return sheet.bake()
 
 
@@ -133,7 +146,7 @@ static func _arrow(turn: Rules.World, way: int, back: bool) -> PackedVector2Arra
 		var at := Vector3(0, -on_ring.y, on_ring.x)
 		if turn == Rules.World.SWING:
 			at = Vector3(on_ring.y, 0, on_ring.x)
-		elif turn == Rules.World.ROLL:
+		elif turn in [Rules.World.ROLL, Rules.World.FLIP]:
 			at = Vector3(on_ring.y, -on_ring.x, 0)
 		at = pose * (RINGS[turn] + at)
 		sizes.append(VIEW / (VIEW - at.z))

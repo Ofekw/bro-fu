@@ -186,7 +186,7 @@ static func sticks_rect(row: int) -> Rect2:
 # The rows of a short page stand further apart.
 func row_rect(i: int) -> Rect2:
 	var gap := APART if page == Page.PERKS else 0.0
-	var pitch := clampf((TALL - gap) / count(), 33.0, 52.0)
+	var pitch := clampf((TALL - gap) / count(), 30.0, 52.0)
 	return Rect2(157, TOP + i * pitch + (gap if card(i) >= 0 else 0.0), 630, pitch - 4.0)
 
 

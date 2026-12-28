@@ -962,6 +962,7 @@ func _swords_for_all() -> void:
 			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
 			[["swing=steady"], {&"swing": Main.Rules.Swing.STEADY}],
 			[["perk=hook"], {&"perks": 16}], [["perk=double", "perk=blast"], {&"perks": 129}],
+			[["perk=flip"], {&"perks": Main.Rules.CARDS[Main.Rules.World.FLIP]}],
 			[["flip=up"], {&"flip": Main.Rules.Flip.UP}], [["flip=over"], {&"flip": Main.Rules.Flip.OVER}],
 			[["skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])

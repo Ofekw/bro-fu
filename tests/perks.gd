@@ -825,6 +825,7 @@ func _check_turns() -> void:
 				break
 			var effect := _game.perks.prize.world
 			var middle := _game.perks.prize.center(stage.down)
+			var way := stage.way # What its card shows, unless it rolls.
 			var wrong := (effect == Rules.World.TILT) != tilts if there else effect != stage.world
 			if not effect or wrong:
 				_fail("Seed %d: in %s prize %d is for %s" % [key, Rules.world_name(stage.world), i + 1, Rules.world_name(effect)])
@@ -849,12 +850,14 @@ func _check_turns() -> void:
 			if not stage.turn or stage.world != (effect if there else Rules.World.NORMAL):
 				_fail("Seed %d: a second after prize %d the canyon hasn't turned" % [key, i + 1])
 				break
+			if effect in [Rules.World.SWING, Rules.World.FLIP] and stage.turn.way != way:
+				_fail("Seed %d: prize %d turns the canyon the other way than its card says" % [key, i + 1])
 			while stage.turn:
 				_ticks(1)
 			_check_room("Seed %d, after prize %d" % [key, i + 1])
 			if not there and _game.fighters.any(func(body: Fighter) -> bool: return body.height != 0.0):
 				_fail("Seed %d: it stands again, and somebody still has a height" % key)
-	if seen.size() != 3:
+	if seen.size() != 4:
 		_fail("In %d maps there were only prizes for %s" % [12, seen.keys()])
 
 
@@ -913,8 +916,10 @@ func _check_share() -> void:
 	const TILT := Rules.World.TILT
 	const ROLL := Rules.World.ROLL
 	const SWING := Rules.World.SWING
-	for case: Array in [[Rules.ALL_PERKS & ~Rules.CARDS[TILT], Series.Mode.SLAYER, [SWING, ROLL]], [Rules.CARDS[ROLL], Series.Mode.SLAYER, [ROLL]],
-			[Rules.CARDS[TILT], Series.Mode.SLAYER, [TILT]], [Rules.ALL_PERKS, Series.Mode.PAY, [SWING, ROLL]]]:
+	const FLIP := Rules.World.FLIP
+	for case: Array in [[Rules.ALL_PERKS & ~Rules.CARDS[TILT], Series.Mode.SLAYER, [SWING, ROLL, FLIP]], [Rules.CARDS[ROLL], Series.Mode.SLAYER, [ROLL]],
+			[Rules.CARDS[TILT], Series.Mode.SLAYER, [TILT]], [Rules.CARDS[FLIP], Series.Mode.SLAYER, [FLIP]],
+			[Rules.ALL_PERKS, Series.Mode.PAY, [SWING, ROLL, FLIP]]]:
 		for key: int in range(1, 5):
 			_deathmatch(key, 4, Rules.Tilt.NEVER, case[0] & Rules.SWORD_PERKS != 0, case[1], case[0])
 			if not _await_prize(420) or _game.perks.prize.world not in case[2]:

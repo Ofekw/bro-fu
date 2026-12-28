@@ -17,6 +17,7 @@ var failures := 0
 
 
 func _initialize() -> void:
+	Arena.Rules.upends = false # Here a flip makes everybody fall up.
 	arena = _stage()
 	Stage.room(arena)
 	_glide()

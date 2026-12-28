@@ -883,6 +883,7 @@ func _dashes() -> void:
 	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
 	var arena := Stage.room(game.arena)
 	game.phase = Series.Phase.PLAY
+	Rules.upends = false
 	for world: Rules.World in [Rules.World.NORMAL, Rules.World.FLIP]:
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2(1, -1).normalized()]:
 			for late: int in [0, 3, 4, -1]:
@@ -910,6 +911,7 @@ func _dashes() -> void:
 				if heard != wanted:
 					_fail("A dash to %s that's pointed there after %d ticks, in world %d, sounds like %s, not %s" % [way, late, world, heard, wanted])
 				sound.free()
+	Rules.upends = true
 
 
 # Two blades that meet bang on that very tick.
