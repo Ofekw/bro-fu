@@ -43,8 +43,10 @@ func grow() -> bool:
 		4, 5:
 			_smooth()
 		6:
+			_weather()
+		7:
 			_harden()
-	return _done < 6
+	return _done < 7
 
 
 # Put it on its head. Half a turn leaves the base rock where it is, so all of it fits and nothing has to grow.

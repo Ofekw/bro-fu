@@ -26,6 +26,8 @@ var hard := 0
 var core := -1
 var _cut := PackedInt32Array()
 var _rng := RandomNumberGenerator.new()
+## For what wind and water have done to it. The shapes themselves don't depend on these dice.
+var _chips := RandomNumberGenerator.new()
 var _fit := Vector2.ONE
 
 
@@ -35,6 +37,7 @@ func _init(key: int, kind: Shape, board: Ground, twin: RefCounted = null) -> voi
 	shape = kind
 	_fit = Vector2(board.columns, board.rows) / SHEET
 	_rng.seed = key ^ 0x3E5A
+	_chips.seed = key ^ 0x2C17
 	if twin:
 		strata = twin.strata
 		hard = twin.hard
@@ -54,6 +57,7 @@ func _build() -> void:
 		Shape.CAVERN: _cavern()
 	if _rng.randi() & 1:
 		_mirror()
+	_weather()
 	_trim()
 	_harden()
 
@@ -77,16 +81,16 @@ func _mesa() -> void:
 	var cave := roundf(_whole(23, 27) * lerpf(1, _fit.x, 0.8))
 	var from := roundf(wide * _rng.randf_range(0.16, 0.22))
 	_cave(from, from + cave, deck, _whole(13, 14) * lerpf(1, _fit.y, 0.6))
-	# Climb out one side of the cave. On the other, it goes on through round rooms to the shelf.
+	# Climb out one side of the cave. On the other it goes on to the shelf, past a round room whose floor has dropped out. That
+	# leaves the foot of the mesa in two halves, and a way between them once the canyon is on its side.
 	_tunnel([Vector2(-6, deck - _whole(5, 8)), Vector2(2, deck - _whole(5, 7)), Vector2(from + 4, deck)])
-	var last := wide - 6
-	var first := from + cave + 9
-	if last - first >= 15:
-		_room(first, deck, 6.5)
-		_room(last, deck, 6.5)
-	else:
-		_room(maxf(first, last - 1), deck, 6.5)
+	var half := _across(12, 14) * 0.5
+	var pit := minf(from + cave + 9, wide - half - 3)
+	_room(pit, deck, 6.5)
+	if wide - 6 - pit >= 15:
+		_room(wide - 6, deck, 6.5)
 	_tunnel([Vector2(from + cave - 3, deck), Vector2(wide + 3, deck)])
+	_pit(pit, half, deck - 2)
 	_shaft(from + cave * _rng.randf_range(0.35, 0.7), top - 2, deck - 8)
 	var open := ground.columns - wide - shelf
 	_pillar(wide + shelf + open * _rng.randf_range(0.42, 0.5), _down(50, 56), _across(16, 19))
@@ -379,7 +383,7 @@ func _room(middle: float, deck: float, radius: float) -> void:
 	_paint(ring, Ground.AIR)
 
 
-# A passage along a line of floor points.
+# A passage along a line of floor points. Bits of its roof have come down wherever there's plenty of rock over it.
 func _tunnel(floors: PackedVector2Array) -> void:
 	var tall := TUNNEL * lerpf(1, _fit.y, 0.6)
 	for i: int in floors.size() - 1:
@@ -388,14 +392,38 @@ func _tunnel(floors: PackedVector2Array) -> void:
 		if to.x < from.x:
 			from = floors[i + 1]
 			to = floors[i]
-		_paint([from + Vector2(-1, 0), from + Vector2(-2, -tall * 0.6), from + Vector2(1, -tall), to + Vector2(-1, -tall),
-			to + Vector2(2, -tall * 0.6), to + Vector2(1, 0)], Ground.AIR, true)
+		var outline: PackedVector2Array = [from + Vector2(-1, 0), from + Vector2(-2, -tall * 0.6), from + Vector2(1, -tall)]
+		var x := from.x + _chips.randf_range(4, 8)
+		while x < to.x - 3:
+			var roof := remap(x, from.x, to.x, from.y, to.y) - tall
+			outline.append(Vector2(x, roof - _chips.randf_range(0, clampf(_rock_over(x, roof) - 5, 0, 3))))
+			x += _chips.randf_range(4, 8)
+		outline.append_array([to + Vector2(-1, -tall), to + Vector2(2, -tall * 0.6), to + Vector2(1, 0)])
+		_paint(outline, Ground.AIR, true)
+
+
+# How many cells of rock there are straight up from here, as far as anyone needs to know.
+func _rock_over(x: float, y: float) -> int:
+	var column := posmod(roundi(x), ground.columns)
+	var row := floori(y) - 1
+	var count := 0
+	while count < 8 and row - count >= 0 and ground.cells[(row - count) * ground.columns + column]:
+		count += 1
+	return count
 
 
 # A chimney from the open air down into a cave, straight enough to jump up from wall to wall and wide enough to fight in.
 func _shaft(middle: float, top: float, base: float) -> void:
 	var half := _rng.randf_range(SHAFT - 2, SHAFT) * 0.5 * lerpf(1, _fit.x, 0.5)
 	_paint([Vector2(middle - half, top), Vector2(middle + half, top), Vector2(middle + half, base), Vector2(middle - half, base)], Ground.AIR)
+
+
+# A hole in the floor that goes down and out of the world, a little narrower at the bottom.
+func _pit(middle: float, half: float, from: float) -> void:
+	var base := ground.rows + 1.0
+	var outline := _cliff(middle + half, from, middle + half * 0.8, base, -1)
+	outline.append_array(_cliff(middle - half * 0.8, base, middle - half, from, 1))
+	_paint(outline, Ground.AIR)
 
 
 # Paper ----------------------------------------------------------------------------------------
@@ -410,6 +438,55 @@ func _lay_strata() -> void:
 		row += _whole(3, 5)
 	hard = strata.size() * 2 / 3 + _rng.randi_range(-1, 1)
 	_cut[hard] = 0
+
+
+# Weather gets at an underside from its ends, so it runs up into the wall beside it at a slant instead of meeting it in a square
+# corner. Tops, walls and anything thin stay as they are. Such a corner is always the end of a run along a row.
+func _weather() -> void:
+	var cells := ground.cells
+	var back := ground.back
+	var columns := ground.columns
+	for row: int in range(BASE + 2, ground.rows - BASE - 1):
+		var run := cells.slice(row * columns, (row + 1) * columns)
+		var under := cells.slice((row + 1) * columns, (row + 2) * columns)
+		var start := 0
+		while start >= 0:
+			var rock := bool(run[start])
+			var edge := start if rock else posmod(start - 1, columns)
+			var out := -1 if rock else 1
+			start = run.find(Ground.AIR if rock else Ground.DIRT, start)
+			if not run[edge] or run[posmod(edge + out, columns)] or under[edge]:
+				continue
+			var flat := 1
+			while flat < 24 and run[posmod(edge - out * flat, columns)] and not under[posmod(edge - out * flat, columns)]:
+				flat += 1
+			var inside := posmod(edge - out, columns)
+			var outside := posmod(edge + out * 2, columns)
+			var sheer := 1
+			while sheer < 24 and row - sheer >= BASE and cells[(row - sheer) * columns + inside] and not cells[(row - sheer) * columns + outside]:
+				sheer += 1
+			var deep := mini(_chips.randi_range(2, 8), flat / 3)
+			var high := mini(_chips.randi_range(2, 7), sheer / 3)
+			var bend := _chips.randf_range(0.7, 1.4)
+			if deep < 2 or high < 2 or not _solid(cells, row, inside, -out, deep + 2, high + 2):
+				continue
+			for up: int in high:
+				for i: int in range(-1, roundi(deep * pow(1 - (up + 0.5) / high, bend))):
+					var index := (row - up) * columns + posmod(edge - out * i, columns)
+					if cells[index]:
+						cells[index] = Ground.AIR
+						back[index] = back[(row + 1) * columns + edge]
+	ground.cells = cells
+	ground.back = back
+
+
+# Whether there's nothing but rock up from here and this way.
+func _solid(cells: PackedByteArray, row: int, column: int, way: int, wide: int, tall: int) -> bool:
+	for up: int in tall:
+		for i: int in wide:
+			if not cells[(row - up) * ground.columns + posmod(column + way * i, ground.columns)]:
+				return false
+	return true
 
 
 # Shapes meet at odd angles. Drop the single cells that leaves sticking out, and fill the pinholes.
