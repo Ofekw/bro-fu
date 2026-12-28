@@ -73,6 +73,8 @@ func _init() -> void:
 	marches = true
 	startled = Vector2(2.0, 2.0)
 	clears = 0.194
+	yields = 0.6
+	draws = Vector2(-0.20, 0.85)
 	# He's a plank: his back doesn't bend for anybody.
 	# Everything of him is at a right angle, so this is too.
 	waits = [Vector3(0.02, -0.06, 0.26), Vector3(0.08, -0.04, 0.26), Vector3(0.06, -0.06, 0.26), Vector3(-0.384, -0.10, 0.17)]
@@ -564,7 +566,22 @@ func _holds(wall: float) -> void:
 	torso(0.05, 0.45)
 	head(0.40 * aim.y, 2.4)
 	arms(Vector3(-0.10, -0.30, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.5), 0.0)
-	grab(-1, Vector3(0.135, 1.10, -0.10), Vector3(0.5, -0.6, -0.5))
+	grab(-1, Vector3(0.135, 1.06, -0.10), Vector3(0.5, -0.6, -0.5))
+
+
+# Turned round he sits out there as if there was a chair, both soles flat on the rock behind him.
+func _backed(wall: float) -> void:
+	hips(0.28, 0.540, 0.08, 0.20)
+	near_foot(wall, 0.36, 0.120, PI / 2)
+	far_foot(wall, 0.24, -0.100, PI / 2)
+	torso(0.0, -0.40)
+	head(-aim.angle() * 0.40, 0.70)
+	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0)
+	grab(-1, Vector3(-0.135, 1.06, -0.10), Vector3(-0.5, -0.3, -0.7))
+
+
+func _sags(more: float) -> void:
+	dials[HIP_Y] -= 0.06 * more
 
 
 # All in one piece, like something that has been knocked over.

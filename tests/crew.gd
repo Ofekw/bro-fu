@@ -762,14 +762,14 @@ func _pass(model: Node3D, body: Fighter, ticks: int) -> void:
 
 
 # Hangs him on a wall to either side of him. His hand has it from the very first picture, a boot soon after, and his sword and his
-# eyes are on the canyon, or it's a fall. He keeps that hand on it while he cuts at somebody. The very next picture shows it when he
-# lets go and when he jumps off.
+# eyes are on the canyon, or it's a fall. That hand stays exactly where it is while he cuts at somebody or draws his arm back, whichever
+# way he aims. The very next picture shows it when he lets go and when he jumps off.
 func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	# How far his hand and the nearer boot are from the rock at worst, and that hand while he cuts or draws his arm back.
+	# How far his hand and the nearer boot are from the rock at worst, and how far that hand slips while he cuts or draws his arm back.
 	var off := Vector3.ZERO
 	# How far he gets with one picture when he lets go, and when he jumps.
 	var least := Vector2(INF, INF)
@@ -802,24 +802,27 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 			if blade.x * normal < 0.5:
 				problems.append("%s holds on to the rock to his %s with his sword at %.2v after %d ticks" % [name, side, blade, tick])
 				break
-		body.swing = body.aim
-		body.sword.slash()
-		for tick: int in int(Sword.SLASH_TIME / STEP):
-			body.sword.age = tick * STEP
-			_pass(model, body, 1)
-			off.z = maxf(off.z, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
-		body.sword.go(Sword.State.HAND)
-		_pass(model, body, 40)
-		for tick: int in 40:
-			body.drawn = minf(1.0, tick * STEP / Fighter.WIND_TIME)
-			_pass(model, body, 1)
-			off.z = maxf(off.z, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
-			var apart: float = _flat(model.spot(Physique.OFF_HAND)).distance_to(_flat(model.spot(Physique.HAND)))
-			if tick > 12 and apart < 0.25:
-				problems.append("%s draws his arm back on a wall to his %s, and nobody can tell which of his hands holds on: %.2f apart" % [name, side, apart])
-				break
-		body.drawn = 0.0
-		_pass(model, body, 40)
+		var hold: Vector2 = _flat(model.spot(Physique.OFF_HAND))
+		for steep: float in [-PI / 3.0, PI / 3.0, 0.0]:
+			body.aim = Vector2(normal, 0).rotated(steep)
+			body.swing = body.aim
+			body.sword.slash()
+			for tick: int in int(Sword.SLASH_TIME / STEP):
+				body.sword.age = tick * STEP
+				_pass(model, body, 1)
+				off.z = maxf(off.z, _flat(model.spot(Physique.OFF_HAND)).distance_to(hold))
+			body.sword.go(Sword.State.HAND)
+			_pass(model, body, 40)
+			for tick: int in 40:
+				body.drawn = minf(1.0, tick * STEP / Fighter.WIND_TIME)
+				_pass(model, body, 1)
+				off.z = maxf(off.z, _flat(model.spot(Physique.OFF_HAND)).distance_to(hold))
+				var apart: float = _flat(model.spot(Physique.OFF_HAND)).distance_to(_flat(model.spot(Physique.HAND)))
+				if tick > 12 and apart < 0.25:
+					problems.append("%s draws his arm back on a wall to his %s, and nobody can tell which of his hands holds on: %.2f apart" % [name, side, apart])
+					break
+			body.drawn = 0.0
+			_pass(model, body, 40)
 		# He lets go, and nothing holds him any longer. A moment later he has turned his back on it.
 		var before := _limbs(model)
 		body.gripping = false
@@ -853,9 +856,9 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 		if model._side != -normal:
 			problems.append("%s is thrown up in the open and faces the other way" % name)
 		model.free()
-	print("%s holds on with his hand %.2f and a boot %.2f from the rock, that hand %.2f during a slash. He's %.2f away one picture after he lets go and %.2f after he jumps" % [name, off.x, off.y, off.z, least.x, least.y])
-	if off.x > 0.12 or off.y > 0.12 or off.z > 0.2:
-		problems.append("%s hangs on to nothing: his hand is up to %.2f from the rock, %.2f during a slash, and his boots are %.2f" % [name, off.x, off.z, off.y])
+	print("%s holds on with his hand %.2f and a boot %.2f from the rock, and that hand slips %.2f during a slash or a wind-up. He's %.2f away one picture after he lets go and %.2f after he jumps" % [name, off.x, off.y, off.z, least.x, least.y])
+	if off.x > 0.12 or off.y > 0.12 or off.z > 0.1:
+		problems.append("%s hangs on to nothing: his hand is up to %.2f from the rock and slips %.2f during a slash or a wind-up, and his boots are %.2f" % [name, off.x, off.z, off.y])
 	if least.x < 0.3 or least.y < 0.4:
 		problems.append("%s has hardly moved one picture after he lets go of a wall or jumps off it: %.2v" % [name, least])
 

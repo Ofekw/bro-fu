@@ -110,6 +110,7 @@ func _init() -> void:
 	magnet = true
 	stoops = 0.155
 	clears = 0.217
+	yields = 0.7
 	# From the hip, like somebody who has never had to aim. His arm just hangs there, and only his wrist does something.
 	waits = [Vector3(-0.13, -0.28, 0.22), Vector3(0.02, -0.17, 0.24), Vector3(-0.10, -0.26, 0.22), Vector3(-0.395, -0.18, 0.17)]
 	tucks = Vector3(-1, -0.3, 0.2)
@@ -1207,15 +1208,28 @@ func _holds(_wall: float) -> void:
 	torso(0.0, 0.15)
 	head(0.40 * aim.y, 2.1 + 0.3 * _scan())
 	arms(Vector3(-0.10, -0.32, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.8, -0.2, -0.5), 0.0)
-	grab(-1, Vector3(0.140, lerpf(1.45, 1.60, smoothstep(0.03, 0.20, since)), -0.10), Vector3(0.3, -0.2, -1.0))
+	grab(-1, Vector3(0.140, lerpf(1.45, 1.55, smoothstep(0.03, 0.20, since)), -0.10), Vector3(0.3, -0.2, -1.0))
 
 
-# Empty-handed he hangs there just the same. He doesn't box.
-func _backed(wall: float) -> void:
-	super(wall)
-	head(-aim.angle() * 0.40, 1.0)
+# Turned round he hangs there just the same, but for one knee: seen from the side, two straight legs are a single spike. Empty-handed
+# too: he doesn't box.
+func _backed(_wall: float) -> void:
+	var swings := 0.03 * sin(clock * 2.2)
+	hips(0.01 + swings, 0.760, -0.04, 0.20)
+	near_foot(0.02 + 2.0 * swings, -0.08, 0.070, 0.9)
+	far_foot(0.10 + 2.0 * swings, 0.10, -0.050, 0.7)
+	torso(0.0, -0.40)
+	head(-aim.angle() * 0.40, 0.80)
 	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
-	grab(-1, Vector3(-ROCK, 1.29, -0.10), Vector3(-0.5, -0.3, -0.7))
+	grab(-1, Vector3(-0.140, 1.55, -0.10), Vector3(-0.5, -0.3, -0.7))
+
+
+func _sags(more: float) -> void:
+	dials[HIP_X] += 0.04 * more
+	dials[HIP_Y] -= 0.03 * more
+	dials[NEAR_X] -= 0.10 * more
+	dials[FAR_X] -= 0.10 * more
+	dials[FAR_Y] += 0.06 * more
 
 
 # Somebody has shown him how people do it. He does it once, and gets it right.

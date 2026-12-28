@@ -60,6 +60,10 @@ var crouches := 0.61
 var stoops := 0.075
 # How far below his shoulder he holds a blade that he's about to throw downwards. Any higher and it would lie across his face.
 var clears := 0.10
+# How far he leans out for a slash or a throw while a hand holds him on the rock behind him, next to how far he would in the air. And
+# where he draws his fist back to for a toss there, from that shoulder and in arm's lengths.
+var yields := 1.0
+var draws := Vector2(-0.45, -0.20)
 # Where the fist with his sword is while he waits, from the middle of his chest: when he stands, when he runs, in the air and on a
 # wall. Then which way that elbow goes, how much of the way his head goes along when he looks up or down, and how far his chest is
 # turned to us then. Any less, and a broad one's shoulder is in front of his face.
@@ -936,14 +940,16 @@ func slash(t: float, by := 1.0) -> void:
 	var on := _along(cut)
 	var up := maxf(0.0, aim.y)
 	var under := maxf(0.0, -aim.y)
-	# Whatever his other hand was busy with has to wait, unless it keeps him on a wall.
+	# Whatever his other hand was busy with has to wait, unless it keeps him on a wall. There only his shoulders, his head and his
+	# sword arm go into it. The rest of him goes on hanging the way only he does, and leans out no farther than that hand can follow.
 	var held := _anchored()
-	dials[HOLD] *= 1.0 - by * (1.0 - held)
-	dials[HIP_X] += 0.06 * held * by
-	dials[LEAN] += (0.20 + 0.10 * held + 0.28 * under - 0.24 * up) * by
-	var turned := _wound_up(cut)
-	dials[BEND] += turned.x * by
-	dials[TWIST] += turned.y * by
+	var others := by * (1.0 - held)
+	var gives := by * lerpf(1.0, yields, held)
+	dials[HOLD] *= 1.0 - others
+	dials[LEAN] += (0.20 + (0.28 * under - 0.24 * up) * (1.0 - held)) * gives
+	var turned := _wound_up(cut, 1.0 - held)
+	dials[BEND] += turned.x * gives
+	dials[TWIST] += (turned.y - (0.20 + dials[TWIST]) * held) * by
 	dials[NOD] += (0.30 * under - 0.30 * up) * by
 	if footed and absf(speed) < 1.5:
 		# Standing, he lunges.
@@ -953,10 +959,10 @@ func slash(t: float, by := 1.0) -> void:
 		dials[NEAR_PITCH] += 0.45 * by
 		dials[FAR_X] += 0.26 * by
 	elif not footed:
-		dials[FAR_X] += 0.12 * by
-		dials[FAR_Y] += 0.14 * by
-		dials[NEAR_X] -= 0.18 * by * (1.0 - held)
-		dials[NEAR_PITCH] += 0.5 * by * (1.0 - held)
+		dials[FAR_X] += 0.12 * others
+		dials[FAR_Y] += 0.14 * others
+		dials[NEAR_X] -= 0.18 * others
+		dials[NEAR_PITCH] += 0.5 * others
 	# In the air all of him goes along. On the ground his feet stay where they are, unless he has to jump for it.
 	var feet := Vector3(0.0, maxf(0.0, nearer.y), 0.0) if footed else nearer
 	dials[HIP_X] += nearer.x * by
@@ -979,8 +985,8 @@ func slash(t: float, by := 1.0) -> void:
 			_below = _width()
 		else:
 			# The other arm flies the other way.
-			_ease(OFF_X, Vector3(-0.84, 0.10 + 0.24 * on, -0.46).normalized() * (arm + fore) * 0.98, Vector3(-0.3, -0.9, -0.4), by * (1.0 - held))
-			dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+			_ease(OFF_X, Vector3(-0.84, 0.10 + 0.24 * on, -0.46).normalized() * (arm + fore) * 0.98, Vector3(-0.3, -0.9, -0.4), others)
+			dials[OPEN] = lerpf(dials[OPEN], 1.0, others)
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.5
@@ -1012,11 +1018,11 @@ static func _along(cut: float) -> float:
 	return clampf((cut - STARTS) / (1.0 - STARTS), 0.0, 1.0)
 
 
-# How far that bends his chest and turns it.
-func _wound_up(cut: float) -> Vector2:
+# How far that bends his chest and turns it. "steep" is how much of his aim goes into it.
+func _wound_up(cut: float, steep := 1.0) -> Vector2:
 	# Two swords from two sides, or both hands in front of him, and there's nothing left to turn for.
 	var on := _along(cut)
-	return Vector2(lerpf(-0.12, 0.42, on) + 0.42 * maxf(0.0, -aim.y) - 0.25 * maxf(0.0, aim.y),
+	return Vector2(lerpf(-0.12, 0.42, on) + (0.42 * maxf(0.0, -aim.y) - 0.25 * maxf(0.0, aim.y)) * steep,
 			lerpf(-0.36, -1.0, on) * (0.3 if _pair or _double else 1.0))
 
 
@@ -1155,36 +1161,36 @@ func hurl(t: float) -> void:
 	var level := absf(flat.x)
 	var swept := flat.angle() - 1.25 * after
 	var far := (arm + fore) * lerpf(0.99, 0.80, after)
-	# On a wall he stays where he is, stretched out after it from the hand and the boot that hold him.
+	# On a wall he goes on hanging there the way he does, stretched out after it.
 	var held := _anchored() if side > 0.0 else 0.0
-	dials[HOLD] *= 1.0 - by * (1.0 - held)
-	dials[HIP_X] += 0.06 * held * by
+	var others := by * (1.0 - held)
+	var gives := by * lerpf(1.0, yields, held)
+	dials[HOLD] *= 1.0 - others
 	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * after) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
 	if side < 0.0:
 		_ease(GUN_X, Vector3(-0.25, 0.04, 0.14), Vector3(-0.5, -1, 0.4), by)
 		_point(Vector3(-0.75, 0.66, 0.10), by)
 		_wants = 0.0 if by > 0.3 else _wants
 	else:
-		_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by * (1.0 - held))
-	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+		_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), others)
+	dials[OPEN] = lerpf(dials[OPEN], 1.0, others)
 	# All of him goes after it, further the harder he threw, and the back foot comes off the ground. Whoever has shoulders like a
 	# wardrobe stays upright, or his face would be gone behind the one he throws with. In the air he folds up over a throw downwards.
 	var under := maxf(0.0, -aim.y)
-	var folds := 0.42 if shoulder.z > BROAD else 1.0
-	dials[LEAN] += (0.38 * heft * folds + (0.16 if footed else 0.42) * under - 0.30 * maxf(0.0, aim.y)) * by
-	dials[BEND] += lerpf(0.10, 0.36 * heft, on) * folds * by
+	var folds := lerpf(0.42 if shoulder.z > BROAD else 1.0, 0.42, held)
+	dials[LEAN] += (0.38 * heft * folds + ((0.16 if footed else 0.42) * under - 0.30 * maxf(0.0, aim.y)) * (1.0 - held)) * gives
+	dials[BEND] += lerpf(0.10, 0.36 * heft, on) * folds * gives
 	dials[NOD] -= lerpf(0.42, 0.20, on) * level * by
-	dials[TWIST] -= lerpf(0.60, 0.85, on) * by * side
+	dials[TWIST] -= (lerpf(0.60, 0.85, on) * side + dials[TWIST] * held) * by
 	if not footed or absf(speed) < 1.5:
-		var near := by * (1.0 - held)
-		dials[NEAR_X] -= 0.28 * heft * near
-		dials[NEAR_Y] += (0.14 * heft * heft if footed else 0.04) * near
-		dials[NEAR_PITCH] += 0.9 * near
+		dials[NEAR_X] -= 0.28 * heft * others
+		dials[NEAR_Y] += (0.14 * heft * heft if footed else 0.04) * others
+		dials[NEAR_PITCH] += 0.9 * others
 	if not footed:
-		dials[NEAR_Y] += 0.26 * under * by * (1.0 - held)
-		dials[FAR_X] += lerpf(0.12, -0.20, under) * by
-		dials[FAR_Y] += lerpf(0.08, 0.20, under) * by
-		dials[FAR_PITCH] += 0.9 * under * by
+		dials[NEAR_Y] += 0.26 * under * others
+		dials[FAR_X] += lerpf(0.12, -0.20, under) * others
+		dials[FAR_Y] += lerpf(0.08, 0.20, under) * others
+		dials[FAR_PITCH] += 0.9 * under * others
 	elif absf(speed) < 1.5:
 		dials[HIP_X] += 0.14 * heft * by
 		dials[HIP_Y] -= stoops * heft * by
@@ -1239,7 +1245,7 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	if footing in [Footing.STANDING, Footing.RUNNING]:
 		back = _off_the_floor(back, side, 0.09 + 0.12 * absf(fly.y))
 	elif held > 0.0:
-		back = _sheathed(on, fly).lerp(back, 1.0 - held)
+		back = _sheathed(on, fly, falls).lerp(back, 1.0 - held)
 	elif footing == Footing.WALLED and grip < 0.0:
 		back = _up_the_wall(back, side)
 	# With all he has he can hardly hold it any longer.
@@ -1253,7 +1259,7 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 		_point(fly * 0.6 + over, by)
 	_wants = 0.0
 	dials[HOLD] *= 1.0 - by * (1.0 - held)
-	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+	dials[OPEN] = lerpf(dials[OPEN], 1.0, by * (1.0 - held))
 	dials[HIP_X] += 0.3 * shake
 	dials[BEND] += shake
 	dials[NOD] += 1.5 * shake
@@ -1282,16 +1288,18 @@ func _up_the_wall(back: Vector3, side: float) -> Vector3:
 	return Vector3(room, 0, 0) + up * sqrt(maxf(0.0, back.length_squared() - room * room))
 
 
-# One arm holds him on the rock behind him, and there's no room there for the other one. So he draws his sword across himself as if out
-# of a sheath, with his fist back at the rock: beside his chin for a toss, and lower the longer he holds it, down to his heels. For
-# somebody above him it comes from in front of his hip, and for somebody below him from over his shoulder.
-func _sheathed(on: Vector2, fly: Vector3) -> Vector3:
+# One arm holds him on the rock behind him, and there's no room there for the other one. So he draws his sword back along himself, and
+# the longer he holds it, the lower: from where he keeps it for a toss down to his heels. For somebody above him it comes from in front
+# of his hip, and for somebody below him from over his shoulder.
+func _sheathed(on: Vector2, fly: Vector3, falls: float) -> Vector3:
 	var above := smoothstep(0.3, 0.9, fly.y)
 	var below := smoothstep(0.3, 0.9, -fly.y)
-	var low := lerpf(lerpf(0.20, -0.30, on.x), -0.80, on.y)
-	low = lerpf(lerpf(low, lerpf(-0.45, -0.95, on.x), above), lerpf(0.30, 0.90, on.x), below)
-	var at := lerpf(lerpf(0.06 - ROCK, 0.20, above), 0.24, below)
-	return Vector3(at - _shouldered(1.0), low * (arm + fore), 0.10)
+	# From over his head it's past his face in a moment.
+	var down := lerpf(on.x, falls, smoothstep(0.3, 0.8, draws.y))
+	var to := Vector2(lerpf(draws.x, -0.55, down), lerpf(lerpf(draws.y, -0.35, down), -0.75, on.y))
+	to = to.lerp(Vector2(-0.40, lerpf(-0.45, -0.75, on.x)), above).lerp(Vector2(-0.10, lerpf(0.30, 0.75, on.x)), below) * (arm + fore)
+	# Never into the rock.
+	return Vector3(maxf(to.x, 0.06 - ROCK - _shouldered(1.0)), to.y, 0.10)
 
 
 # Where that shoulder is, seen from the middle of him.
@@ -1335,15 +1343,15 @@ func poise(footing: Footing, strain: float) -> void:
 			dials[LEAN] += body.z * tips
 			dials[BEND] += body.w * tips
 		Footing.WALLED:
-			# With the rock at his back he coils up against it, and hangs from one arm that gets longer and longer.
+			# With the rock at his back he coils up against it. If a hand holds him there, he goes on hanging the way only he does, and
+			# that arm gets longer and longer.
 			var held := _anchored()
+			var coils := backed * (1.0 - held)
 			dials[BEND] -= lerpf(lerpf(0.04, 0.16, on.x), 0.36, on.y) * (1.0 - held)
-			dials[LEAN] += lerpf(lerpf(0.08, 0.16, on.x), 0.28, on.y) * held
-			dials[YAW] = lerpf(dials[YAW], lerpf(lerpf(0.25, 0.0, on.x), -0.20, on.y), held)
-			dials[HIP_X] += lerpf(lerpf(0.01, 0.03, on.x), 0.06, on.y) * held
-			dials[HIP_Y] -= lerpf(lerpf(0.0, lerpf(0.10, 0.05, held), on.x), lerpf(0.20, 0.14, held), on.y) * backed
-			dials[FAR_X] += lerpf(lerpf(0.05, 0.14, on.x), 0.20, on.y) * held
-			dials[FAR_Y] += lerpf(lerpf(0.0, 0.18, on.x), 0.34, on.y) * backed
+			dials[LEAN] += lerpf(lerpf(0.05, 0.12, on.x), 0.20, on.y) * yields * held
+			dials[HIP_Y] -= lerpf(0.10 * on.x, 0.20, on.y) * coils
+			dials[FAR_Y] += lerpf(0.18 * on.x, 0.34, on.y) * coils
+			_sags(lerpf(0.5 * on.x, 1.0, on.y) * held)
 
 
 # How far that has come: to the second of those bodies, and from there to the third.
@@ -1909,25 +1917,19 @@ func lose(t: float) -> void:
 		mouth = YELL
 
 
-# The hand that isn't busy holds on above his head, and one boot brakes.
-func _holds(wall: float) -> void:
-	hips(-0.15, _by_leg(0.590), -0.08, 0.85)
-	near_foot(wall, 0.03 + _scrapes(0.0), 0.080, -1.35)
-	far_foot(wall, 0.22 + _scrapes(2.0), -0.070, -1.45)
-	torso(0.08, 0.50)
-	head(0.40 * aim.y, 2.3)
-	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
-	grab(-1, Vector3(ROCK - 0.01, 1.27, -0.10), Vector3(0.6, -0.5, -0.6))
+# One hand has the rock and the other one has the sword. How the rest of him hangs there is everybody's own business.
+func _holds(_wall: float) -> void:
+	pass
 
 
-func _backed(wall: float) -> void:
-	hips(0.045, _by_leg(0.610), -0.08, 0.30)
-	near_foot(wall, 0.26, 0.075, PI / 2)
-	far_foot(0.17, -0.04, -0.060, 0.6)
-	torso(0.02, 0.0)
-	head(0.0 - aim.angle() * 0.40, 0.70)
-	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 1.0)
-	grab(-1, Vector3(-ROCK, 1.02 + 0.55 * (arm + fore), -0.10), Vector3(-0.5, -0.3, -0.7))
+# The same with the rock at his back, for a slash or a throw. That hand stays exactly where it was.
+func _backed(_wall: float) -> void:
+	pass
+
+
+# And what gives way when he draws back there for all he has, from 0 to 1.
+func _sags(_more: float) -> void:
+	pass
 
 
 # How rock shakes whatever is slowing him down on it.

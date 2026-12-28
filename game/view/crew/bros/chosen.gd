@@ -123,6 +123,8 @@ func _init() -> void:
 	startled = Vector2(1.45, 1.45)
 	stoops = 0.140
 	clears = 0.04
+	yields = 0.6
+	draws = Vector2(-0.20, 0.85)
 	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15), Vector3(-0.26, -0.10, 0.17)]
 	tucks = Vector3(-1, -0.35, 0.3)
 	nods = 0.36
@@ -806,6 +808,22 @@ func _holds(wall: float) -> void:
 	head(-0.05 + 0.40 * aim.y, 2.3)
 	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
 	grab(-1, Vector3(0.130, 1.12, -0.08), Vector3(0.5, -0.6, -0.6))
+
+
+# Turned round he's a figurehead: both heels on the rock behind him, and the rest of him out over the canyon at the end of that arm.
+func _backed(wall: float) -> void:
+	hips(0.15, 0.790, 0.42, 0.20)
+	near_foot(wall, 0.05, 0.060, 1.10)
+	far_foot(wall, -0.02, -0.050, 1.10)
+	torso(0.02, -0.40)
+	head(-0.30 - aim.angle() * 0.40, 0.70)
+	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 1.0)
+	grab(-1, Vector3(-0.130, 1.12, -0.08), Vector3(-0.5, -0.3, -0.7))
+
+
+func _sags(more: float) -> void:
+	dials[HIP_X] += 0.02 * more
+	dials[HIP_Y] -= 0.02 * more
 
 
 # He isn't falling. He leans back as if something were flying past him, the floor's coming to him, and his coat opens.

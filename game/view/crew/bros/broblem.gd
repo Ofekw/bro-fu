@@ -128,6 +128,7 @@ func _init() -> void:
 	trunk = 0.165
 	stands = 0.727
 	leans = -0.05
+	yields = 0.8
 	strides = 0.275
 	averts = -1.0
 	rushes = 0.46
@@ -1257,22 +1258,27 @@ func _holds(wall: float) -> void:
 	torso(-0.05, 0.25, -0.05)
 	head(-0.10 + 0.40 * aim.y, 2.4)
 	arms(Vector3(-0.10, -0.30, 0.12), Vector3(-0.60, 0.80, 0.10), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.3, -1, 0.3), Vector3(0.8, -0.2, -0.5), 0.0)
-	grab(-1, Vector3(0.135, 1.36, -0.11), Vector3(0.3, 0.5, -0.6))
+	grab(-1, Vector3(0.135, 1.34, -0.11), Vector3(0.3, 0.5, -0.6))
 	mouth = YELL if since < 0.5 else GRIN
 
 
-# Back against it with one sole up, as if he were waiting for a bus. He holds on over his head, so that we get to see that arm.
+# The ape has turned round: he hangs from the same hand, one sole flat on the rock behind him and the other leg out over the canyon.
 func _backed(wall: float) -> void:
-	hips(0.060, 0.630, -0.02, 0.60)
-	near_foot(wall, 0.24, 0.085, PI / 2)
-	far_foot(0.11 + 0.03 * sin(clock * 1.9), -0.03, -0.080, 0.75)
-	torso(0.0, 0.20, 0.30)
-	head(0.04 - aim.angle() * 0.20, 1.15, -0.16)
+	hips(0.12, 0.62, 0.10, 0.30)
+	near_foot(wall, 0.42, 0.100, PI / 2)
+	far_foot(0.50 + 0.03 * sin(clock * 1.9), 0.10, -0.060, 0.70)
+	torso(0.02, -0.40)
+	head(-aim.angle() * 0.20, 0.80)
 	arms(Vector3(0.26, -0.14, 0.12), Vector3(0.75, 0.70, 0.10), Vector3(-0.2, 0.2, 0), 0.0, Vector3(-0.3, -1, 0.4), Vector3(0.7, 0.7, -0.3), 0.0)
 	# Without a sword he has that thumb behind his belt.
 	_ease(GUN_X, Vector3(0.11, -0.35, 0.04), Vector3(-1, -0.3, 0.5), 1.0 - _has)
-	grab(-1, Vector3(-0.110, 1.34, -0.12), Vector3(0.7, 0.7, -0.3))
+	grab(-1, Vector3(-0.135, 1.34, -0.11), Vector3(-0.5, -0.3, -0.7))
 	_slack = true
+
+
+func _sags(more: float) -> void:
+	dials[HIP_Y] -= 0.07 * more
+	dials[FAR_Y] += 0.06 * more
 
 
 # A leg as high as it goes, like a pitcher in the last inning.
