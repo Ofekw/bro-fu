@@ -206,7 +206,8 @@ static func _table(on: CanvasItem, settings: Settings, pointer: Vector2, time: f
 			_slot(on, settings, row, cell, pointer, time)
 
 
-# What the two sticks do. They stay where they are on a gamepad, so it's the words that change places.
+# What the two sticks do. They stay where they are on a gamepad, so it's the words that change places. A slash goes where they
+# steer, so all there is to aim with the other one is a throw.
 static func _sticks(on: CanvasItem, settings: Settings, row: int, pointer: Vector2) -> void:
 	var box := Settings.sticks_rect(row)
 	var ring := Pen.chip(box, 9)
@@ -223,7 +224,8 @@ static func _sticks(on: CanvasItem, settings: Settings, row: int, pointer: Vecto
 		stick.art = &"stick"
 		if moves:
 			stick.ways = [Vector2.LEFT, Vector2.RIGHT]
-		_does(on, stick, "MOVES" if moves else "AIMS", Vector2(middle.x + box.size.x * (0.25 if right else -0.25), middle.y), Look.PAPER)
+		var at := Vector2(middle.x + box.size.x * (0.25 if right else -0.25), middle.y)
+		_does(on, stick, "MOVES" if moves else "AIMS", at, Look.PAPER, "" if moves else Icon.THROWN)
 	Type.draw(on, Icon.SWAP, middle - Vector2(0, 11), 22, Look.GOLD[1], Type.MID)
 	# With a mouse there's nothing to choose.
 	var mouse := Menu.Cap.new("")
@@ -231,12 +233,15 @@ static func _sticks(on: CanvasItem, settings: Settings, row: int, pointer: Vecto
 	_does(on, mouse, "AIMS", Settings.cell_rect(row, 0).merge(Settings.cell_rect(row, Bindings.SLOTS[0] - 1)).get_center(), Look.LILAC)
 
 
-# A stick or a mouse and what it does. "at" is the middle of both.
-static func _does(on: CanvasItem, cap: Menu.Cap, word: String, at: Vector2, tint: Color) -> void:
+# A stick or a mouse and what it does, and maybe a sign for what it does that to. "at" is the middle of it all.
+static func _does(on: CanvasItem, cap: Menu.Cap, word: String, at: Vector2, tint: Color, sign := "") -> void:
 	var wide := Menu.cap_width(cap, 19) + 8.0
-	var x := at.x - (wide + Type.width(word, 17)) * 0.5
+	var ends := wide + Type.width(word, 17) + (8.0 if sign else 0.0)
+	var x := at.x - (ends + Type.width(sign, 24)) * 0.5
 	Menu.cap(on, cap, Vector2(x + (wide - 8.0) * 0.5, at.y), 19)
 	Type.draw(on, word, Vector2(x + wide, at.y - 8.5), 17, tint)
+	if sign:
+		Type.draw(on, sign, Vector2(x + ends, at.y - 12), 24, tint)
 
 
 static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, pointer: Vector2, time: float) -> void:

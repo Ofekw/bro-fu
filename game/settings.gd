@@ -556,7 +556,7 @@ func _edit(key: Key) -> Action:
 
 func _swap(swapped: bool) -> void:
 	bindings.swapped = swapped
-	message = "RIGHT STICK MOVES, LEFT STICK AIMS" if swapped else "LEFT STICK MOVES, RIGHT STICK AIMS"
+	message = "RIGHT STICK MOVES, LEFT STICK AIMS THROWS" if swapped else "LEFT STICK MOVES, RIGHT STICK AIMS THROWS"
 
 
 func _cell_at(point: Vector2) -> Vector2i:

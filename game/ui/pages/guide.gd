@@ -88,7 +88,10 @@ const ROBS := [Icon.SWORD, "FIRST THEY LOSE THEIR SWORD"]
 const SLAYS := [Icon.SKULL, "THEN THEY LOSE THEIR HEAD"]
 const CUTS := [Icon.SKULL, "ONE CUT AND THEY'RE OUT"]
 const STOPS := [Icon.CLASH, "SLASH AT A SWORD TO STOP IT"]
-const FLIES := [[Icon.THROWN, "FLIES WHERE YOU POINT"], [Icon.THROWN, "FLIES WHERE YOU STEER"]]
+# How to aim a throw with a mouse, on a gamepad, and on one with its sticks swapped.
+const FLIES := [
+	[Icon.THROWN, "FLIES WHERE YOU POINT"], [Icon.THROWN, "HOLD + RIGHT STICK TO AIM"], [Icon.THROWN, "HOLD + LEFT STICK TO AIM"],
+]
 const FETCHES := [Icon.HAND, "FETCH IT. ONLY YOU CAN"]
 const PUNCHES := [Icon.FIST, "NO SWORD? YOU PUNCH"]
 const DROPS := [Icon.SWORD, "THEY DROP THEIR SWORD"]
@@ -204,7 +207,7 @@ static func _panel(on: CanvasItem, drill: Drill, controls: Controls, rules: Rule
 	if stone:
 		Badge.draw(on, drill.who, Vector2(46 - half.x, 0), 16)
 	Type.draw(on, name, Vector2(30 + stone - half.x, -NAME * 0.5), NAME, Look.INK)
-	var known := tips(drill, rules)
+	var known := tips(drill, rules, controls.seats[drill.reader].layout.swapped)
 	var tip: Array = known[mini(drill.extra, known.size() - 1)]
 	var line := PANEL.end.y - 29.0
 	on.draw_set_transform(Vector2(TOLD - 25, line), 0, Vector2.ONE * (1.0 if drill.still else 1.4 - 0.4 * smoothstep(0.0, POPS, drill.told)))
@@ -218,13 +221,13 @@ static func _panel(on: CanvasItem, drill: Drill, controls: Controls, rules: Rule
 	Type.draw(on, tip[1], Vector2(TOLD, line - size * 0.5), size, Look.PAPER)
 
 
-static func tips(drill: Drill, rules: Rules) -> Array:
+static func tips(drill: Drill, rules: Rules, swapped := false) -> Array:
 	if Bindings.swords:
 		match drill.at:
 			Move.SHOOT:
 				return [ROBS, SLAYS] if rules.disarms else [STOPS, CUTS]
 			Move.BRO:
-				return [FLIES[int(drill.using != Drill.DESK)], FETCHES]
+				return [FLIES[0 if drill.using == Drill.DESK else 1 + int(swapped)], FETCHES]
 			Move.PUNCH:
 				return [PUNCHES, DROPS, REGAINS]
 			Move.DASH:

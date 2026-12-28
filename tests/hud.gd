@@ -2057,7 +2057,7 @@ func _sword_moves() -> void:
 		for move: int in drill.stops():
 			drill.pick(move)
 			for tip: Array in page.tips(drill, game.rules):
-				for word: String in ["SHOT", "SHOOT", "GUN", "AIM", "CRATE"]:
+				for word: String in ["SHOT", "SHOOT", "GUN", "CRATE"]:
 					if word in tip[1] or word in page.named(move):
 						_fail("Nobody has a gun, but move %d says %s: %s" % [move, page.named(move), tip[1]])
 	var shows := func(what: String, move: int, id: int) -> void:
@@ -2072,9 +2072,10 @@ func _sword_moves() -> void:
 		press[1].call()
 		shows.callv([press[0]] + press.slice(2))
 		if drill.at == Drill.Move.BRO:
-			var says: String = page.tips(drill, game.rules)[0][1]
-			if ("POINT" if press[3] == 0 else "STEER") not in says:
-				_fail("P%d must read how they aim a throw themselves, not %s" % [press[3] + 1, says])
+			for swapped: bool in [false, true]:
+				var says: String = page.tips(drill, game.rules, swapped)[0][1]
+				if ("POINT" if press[3] == 0 else "LEFT STICK" if swapped else "RIGHT STICK") not in says:
+					_fail("P%d must read how they aim a throw themselves, not %s" % [press[3] + 1, says])
 	# Right after a dash they would still turn that.
 	_ticks(100)
 	var turn := drill.turn
