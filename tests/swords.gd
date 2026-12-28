@@ -85,6 +85,9 @@ class Spy extends "res://game/perks.gd":
 		calls.append(StringName("struck by " + how))
 		return saves
 
+	func console(_won: int) -> void:
+		pass
+
 
 func _initialize() -> void:
 	Bindings.swords = true
