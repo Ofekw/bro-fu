@@ -1,0 +1,14 @@
+{
+ "on": "arm",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "tools\\clutter.py",
+   "gate",
+   "OUT\\lies",
+   "--rules=tilt:true"
+  ]
+ ],
+ "revs": {}
+}

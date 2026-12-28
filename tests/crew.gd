@@ -110,6 +110,7 @@ func _initialize() -> void:
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
+		_let_fly(which, problems)
 		_flattened(which, problems)
 		_lie(which, problems)
 		_point_it_out(which, problems)
@@ -1232,6 +1233,64 @@ func _call_back(which: int, problems: PackedStringArray) -> void:
 			model.pose(body, STEP)
 			if model.swipe < 0.0 or model._begs > 0.0:
 				problems.append("%s: can't slash with one sword while he calls the other" % title)
+		model.free()
+
+
+# A sword leaves from the fist that throws it: in that picture and in the next one his arm is stretched out from the shoulder along the
+# way it flies, whichever of two it was, on the ground, in the air and on the canyon's back, and whichever way up he is.
+func _let_fly(which: int, problems: PackedStringArray) -> void:
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	for pair: bool in [false, true]:
+		var title: String = Roster.LIST[which].name + (" with two swords" if pair else "")
+		var model: Node3D = Model.build(1, 0, which)
+		arena.world = Rules.World.NORMAL
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		var floor := body.ground
+		body.entry = 0.0
+		if pair:
+			body.kit = [Perk.TWIN]
+			body.other = Sword.new(1, arena)
+			for sword: Sword in [body.sword, body.other]:
+				perks._fit(sword, body.kit)
+		var shoulder := Physique.OFF_ARM if pair else Physique.ARM
+		var long: float = (model.figure.arm + model.figure.fore) * Actors.SIZE
+		var lines := PackedStringArray()
+		for place: String in ["on the ground", "in the air", "on the canyon's back"]:
+			var lies := 1.0 if place == "on the canyon's back" else 0.0
+			var seen := Basis(Vector3.RIGHT, Actors.LEAN * lies)
+			arena.world = Rules.World.TILT if lies else Rules.World.NORMAL
+			body.ground = floor if place == "on the ground" else null
+			var off := 0.0
+			var near := INF
+			for turn: int in 8 if lies or body.ground else 16:
+				body.down = -1.0 if turn >= 8 else 1.0
+				body.aim = Vector2.from_angle(TAU * turn / 8)
+				body.drawn = 1.0
+				_pass(model, body, 12)
+				body.drawn = 0.0
+				var flown := body.sword
+				# There's no ground here for it to fly over with the canyon on its back.
+				arena.world = Rules.World.NORMAL
+				flown.fly(body.center(), body.aim)
+				arena.world = Rules.World.TILT if lies else Rules.World.NORMAL
+				if pair:
+					body.sword = body.other
+					body.other = flown
+				for tick: int in 2:
+					_pass(model, body, 1)
+					var reach := _flat(seen * model.fist()) - _flat(seen * model.spot(shoulder))
+					off = maxf(off, absf(Vector2(reach.x, -reach.y).angle_to(flown.way)))
+					# Straight at the camera or away from it he can't look any longer than that.
+					near = minf(near, reach.length() / (1.0 - 0.15 * lies))
+				flown.home()
+				_pass(model, body, 12)
+			lines.append("%s %.2f off and %.2f long" % [place, off, near])
+			if off > 0.2 or near < 0.85 * long:
+				problems.append("%s: when he throws %s, his arm is %.2f off the way his sword flies and %.2f of %.2f long" % [title, place, off, near, long])
+		print("%s: the arm that throws is %s, of %.2f" % [title, ", ".join(lines), long])
 		model.free()
 
 

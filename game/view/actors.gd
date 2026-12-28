@@ -154,6 +154,11 @@ func beams(id: int, camera: Camera3D) -> PackedVector2Array:
 	return ends
 
 
+## Where the fist that somebody throws a sword with shows in this camera's picture.
+func fist(id: int, camera: Camera3D) -> Vector2:
+	return camera.unproject_position(_models[id].global_transform * _models[id].fist()) if series and id in _models else Vector2.INF
+
+
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
 # they find themselves at once, and whoever has the golden sword is, so that it's never in anybody else's hand. Seen from
 # above, whoever is further down the screen is in front.
