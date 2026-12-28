@@ -1,6 +1,6 @@
 // How a round starts and ends. Wooden blocks close in on "go", the way they do before a kabuki play or a
 // sumo bout, and one great drum answers them.
-import { RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, shape, sum, swing, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, clamp, drive, fall, Filter, hertz, make, mix, ring, rise, shape, sum, swing, turning } from "../dsp.mjs";
 import { crack, outdoors, slap, takes } from "../parts.mjs";
 import { along, throat } from "../voices.mjs";
 
@@ -70,10 +70,19 @@ function five(random, i) {
   return outdoors([out], random, { gain: 0.35, seconds: 0.4, near: 0.05, slaps: 4, wash: 0.15 })[0];
 }
 
+/** A card slides out from under the board, and a thumb lets go of one iron tongue on a wooden box. That's for whoever has lost. */
+function gift(random, i) {
+  const out = blank(0.6), air = new Filter(), slides = 0.055, hz = hertz(69), box = 225 + 14 * i;
+  add(out, make(slides, t => air.step(random.noise(), 1500 + 2600 * t / slides, 1.1).band * (t / slides) ** 1.6 * rise(slides - t, 0.006)), 0, 0.3);
+  add(out, ring(0.5, [[hz, 0.12, 1], [hz * 2.003, 0.055, 0.22, 1], [hz * (5.42 + 0.05 * i), 0.018, 0.34, 2], [box, 0.02, 0.6], [box * 2.7, 0.007, 0.25, 1]]), slides);
+  add(out, slap(random, { low: 300, high: 2200, tau: 0.004 }), slides, 0.16);
+  return shape(out, t => rise(0.6 - t, 0.08));
+}
+
 const dull = true;
 const one = (name, make) => ({ name: `${name}_1`, make: random => { const sound = make(random); return Array.isArray(sound) ? sound : [sound]; }, dull });
 
 export default [
   ...takes("clack", 2, knock, { dull }), one("count", random => count(random, false)), one("count_last", random => count(random, true)), one("go", drum),
-  one("win_none", balloon), ...takes("five", 2, five),
+  one("win_none", balloon), ...takes("five", 2, five), ...takes("gift", 2, gift, { dull }),
 ];
