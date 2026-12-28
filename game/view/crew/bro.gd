@@ -1371,6 +1371,22 @@ func daze(t: float, up := 0.0) -> void:
 		dials[i] = lerpf(flat[i], dials[i], smoothstep(0.0, 1.0, up))
 
 
+# His hands as far back and his feet as far forward as they go, both far apart, and his face to whoever is watching. How flat all
+# that is, is up to pancake.gd.
+func pancake() -> void:
+	hips(0.0, stands * 0.45, 0.0, 0.5 * PI)
+	near_foot(-0.34, 0, 0.26)
+	far_foot(0.34, 0, 0.26)
+	dials[TOES] = 0.5 * PI
+	dials[SPLAY] = 1.5
+	torso(0.0)
+	head(0.0, 0.5 * PI)
+	arms(Vector3(-0.29, 0.02, -0.26), Vector3.UP, Vector3(0.29, 0.02, -0.26), 1.0, Vector3(-0.2, 1, 0), Vector3(0.2, 1, 0), 0.0)
+	palm = 1.0
+	mouth = YELL
+	brows = Vector2.ONE * 0.010
+
+
 # Jumped on: flat as an accordion until just before he can move again, and then he pops up. "up" is how far he has done that. As
 # long as he's down the sword droops, so nobody takes him for somebody to be afraid of.
 func squash(t: float, up := 0.0) -> void:

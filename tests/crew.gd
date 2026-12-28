@@ -115,6 +115,7 @@ func _initialize() -> void:
 		_hold_together(which, problems)
 		_sever(which, problems)
 		_go_on(which, problems)
+		_trodden(which, problems)
 		_hold_back(which, problems)
 		_unhead(which, problems)
 		_litter(which, which, problems)
@@ -1428,6 +1429,60 @@ func _hover(wreck: Wreck, half: Wreck.Piece) -> float:
 			point -= half.inward * minf(0.0, half.inward.dot(point - half.cut))
 			low = maxf(low, -(half.turn * (point - half.home)).y)
 	return half.reach(Vector3.DOWN) - low * wreck._ppu * half.size
+
+
+# Somebody lands on a bro's head, whichever way he's facing. While the picture stands still for that he gets as flat as a pancake,
+# and he stays one: on the ground and not in it, in one piece, and with his face in the middle, looking at us.
+func _trodden(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var who := posmod(which + 1, 4)
+	var seen := PackedStringArray()
+	for lying: bool in [false, true]:
+		for side: float in [1.0, -1.0]:
+			var where := "%s, jumped on on %s and facing %s" % [name, "the canyon's back" if lying else "his feet", "right" if side > 0.0 else "left"]
+			var arena := Arena.new(108 + who, 4)
+			if lying:
+				arena.start_lying()
+			var model := _knock_out(who, arena, false, 0, which, &"stomp", Vector2.DOWN, side)
+			var surfaces := Surfaces.new(arena)
+			surfaces.update()
+			var dice := RandomNumberGenerator.new()
+			var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE * (Actors.TALLER if lying else 1.0), surfaces, dice, Wreck.Style.PANCAKE)
+			var stood := _bulk(wreck).size
+			wreck.slide(Series.CUT_FREEZE)
+			var under := _bulk(wreck)
+			for tick: int in 90:
+				wreck.tick(STEP)
+			var after := _bulk(wreck)
+			var face := wreck._still[Physique.HEAD]
+			seen.append("%.2v, then %.2v, then %.2v" % [_wide(stood), _wide(under.size), _wide(after.size)])
+			# Seen from above there's more of him to see.
+			var tallest := 0.95 if lying else 0.55
+			if under.size.y > tallest or after.size.y > tallest + 0.1 or minf(under.size.x, after.size.x) < 1.2:
+				problems.append("%s: he's %.2v under the boots and %.2v without them" % [where, _wide(under.size), _wide(after.size)])
+			if not lying and minf(under.position.y, after.position.y) < -0.1:
+				problems.append("%s: he's %.2f in the ground" % [where, -minf(under.position.y, after.position.y)])
+			if face.basis.x.normalized().z < 0.8 or face.basis.y.normalized().y < 0.8 or absf(face.origin.x) > 0.3:
+				problems.append("%s: his face is at %.2v and looks %.2v" % [where, face.origin, face.basis.x.normalized()])
+			if wreck.pieces.size() != 1 or not wreck.pieces[0].flat:
+				problems.append("%s: he's in %d pieces, or doesn't lie still" % [where, wreck.pieces.size()])
+			wreck.free()
+			model.free()
+	print("%s jumped on: %s" % [name, ", ".join(seen)])
+
+
+# How much room everything solid about somebody takes up, in units, from the spot he stood on.
+func _bulk(wreck: Wreck) -> AABB:
+	var bulk := AABB()
+	for bone: int in mini(Physique.TRAIL, wreck._boxes.size()):
+		if wreck._boxes[bone].has_volume() and wreck._still[bone].basis.x.length() > 0.02:
+			var box := wreck._still[bone] * wreck._boxes[bone]
+			bulk = bulk.merge(box) if bulk.has_volume() else box
+	return bulk
+
+
+func _wide(size: Vector3) -> Vector2:
+	return Vector2(size.x, size.y)
 
 
 # Cuts a bro in two where he stands, facing either way, and watches what his halves do before they notice. The upper one stands on

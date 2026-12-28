@@ -107,7 +107,13 @@ const PRINTS := 9
 # How many drops come down at most when a canyon has tipped over.
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
-const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95}
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95, Wreck.Style.PANCAKE: 1.2}
+# Out from under somebody's boots it goes to every side at once. For each jet of it, while the canyon stands: which way, y up, how
+# much of it all goes there and how fast. While it lies there are this many, all round.
+const SQUIRTS := [[Vector2(1, 0.10), 0.40, 0.95], [Vector2(0.75, 0.62), 0.20, 0.62]]
+const ROUND := 9
+# And how far from the middle of him they come out, in pixels.
+const EDGE := Vector2(26, 15)
 # A blade lets it out in a fan this narrow, against what comes out of any other wound, and so does a neck. And that's out at
 # once, as if it had left this many seconds ago.
 const FAN := 0.35
@@ -796,6 +802,8 @@ func _style(left: Model.Remains) -> Wreck.Style:
 		return forced as Wreck.Style
 	if left.bro >= 0 and left.how in [&"slash", &"sword"]:
 		return Wreck.Style.CUT
+	if left.bro >= 0 and left.how == &"stomp":
+		return Wreck.Style.PANCAKE
 	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch"]:
 		return Wreck.Style.BURST
 	match left.how:
@@ -845,7 +853,10 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	_over = wreck.over
 	gush.share = share
 	gush.born = _clock
-	if off:
+	var flat := wreck.style == Wreck.Style.PANCAKE
+	if flat:
+		_squirt(gush, at, share)
+	elif off:
 		_split(gush, at, off, shot, share * 0.75)
 	else:
 		# Out of the far side, the way the shot was going.
@@ -891,11 +902,23 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		_now = _clock + jet.late
 		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15) * (0.65 if gush.cut else 1.0), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
 	_now = _clock
-	if neck or gush.cut:
+	if neck or gush.cut or flat:
 		return
 	for i: int in roundi(3 * share):
 		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7) * gush.wild)
 		_rope(at + way * 4.0, way * 1500.0 * _dice.randf_range(0.18, 0.32), _dice.randf_range(9, 13), 0.03, _dice.randf_range(0.14, 0.22), 8.0)
+
+
+func _squirt(gush: Gush, at: Vector2, share: float) -> void:
+	if _lay:
+		for i: int in ROUND:
+			var way := Vector2.from_angle(TAU * (i + _dice.randf_range(0.2, 0.8)) / ROUND) * Vector2(1.0, 0.8)
+			gush.jets.append(Jet.new(at + way * EDGE, way.normalized(), share * 0.18, 0.75 * way.length()))
+		return
+	for squirt: Array in SQUIRTS:
+		for side: float in [-1.0, 1.0]:
+			var way := Vector2(squirt[0].x * side, -squirt[0].y * surfaces.down)
+			gush.jets.append(Jet.new(at + Vector2(EDGE.x * side, 0), way.normalized(), share * squirt[1], squirt[2]))
 
 
 # What stops a jet right behind the body, or null.

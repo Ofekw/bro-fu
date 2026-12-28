@@ -11,14 +11,15 @@ const Bro := preload("res://game/view/crew/bro.gd")
 const Machine := preload("res://game/view/crew/bros/sunburn.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Encore := preload("res://game/view/crew/encore.gd")
+const Pancake := preload("res://game/view/crew/pancake.gd")
 const Relief := preload("res://game/relief.gd")
 const HALF := preload("res://game/view/crew/bro_cut.gdshader")
 
 # The ways to go. BURST: blown apart. HEADLESS: the body runs on without its head. HALVED: only the
 # legs do. STOMP: squashed flat, and the head pops off. PUNCH: the whole body flies until it hits
 # something. BEAM: caught between two fighters doing a Bro-Fu, and not one joint holds. CUT: a sword
-# went right through, and there are two halves.
-enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH, BEAM, CUT }
+# went right through, and there are two halves. PANCAKE: a bro somebody has jumped on. All of him is still there, only flatter.
+enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH, BEAM, CUT, PANCAKE }
 
 const RESTITUTION := 0.28
 # Slower than this on landing, a piece stays down.
@@ -27,6 +28,8 @@ const QUIET := 105.0
 # has to be able to follow the fight again. By then they've sunk into the background too: this many
 # seconds after it all came apart they start to shrink, darken and soak in blood, and then they're done.
 const PLUNGE := 1.7
+# Half of how wide, how high and how deep somebody is under a pair of boots, in pixels.
+const SLAB := Vector3(28, 5, 14)
 const FADE_FROM := 0.45
 const FADE_TO := 1.0
 # How dull they are before that, next to anybody alive.
@@ -295,6 +298,8 @@ var _speed := Vector2.ZERO
 # What a bro does then as if nothing had happened, or null for anybody else. What his upper half goes head over heels about, where
 # the cut was on either half (see Piece), and which bones are his trunk and which are cloth or hair.
 var _encore: Encore
+# What he's like after somebody's boots have come down on his head, or null.
+var _pancake: Pancake
 var _over := Vector3.BACK
 var _ends: Array[Vector3] = []
 var _trunk: Array[int] = []
@@ -344,16 +349,16 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 		_still.append(_stance * bone)
 	_rows.resize(_still.size() * 3)
 	_material = left.material
-	_vivid = style == Style.CUT or style == Style.HEADLESS and bro >= 0
+	_vivid = style in [Style.CUT, Style.PANCAKE] or style == Style.HEADLESS and bro >= 0
 	if _vivid:
 		var worn: Variant = _material.get_shader_parameter(&"gore")
 		_smeared = maxf(0.04, worn if worn else 0.0)
 	if style == Style.CUT:
 		_material.shader = HALF
-	if _vivid:
-		_other = _material.duplicate()
-	else:
+	if not _vivid:
 		paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
+	elif style != Style.PANCAKE:
+		_other = _material.duplicate()
 	# Only the living have a bright line. A bold dark one finds the pieces in all that red.
 	paint(&"halo", 0.0)
 	paint(&"moon", Vector4.ZERO)
@@ -385,6 +390,7 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 			_unmask(whole)
 			_scatter(_break(whole, ~1), 1.3)
 		Style.CUT: _slice(whole, left)
+		Style.PANCAKE: _press(whole, left)
 	_bodies.append(_copy(left.mesh))
 	place_at(1.0, Vector3.ZERO)
 	_pose()
@@ -901,9 +907,13 @@ func parting() -> bool:
 	return _holding or uncorked() and clock < POISED
 
 
-# When somebody dies, the picture stands still for a moment and nothing here ticks. The halves slide apart all the same.
+# When somebody dies, the picture stands still for a moment and nothing here ticks. The halves slide apart all the same, and whoever
+# is under somebody's boots gets flatter.
 func slide(dt: float) -> void:
-	if _holding and _slid < 1.0:
+	if _pancake and _pancake.fresh():
+		_knead(dt, true)
+		_pose()
+	elif _holding and _slid < 1.0:
 		_slide(dt)
 		_pose()
 
@@ -1463,6 +1473,31 @@ func _squash(piece: Piece) -> void:
 	piece.home = Vector3(0, piece.half.y * _surfaces.down / (piece.press.y * _ppu), 0)
 
 
+# Somebody's boots have come down on his head. He stays in one piece, and where they've caught him until they're gone.
+func _press(whole: Piece, left: Model.Remains) -> void:
+	_pancake = Pancake.new(left, _still, _owners, _boxes, _hand)
+	add_child(_pancake)
+	whole.crushed = true
+	whole.half = SLAB
+	whole.core = 3.0
+	whole.go = Vector3.ZERO
+	var rise := SLAB.y * (Relief.RISE if _lies else _surfaces.down)
+	whole.at = root - Vector2(0, rise)
+	whole.home = Vector3(0, rise / _ppu, 0)
+	if _lies:
+		whole.frame = Basis(Vector3.RIGHT, Pancake.LIES)
+		whole.over = over
+		whole.high = (over - whole.at.y) / Relief.RISE
+		whole.depth = 0.15 * whole.high + 0.8 * whole.reach(Vector3.BACK) + 2.0
+
+
+# What he looks like a moment later.
+func _knead(dt: float, waits: bool) -> void:
+	_pancake.step(dt, waits, _surfaces.down, _still)
+	if not laden:
+		shed()
+
+
 # If this was them, the ground swallows all of it. They're about to come up out of it again, and there'd be two of
 # them, or two heads once they lose theirs.
 func bury(who: int) -> void:
@@ -1478,7 +1513,7 @@ func tick(dt: float) -> bool:
 	thuds.clear()
 	bursts.clear()
 	slaps.clear()
-	if not _driver and not _encore:
+	if not _driver and not _encore and not _pancake:
 		_figure.clock += dt
 	var moving := _puppet != null or _holding
 	var stirring := moving or _down_for > _stay
@@ -1507,12 +1542,15 @@ func tick(dt: float) -> bool:
 				_rouse()
 	elif _encore:
 		_go_on(dt)
+	elif _pancake and _pancake.stirs():
+		_knead(dt, false)
+		stirring = true
 	for piece: Piece in pieces:
 		piece.size = lerpf(piece.small, piece.full * lerpf(1.0, 0.8, fade), 1.0 - pow(1.0 - clampf((clock - piece.born) / 0.16, 0.0, 1.0), 2.0))
 		stirring = stirring or clock - piece.born < 0.2
-		if piece == _puppet or piece.gone or _holding:
+		if piece == _puppet or piece.gone or _holding or _pancake and _pancake.held():
 			continue
-		if piece.crushed:
+		if piece.crushed and not _pancake:
 			_squash(piece)
 		var from := piece.at
 		var deep := piece.depth
@@ -1868,7 +1906,7 @@ func _cross(piece: Piece, dt: float) -> void:
 		else:
 			piece.high = bed + reach
 	elif piece.rising <= 0.0 and low <= bed:
-		var speed := -piece.rising
+		var speed := 1000.0 if piece.crushed else -piece.rising
 		piece.high = bed + reach
 		thuds.append([next, Vector2.UP, null, speed])
 		if not piece.heard and not piece.trail:
@@ -1877,7 +1915,7 @@ func _cross(piece: Piece, dt: float) -> void:
 		run *= 0.8 if rolls else 0.66
 		piece.spin = piece.spin * 0.35 + _axis(run) * run.length() / piece.girth() * 0.6
 		piece.rising = speed * RESTITUTION * (1.15 if rolls else 1.0)
-		if piece.rising < QUIET or piece.float_down > 0.0 or piece.acts:
+		if piece.rising < QUIET or piece.float_down > 0.0 or piece.crushed or piece.acts:
 			piece.rising = 0.0
 			piece.lying = true
 			piece.toppling = 1.5
@@ -2037,6 +2075,8 @@ func gash() -> Vector2:
 	if style == Style.CUT:
 		var middle := (mouth(spouts[0]) + mouth(spouts[1])) * 0.5
 		return Vector2(middle.x, middle.y)
+	if style == Style.PANCAKE:
+		return root - Vector2(0, 6.0 * _surfaces.down)
 	for spout: Spout in spouts:
 		if style != Style.BURST and _of[spout.bone].part == Physique.PELVIS:
 			var at := mouth(spout)

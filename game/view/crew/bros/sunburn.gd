@@ -1232,6 +1232,14 @@ func encore() -> void:
 	_dark = smoothstep(3.65, 3.80, t)
 
 
+# It takes more than that to change his face, but the light in his eye goes out.
+func pancake() -> void:
+	super()
+	mouth = FLAT
+	brows = Vector2.ZERO
+	_dark = 1.0 if cue > 0.55 or fmod(cue, 0.18) > 0.12 else 0.0
+
+
 # Lying on his belly with his front up that far, what's up for him is ahead, and what's in front of him is the ground.
 func _prone(ahead: float, up: float, side: float) -> Vector3:
 	return Vector3(ahead * sin(rears) - up * cos(rears), ahead * cos(rears) + up * sin(rears), side)

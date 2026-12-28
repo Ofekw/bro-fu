@@ -1496,6 +1496,11 @@ func encore() -> void:
 	win()
 
 
+# What he looks like once somebody has jumped on his head, before he gets squashed flat: see pancake.gd.
+func pancake() -> void:
+	stomp(0.0)
+
+
 # The moment a punch is out: the whole body behind one fist.
 func lunge() -> void:
 	pass

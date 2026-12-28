@@ -1325,6 +1325,15 @@ func encore() -> void:
 	mouth = YELL if t < 0.25 else GRIN
 
 
+# Flat, and still flexing.
+func pancake() -> void:
+	super()
+	var pumps := 0.5 - 0.5 * cos(cue * 13.0)
+	arms(Vector3(-0.21 + 0.06 * pumps, 0.02, -0.20), Vector3.UP, Vector3(0.21 - 0.06 * pumps, 0.02, -0.20), 0.0, Vector3(-1, 0.2, 0.4), Vector3(1, 0.2, 0.4), 0.0)
+	palm = 0.0
+	_pop = Vector2.ONE * pumps
+
+
 # First his line. Then the whole programme: broad, tall, and the one where everything trembles.
 func boast() -> void:
 	var line := since - SPEECH

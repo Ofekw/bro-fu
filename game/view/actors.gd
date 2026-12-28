@@ -6,6 +6,7 @@ const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
+const Pancake = preload("res://game/view/crew/pancake.gd")
 const Relief = preload("res://game/relief.gd")
 const Series = preload("res://game/series.gd")
 
@@ -25,12 +26,19 @@ const FORE := 6.0
 # When the canyon lies on its back they're seen from above: this much larger, and leaning back this far.
 const TALLER := 1.25
 const LEAN := 0.454
+# Whoever jumps on somebody's head goes down with him, until his boots are this many pixels above the ground. How long it takes him
+# to get back to where he is by the rules, once he has pushed off, in seconds.
+const TREADS := 7.0
+const SPRINGS := 0.07
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
 var _clock := 0.0
 # How much of that they show by now.
 var _lain := 0.0
+# Who's standing on somebody he has just killed: for how long, and how much of that the game didn't stand still.
+var _trod: Dictionary[int, Vector2] = {}
+var _froze := 0.0
 
 
 func show_match(flat: Overlay) -> void:
@@ -38,8 +46,11 @@ func show_match(flat: Overlay) -> void:
 	for id: int in _models:
 		_models[id].queue_free()
 	_models.clear()
+	_trod.clear()
 	if not series:
 		return
+	if not series.event.is_connected(_event):
+		series.event.connect(_event)
 	for body: Fighter in series.fighters:
 		_models[body.id] = FighterModel.build(body.id, body.power)
 		_models[body.id].scale = Vector3.ONE * SIZE
@@ -52,6 +63,32 @@ func show_match(flat: Overlay) -> void:
 func dress(night: bool) -> void:
 	for id: int in _models:
 		_models[id].dress(night)
+
+
+func _event(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
+	if kind == &"stomp":
+		_trod[actor] = Vector2.ZERO
+
+
+# While the game stands still for a kill nothing ticks, but the boots go on down.
+func _process(_dt: float) -> void:
+	if not series:
+		return
+	var left := maxf(0.0, series.freeze)
+	if left < _froze:
+		for body: Fighter in series.fighters:
+			if _trod.has(body.id):
+				var was := _sinks(body)
+				_trod[body.id].x += _froze - left
+				_models[body.id].position.y -= (_sinks(body) - was) / FighterModel.UNIT
+	_froze = left
+
+
+# How many pixels further down he shows than he is.
+func _sinks(body: Fighter) -> float:
+	var since := _trod[body.id]
+	var most := lerpf((Fighter.HALF_HEIGHT * 2.0 - TREADS) * body.down, Fighter.HALF_HEIGHT * 2.0 * Relief.RISE - TREADS, _lain)
+	return most * Pancake.pressed(since.x) * (1.0 - smoothstep(0.0, SPRINGS, since.y - Pancake.HELD))
 
 
 # The flat picture knows where a fighter shows: first nearest the middle of the screen, then again
@@ -82,6 +119,11 @@ func tick(flat: Overlay, dt: float) -> void:
 		var places := flat._images(middle, REACH + absf(Relief.RISE * high))
 		# While the canyon lies on its back the camera goes round the map this way too.
 		stand += series.arena.nearest(middle).y - middle.y
+		if _trod.has(body.id):
+			_trod[body.id] += Vector2.ONE * dt
+			stand += _sinks(body)
+			if body.hp <= 0 or _trod[body.id].y > Pancake.HELD + SPRINGS:
+				_trod.erase(body.id)
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
 		# The model's own space leans back with it and is as much larger.

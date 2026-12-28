@@ -898,7 +898,7 @@ func _ko() -> Image:
 				if ticks == 0:
 					body.hp = 0
 					body.ko_how = StringName(_text("how", ""))
-					body.impact = Vector2.DOWN if gore.forced == Gore.Wreck.Style.STOMP else Vector2(cos(angle), -sin(angle))
+					body.impact = Vector2.DOWN if gore.forced in [Gore.Wreck.Style.STOMP, Gore.Wreck.Style.PANCAKE] else Vector2(cos(angle), -sin(angle))
 				model.scale = Vector3.ONE * Gore.Actors.SIZE
 				model.position = Vector3(body.pos.x, -body.pos.y, 0) / 32.0
 				model.pose(body, STEP)
