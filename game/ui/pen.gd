@@ -64,8 +64,8 @@ class Sheet extends RefCounted:
 			var b := base + (i + 1) % count * 2
 			_faces.append_array([a, a + 1, b, b, a + 1, b + 1])
 
-	# A cut stone: one flat facet per side, lit from the upper left.
-	func gem(ring: PackedVector2Array, light: Color, dark: Color, grow := 0.0) -> void:
+	# A cut stone: one flat facet per side, lit from the upper left. They meet in its middle, or along a ridge that long.
+	func gem(ring: PackedVector2Array, light: Color, dark: Color, grow := 0.0, ridge := 0.0) -> void:
 		var out := Letters.miters(ring)
 		var count := ring.size()
 		var middle := Vector2.ZERO
@@ -76,10 +76,12 @@ class Sheet extends RefCounted:
 			var side := (ring[next] - ring[i]).orthogonal().normalized()
 			var tint := dark.lerp(light, clampf(0.5 + side.dot(Vector2(-0.42, -0.72)), 0.0, 1.0))
 			var a := _points.size()
-			_points.append_array([middle, ring[i] + out[i] * (grow - _fade), ring[next] + out[next] * (grow - _fade),
-				ring[i] + out[i] * (grow + _fade), ring[next] + out[next] * (grow + _fade)])
-			_tints.append_array([tint, tint, tint, Color(tint, 0), Color(tint, 0)])
-			_faces.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4])
+			_points.append_array([middle + Vector2(signf(ring[i].x - middle.x) * ridge * 0.5, 0),
+				ring[i] + out[i] * (grow - _fade), ring[next] + out[next] * (grow - _fade),
+				ring[i] + out[i] * (grow + _fade), ring[next] + out[next] * (grow + _fade),
+				middle + Vector2(signf(ring[next].x - middle.x) * ridge * 0.5, 0)])
+			_tints.append_array([tint, tint, tint, Color(tint, 0), Color(tint, 0), tint])
+			_faces.append_array([a, a + 1, a + 2, a, a + 2, a + 5, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4])
 
 	# Part of a ring, clockwise from the top. "share" is how much of the circle it covers, and "from" how far
 	# round it starts.

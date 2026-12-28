@@ -39,6 +39,8 @@ const ARROW := 15.0
 const NEARER := 1.12
 # From there to the near edge of a marker, on screen.
 const LIFT := 6.0
+# How much room under somebody in the air counts as theirs once a map is over, because that's where they'll be in a moment.
+const FALLS := 110.0
 # A marker's size with the camera all the way back, and its stone's while a fight or a return begins.
 const FAR := 0.8
 const BIG := 1.6
@@ -650,6 +652,25 @@ func _shown(mark: Mark) -> float:
 func anyone_in(area: Rect2) -> bool:
 	return series.fighters.any(func(body: Fighter) -> bool:
 		return _in_play(body) and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
+
+
+# Whom everybody looks at once a map is over: whoever has won it and whoever has only just gone down, as much of them as is on
+# the screen.
+func spotlight() -> Array[Rect2]:
+	var spaces: Array[Rect2] = []
+	for body: Fighter in series.fighters:
+		var mark := _marks[body.id]
+		var space := Rect2()
+		if body.hp > 0 and body.side == series.round_winner:
+			space = _reach(body).merge(mark.box()).grow(LIFT)
+			if not body.ground and not arena.lies:
+				space = space.merge(Rect2(space.position + arena.view.basis_xform(Vector2(0, FALLS * body.down)), space.size))
+		elif body.hp <= 0 and mark.news > 0.0:
+			space = mark.box().merge(_patch(mark.feet - Vector2(0, 16 * mark.down), Vector2(13, 20)))
+		space = space.intersection(Rect2(Vector2.ZERO, SCREEN))
+		if space.has_area():
+			spaces.append(space)
+	return spaces
 
 
 func tick(dt: float) -> void:

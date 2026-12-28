@@ -19,6 +19,7 @@ var _arena: Arena
 
 
 func _init() -> void:
+	board.spotlight = marks.spotlight
 	add_child(marks)
 	add_child(board)
 
@@ -76,7 +77,7 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	board.tick(dt)
 	if herald:
 		herald.tick(dt, _camera.position)
-	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
+	# Nothing covers the markers during a fight. Between maps the board opens in front of them.
 	move_child(marks, int(board.focus == 0.0))
 
 

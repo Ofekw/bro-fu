@@ -2,9 +2,9 @@ extends "res://game/ui/spread.gd".Row
 ## A fighter's name tag, over their head for the whole match.
 ##
 ## The stone says who: their color, their outline and their number. While their sword is gone there's a white fist beside it, and the
-## stone of whoever has just knocked it away points at theirs. Whoever has the golden sword wears a crown on it. In sudden death
-## everybody has a small white skull there: one hit is the end. All that's left of whoever is out is a big skull with their number
-## on it, and the stone of whoever did it points at that.
+## stone of whoever has just knocked it away points at theirs. Whoever has the golden sword wears a crown on it. Where a first cut only
+## disarms, everybody has a small white skull there in sudden death: from then on one hit is the end. All that's left of whoever is out
+## is a big skull with their number on it, and the stone of whoever did it points at that.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -36,7 +36,7 @@ const LOUD := 1.45
 # own color runs into the stone.
 const FIST := 28.0
 const OFF := 7.0
-# The skull beside everybody in sudden death. It's white and next to their stone, so nobody takes them for out.
+# That skull in sudden death is white and next to their stone, so nobody takes them for out.
 const DOOM := 18.0
 # The golden sword, for whoever has it. It's as tall as a skull, because everyone is after them.
 const SWORD := 24.0

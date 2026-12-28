@@ -73,6 +73,7 @@ func _run() -> void:
 	await _who_took_it()
 	await _to_their_sword()
 	_beam_in_sight()
+	await _counts_down()
 	await _one_hit()
 	_over_their_heads()
 	_under_their_feet()
@@ -88,6 +89,9 @@ func _run() -> void:
 	_turn_signs()
 	_brought_along()
 	await _brought_back()
+	await _rounds_won()
+	_rows_make_way()
+	await _longest_leads()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -521,6 +525,36 @@ func _beam_in_sight() -> void:
 				_fail("Pointing %s, P%d has %d%% of their beam behind their number, which is %.0f px off to the side" % [way, body.id + 1, hidden * 100 / 21, off])
 
 
+# The ropes never close in out of nowhere. For ten seconds a line under the score burns down, and it counts the last three.
+func _counts_down() -> void:
+	const STEP := 1.0 / 60
+	for disarms: bool in [false, true]:
+		_open_air()
+		var bout := game.series
+		bout.rules.disarms = disarms
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		var burns: Array[int] = []
+		for left: float in [11.0, 3.5, 6.0, 9.0]:
+			bout.elapsed = bout.sudden - left
+			for i: int in 30:
+				board.tick(STEP)
+			burns.append(_painted(await _picture(), Rect2i(board.area().grow(4.0)), Main.Ui.Look.BUTTER, 3))
+			if board._said or not marks.SCORE.encloses(board.area()):
+				_fail("%.1f s before the ropes close in, only the line should say so, inside the space signs leave the score" % left)
+		# The crown and P4's score are of its color, too.
+		var each := (burns[3] - burns[0]) / 9.0
+		if each < 30.0 or absf(burns[1] - burns[0] - each * 3.5) > each * 0.5 or absf(burns[2] - burns[0] - each * 6.0) > each * 0.5:
+			_fail("The line under the score should burn down evenly for the last ten seconds, and not be there before: %s" % [burns])
+		for count: int in [3, 2, 1]:
+			bout.elapsed = bout.sudden - count + 0.5
+			for i: int in 20:
+				board.tick(STEP)
+			var due := "%s IN %d" % ["ONE HIT" if disarms else "ROPES", count]
+			if board._words != due or board._said < 1.0 or board._wide < board._length + board.PAD or not marks.SCORE.encloses(board.area()):
+				_fail("%d s before the bell the score should say \"%s\" on a plate that holds it, not \"%s\" (%.2f, %s)" % [count, due, board._words, board._said, board.area()])
+
+
 # In sudden death even a first cut is the end, and people look at the fight, not at the score. So from the bell on, everybody has a
 # small white skull beside their stone, even in a crowd or without their sword. For a moment all markers are bigger, and the score
 # shouts ONE HIT. Where every cut is the end anyway, nothing of that shows.
@@ -539,8 +573,10 @@ func _one_hit() -> void:
 		bout.elapsed = bout.sudden - STEP * 0.5
 		_ticks(1)
 		if not disarms:
-			if mark.holds != mark.Holds.NOTHING or mark.news or board._words != "SUDDEN DEATH" or board._loud:
-				_fail("Where every cut is the end, sudden death should only have its name on the score")
+			for i: int in 20:
+				board.tick(STEP)
+			if mark.holds != mark.Holds.NOTHING or mark.news or board._said:
+				_fail("Where every cut is the end, the bell and the ropes say it all")
 			continue
 		var image := await _picture()
 		for body: Main.Fighter in bout.fighters:
@@ -684,8 +720,8 @@ func _announcer(seats: int) -> void:
 		if board._wide < board._length:
 			_fail("\"%s\" must fit on its plate while it shows (tick %d)" % [board._words, step])
 			break
-	if heard.size() != 2 or not heard[0].ends_with("LAST MAN STANDING") or heard[1] != "GO!":
-		_fail("With %d players, the plate should name the mode and then say GO!, not %s" % [seats, heard])
+	if heard.size() != 2 or not heard[0].ends_with("FIRST TO 7") or heard[1] != "GO!":
+		_fail("With %d players, the plate should say how many rounds win and then GO!, not %s" % [seats, heard])
 	var under := game.series.arena.view.affine_inverse()
 	for y: float in [20.0, 60.0, 144.0]:
 		if marks.SCORE.grow(marks.STONE).has_point(marks._perch(under * Vector2(640, y), 44.0)):
@@ -928,6 +964,150 @@ func _brought_back() -> void:
 	var bars := [0, 1].map(func(id: int) -> Vector2: return game.stage.beds.middle(bout.fighters[id], bout))
 	if absf(bars[0].x - bars[1].x) > 1.0 or absf(bars[0].y - bars[1].y) < 24.0:
 		_fail("P1 and P2 lie in the same place, with their bars at %s" % [bars])
+
+
+# Where a side's row is while the score is open between two maps.
+func _row_of(board: Main.Ui.MatchHud.Board, side: int) -> Rect2i:
+	var sides := board.series.sides
+	var size := Vector2(board._row_width(), board.TALL)
+	return Rect2i(board.transform * Rect2(Vector2(0, board.ROW * (sides.find(side) - (sides.size() - 1) * 0.5)) - size * 0.5, size))
+
+
+# However many rounds win and whoever plays, the score at the top keeps to the space signs leave it. Between two rounds it has a row
+# for each side, all of it in the picture, with a stone for every round they've won and none for those they haven't.
+func _rounds_won() -> void:
+	const STEP := 1.0 / 60
+	for people: Array in [[2, false], [4, false], [3, true], [4, true]]:
+		_fresh_3d()
+		game.rules.solo = people[1]
+		game.rules.tilt = Rules.Tilt.NEVER
+		game.next_seed = 108
+		_key(KEY_ENTER)
+		_key(KEY_ENTER)
+		for id: int in people[0]:
+			_pad(id, JOY_BUTTON_A)
+		_play()
+		_ticks(110)
+		var bout := game.series
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		game.hud._match.marks.visible = false
+		for between: bool in [false, true]:
+			if between:
+				for body: Main.Fighter in bout.fighters:
+					if body.side != bout.sides[0]:
+						body.hp = 0
+				for i: int in 120:
+					_ticks(1)
+					if bout.phase == Series.Phase.RESULT and board.focus == 1.0:
+						break
+			for wins: int in Rules.OPTIONS[&"to_win"]:
+				var who := "%d sides that need %d rounds" % [bout.sides.size(), wins]
+				bout.rules.to_win = wins
+				for i: int in bout.sides.size():
+					bout.scores[bout.sides[i]] = maxi(0, wins - 1 - i * 2)
+				bout.clock = bout.RESULT_GUARD + board.LAND
+				if between:
+					board.focus = 0.0 # It looks for a place for its rows only when it opens.
+				for i: int in 40:
+					board.tick(STEP)
+				if not between:
+					if not game.hud._match.marks.SCORE.encloses(board.area()):
+						_fail("With %s, the score must stay in the space signs leave it: %s" % [who, board.area()])
+					continue
+				var image := await _picture()
+				for side: int in bout.sides:
+					var row := _row_of(board, side)
+					if not Rect2i(0, 0, 1280, 720).encloses(row):
+						_fail("With %s, every row should be in the picture: %s" % [who, row])
+					# Stones have two tones and stand on navy, so each is one stretch of color on a line right through all of them.
+					var tones: Array = Main.Ui.Look.TEAM[side] if bout.pairs else Main.Ui.Look.CREW[side]
+					var stones := 0
+					var on := false
+					for x: int in range(roundi(row.end.x - (board.SLOT_STEP * wins + 12.0) * board.scale.x), row.end.x - roundi(11.0 * board.scale.x)):
+						var spot := Rect2i(x, row.get_center().y - roundi(3.0 * board.scale.y), 1, 1)
+						var lit := _painted(image, spot, tones[0], 12) + _painted(image, spot, tones[1], 12) > 0
+						stones += int(lit and not on)
+						on = lit
+					if stones != bout.scores[side]:
+						_fail("With %s, side %d has won %d rounds, and its row shows %d" % [who, side, bout.scores[side], stones])
+
+
+# Between two rounds the rows open in the middle, right under the top of the picture. Only if they'd cover whoever has won or somebody
+# who has only just gone down, they make way, and even then all of them stay in the picture.
+func _rows_make_way() -> void:
+	const UP := Vector2(640, 130)
+	const DOWN := Vector2(640, 620)
+	for scene: Array in [[DOWN, DOWN, false], [UP, DOWN, false], [DOWN, UP, false], [UP, DOWN, true]]:
+		_open_air()
+		game.rules.still = scene[2]
+		var bout := game.series
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		var winner := bout.fighters[0]
+		for id: int in [1, 3]:
+			bout.fighters[id].hp = 0
+		bout.event.emit(&"ko", 0, 3, scene[1], 1)
+		for i: int in 120:
+			# There's nothing to stand on in here, so this holds both winners where they are.
+			winner.center_on(scene[0])
+			bout.fighters[2].center_on(Vector2(300, 620))
+			for id: int in [0, 2]:
+				bout.fighters[id].velocity = Vector2.ZERO
+			_ticks(1)
+			if board.focus == 1.0:
+				break
+		var rows := Rect2(_row_of(board, bout.sides[0])).merge(Rect2(_row_of(board, bout.sides[1])))
+		if board.focus < 1.0 or not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(rows):
+			_fail("Between two rounds every row should be in the picture: %s" % rows)
+		if scene[0] == DOWN and scene[1] == DOWN:
+			if rows.position.y > 24.0 or absf(rows.get_center().x - 640.0) > 1.0:
+				_fail("With nobody in their way, the rows should open in the middle, right under the top: %s" % rows)
+		elif rows.intersects(marks._reach(winner)) or rows.intersects(Rect2(_around(scene[1], Vector2.ONE * 20.0))):
+			_fail("With %s up there%s, the rows should leave them in sight: %s" % ["a winner" if scene[0] == UP else "the last one to go down",
+					" and nothing moving" if scene[2] else "", rows])
+
+
+# In a timed game there's no telling how many it takes to win. So whoever leads has the longest bar, everybody else's says how far
+# they are behind, and what this map has brought lies at its end.
+func _longest_leads() -> void:
+	_fresh_3d()
+	game.rules.solo = true
+	game.rules.mode = Rules.Mode.SLAYER
+	game.rules.tilt = Rules.Tilt.NEVER
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	game.hud._match.marks.visible = false
+	var before: Array[int] = [4, 10, 0, 6]
+	board._before.assign(before)
+	bout.scores.assign([20, 14, 0, 6])
+	bout.elapsed = bout.rules.seconds
+	for i: int in 120:
+		_ticks(1)
+		if bout.phase == Series.Phase.RESULT and bout.clock > bout.RESULT_GUARD + board.LAND + board.GROWS * 2.0:
+			break
+	var image := await _picture()
+	for side: int in 4:
+		var row := _row_of(board, side)
+		var from := row.end.x - roundi((board.LONGEST + 12.0) * board.scale.x)
+		var tones: Array = Main.Ui.Look.CREW[side]
+		var old := 0
+		for x: int in range(from, row.end.x - roundi(8.0 * board.scale.x)):
+			# Its ends are cut at a slant, so they have the colors in between.
+			var spot := Rect2i(x, row.get_center().y - roundi((board.SLOT.y * 0.5 - 1.5) * board.scale.y), 1, 1)
+			for k: int in 5:
+				if _painted(image, spot, (tones[0] as Color).lerp(tones[1], k / 4.0), 24):
+					old += 1
+					break
+		var should := (board.LONGEST - board.SEAM - board.SLANT) * board.scale.x * before[side] / 20.0
+		if absf(old - should) > 4.0:
+			_fail("P%d had %d of 20 before this map, so that part of their bar should be %.0f px long, not %d" % [side + 1, before[side], should, old])
 
 
 # The part of the screen these signs take up right now.
