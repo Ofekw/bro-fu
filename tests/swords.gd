@@ -1652,10 +1652,12 @@ func _check_ping() -> void:
 	_ticks(130)
 	if press.call(Controls.ATTACK):
 		_fail("The same lost sword is pointed out three times")
+	partner.ground = null # Whoever stands on a slab would be carried back to it.
 	partner.center_on(partner.sword.pos)
 	_ticks(3)
 	if not partner.sword.in_hand() or press.call(Controls.ATTACK):
 		_fail("A sword that's in its owner's hand is pointed out")
+	partner.ground = null
 	partner.center_on(home)
 	partner.sword.drop(far - Vector2(0, 40))
 	_ticks(30)

@@ -436,6 +436,7 @@ func _check_holes(kind: Rules.World) -> void:
 					arena.work()
 					if i >= 10 and not arena._sides.has(kind):
 						arena._explore(kind)
+			var here := arena.ground
 			arena.set_world(effect)
 			var turn := arena.turn
 			arena.turn = null
@@ -445,6 +446,9 @@ func _check_holes(kind: Rules.World) -> void:
 				var there := turn.pivot + (-off if kind == FLIP else Vector2(-off.y, off.x) * turn.way)
 				# Rough floors get smoothed as that side grows, so what's under the middle may be back.
 				for near: Vector2 in [Vector2.ZERO, Vector2(8, 0), Vector2(-8, 0), Vector2(0, -8)]:
+					if here.at(spot + (-near if kind == FLIP else Vector2(near.y, -near.x) * turn.way)) == Ground.BEDROCK:
+						# What holds up a toy on this side didn't get dug, and on the other it's rock like any other.
+						continue
 					var value := arena.ground.at(there + near)
 					if value not in [Ground.AIR, Ground.BEDROCK]:
 						_fail("Seed %d: a hole at %s didn't go through to %s after the turn to %s" % [key, spot, there, Rules.WORLD_NAMES[effect]])
