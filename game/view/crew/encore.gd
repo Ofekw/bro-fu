@@ -31,8 +31,6 @@ var _waist: Transform3D
 
 func _init(left: Model.Remains, leant: Transform3D, still: Array[Transform3D]) -> void:
 	_model = Model.revive(left)
-	# That's for robots, who flail.
-	_model._frantic = false
 	add_child(_model)
 	_bro = left.figure as Bro
 	_bro.armed = 0.0

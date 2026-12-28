@@ -10,25 +10,17 @@ extends SceneTree
 #          and one block of acts per scale (--ppus).
 #          aims: one row per act and fighter, one column per angle in --aims.
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
-#          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
-#          --style names the way each of them goes (burst, headless, halved, stomp, punch, cut). --power takes
-#          one hero for each of them as well, and --bros one bro. --how is what hit them (slash, sword),
+#          --times (seconds after the hit). --shot-at is the direction of the blow in degrees, and
+#          --style names the way each of them goes (burst, punch, cut, pancake). --how is what hit them (slash, sword),
 #          --side which way they face, and --high how many pixels above the ground they are. --shift=x,y
 #          moves the picture: 20,55 looks at the rock under their feet.
-#          head: a loose head, one row per fighter and one column per moment (see HEADS).
-#          arm: the arm of somebody who's out, one row per fighter: out of the ground, waiting, humming
-#          and with the beam on, then the same three out of a loose head. --aim says where the other is.
-#          suits: one row per act and fighter, one column per hero in --heroes, 0 for none. --saddle=x,y,z
-#          tries the device somewhere else on their backs.
-#          grave: the hand out of a grave, one row per fighter and one column per angle in --aims, coming
-#          down from a ceiling below 0. --since is how many seconds it has been up.
 #          film: a fighter goes through STORY in front of a few rocks. Every tick is a numbered picture in the
 #          folder --frames, and --out is a sheet with one of them every --every ticks.
 #          press: two of them under the rules of a match, one row per scene in --scenes (see PRESSES) and bro in --bros,
 #          one column per picture. The first is the one before the press that counts.
 #          winds: how far they draw back for a throw, one row per bro in --bros and act, one column for each of --strains
 #          (from 0 to 1), and then one for each of --after, in ticks since they let go.
-# --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
+# --who, --acts, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --zoom enlarges the finished sheet that many times, pixel by pixel
@@ -36,19 +28,17 @@ extends SceneTree
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --strain from 0 to 1: how far a throw is wound up in a canyon where swords fly in an arc, with --windup=1.
 # --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
-#          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
-# --air=1 catches a shot off the ground, for the act "catch". --left=SECONDS is how much longer it is held, or how long
-#          ago it left below 0. In a chain it leaves at the end of the act, and "sent" is what comes after.
-# --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
-#          off, with the other one where --aim points. With the act "lunge" the beam is out.
-# --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
-#          far they have reared up for it.
+#          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws his sword N ticks
+#          before the picture.
 # --robbed=N,W a blade knocks his sword away N ticks into the pictures, and him that way: -1 is left. With --from, like --slash.
 # --call=N,X,Y he calls his sword N ticks into the pictures, which is X, Y pixels from his middle, with y down. It comes as in a
 #          match and lands in his hand. With --kit=TWIN he has the other one. With --from, like --slash.
+# --empty=N his beam goes out N ticks into the pictures, for as long as it does in a match. With --from, like --slash.
 # --lain=1 is the canyon on its back, seen from above. They run where they aim there, unless --pace says otherwise.
 # --bro=N puts a bro from roster.gd into the player's place, --bros=N,M one into each of theirs, and --unarmed=1 takes his
 # sword away.
+# --swing=beam is the rule against hammering for --shot=press, and --every=N one picture every so many ticks. --shielded=N gives one of
+#          the two a shield, and --follow=N is whom the camera goes along with.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
 #          --kit=GIANT+SPLIT gives him power-ups (see perks.gd). --shot=kits is all of them: one row per act, one column
@@ -60,7 +50,6 @@ const Arena := preload("res://game/arena.gd")
 const Controls := preload("res://game/controls.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Gore := preload("res://game/view/crew/gore.gd")
-const Head := preload("res://game/head.gd")
 const Hilts := preload("res://game/view/crew/hilts.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Perks := preload("res://game/perks.gd")
@@ -74,7 +63,7 @@ const PACES := {
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
-	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO, "flung": Vector2(14, -20),
+	"kneel": Vector2.ZERO, "flung": Vector2(14, -20),
 	"boast": Vector2.ZERO, "sulk": Vector2.ZERO, "pull": Vector2.ZERO, "daze": Vector2.ZERO, "squash": Vector2.ZERO,
 }
 # What happens in a film: the act, how many ticks, units a second, and what else. "slash" is where to, in degrees.
@@ -103,30 +92,19 @@ const PRESSES := {
 	"clash+dash": [52, [[-12, 1, Controls.ATTACK], [-12, 0, Controls.ATTACK], [0, 0, Controls.DODGE]]],
 	"throw+punch": [240, [[-10, 0, Controls.THROW], [0, 0, Controls.ATTACK]]],
 	"throw+dash": [240, [[-8, 0, Controls.THROW], [0, 0, Controls.DODGE]]],
+	"burst": [52, [[0, 0, Controls.ATTACK]]],
+	"burst+slash": [52, [[-14, 0, Controls.ATTACK], [0, 1, Controls.ATTACK]]],
+	"vain": [240, [[-54, 0, Controls.ATTACK], [-40, 0, Controls.ATTACK], [-26, 0, Controls.ATTACK], [0, 0, Controls.ATTACK]]],
 	"catch+slash": [240, [[-40, 0, Controls.THROW, 36], [["fetch", 3], 0, Controls.ATTACK]]],
 	"catch+throw": [240, [[-40, 0, Controls.THROW, 12], [["fetch", 3], 0, Controls.THROW]]],
 }
 const FLIGHT := 28.0
-# What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
-# after a kick, and the last second before it's gone.
-const HEADS: Array[Dictionary] = [
-	{"left": 5.9, "velocity": Vector2(120, -300), "tumbling": true, "spin": 0.5},
-	{"left": 4.0, "grounded": true},
-	{"left": 4.0, "grounded": true, "windup": 0.5},
-	{"left": 4.0, "grounded": true, "windup": 1.0},
-	{"left": 4.0, "velocity": Vector2(300, -850), "leaping": true},
-	{"left": 4.0, "velocity": Vector2(330, 700), "leaping": true},
-	{"left": 4.0, "velocity": Vector2(600, -200), "tumbling": true, "spin": 2.2},
-	{"left": 1.05, "grounded": true, "facing": -1.0},
-]
-
 var _args := {}
 var _view: SubViewport
 var _camera: Camera3D
 var _sky: Environment
 var _floor: MeshInstance3D
 var _wall: MeshInstance3D
-var _ball: MeshInstance3D
 var _left_wall := 0.0
 var _beats := 0
 var _stray: Node3D
@@ -170,19 +148,6 @@ func _initialize() -> void:
 	_wall.mesh = block
 	_wall.material_override = paint
 	_view.add_child(_wall)
-	_ball = MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 10
-	sphere.rings = 5
-	_ball.mesh = sphere
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color("fff7c0")
-	_ball.material_override = glow
-	_ball.visible = false
-	_view.add_child(_ball)
 	_shoot()
 
 
@@ -205,10 +170,6 @@ func _shoot() -> void:
 		"sizes": sheet = await _sizes()
 		"aims": sheet = await _aims()
 		"ko": sheet = await _ko()
-		"head": sheet = await _heads()
-		"arm": sheet = await _arms()
-		"suits": sheet = await _suits()
-		"grave": sheet = await _graves()
 		"film": sheet = await _film()
 		"hilts": sheet = await _hilts()
 		"kits": sheet = await _kits()
@@ -240,10 +201,10 @@ func _snap() -> Image:
 	return shot
 
 
-func _enter(who: int, power := 0, bro := -2) -> Node3D:
+func _enter(who: int, bro := -2) -> Node3D:
 	var bros := _numbers("bros", _text("bro", "-1"))
 	var place := maxi(0, _numbers("who", "0,1,2,3").find(float(who)))
-	var model: Node3D = Model.build(who, power, int(bros[place % bros.size()]) if bro < -1 else bro)
+	var model: Node3D = Model.build(who, int(bros[place % bros.size()]) if bro < -1 else bro)
 	_view.add_child(model)
 	model.wary = "calm" not in _args
 	_beats = 0
@@ -295,22 +256,13 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model._charge = maxf(0.0, model.strain)
 	if _args.has("blow"):
 		model.blow = Vector2.from_angle(-deg_to_rad(float(_args["blow"])))
-	model.hum = float(_text("hum", "0"))
-	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
-	model.arm = float(_text("hail", "0"))
-	model.undead = "undead" in _args
-	model.rear = float(_text("rear", "0"))
-	if model.undead or "unarmed" in _args:
+	if "unarmed" in _args:
 		model.figure.armed = 0.0
-	if model.bro >= 0:
-		var kit := Array(_text("kit", "").split("+", false)).map(func(perk: String) -> int: return Perks.Perk[perk])
-		model.equip(kit, Perks.Perk.TWIN in kit and model.figure.armed > 0.0)
-	var caught := act in ["catch", "sent"]
+	var kit := Array(_text("kit", "").split("+", false)).map(func(perk: String) -> int: return Perks.Perk[perk])
+	model.equip(kit, Perks.Perk.TWIN in kit and model.figure.armed > 0.0)
 	if act == "squash" and model._act == Model.Act.SQUASH:
 		model._rising = clampf(1.0 - (Fighter.SQUASH_TIME - model.figure.since) / Model.POPS, 0.0, 1.0)
-	model.figure.footed = "air" not in _args
-	model.figure.let_go = float(_text("left", "1"))
-	_floor.visible = "lain" not in _args and act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (
+	_floor.visible = "lain" not in _args and act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or (
 		"lain" not in _args and act == "lunge" and is_zero_approx(model.aim.y))
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"] or "wall" in _args
@@ -326,13 +278,14 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	for i: int in ticks:
 		if "wall" in _args:
 			model._unhanded = 0.0 if act == "cling" else model._unhanded + STEP
-		if "fire" in _args and i == ticks - int(_text("fire", "1")):
-			model.fire()
 		if "throw" in _args and i == ticks - int(_text("throw", "1")):
 			model.throw()
 		if "slash" in _args and act != _text("from", "idle"):
 			var cut := _numbers("slash", "0,10")
 			_slash(model, _beats - cut[0], cut[1])
+			_beats += 1
+		if "empty" in _args and act != _text("from", "idle"):
+			_put_out(model, (_beats - float(_args["empty"])) * STEP)
 			_beats += 1
 		if "robbed" in _args and act != _text("from", "idle"):
 			var hit := _numbers("robbed", "0,-1")
@@ -342,21 +295,20 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			var wish := _numbers("call", "0,200,-40")
 			_call_in(model, _beats - wish[0] if act != _text("from", "idle") else -1.0, Vector2(wish[1], wish[2]))
 			_beats += 1 if act != _text("from", "idle") else 0
-		model.perform(Model.Act.CATCH if caught else Model.Act[act.to_upper()], STEP, pace * STEP)
-	# Like in the game, a caught shot is in front of the body and behind the hands.
-	_ball.visible = caught and model.figure.let_go > 0.0
-	if caught:
-		model.paint(&"fore", 1.0)
-		var near := 1.0 - 0.4 / _camera.position.z
-		var spot: Vector3 = model.position + Vector3(model.aim.x, -model.aim.y, 0) * Model.Physique.CAUGHT + Vector3(0, 0.37, 0)
-		_ball.scale = Vector3(1, 1, 0.1) * 0.23 * near
-		_ball.position = _camera.position + (spot - _camera.position) * near
+		model.perform(Model.Act[act.to_upper()], STEP, pace * STEP)
 
 
 # "tick" is how long ago the slash began, and the arm comes back once it's over.
 func _slash(model: Node3D, tick: float, ticks: float) -> void:
 	model.swipe = tick / ticks if tick >= 0.0 and tick <= ticks else -1.0
 	model._spent = maxf(0.0, 1.0 + (Sword.REST - tick * STEP) / Model.SPENT) if tick > ticks else 0.0
+
+
+# "t" is how many seconds ago his beam went out.
+func _put_out(model: Node3D, t: float) -> void:
+	model._outs = maxf(0.0, t)
+	model._left = maxf(0.0, Sword.OUT_TIME - t) if t >= 0.0 else 0.0
+	model._long = 0.0 if model._left > 0.0 else 1.0
 
 
 # "t" is how many seconds ago that was. The sword flies off over whoever did it, about like in a match.
@@ -383,7 +335,7 @@ func _call_in(model: Node3D, tick: float, from: Vector2) -> void:
 	if _stray == null or _stray.get_meta("player") != model.player:
 		if _stray:
 			_stray.queue_free()
-		_stray = _sword(Roster.LIST[maxi(model.bro, 0)].hilt, Roster.INKS[model.player])
+		_stray = _sword(Roster.LIST[model.bro].hilt, Roster.INKS[model.player])
 		_stray.set_meta("player", model.player)
 	_stray.visible = not got
 	var free := tick * STEP - 0.15
@@ -410,33 +362,12 @@ func _grid() -> Image:
 	var sheet := Image.create(cell.x * who.size(), cell.y * acts.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "210")), Vector3(0, 0.62, 0))
 	for column: int in who.size():
-		var model := _enter(int(who[column]), int(_text("power", "0")))
+		var model := _enter(int(who[column]))
 		for line: int in acts.size():
 			_play(model, "idle", 30)
 			_play(model, acts[line], int(_text("ticks", "24")))
 			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * line))
 		model.free()
-	return sheet
-
-
-func _suits() -> Image:
-	var acts := _text("acts", "idle").split(",")
-	var who := _numbers("who", "0,1,2,3")
-	var heroes := _numbers("heroes", "0,1,2,3,4,5,6,7,8")
-	var cell := _size("cell", "240x260")
-	var sheet := Image.create(cell.x * heroes.size(), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
-	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.66, 0))
-	for column: int in heroes.size():
-		for actor: int in who.size():
-			var model := _enter(int(who[actor]), int(heroes[column]))
-			if "saddle" in _args:
-				var seat := _numbers("saddle", "")
-				model.figure.saddle = Vector3(seat[0], seat[1], seat[2])
-			for line: int in acts.size():
-				_play(model, "idle", 30)
-				_play(model, acts[line], int(_text("ticks", "24")))
-				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * (actor * acts.size() + line)))
-			model.free()
 	return sheet
 
 
@@ -448,7 +379,7 @@ func _strip() -> Image:
 	var sheet := Image.create(cell.x * count, cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "140")), Vector3(0, 0.60, 0))
 	for actor: int in who.size():
-		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		var model := _enter(int(who[actor]))
 		for line: int in acts.size():
 			_play(model, _text("from", "idle"), 40)
 			_beats = 0
@@ -626,6 +557,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 	rules.worlds = 0
 	rules.perks = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
+	rules.swing = Arena.Rules.Swing[_text("swing", "free").to_upper()]
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
@@ -651,9 +583,10 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 				perks._fit(body.other, kit)
 		game.fighters[id] = body
 		game.swords.append(body.sword)
-		models.append(_enter(id, 0, bros[id]))
+		models.append(_enter(id, bros[id]))
 		loose.append(_sword(Roster.LIST[bros[id]].hilt, Roster.INKS[id]))
 		inputs.seats[id].aim = Vector2(1 - 2 * id, 0)
+		body.shielded = id == int(_text("shielded", "-1"))
 	if apart > 100.0:
 		inputs.seats[0].aim = Vector2.from_angle(-deg_to_rad(float(_text("aim", "0"))))
 	if tape.any(func(press: Array) -> bool: return press[0] is Array):
@@ -663,6 +596,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		sword.thrown = true
 		sword.pos = game.fighters[0].center() + Vector2(170, -30)
 		sword.way = Vector2.RIGHT
+	var follow := int(_text("follow", "-1"))
 	var both := apart < 100.0 and not moving
 	var middle := Vector3((0.0 if both else -apart * 0.5) / Model.UNIT, 0.8, 0) + Vector3(float(_text("over", "0")), 0, 0)
 	_aim_at(cell, float(_text("ppu", "72")), middle)
@@ -670,11 +604,16 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 	_wall.visible = false
 	var heard := {}
 	var now := [-60]
-	game.event.connect(func(kind: StringName, _who: int, _whom: int, _at: Vector2, _value: int) -> void: heard.get_or_add(kind, now[0]))
+	game.event.connect(func(kind: StringName, who: int, whom: int, _at: Vector2, _value: int) -> void:
+		heard.get_or_add(kind, now[0])
+		if kind == &"burst":
+			models[whom].spare()
+			models[who].deny())
 	var left := tape.duplicate()
 	var held := []
 	var pictures: Array[Image] = []
 	var last: Image
+	var since := 0
 	while pictures.size() < count and now[0] < 400:
 		for press: Array in left.duplicate():
 			var due: int = press[0] if press[0] is int else heard.get(StringName(press[0][0]), 999) + press[0][1]
@@ -688,11 +627,16 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 			if now[0] >= press[0]:
 				held.erase(press)
 				inputs.seats[press[1]].button(press[2], false)
+		# Like in a match, nothing on the screen moves while the game stands still.
+		var frozen := game.freeze > 0.0001
 		game.step(STEP)
 		inputs.end_tick()
-		for id: int in 2:
+		for id: int in 0 if frozen else 2:
 			_stand(models[id], loose[id], game.fighters[id], stage.MIDDLE)
-		if left or moving:
+		if follow >= 0:
+			var there: Vector2 = game.fighters[follow].pos - stage.MIDDLE
+			_aim_at(cell, float(_text("ppu", "72")), Vector3(there.x / Model.UNIT, 0.8 - there.y / Model.UNIT, 0))
+		elif left or moving:
 			var from: Vector2 = stage.MIDDLE - Vector2(apart * 0.5, 0)
 			var gone := game.fighters[0].pos - from
 			if both:
@@ -700,7 +644,9 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 			_aim_at(cell, float(_text("ppu", "72")), middle + Vector3(gone.x, -gone.y, 0) / Model.UNIT)
 		last = await _snap()
 		if not left and pictures.size() < count:
-			pictures.append(last)
+			if since % int(_text("every", "1")) == 0:
+				pictures.append(last)
+			since += 1
 		now[0] += 1
 	for id: int in 2:
 		models[id].free()
@@ -783,16 +729,12 @@ func _chain() -> Image:
 	var cell := _size("cell", "150x190")
 	var sheet := Image.create(cell.x * ceili(float(ticks.size()) / every), cell.y * who.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "74")), Vector3(0, 0.62, 0))
-	var punch := -1 if "hum" in _args else ticks.find("lunge")
+	var punch := ticks.find("lunge")
 	var wait := roundi(Fighter.WINDUP_TIME / STEP)
 	for actor: int in who.size():
-		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		var model := _enter(int(who[actor]))
 		_play(model, _text("from", "idle"), 40)
 		for tick: int in ticks.size():
-			if ticks[tick] == "catch":
-				_args["left"] = str((ticks.count("catch") + ticks.find("catch") - tick) * STEP)
-			elif ticks[tick] == "sent":
-				_args["left"] = str((ticks.find("sent") - tick) * STEP - 0.0001)
 			if punch >= 0:
 				_args["windup"] = str(clampf(1.0 - float(punch - tick - 1) / wait, 0.0, 1.0) if tick < punch else 0.0)
 			_play(model, ticks[tick], 1)
@@ -809,7 +751,7 @@ func _lineup() -> Image:
 	var gap := float(_text("gap", "1.75"))
 	_aim_at(size, float(_text("ppu", "220")), Vector3(0, 0.72, 0))
 	for i: int in who.size():
-		var model := _enter(int(who[i]), int(_text("power", "0")))
+		var model := _enter(int(who[i]))
 		model.position.x = (i - (who.size() - 1) * 0.5) * gap
 		_play(model, "idle", 30)
 		_play(model, acts[i % acts.size()], int(_text("ticks", "24")))
@@ -825,7 +767,7 @@ func _aims() -> Image:
 	var sheet := Image.create(cell.x * angles.size(), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.62, 0))
 	for actor: int in who.size():
-		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		var model := _enter(int(who[actor]))
 		for line: int in acts.size():
 			for column: int in angles.size():
 				_args["aim"] = str(angles[column])
@@ -834,27 +776,6 @@ func _aims() -> Image:
 				_play(model, acts[line], int(_text("ticks", "24")))
 				var at := Vector2i(cell.x * column, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
-		model.free()
-	return sheet
-
-
-func _graves() -> Image:
-	var who := _numbers("who", "0,1,2,3")
-	var angles := _numbers("aims", "90,50,20,130,160,-50")
-	var cell := _size("cell", "200x200")
-	var sheet := Image.create(cell.x * angles.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
-	_wall.visible = false
-	for actor: int in who.size():
-		var model := _enter(int(who[actor]))
-		for column: int in angles.size():
-			var angle := deg_to_rad(angles[column])
-			var down := -1.0 if angle < 0.0 else 1.0
-			_floor.visible = down > 0.0
-			_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.45 * down, 0))
-			for tick: int in 30:
-				var since := maxf(0.01, float(_text("since", "0.5")) + (tick - 29) * STEP)
-				model.point(Vector2(cos(angle), -sin(angle)), since, down, STEP)
-			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
 		model.free()
 	return sheet
 
@@ -871,7 +792,7 @@ func _sizes() -> Image:
 	var across := acts.size() * scales.size()
 	var sheet := Image.create(cell.x * across, cell.y * skies.size() * who.size(), false, Image.FORMAT_RGBA8)
 	for actor: int in who.size():
-		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		var model := _enter(int(who[actor]))
 		for block: int in scales.size():
 			_aim_at(cell, scales[block], Vector3(0, 0.62, 0))
 			for line: int in acts.size():
@@ -881,8 +802,6 @@ func _sizes() -> Image:
 				for row: int in skies.size():
 					_sky.background_color = Color(skies[row])
 					_dress(model, row >= days)
-					if model.undead:
-						model._unearth(true)
 					var at := Vector2i(cell.x * (block * acts.size() + line), cell.y * (actor * skies.size() + row))
 					sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 		model.free()
@@ -896,7 +815,6 @@ func _ko() -> Image:
 	var ppu := float(_text("ppu", "43"))
 	var night := "night" in _args
 	var styles := _text("style", "").to_upper().split(",", false)
-	var heroes := _numbers("power", "0")
 	var bros := _numbers("bros", _text("bro", "-1"))
 	var high := float(_text("high", "0"))
 	var sheet := Image.create(cell.x * times.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
@@ -916,7 +834,6 @@ func _ko() -> Image:
 		var body := Fighter.new(int(who[actor]), 0, stand - Vector2(0, high), arena)
 		body.entry = 0.0
 		body.protection = 0.0
-		body.power = int(heroes[actor % heroes.size()])
 		body.facing = float(_text("side", "1"))
 		body.aim = Vector2(body.facing, 0)
 		body.ground = null if high > 0.0 else body._perch
@@ -928,7 +845,7 @@ func _ko() -> Image:
 		# The stage hangs its platforms two units behind the fight, sized to match.
 		scenery.scale = Vector3.ONE * (1.0 + 2.0 / _camera.position.z)
 		scenery.position = _camera.position * (1.0 - scenery.scale.x)
-		var model := _enter(int(who[actor]), body.power, int(bros[actor % bros.size()]))
+		var model := _enter(int(who[actor]), int(bros[actor % bros.size()]))
 		model.paint(&"screen", float(cell.y))
 		var gore := Gore.new()
 		_view.add_child(gore)
@@ -944,7 +861,7 @@ func _ko() -> Image:
 				if ticks == 0:
 					body.hp = 0
 					body.ko_how = StringName(_text("how", ""))
-					body.impact = Vector2.DOWN if gore.forced in [Gore.Wreck.Style.STOMP, Gore.Wreck.Style.PANCAKE] else Vector2(cos(angle), -sin(angle))
+					body.impact = Vector2.DOWN if gore.forced == Gore.Wreck.Style.PANCAKE else Vector2(cos(angle), -sin(angle))
 				model.scale = Vector3.ONE * Gore.Actors.SIZE
 				model.position = Vector3(body.pos.x, -body.pos.y, 0) / 32.0
 				model.pose(body, STEP)
@@ -955,79 +872,6 @@ func _ko() -> Image:
 		model.free()
 		gore.free()
 		scenery.free()
-	return sheet
-
-
-func _heads() -> Image:
-	var who := _numbers("who", "0,1,2,3")
-	var cell := _size("cell", "240x240")
-	var sheet := Image.create(cell.x * HEADS.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
-	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.12, 0))
-	_wall.visible = false
-	# The floor, under a ball instead of a pair of feet.
-	_floor.position.y = -2.0 - Head.RADIUS / 32.0
-	var arena := Arena.new(108, 4)
-	for actor: int in who.size():
-		for column: int in HEADS.size():
-			var body := Fighter.new(int(who[actor]), 0, arena.spawns[0], arena)
-			body.entry = 0.0
-			var model := _enter(int(who[actor]), int(_text("power", "0")))
-			model.scale = Vector3.ONE * Gore.Actors.SIZE
-			for tick: int in 20:
-				model.pose(body, STEP)
-			body.hp = 0
-			body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
-			body.head.tumbling = false
-			for key: String in HEADS[column]:
-				body.head.set(key, HEADS[column][key])
-			if body.head.grounded:
-				body.head.velocity = Vector2.ZERO
-			for tick: int in 24:
-				body.head.pos += body.head.velocity * STEP
-				model.pose(body, STEP)
-			_floor.visible = body.head.grounded
-			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
-			model.free()
-	return sheet
-
-
-func _arms() -> Image:
-	var who := _numbers("who", "0,1,2,3")
-	var cell := _size("cell", "200x200")
-	var sheet := Image.create(cell.x * 6, cell.y * who.size(), false, Image.FORMAT_RGBA8)
-	_aim_at(cell, float(_text("ppu", "100")), Vector3(0, 0.62, 0))
-	_wall.visible = false
-	var angle := deg_to_rad(float(_text("aim", "25")))
-	var arena := Arena.new(108, 4)
-	for actor: int in who.size():
-		for column: int in 6:
-			var body := Fighter.new(int(who[actor]), 0, arena.spawns[0], arena)
-			body.entry = 0.0
-			var model := _enter(int(who[actor]), int(_text("power", "0")))
-			model.scale = Vector3.ONE * Gore.Actors.SIZE
-			model.pose(body, STEP)
-			body.hp = 0
-			if column >= 3:
-				body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
-				body.head.left = 4.0
-				body.head.velocity = Vector2.ZERO
-				body.head.grounded = true
-				body.head.tumbling = false
-			model.pose(body, STEP)
-			for tick: int in 24:
-				model.arm = 1.0
-				model.hum = float(column % 3 > 0)
-				model.beam = float(column % 3 > 1)
-				model.mate = Vector2(cos(angle), -sin(angle))
-				if body.head:
-					model._carry_on(body.head, STEP)
-				else:
-					model._raise_dead(body, STEP)
-				model._inner.visible = true
-			_floor.position.y = -2.0 - (Head.RADIUS / 32.0 if body.head else 0.0)
-			_floor.visible = true
-			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
-			model.free()
 	return sheet
 
 

@@ -32,7 +32,6 @@ class Floor extends "res://game/arena.gd":
 
 
 var wreck: Wreck
-var _id := -1
 var _waits := 0.0
 var _short := SHORT
 var _room := ROOM
@@ -55,7 +54,6 @@ static func treads(model: FighterModel) -> float:
 # "short" how far his halves fly, and "room" where they have to stay.
 func fall(model: FighterModel, id: int, how: StringName, way: Vector2, short := SHORT, room := ROOM) -> void:
 	clear()
-	_id = id
 	var body := Fighter.new(id, id, Vector2(WIDE * 0.5, STANDS), _floor)
 	body.ko_how = how
 	body.impact = way * 300.0
@@ -114,7 +112,7 @@ func _keep_in(piece: Wreck.Piece) -> void:
 # Lets it sink into the floor, which takes half a second.
 func sink() -> void:
 	if wreck:
-		wreck.bury(_id)
+		wreck.sink()
 
 
 func clear() -> void:

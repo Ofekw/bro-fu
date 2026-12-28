@@ -3,7 +3,7 @@ extends Node3D
 # One fighter in pieces. Each piece is thrown, bounces, topples over and comes to rest in the
 # simulation's pixels, y down, with depth toward the camera on top. Some bodies carry on for a moment
 # before they notice. The body's one mesh follows the pieces through its bones, so the whole wreck is
-# still a single draw call, or two if part of it has colours of its own.
+# still a single draw call, or two if somebody was cut in two.
 
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
@@ -16,11 +16,9 @@ const Pancake := preload("res://game/view/crew/pancake.gd")
 const Relief := preload("res://game/relief.gd")
 const HALF := preload("res://game/view/crew/bro_cut.gdshader")
 
-# The ways to go. BURST: blown apart. HEADLESS: the body runs on without its head. HALVED: only the
-# legs do. STOMP: squashed flat, and the head pops off. PUNCH: the whole body flies until it hits
-# something. BEAM: caught between two fighters doing a Bro-Fu, and not one joint holds. CUT: a sword
-# went right through, and there are two halves. PANCAKE: a bro somebody has jumped on. All of him is still there, only flatter.
-enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH, BEAM, CUT, PANCAKE }
+# The ways to go. BURST: blown apart. PUNCH: the whole body flies until it hits something. CUT: a sword went right through, and
+# there are two halves. PANCAKE: somebody has jumped on him. All of him is still there, only flatter.
+enum Style { BURST, PUNCH, CUT, PANCAKE }
 
 const RESTITUTION := 0.28
 # Slower than this on landing, a piece stays down.
@@ -35,8 +33,7 @@ const FADE_FROM := 0.45
 const FADE_TO := 1.0
 # How dull they are before that, next to anybody alive.
 const DULL := 0.25
-# Faster than this, a running body doesn't stay on its feet. And nothing falls any faster than that.
-const STUMBLE := 900.0
+# Nothing falls any faster than this.
 const FASTEST := 950.0
 const STAY := 5.0
 const SINK := 0.9
@@ -53,7 +50,7 @@ const BEHIND := 12.0
 # slide for, and how far apart they are after that, away from the cut and along it, in units.
 const SLIDES := 0.1
 const APART := Vector2(0.36, 0.14)
-# How long a head that has just come off stays in front of everybody, and halves keep their size, in seconds.
+# How long halves keep their size, in seconds.
 const POISED := 0.07
 # Where the cut is, from the hips to the head, for each of the bros. The Officer has next to no waist, so it takes a slice off
 # his chest plate.
@@ -80,8 +77,6 @@ const SINKS := 16.0
 # When his legs march off past the rest of him, they do it behind him: from how near, and how far behind, in pixels.
 const PAST := 60.0
 const ASIDE := 26.0
-# In how many seconds the colour runs out of a bro who has lost his head.
-const DRAINS := 0.25
 # What there is to see in there, from the middle to the skin. The Officer and the Bro-800 are steel inside.
 const FLESH := [Vector3(1.0, 0.93, 0.80), Vector3(0.58, 0.02, 0.10), Vector3(0.88, 0.10, 0.16)]
 const STEEL := [Vector3(0.95, 0.99, 1.0), Vector3(0.40, 0.46, 0.58), Vector3(0.80, 0.05, 0.14)]
@@ -158,8 +153,7 @@ class Piece:
 	var over := 0.0
 	var high := 0.0
 	var rising := 0.0
-	# Half of somebody has its own material and bones, and so has a bro's head: only its bones are kept here. A half ends at a
-	# plane: a point of that, and the way from there into this half, as they were when it came off. As long as the other half is
+	# Half of somebody has its own material and bones. It ends at a plane: a point of that, and the way from there into this half, as they were when it came off. As long as the other half is
 	# still on it, that way is "flush" with the other's. Cloth ends at the "hem", a plane that we see edge on.
 	var ink: ShaderMaterial
 	var rows: PackedVector4Array
@@ -223,17 +217,15 @@ var bursts: Array[Array] = []
 var slaps: Array[Array] = []
 var severed := 0
 var root: Vector2
-# Where the trickster's eyes were when he went to pieces, until the gore has taken them.
-var face := Vector2.INF
 # The line of the map its body is over, while the canyon lies on its back.
 var over := 0.0
 # The way the blood goes that a blade let out, in the picture and y down, or zero if none did.
 var along := Vector2.ZERO
 # The ways his blood still has to go. The gore lets it out once the picture moves, and nobody who was cut in two flies before that.
 var ways: Array[Vector2] = []
-# Which bro it was, or -1, and whether he still has on him what's going to fly out.
-var bro := -1
-var laden := false
+# Which bro it was, and whether he still has on him what's going to fly out.
+var bro := 0
+var laden := true
 
 var _id := 0
 var _place: Vector3
@@ -243,15 +235,11 @@ var _back: Transform3D
 var _still: Array[Transform3D] = []
 var _rows := PackedVector4Array()
 var _material: ShaderMaterial
-# The gun and the device, or null. They come off with the rest.
-var _kit: ArrayMesh
 var _bodies: Array[MeshInstance3D] = []
 var _stance: Transform3D
 var _surfaces: Surfaces
 var _dice: RandomNumberGenerator
 var _figure: Physique
-# Its head is still in play, so the wreck has to do without.
-var _headless := false
 # How far above its place the body was drawn when it fell, and -1 if it was mirrored.
 var _lift := 0.0
 var _hand := 1.0
@@ -263,38 +251,29 @@ var _wounds: Array
 var _of: Array[Piece] = []
 # The way the last blow went.
 var _shove: Vector2
-# The part of the body that carries on, who moves it, and for how long.
+# A body that flies off a fist, who moves it, and for how much longer.
 var _puppet: Piece
 var _driver: Model
-var _footing := false
 var _fuse := 0.0
 var _broke := 0.0
 # How far it has sunk into the background, from 0 to 1.
 var _faded := 0.0
 var _down := 1.0
 var _down_for := 0.0
-# The ground wants it back, see bury().
-var _wanted := false
+# Somebody wants the ground back, see sink().
+var _sinks := false
 # The middle of the picture and how close it was when this was last drawn.
 var _seen := Vector3.INF
-# Whether the canyon lay on its back when it fell, how far its body leaned back there, and which way it keeps turning as it runs.
+# Whether the canyon lay on its back when it fell, and how far its body leaned back there.
 var _lies := false
 var _stay := STAY
 var _leant := Transform3D.IDENTITY
-var _veer := 0.0
-# A bro, who has nothing in common with the fighter that player had before.
-var _bro := false
 # Whether he's in his own colours from the first moment, because that's the one everybody looks at.
 var _vivid := false
 # How bloody he was already, as the shader counts it.
 var _smeared := 0.1
-# A second material, for his lower half or for the head he has lost. The rest of him keeps the body's.
+# A second material, for his lower half. The upper one keeps the body's.
 var _other: ShaderMaterial
-# The bones for that head. How pale the body is that runs on without it, from 0 to 1, and which way its arms trail, as the
-# figure sees it.
-var _loose := PackedVector4Array()
-var _drained := 0.0
-var _streams := Vector2.ZERO
 # Cut in two: which way the halves come apart and slide along each other in the picture, y down, how far that has got from 0
 # to 1, whether it's all they do yet, and how fast they were.
 var _opens := Vector2.ZERO
@@ -302,7 +281,7 @@ var _slips := Vector2.ZERO
 var _slid := 0.0
 var _holding := false
 var _speed := Vector2.ZERO
-# What a bro does then as if nothing had happened, or null for anybody else. What his upper half goes head over heels about, where
+# What he does then as if nothing had happened. What his upper half goes head over heels about, where
 # the cut was on either half (see Piece), and which bones are his trunk and which are cloth or hair.
 var _encore: Encore
 # What he's like after somebody's boots have come down on his head, or null.
@@ -333,51 +312,32 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 		_stay = STAY_THERE
 	over = left.over
 	_leant = Transform3D(Basis(Vector3.RIGHT, left.lean))
-	_bro = left.material.shader == Model.NATURAL
 	bro = left.bro
-	laden = bro >= 0
 	_stance = left.stance
 	_back = _stance.affine_inverse()
 	_hand = signf(_stance.basis.determinant())
 	_lift = left.lift
 	_figure = left.figure
-	_headless = left.headless
 	_owners = left.figure.pieces()
 	_parents = left.figure.parents()
 	var boxes: Array[AABB] = left.mesh.get_meta(&"boxes")
 	_boxes = boxes.duplicate()
-	_kit = left.kit
-	if _kit:
-		boxes = _kit.get_meta(&"boxes")
-		_boxes.append_array(boxes.slice(_boxes.size()))
-		if not left.figure.armed:
-			# Thrown away already.
-			for bone: int in range(Physique.GUN, mini(Physique.PACK, _boxes.size())):
-				_boxes[bone] = AABB()
 	_wounds = left.mesh.get_meta(&"wounds")
 	_shove = left.impact.normalized()
 	for bone: Transform3D in left.figure.bones:
 		_still.append(_stance * bone)
 	_rows.resize(_still.size() * 3)
 	_material = left.material
-	_vivid = style in [Style.CUT, Style.PANCAKE] or style == Style.HEADLESS and bro >= 0
+	_vivid = style in [Style.CUT, Style.PANCAKE]
 	if _vivid:
 		var worn: Variant = _material.get_shader_parameter(&"gore")
 		_smeared = maxf(0.04, worn if worn else 0.0)
 	if style == Style.CUT:
 		_material.shader = HALF
+		_other = _material.duplicate()
 	if not _vivid:
 		paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
-	elif style != Style.PANCAKE:
-		_other = _material.duplicate()
-	# Only the living have a bright line. A bold dark one finds the pieces in all that red.
-	paint(&"halo", 0.0)
-	paint(&"fine", 1.6)
 	_fade(0.0)
-	if player == 1 and _material.get_shader_parameter(&"flag") != null:
-		# Rose is the colour of blood, so his go paler.
-		for ink: StringName in [&"flag", &"flag_low", &"flag_far"]:
-			paint(ink, Vector3(_material.get_shader_parameter(ink)).lerp(Vector3(1.0, 0.80, 0.84), 0.28))
 	var whole := Piece.new()
 	for bone: int in _boxes.size():
 		whole.bones.append(bone)
@@ -386,19 +346,9 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	whole.at = root - Vector2(0, whole.home.y * _ppu)
 	whole.go = Vector3(left.velocity.x, left.velocity.y, left.velocity.y if _lies else 0.0) * 0.35
 	pieces.append(whole)
-	if _headless and style != Style.CUT:
-		whole = _spare_head(whole)
 	match style:
-		Style.BURST:
-			_unmask(whole)
-			_scatter(_break(whole, _joints()), 1.0)
-		Style.HEADLESS: _behead(whole, left)
-		Style.HALVED: _halve(whole, left)
-		Style.STOMP: _flatten(whole, left)
+		Style.BURST: _scatter(_break(whole, _joints()), 1.0)
 		Style.PUNCH: _launch(whole, left)
-		Style.BEAM:
-			_unmask(whole)
-			_scatter(_break(whole, ~1), 1.3)
 		Style.CUT: _slice(whole, left)
 		Style.PANCAKE: _press(whole, left)
 	_bodies.append(_copy(left.mesh))
@@ -422,23 +372,12 @@ func _fade(share: float) -> void:
 	# And nobody gets any bloodier while he's only just being cut in two.
 	if style != Style.CUT or _slid > 0.0:
 		paint(&"gore", lerpf(_smeared, 0.5, share))
-	if _loose:
-		_pale()
-
-
-# The colour runs out of whoever has lost his head, and there's more blood on him. Only the head keeps its own.
-func _pale() -> void:
-	_material.set_shader_parameter(&"dead", 0.75 * _drained)
-	_material.set_shader_parameter(&"cold", maxf(0.4 * _drained, 0.0 if _lies else _faded))
-	_material.set_shader_parameter(&"gore", lerpf(_smeared, 0.5, maxf(0.4 * _drained, _faded)))
 
 
 func _copy(mesh: ArrayMesh) -> MeshInstance3D:
 	var body := _part(mesh, _material)
 	body.transform = _stance
 	add_child(body)
-	if _kit:
-		body.add_child(_part(_kit, _material))
 	if _other:
 		body.add_child(_part(mesh, _other))
 	return body
@@ -473,16 +412,14 @@ func _joints() -> int:
 			cuts |= 1 << int(pair[1])
 	if _dice.randf() < 0.6:
 		cuts |= 1 << Physique.RIBS
-	# Half of them never let go of their gun.
-	if _dice.randf() < 0.5:
-		cuts |= 1 << Physique.HELD
+	_dice.randf() # PROOF
 	return cuts | _cloth([Physique.PELVIS, Physique.RIBS, Physique.SKULL])
 
 
 # The loose cloth and bags that hang from some parts.
 func _cloth(parts: Array) -> int:
 	var cuts := 0
-	for part: int in range(Physique.LOOSE, 31):
+	for part: int in range(Physique.LOOSE, Physique.HELD):
 		if _parents[part] in parts:
 			cuts |= 1 << part
 	return cuts
@@ -536,22 +473,6 @@ func _break(piece: Piece, joints: int) -> Array[Piece]:
 	return made
 
 
-# Takes the head and all that hangs from it out of the wreck, and returns the rest of the body.
-func _spare_head(whole: Piece) -> Piece:
-	var rest := whole
-	for piece: Piece in _break(whole, 1 << Physique.SKULL | _cloth([Physique.SKULL])):
-		if piece.part == Physique.PELVIS:
-			rest = piece
-			continue
-		pieces.erase(piece)
-		for bone: int in piece.bones:
-			_ride(bone, AWAY)
-		for i: int in range(spouts.size() - 1, -1, -1):
-			if _of[spouts[i].bone] == piece:
-				spouts.remove_at(i)
-	return rest
-
-
 # Cloth that comes away on its own keeps flapping. False if this is anything else.
 func _untie(one: Piece, piece: Piece) -> bool:
 	for trail: Physique.Trail in _figure.trails:
@@ -595,7 +516,7 @@ func _fit(piece: Piece) -> bool:
 	# Corners stick out further than what's inside them.
 	piece.half = (high - low) * 0.5 * _ppu * 0.9
 	piece.core = clampf(minf(piece.half.x, minf(piece.half.y, piece.half.z)), 2.0, 7.0)
-	piece.ball = 1.0 if piece.part == Physique.SKULL and (player != 2 or _bro) else 0.0
+	piece.ball = 1.0 if piece.part == Physique.SKULL else 0.0
 	return true
 
 
@@ -622,11 +543,7 @@ func _scatter(parts: Array[Piece], wild: float) -> void:
 		var out := piece.turn * (piece.home - _middle())
 		var way := Vector2(out.x, -out.y).normalized()
 		var push := way * _dice.randf_range(90, 210)
-		if style != Style.STOMP:
-			push += _shove * _dice.randf_range(330, 620)
-		if style == Style.BEAM and _dice.randf() < 0.5:
-			# It came from both sides.
-			push -= _shove * 2.0 * push.dot(_shove)
+		push += _shove * _dice.randf_range(330, 620)
 		push.y += up * _dice.randf_range(200, 400)
 		var twist := _dice.randf_range(7, 15)
 		piece.full = 1.3
@@ -701,8 +618,7 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 	# Blood follows the blade, but not straight into the floor he stands on.
 	along = _shove if _lies else (_slips * Vector2(1.0, 0.2 if left.grounded else 1.0)).normalized()
 	_speed = left.velocity
-	if _figure is Bro:
-		_gasp(_figure as Bro, up, across)
+	_gasp(_figure as Bro, up, across)
 	var soft: Array[int] = []
 	var coat: Array[int] = []
 	for trail: Physique.Trail in _figure.trails:
@@ -746,7 +662,7 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		var gone := 0
 		for bone: int in whole.bones:
 			var part := _owners[bone]
-			if bone in trunk or bone in coat or _hangs(part, Physique.RIBS) == (side > 0.0) and not (_headless and _hangs(part, Physique.SKULL)):
+			if bone in trunk or bone in coat or _hangs(part, Physique.RIBS) == (side > 0.0):
 				one.bones.append(bone)
 				_of[bone] = one
 				continue
@@ -768,9 +684,8 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		spouts.append(spout)
 	_holding = true
 	_broke = POISED + 0.35
-	if _figure is Bro:
-		_encore = Encore.new(left, _leant, _still)
-		add_child(_encore)
+	_encore = Encore.new(left, _leant, _still)
+	add_child(_encore)
 	var legs := pieces[1]
 	if _lies:
 		legs.lying = left.grounded
@@ -915,9 +830,9 @@ func _open(by: Vector2) -> void:
 	top.at = _carry(top.at, step, top.core)
 
 
-# Whether he's only just coming apart: the halves still slide, or his head has only just left.
+# Whether he's only just coming apart, so that the halves still slide.
 func parting() -> bool:
-	return _holding or uncorked() and clock < POISED
+	return _holding
 
 
 # When somebody dies, the picture stands still for a moment and nothing here ticks. The halves slide apart all the same, and whoever
@@ -1174,167 +1089,24 @@ func _flop(legs: Piece) -> void:
 	slaps.append([legs.at, 320.0, false])
 
 
-# --- Carrying on --------------------------------------------------------------------------------
+# --- Thrown through the air -----------------------------------------------------------------------
 
 
-# The body runs on while its head goes the way of the shot. A robot throws its arms up then.
-func _behead(whole: Piece, left: Model.Remains) -> void:
-	if _vivid:
-		_shout(_figure as Bro)
-	var parts := _without_body(_break(whole, 1 << Physique.SKULL | _cloth([Physique.SKULL])), left)
-	_scatter(parts, 1.0)
-	if _vivid:
-		_uncork(parts)
-	_fuse = _dice.randf_range(0.6, 0.9)
-	_run_on(left)
-
-
-# A bro's head pops off like a cork, and it's in the air already when the picture stands still for a moment. It has bones and
-# colours of its own from now on.
-func _uncork(parts: Array[Piece]) -> void:
-	# Up, and a little the way of the blow. Over the lying canyon it goes across the map like everybody's.
-	along = Vector2.ZERO if _lies else Vector2(_shove.x * 0.4, -_down).normalized()
-	_loose = _rows.duplicate()
-	for bone: int in _puppet.bones:
-		_ride(bone, AWAY, _loose)
-	# Somebody undead has no colour to lose.
-	_drained = 1.0 if _material.get_shader_parameter(&"dead") else 0.0
-	_pale()
-	for piece: Piece in parts:
-		piece.rows = _loose
-		for bone: int in piece.bones:
-			_ride(bone, AWAY)
-		if piece.part != Physique.SKULL:
-			continue
-		if _lies:
-			piece.rising = _dice.randf_range(620, 700)
-			_cross(piece, 1.0 / 60.0)
-			continue
-		var side := _shove.x if absf(_shove.x) > 0.3 else 1.0 if _dice.randf() < 0.5 else -1.0
-		piece.go = Vector3(side * _dice.randf_range(200, 300), -_down * _dice.randf_range(640, 720), 40)
-		_fly(piece, 1.0 / 60.0)
-
-
-# Whether that's a bro who runs on without his head right now.
-func uncorked() -> bool:
-	return _puppet != null and not _loose.is_empty()
-
-
-# The legs run on. The rest turns over in the air above them.
-func _halve(whole: Piece, left: Model.Remains) -> void:
-	var cuts := 1 << Physique.RIBS | _cloth([Physique.RIBS, Physique.SKULL])
-	if _dice.randf() < 0.35:
-		cuts |= 1 << Physique.SKULL
-	var parts := _without_body(_break(whole, cuts), left)
-	_scatter(parts, 1.0)
-	for piece: Piece in parts:
-		if piece.part == Physique.RIBS:
-			piece.go = Vector3(left.velocity.x * 0.3 + _shove.x * _dice.randf_range(230, 340), -_surfaces.down * _dice.randf_range(420, 520), _dice.randf_range(-60, 60))
-			if _lies:
-				piece.go.z += left.velocity.y * 0.3 + _shove.y * _dice.randf_range(230, 340)
-				piece.rising = _dice.randf_range(480, 600)
-				_show(piece, 0.0)
-			_tumble(piece, _dice.randf_range(8, 11))
-	_fuse = _dice.randf_range(0.5, 0.8)
-	_run_on(left)
-
-
-# Hands the part with the hips to a driver, and returns the others.
-func _without_body(parts: Array[Piece], left: Model.Remains) -> Array[Piece]:
-	var others: Array[Piece] = []
-	for piece: Piece in parts:
-		if piece.part == Physique.PELVIS:
-			_puppet = piece
-		else:
-			others.append(piece)
+# Punched: the whole body flies end over end, flailing, until it hits something.
+func _launch(whole: Piece, left: Model.Remains) -> void:
+	_puppet = whole
 	_puppet.home = _middle()
 	_puppet.at = root - Vector2(0, _puppet.home.y * _ppu)
 	_puppet.depth = 0.0
 	_puppet.core = 5.0
 	_puppet.lag = -left.lift * _ppu
 	_lift = 0.0
-	_driver = Model.revive(left)
+	_driver = Model.revive(left, true)
 	add_child(_driver)
-	return others
-
-
-# The way it was going, or else the way it faces, unless there's a wall there.
-func _run_on(left: Model.Remains) -> void:
-	if _lies:
-		_set_off(left)
-		return
-	var way := signf(left.velocity.x) if absf(left.velocity.x) > 120.0 else left.hand * left.down
-	var ground := _surfaces.arena.ground
-	if ground:
-		var box := Rect2(_puppet.at - Vector2.ONE * 5.0, Vector2.ONE * 10.0)
-		if absf(ground.reach_x(box, way * 90.0)) < 60.0:
-			way = -way
-	_footing = left.grounded
-	_puppet.go = Vector3(way * _dice.randf_range(220, 300), left.velocity.y * 0.5, 0)
-	_drive(Model.Act.RUN if _footing else Model.Act.FALL, 1.0 / 60.0)
-
-
-func _walk(dt: float) -> void:
-	var piece := _puppet
-	var down := _surfaces.down
-	var expected := piece.at.y
-	var step := Vector2(piece.go.x * dt, 9.0 * down)
-	if _footing:
-		if piece.ledge:
-			step.x += piece.ledge.slide
-			expected += piece.ledge.shift * down
-	else:
-		# Heavier than the pieces: it falls the way a fighter does.
-		piece.go.y = down * minf((piece.go.y + _surfaces.pull * 1.6 * dt) * down, FASTEST)
-		step.y = piece.go.y * dt
-	var to := _surfaces.move(piece.at, step, Model.MIDDLE * _ppu, piece.core)
-	# What it has run into or fallen on, as the way that faces.
-	var against := Vector2.ZERO
-	if _surfaces.wall:
-		against = Vector2(_surfaces.wall, 0)
-		thuds.append([Vector2(to.x - _surfaces.wall * piece.core, piece.at.y), against, null, 420.0])
-		slaps.append([to, 420.0, false])
-		_shove = against
-		piece.go.x = 0.0
-	if _surfaces.landed:
-		if _footing:
-			piece.lag = clampf(piece.lag + expected - to.y, -12.0, 12.0)
-		elif piece.go.y * down > STUMBLE:
-			against = Vector2(0, -down)
-			thuds.append([to + Vector2(0, Model.MIDDLE * _ppu * down), against, _surfaces.ledge, piece.go.y * down])
-			slaps.append([to, piece.go.y * down, false])
-		piece.ledge = _surfaces.ledge
-		piece.go.y = 0.0
-		_footing = true
-	else:
-		if _footing:
-			# Over an edge. That step down was only to look for the ground.
-			to.y = piece.at.y
-		if _surfaces.bumped:
-			piece.go.y = 0.0
-		piece.ledge = null
-		_footing = false
-	piece.at = _surfaces.arena.wrap_point(to)
-	piece.lag *= exp(-22.0 * dt)
-	var act: Model.Act = Model.Act.RUN
-	if not _footing:
-		act = Model.Act.LEAP if piece.go.y * down < -60.0 else Model.Act.FALL
-	_drive(act, dt)
-	_fuse -= dt * (1.0 if _footing else 0.3)
-	if against or _fuse < 0.0 and (_footing or clock > 2.5):
-		if not against:
-			_shove = Vector2(signf(piece.go.x), 0)
-		piece.go *= 0.7
-		_collapse(0.4, 0.45, against)
-
-
-# Punched: the whole body flies end over end, flailing, until it hits something.
-func _launch(whole: Piece, left: Model.Remains) -> void:
-	_without_body([whole], left)
 	_puppet.go = Vector3(_shove.x, _shove.y, 0) * 820.0 + Vector3(0, -160.0 * _surfaces.down, 0)
 	_puppet.spin = Vector3(0, 0, -15.0 * signf(_shove.x + 0.01))
 	_fuse = 0.55
-	_drive(Model.Act.HURT, 1.0 / 60.0)
+	_drive(1.0 / 60.0)
 
 
 func _hurtle(dt: float) -> void:
@@ -1347,7 +1119,7 @@ func _hurtle(dt: float) -> void:
 	piece.lag *= exp(-22.0 * dt)
 	var high := piece.at.y
 	piece.at = _surfaces.arena.wrap_point(_surfaces.move(piece.at, Vector2(piece.go.x, piece.go.y) * dt, 12.0, 7.0))
-	_drive(Model.Act.HURT, dt)
+	_drive(dt)
 	_fuse -= dt
 	var out := Vector2.ZERO
 	if _surfaces.wall:
@@ -1366,28 +1138,12 @@ func _hurtle(dt: float) -> void:
 	_collapse(1.0, 1.15, out)
 
 
-func _drive(act: Model.Act, dt: float) -> void:
+func _drive(dt: float) -> void:
 	_puppet.home = _middle()
-	# The way it goes, as seen by a body that may be tumbling.
+	# The way it goes, as seen by a body that is tumbling.
 	var way := Vector2(_puppet.go.x, _puppet.go.y).rotated(atan2(_puppet.turn.x.y, _puppet.turn.x.x))
-	if _lies:
-		way = Vector2(_puppet.go.x, _puppet.go.z)
-	_driver.stagger(act, dt, way * dt / Model.UNIT, 0.5 + 0.9 * sin(clock * 13.0), _surfaces.down)
-	if uncorked():
-		_dangle(dt)
+	_driver.stagger(Model.Act.HURT, dt, way * dt / Model.UNIT, 0.5 + 0.9 * sin(clock * 13.0), _surfaces.down)
 	_read()
-
-
-# Nobody's in charge of his arms any more, so they trail behind him like sleeves. They never go up, or they'd be where his head
-# was, and nobody would miss it.
-func _dangle(dt: float) -> void:
-	var goal := Vector2(-_figure.speed, minf(0.0, -_figure.rise) - 3.0)
-	_streams = _streams.lerp(goal, 1.0 - exp(-14.0 * dt)) if _streams else goal
-	for side: float in [1.0, -1.0]:
-		var beat := side * sin(TAU * _figure.stride)
-		var way := _streams.normalized().rotated(0.45 * beat)
-		var arm := Physique.ARM if side > 0.0 else Physique.OFF_ARM
-		_stretch(arm, Vector3(way.x, way.y, 0.4 * side * _figure.trigger).normalized(), 0.93 - 0.05 * beat, Vector3(way.y, -way.x, 0))
 
 
 func _read() -> void:
@@ -1400,25 +1156,11 @@ func _collapse(wild: float, share: float, off := Vector2.ZERO) -> void:
 	var piece := _puppet
 	_figure.wreck()
 	_read()
-	if style == Style.PUNCH:
-		_unmask(piece)
 	bursts.append([piece.at, _shove, share, off, over])
 	_puppet = null
 	_driver.queue_free()
 	_driver = null
-	if _lies:
-		piece.go *= 0.4
 	_scatter(_break(piece, _joints()), wild)
-
-
-# The trickster's eyes stay behind for a moment, with nobody behind them. See scraps.gd.
-func _unmask(piece: Piece) -> void:
-	if player != 1 or _headless or _bro:
-		return
-	var eyes := _spot(piece, _still[Physique.FACE] * Vector3(0.082, 0.0735, 0))
-	face = Vector2(eyes.x, eyes.y)
-	# The ones on his head go inside it.
-	_still[Physique.FACE] *= Transform3D(Basis.IDENTITY, Vector3(-0.06, 0, 0))
 
 
 # The map has turned to its other side. What's inside rock now is gone, and the rest falls.
@@ -1433,8 +1175,6 @@ func uproot() -> void:
 		return
 	if _puppet and _surfaces.buried(_puppet.at):
 		_collapse(0.4, 0.0)
-	if _puppet:
-		_puppet.ledge = null
 	for piece: Piece in pieces:
 		if piece == _puppet or piece.gone:
 			continue
@@ -1454,39 +1194,6 @@ func _lose(piece: Piece) -> void:
 	piece.small = piece.size
 	piece.full = 0.0
 	piece.born = clock
-
-
-# The head pops up off a body that's suddenly very flat. From under a rock it can only get out sideways.
-func _flatten(whole: Piece, left: Model.Remains) -> void:
-	for piece: Piece in _break(whole, 1 << Physique.SKULL | _cloth([Physique.PELVIS, Physique.RIBS, Physique.SKULL])):
-		if piece.part == Physique.PELVIS:
-			piece.crushed = true
-			piece.frame = Basis.IDENTITY
-			piece.half = Vector3(15, 5, 9)
-			piece.core = 3.0
-			piece.full = 1.15
-			piece.go.y = 0.0
-			piece.at = root - Vector2(0, 5.0 * _surfaces.down)
-			piece.depth = 0.0
-			_squash(piece)
-			continue
-		_scatter([piece], 0.8)
-		if piece.part == Physique.SKULL:
-			piece.go = Vector3(_dice.randf_range(-70, 70), -_surfaces.down * _dice.randf_range(620, 720), 40)
-			if left.how == &"rock":
-				piece.go = Vector3(signf(piece.go.x) * 480.0, -_surfaces.down * 180.0, 40)
-			elif left.how == &"roll":
-				# Off ahead of the stone, and faster than it rolls.
-				piece.go = Vector3(_shove.x * 760.0, -_surfaces.down * 260.0, 40)
-
-
-# How flat it is by now, with a quiver. Its underside stays on the floor.
-func _squash(piece: Piece) -> void:
-	var age := clock - piece.born
-	var done := 1.0 - exp(-40.0 * age)
-	var quiver := exp(-7.0 * age) * sin(38.0 * age)
-	piece.press = Vector3(lerpf(1.0, 1.7, done) * (1.0 - 0.10 * quiver), lerpf(1.0, 0.24, done) * (1.0 + 0.6 * quiver), lerpf(1.0, 1.5, done))
-	piece.home = Vector3(0, piece.half.y * _surfaces.down / (piece.press.y * _ppu), 0)
 
 
 # Somebody's boots have come down on his head. He stays in one piece, and where they've caught him until they're gone.
@@ -1514,10 +1221,9 @@ func _knead(dt: float, waits: bool) -> void:
 		shed()
 
 
-# If this was them, the ground swallows all of it. They're about to come up out of it again, and there'd be two of
-# them, or two heads once they lose theirs.
-func bury(who: int) -> void:
-	_wanted = _wanted or who == _id
+# The ground swallows all of it, whatever it's in the middle of.
+func sink() -> void:
+	_sinks = true
 
 
 # --- Getting up again ---------------------------------------------------------------------------
@@ -1601,16 +1307,12 @@ func tick(dt: float) -> bool:
 				_drop(piece)
 	if style == Style.CUT:
 		paint(&"sear", maxf(0.0, 1.0 - clock / COOLS))
-	if _loose and _drained < 1.0:
-		_drained = minf(1.0, _drained + dt / DRAINS)
-		_pale()
 	if _holding:
 		if clock > dt:
 			_slide(dt)
 		if _slid >= 1.0 and not ways:
 			_toss()
-			if _encore:
-				_rouse()
+			_rouse()
 	elif _encore:
 		_go_on(dt)
 	elif _pancake and _pancake.stirs():
@@ -1621,8 +1323,6 @@ func tick(dt: float) -> bool:
 		stirring = stirring or clock - piece.born < 0.2
 		if piece == _puppet or piece.gone or _holding or _pancake and _pancake.held():
 			continue
-		if piece.crushed and not _pancake:
-			_squash(piece)
 		var from := piece.at
 		var deep := piece.depth
 		if _lies:
@@ -1645,13 +1345,8 @@ func tick(dt: float) -> bool:
 		piece.over += wrapped.y - piece.at.y
 		piece.at = wrapped
 	if _puppet:
-		if _lies:
-			_roam(dt)
-		elif style == Style.PUNCH:
-			_hurtle(dt)
-		else:
-			_walk(dt)
-	if _wanted and not _puppet:
+		_hurtle(dt)
+	if _sinks:
 		_down_for = maxf(_stay, _down_for) + dt * 2.0
 	else:
 		_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
@@ -1998,67 +1693,6 @@ func _cross(piece: Piece, dt: float) -> void:
 	_show(piece, dt)
 
 
-# The way it was going, or else the way it faces, unless there's a cliff.
-func _set_off(left: Model.Remains) -> void:
-	var way := left.velocity.normalized() if left.velocity.length() > 120.0 else Vector2.from_angle(left.front)
-	var here := Vector2(_puppet.at.x, over)
-	for side: int in 3:
-		if _surfaces.floor_at(here + way * 50.0) < _surfaces.floor_at(here) + 14.0:
-			break
-		way = way.orthogonal()
-	_puppet.over = over
-	_puppet.high = (over - root.y) / Relief.RISE
-	_puppet.go = Vector3(way.x, way.y, way.y) * _dice.randf_range(230, 300)
-	_footing = left.grounded
-	_veer = _dice.randf_range(2.4, 3.6) * (1.0 if _dice.randf() < 0.5 else -1.0)
-	_fuse = _dice.randf_range(0.9, 1.3)
-	_drive(Model.Act.RUN if _footing else Model.Act.FALL, 1.0 / 60.0)
-
-
-# There's nobody left to see where it's going, so it runs in circles until it has noticed, or until a cliff is in the way.
-func _roam(dt: float) -> void:
-	var piece := _puppet
-	var run := Vector2(piece.go.x, piece.go.z)
-	if _footing:
-		run = run.rotated(_veer * (1.0 + 0.7 * sin(clock * 6.0)) * dt)
-	var here := Vector2(piece.at.x, over)
-	var next := here + run * dt
-	var bed := _surfaces.floor_at(next)
-	var against := Vector2.ZERO
-	if bed > piece.high + 10.0:
-		against = -run.normalized()
-		thuds.append([here, against, null, 420.0])
-		slaps.append([piece.at, 420.0, false])
-		_shove = against
-		run = Vector2.ZERO
-		next = here
-		bed = _surfaces.floor_at(here)
-	if _footing and bed > piece.high - 12.0:
-		piece.high = bed
-	else:
-		_footing = false
-		piece.rising -= absf(_surfaces.pull) * 1.6 * dt
-		piece.high += piece.rising * dt
-		if piece.high <= bed:
-			piece.high = bed
-			piece.rising = 0.0
-			_footing = true
-	var shows := Vector2(next.x, next.y - Relief.RISE * piece.high - _middle().y * _ppu)
-	piece.at = _surfaces.arena.wrap_point(shows)
-	over = next.y + piece.at.y - shows.y
-	piece.over = over
-	piece.go = Vector3(run.x, run.y - Relief.RISE * piece.rising, run.y)
-	piece.depth = 0.15 * piece.high + 2.0
-	piece.lag *= exp(-22.0 * dt)
-	_drive(Model.Act.RUN if _footing else Model.Act.FALL, dt)
-	_fuse -= dt * (1.0 if _footing else 0.3)
-	if against or _fuse < 0.0 and (_footing or clock > 2.5):
-		if not against:
-			_shove = run.normalized()
-		piece.go *= 0.7
-		_collapse(0.4, 0.45, against)
-
-
 # The canyon falls over or gets up, and takes nothing along that lies about: it's gone before that shows.
 func vanish(dt: float) -> void:
 	clock += dt
@@ -2103,10 +1737,10 @@ func line(spout: Spout) -> float:
 	return _bearer(spout).over
 
 
-# Whether it's on the part that hasn't noticed yet.
+# Whether it's on legs that haven't noticed yet.
 func pumping(spout: Spout) -> bool:
 	var piece := _bearer(spout)
-	return piece.stands > 0.0 and piece.part == Physique.PELVIS or _puppet != null and piece == _puppet
+	return piece.stands > 0.0 and piece.part == Physique.PELVIS
 
 
 # A body that's flying off a fist, or null.
@@ -2121,16 +1755,14 @@ func skull() -> Vector2:
 			continue
 		if piece.part == Physique.SKULL:
 			return piece.at
-		if piece.ink and piece.part == Physique.RIBS and not _headless:
+		if piece.ink and piece.part == Physique.RIBS:
 			var at := _spot(piece, _bone(piece, Physique.HEAD) * _boxes[Physique.HEAD].get_center())
 			return Vector2(at.x, at.y)
 	return Vector2.INF
 
 
-# Where his head is, on him or not, or Vector2.INF if that came off before he died.
+# Where his head is, on him or not.
 func crown() -> Vector2:
-	if _headless:
-		return Vector2.INF
 	var piece := _of[Physique.HEAD]
 	var at := _spot(piece, _bone(piece, Physique.HEAD) * _boxes[Physique.HEAD].get_center())
 	return Vector2(at.x, at.y)
@@ -2187,8 +1819,6 @@ func _pose() -> void:
 			_ride(bone, lay * _still[bone], rows)
 	if style != Style.CUT:
 		_material.set_shader_parameter(&"bones", _rows)
-	if _loose:
-		_other.set_shader_parameter(&"bones", _loose)
 	_repeat(middle)
 
 

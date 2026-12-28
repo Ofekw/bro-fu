@@ -199,9 +199,7 @@ func _hold_on() -> void:
 # Acts say where a hand goes for arms of the usual length. His goes that way as well, only further, unless it's on its way to
 # something, stretched already, or holds a sword of its own, which cuts exactly as far as everybody else's.
 func _lengthen() -> void:
-	if hailed > 0.0:
-		return
-	var by := tug * pulled
+	var by := pulled
 	var most := maxf(LONGER, by)
 	var free := Vector3(dials[OFF_X], dials[OFF_Y], dials[OFF_Z])
 	var out := reached
@@ -219,17 +217,6 @@ func _lengthen() -> void:
 func _reach_for(out: Vector3, long_by: float) -> void:
 	var from := bones[OFF_ARM].origin - bones[CHEST].basis.z * APART
 	_limb(OFF_ARM, from, from + out, Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ]), arm * long_by, fore * long_by)
-
-
-# It's drawn at its own length already, so whatever is stretched to an arm's length has to be that much shorter.
-func _unstretch() -> void:
-	for bone: int in [OFF_ARM, OFF_FORE]:
-		bones[bone].basis.y /= LONGER
-
-
-func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
-	super(from, stem, way, big)
-	_unstretch()
 
 
 func snap() -> void:
@@ -1340,6 +1327,72 @@ func hold_out(_way: Vector2, _strain: float, _jolt: float) -> void:
 	if armed < 0.5:
 		_ease(GUN_X, Vector3(-0.050, -0.474, 0.060), Vector3(-0.8, 0.0, 0.6), 1.0)
 		palm = 0.0
+
+
+# Out of light. Why, he doesn't know. He says so with both arms, over and over, and nothing in his face moves.
+func _tinker(t: float, footing: Footing) -> void:
+	var up := _knock(t, 0.36)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.65)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0)
+	else:
+		dials[BEND] = -dials[LEAN]
+		dials[TWIST] = 0.65 - dials[YAW]
+	head(0.05, 0.50, 0.40 if fposmod(t / 0.72, 1.0) < 0.5 else -0.40)
+	gun(Vector3(-0.34, -0.12, 0.06).lerp(Vector3(-0.38, 0.05, 0.06), up), Vector3(-0.1, -1, 0.2))
+	off(Vector3(0.34, -0.12, -0.06).lerp(Vector3(0.38, 0.05, -0.06), up), Vector3(0.1, -1, -0.2))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.4, -1, 0))
+	mouth = FLAT
+	brows = Vector2.ZERO
+	scowl = 0.0
+
+
+# He doesn't. The shield flies to pieces round him, and he stands there.
+func _cringe() -> void:
+	hips(0.0, _by_leg(0.655), -0.06, 0.45)
+	near_foot(-0.13, 0, 0.10)
+	far_foot(0.13, 0, -0.10)
+	torso(-0.04)
+	head(0.0, 0.45)
+	_keep_at(Vector3(0.20, -0.14, 0.20))
+	_gesture(Vector3(-0.06, -0.46, -0.08), Vector3(0.8, 0, -0.6))
+	mouth = FLAT
+
+
+# There's dust on his jacket now. He looks down and brushes it off.
+func _marvel(t: float, footing: Footing) -> void:
+	var at := fposmod(t / 0.30, 1.0)
+	var sweep := smoothstep(0.20, 0.45, at) * (1.0 - smoothstep(0.78, 1.0, at))
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.45)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0, 0.10)
+	else:
+		dials[BEND] = 0.0
+	var up := smoothstep(0.60, 0.70, t)
+	head(lerpf(0.36, 0.0, up), lerpf(0.80, 0.45, up))
+	_gesture(_off_chest(Vector3(0.15, 0.17, 0.20).lerp(Vector3(0.48, 0.30, 0.02), sweep), -1.0).lerp(Vector3(0, -0.46, -0.06), up), Vector3(0.7, -0.5, -0.4), 1.0)
+	mouth = FLAT
+
+
+# That doesn't add up. He turns to whoever is watching, tilts his head, and scratches it with steel fingers.
+func _fume(t: float, footing: Footing) -> void:
+	var scrapes := 0.05 * sin(t * TAU / 0.24)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.640), 0.0, 1.10)
+		near_foot(-0.20, 0, 0.08)
+		far_foot(0.20, 0, -0.08)
+		torso(0.0, 0.0, 0.16)
+	else:
+		dials[BEND] = 0.0
+	head(0.02, 1.00, -0.35)
+	_keep_at(Vector3(0.10, -0.16, 0.24))
+	_gesture(_off_neck(Vector3(0.21 + scrapes, 0.19, 0.02), -1.0), Vector3(1, 0.5, -0.2), 1.0)
+	mouth = FLAT
 
 
 # The steel hand catches it, and its arm gives as far as the shoulder. He doesn't. Then it hands the sword over to the other one, in

@@ -50,8 +50,7 @@ static func mesh(kind: int, double := false, pair := false) -> ArrayMesh:
 	if not _made.has(key):
 		if not _plain.has(kind):
 			var kit := Facet.new(21 + kind)
-			kit.whole = true
-			kit.pieces.resize(BONES)
+					kit.pieces.resize(BONES)
 			_forge(kit, kind)
 			_made[kind] = kit.build()
 			_plain[kind] = kit

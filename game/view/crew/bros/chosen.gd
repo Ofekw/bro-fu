@@ -575,24 +575,6 @@ func fuss(dt: float) -> void:
 	askew = Vector2.ZERO
 
 
-# Even dead he's still wearing them.
-func rot() -> void:
-	super()
-	var level := Vector3(0, eye_at.y, 0) * head_size
-	var turn := Basis(Vector3.RIGHT, 0.45)
-	bones[FACE] = bones[HEAD] * Transform3D(turn, level - turn * level + Vector3(0.005, -0.018, 0))
-
-
-# A sleeve goes with its arm wherever that turns up.
-func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
-	super(from, stem, way, big)
-	var limb := _punching()
-	var hang := (-0.55 * way + Vector3(0, -0.45, 0)).normalized()
-	var across := hang.cross(Vector3.BACK).normalized()
-	bones[CUFF + (0 if limb == ARM else 1)] = Transform3D(
-		Basis(across, hang, across.cross(hang)) * big, bones[limb + 2] * CORNER)
-
-
 # --- How he moves --------------------------------------------------------------------------------
 
 
@@ -669,6 +651,71 @@ func hold_out(way: Vector2, _strain: float, jolt: float) -> void:
 	if armed < 0.5:
 		_ease(OFF_X, Vector3(-0.18, -0.26, -0.10), Vector3(-1, 0.1, -0.8), 1.0)
 		dials[OPEN] = 0.0
+
+
+# Out of light, so all he can do now is not be there. He bends back as far as only he can, and rows with both arms.
+func _tinker(t: float, footing: Footing) -> void:
+	var row := Vector3(cos(t * TAU / 0.40), sin(t * TAU / 0.40), 0) * 0.06
+	if footing == Footing.STANDING:
+		hips(0.12, _by_leg(0.57), -0.36, 0.55)
+		near_foot(-0.18, 0, 0.07)
+		far_foot(0.24, 0, -0.07)
+		torso(-0.52)
+	else:
+		dials[BEND] = -0.75 - dials[LEAN]
+	head(-0.70, 0.40)
+	gun(Vector3(-0.29, -0.06, 0.14) + row, Vector3(0, -1, 0.4))
+	off(Vector3(0.29, 0.03, -0.16) - row, Vector3(0, -1, -0.3))
+	dials[OPEN] = 1.0
+	_point(Vector3(-0.5, -1, 0))
+	mouth = FLAT
+	scowl = 0.0
+
+
+# He bends back under it as far as only he can. That it would have hit him anyway he doesn't have to know.
+func _cringe() -> void:
+	hips(0.10, _by_leg(0.55), -0.55, 0.35)
+	near_foot(-0.16, 0, 0.07)
+	far_foot(0.28, 0, -0.07)
+	torso(-0.60)
+	head(0.30, 0.50)
+	_keep_at(Vector3(0.20, 0.06, 0.14))
+	_gesture(Vector3(-0.30, -0.20, -0.14), Vector3(-0.3, -1, -0.3), 1.0)
+	mouth = FLAT
+
+
+# He looks down at himself and pats everything to see whether it's still there: chest, belly, shoulder.
+func _marvel(t: float, footing: Footing) -> void:
+	var hit := _knock(t, 0.15)
+	var spot: Vector3 = [Vector3(0.11, 0.06, 0.06), Vector3(0.13, -0.20, 0.05), Vector3(0.10, 0.15, 0.10)][int(t / 0.15) % 3]
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(lerpf(0.65, 0.635, hit)), 0.08, 0.45)
+		near_foot(-0.10, 0, 0.07)
+		far_foot(0.14, 0, -0.07)
+		torso(lerpf(0.18, 0.24, hit), 0.20)
+	else:
+		dials[BEND] = lerpf(0.14, 0.20, hit)
+	head(lerpf(0.70, 0.82, hit), 0.60)
+	_gesture(_off_chest(Vector3(0.34, 0.04, -0.12).lerp(spot, hit), -1.0), Vector3(0.6, -0.5, -0.9), 1.0)
+	mouth = FLAT
+
+
+# So there's somebody it doesn't work on. He leans in to have a look, stiff as a board and a good deal further than his boots allow, and
+# then he tilts his head to the other side.
+func _fume(t: float, footing: Footing) -> void:
+	var again := smoothstep(0.42, 0.50, t)
+	if footing == Footing.STANDING:
+		hips(0.02 + 0.02 * again, _by_leg(0.590), lerpf(0.50, 0.56, again), 0.40)
+		near_foot(-0.36, 0, 0.06)
+		far_foot(-0.28, 0, -0.06)
+		torso(0.02, 0.10)
+	else:
+		dials[BEND] = lerpf(0.34, 0.40, again)
+	head(-0.30, 0.45, lerpf(0.32, -0.30, again))
+	_keep_at(Vector3(0.12, -0.12, 0.16))
+	_gesture(Vector3(-0.28, -0.25, -0.12), Vector3(-0.3, -1, -0.3), 1.0)
+	mouth = FLAT
+	brows = Vector2(0.012, -0.002)
 
 
 # He isn't even looking at it any more.

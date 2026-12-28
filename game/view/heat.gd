@@ -44,7 +44,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 	_glows.finish()
 
 
-# They burn themselves (facet.gdshader).
+# They burn themselves (bro.gdshader).
 func _strike(flat: Overlay) -> void:
 	for body: Fighter in flat.series.fighters:
 		var limb := flat.strike(body)

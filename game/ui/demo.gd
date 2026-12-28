@@ -347,7 +347,7 @@ func _lose(id: int, from: Vector3, gone: float, dt: float) -> void:
 	const HIGH := 2.4
 	const LANDS := Vector3(2.7, 1.7, -0.8)
 	const STICKS := -PI * 0.5 + 0.3
-	var bro := maxi(0, FighterModel.bro_of(id))
+	var bro := FighterModel.bro_of(id)
 	if bro != _whose:
 		if _lost:
 			_lost.queue_free()

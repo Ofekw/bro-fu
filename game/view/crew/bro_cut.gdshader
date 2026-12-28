@@ -89,7 +89,6 @@ void vertex() {
 	// What folds away, and what is a line, a speck or a raw end: see bro.gdshader.
 	int joint = int(UV.y + 0.5) / 64;
 	float kind = UV.y - 64.0 * float(joint);
-	kind -= 32.0 * step(31.5, kind);
 	float speck = step(7.5, kind);
 	kind -= 8.0 * speck;
 	edging = step(3.5, kind);

@@ -65,10 +65,15 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clear()
 		&"thud":
 			_spray(at, 7, 170.0, 0.7, 0.28)
-		&"clash":
-			_spray(at, 9, 320.0, 1.1, 0.26)
+		&"clash" when value != 1:
+			meet(actor, target, at)
 		&"disarm":
 			_spray(Fall.seen(_series.fighters[_series.players.find(target)].sword), 4, 260.0, 0.8, 0.2)
+
+
+## Two swords in two hands cross here, and that's for whoever shows them to say. See Actors.met.
+func meet(_one: int, _other: int, at: Vector2) -> void:
+	_spray(at, 9, 320.0, 1.1, 0.26)
 
 
 func _spray(at: Vector2, count: int, speed: float, size: float, life: float) -> void:

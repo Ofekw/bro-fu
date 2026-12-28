@@ -13,7 +13,6 @@ const Arena := preload("res://game/arena.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
-const Powers := preload("res://game/powers.gd")
 const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Scraps := preload("res://game/view/crew/scraps.gd")
@@ -107,15 +106,15 @@ const PRINTS := 9
 # How many drops come down at most when a canyon has tipped over.
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
-const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95, Wreck.Style.PANCAKE: 1.2}
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.CUT: 0.95, Wreck.Style.PANCAKE: 1.2}
 # Out from under somebody's boots it goes to every side at once. For each jet of it, while the canyon stands: which way, y up, how
 # much of it all goes there and how fast. While it lies there are this many, all round.
 const SQUIRTS := [[Vector2(1, 0.10), 0.40, 0.95], [Vector2(0.75, 0.62), 0.20, 0.62]]
 const ROUND := 9
 # And how far from the middle of him they come out, in pixels.
 const EDGE := Vector2(26, 15)
-# A blade lets it out in a fan this narrow, against what comes out of any other wound, and so does a neck. And that's out at
-# once, as if it had left this many seconds ago.
+# A blade lets it out in a fan this narrow, against what comes out of any other wound. And that's out at once, as if it had left
+# this many seconds ago.
 const FAN := 0.35
 const SOONER := 0.05
 # A blade makes a spray and no jet, all of it away from whoever swung it. For each of its waves: when it leaves, how many ropes
@@ -324,8 +323,6 @@ var _eye := Vector3(0, 0, 30)
 var _series: Series
 # How much longer the picture was going to stand still when this last looked.
 var _froze := 0.0
-# The power of the shot that got each player.
-var _causes := {}
 # Where the middle of everyone was who has been cut.
 var _places := {}
 # By fighter: where they last left a print, and how many more their feet are good for.
@@ -351,14 +348,13 @@ func _init() -> void:
 	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
 	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
-	# The stage warms up every shader it finds while the game loads. Nobody is there yet to show it these.
-	for shader: Shader in [Model.HAZE, Wreck.HALF]:
-		var light := MeshInstance3D.new()
-		var ink := ShaderMaterial.new()
-		ink.shader = shader
-		light.material_override = ink
-		light.visible = false
-		add_child(light)
+	# The stage warms up every shader it finds while the game loads. Nobody is there yet to show it this one.
+	var half := MeshInstance3D.new()
+	var paint := ShaderMaterial.new()
+	paint.shader = Wreck.HALF
+	half.material_override = paint
+	half.visible = false
+	add_child(half)
 
 
 # Two draws of the same instances: the second shows whatever the wrapped world repeats at the sides.
@@ -509,14 +505,9 @@ func show_match(series: Series) -> void:
 		surfaces = null
 
 
-func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"ko":
-			_causes[target] = value
-			_places[target] = at
-		&"hand":
-			for wreck: Wreck in wrecks:
-				wreck.bury(actor)
+		&"ko": _places[target] = at
 		&"map": reset(_series.arena)
 		&"dig", &"plough", &"roll":
 			_change_sides()
@@ -544,7 +535,6 @@ func _clear() -> void:
 	for wreck: Wreck in wrecks:
 		wreck.queue_free()
 	wrecks.clear()
-	_causes.clear()
 	_places.clear()
 	_prints.clear()
 	Model.fallen.clear()
@@ -740,8 +730,6 @@ func _seen() -> PackedVector3Array:
 				if _lay:
 					at.y -= Relief.RISE * body.height + 22.0
 				seen.append(Vector3(at.x, at.y, SPARED))
-			elif body.head:
-				seen.append(Vector3(body.head.pos.x, body.head.pos.y, SPARED_HEAD))
 	for wreck: Wreck in wrecks:
 		var skull := wreck.skull()
 		if skull.is_finite():
@@ -797,9 +785,6 @@ func _burst(left: Model.Remains) -> void:
 		wrecks[0].queue_free()
 		wrecks.remove_at(0)
 	wreck.ways.append(wreck.along if wreck.along else left.impact.normalized())
-	if wreck.style == Wreck.Style.BEAM:
-		# Out of the other side as well.
-		wreck.ways.append(-left.impact.normalized())
 
 
 # The dead lie behind the living. But whoever was cut in two is in front until that has been seen, though never right before
@@ -818,45 +803,23 @@ func _process(_dt: float) -> void:
 	_froze = left
 
 
-# How a body goes: by what hit it, and by luck.
+# How a body goes, by what hit it.
 func _style(left: Model.Remains) -> Wreck.Style:
 	if forced >= 0:
 		return forced as Wreck.Style
-	if left.bro >= 0 and left.how in [&"slash", &"sword"]:
-		return Wreck.Style.CUT
-	if left.bro >= 0 and left.how == &"stomp":
-		return Wreck.Style.PANCAKE
-	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch", &"ram"]:
-		return Wreck.Style.BURST
 	match left.how:
-		&"stomp", &"rock", &"roll": return Wreck.Style.STOMP
-		&"punch", &"ram": return Wreck.Style.PUNCH
-		&"beam": return Wreck.Style.BEAM
-		&"spikes", &"walls", &"rally", &"blast": return Wreck.Style.BURST
-		&"bite", &"gold": return Wreck.Style.HEADLESS
-	var roll := _dice.randf()
-	match Powers.family(_causes.get(left.id, 0)):
-		# Discs cut people in half, saws take heads off, and rockets leave nothing standing.
-		Powers.Family.SPIN: return Wreck.Style.HALVED if roll < 0.7 else Wreck.Style.BURST
-		Powers.Family.BUZZ: return Wreck.Style.HEADLESS if roll < 0.75 else Wreck.Style.BURST
-		Powers.Family.COMET, Powers.Family.LAG: return Wreck.Style.BURST
-	# With the head off and hopping about already, the body usually runs on without it.
-	var luck := 0.6 if left.headless else 0.3
-	if roll < luck:
-		return Wreck.Style.HEADLESS
-	return Wreck.Style.HALVED if roll < luck + 0.2 else Wreck.Style.BURST
+		&"slash", &"sword": return Wreck.Style.CUT
+		&"stomp", &"roll": return Wreck.Style.PANCAKE
+		&"ram" when not left.lies: return Wreck.Style.PUNCH
+	return Wreck.Style.BURST
 
 
 # A wound opens. "shot" is the way it was hit, and a share of 1 is a whole body's worth. "off" is the
 # way a surface faces that the body itself was thrown against, or zero.
 func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool, off := Vector2.ZERO) -> void:
 	var up := -surfaces.down
-	var neck := wreck.uncorked()
 	if quiet:
 		share *= 0.45
-	if neck:
-		# Whoever runs on without his head has to be seen, and there's more of it to come.
-		share *= 0.65
 	if _lay:
 		# Two whole bodies' worth from one spot would stand there like a wall.
 		if _clock - _apart < 0.5 and surfaces.arena.delta(_there, at).length() < 100.0:
@@ -865,10 +828,6 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		_there = at
 	if shot == Vector2.ZERO:
 		shot = Vector2(0, up)
-	if wreck.style == Wreck.Style.STOMP:
-		# Out from under the boots.
-		off = Vector2(0, up)
-		at = wreck.root + off * 8.0
 	var gush := Gush.new()
 	gush.at = at
 	gush.over = wreck.over
@@ -883,30 +842,23 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	else:
 		# Out of the far side, the way the shot was going.
 		var behind := _behind(at, shot)
-		var fast := 0.66 if _lay else 0.6 if neck else 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0
-		var cut := wreck.style == Wreck.Style.CUT
+		var fast := 0.66 if _lay else 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0
 		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), fast))
 		if behind:
 			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
-		if cut or neck:
+		if wreck.style == Wreck.Style.CUT:
 			gush.wild = FAN
 			# A thin sheet of it is out already, because the jets only get going on the next tick.
 			_now = _clock - SOONER
 			for i: int in 5:
 				var go := shot * _dice.randf_range(1300, 1900) * fast
-				var wide := _dice.randf_range(4, 6) if _lay or not cut else _dice.randf_range(6, 9)
-				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), (10.0 if _lay else 13.0) if cut and i == 0 else wide, 0.055 if neck else 0.02, 0.24, 8.0)
+				var wide := _dice.randf_range(4, 6) if _lay else _dice.randf_range(6, 9)
+				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), (10.0 if _lay else 13.0) if i == 0 else wide, 0.02, 0.24, 8.0)
 			_now = _clock
-		if cut:
 			# He has been in two for a while, so none of it takes its time.
 			gush.cut = true
 			gush.born = _clock - SOONER
 	_gushes.append(gush)
-	if not _lay and wreck.bro < 0:
-		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
-	if wreck.face.is_finite() and not _lay:
-		_scraps.stare(wreck.face, surfaces.down)
-		wreck.face = Vector2.INF
 	if _series:
 		for body: Fighter in _series.fighters:
 			var there := surfaces.arena.delta(Vector2(at.x, wreck.over) if _lay else at, body.center())
@@ -924,7 +876,7 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		_now = _clock + jet.late
 		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15) * (0.65 if gush.cut else 1.0), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
 	_now = _clock
-	if neck or gush.cut or flat:
+	if gush.cut or flat:
 		return
 	for i: int in roundi(3 * share):
 		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7) * gush.wild)
@@ -1116,29 +1068,25 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		var flow := maxf(0.0, 1.0 - age / 0.5)
 		var pumps := trunk and wreck.pumping(spout)
 		if pumps:
-			# The heart hasn't noticed yet either. In legs without anybody on them it does after two beats.
-			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0) * (1.0 if wreck.uncorked() else 1.0 - smoothstep(0.4, 0.75, age))
+			# The heart hasn't noticed yet either. It does after two beats.
+			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0) * (1.0 - smoothstep(0.4, 0.75, age))
 		if flow <= 0.0:
 			continue
-		# A fountain goes along with a bro who runs on without his head.
-		var fountain := pumps and wreck.uncorked()
-		spout.due += (20.0 if fountain else 12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
+		spout.due += (12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
 		while spout.due > 0.0:
 			spout.due -= 1.0
 			var at := wreck.mouth(spout)
 			_over = wreck.line(spout)
 			var out := wreck.facing(spout)
 			var speed := _dice.randf_range(90, 330) * (1.5 if trunk else 1.0) * (0.4 + 0.6 * minf(flow, 1.3))
-			if fountain:
-				speed = _dice.randf_range(480, 620) * (0.5 + 0.21 * flow)
 			var go := Vector3(out.x, -out.y, 0) * speed
 			if _lay:
 				go.z = out.dot(Surfaces.SOUTH) * speed
 				go.y = go.z - Relief.RISE * out.dot(Surfaces.SKY) * speed
-			go += wreck.drift(spout) * (0.9 if fountain else 0.55)
-			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0) * (0.6 if fountain else 1.0)
+			go += wreck.drift(spout) * 0.55
+			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0)
 			if trunk:
-				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(7, 11) if fountain else _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09), LIFE, 0.0, go.z)
+				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09), LIFE, 0.0, go.z)
 			elif _dice.randf() < 0.4:
 				_fall(Vector2(at.x, at.y), go, _wide(4.0, 8.0))
 			else:

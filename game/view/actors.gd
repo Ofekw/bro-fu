@@ -1,6 +1,9 @@
 extends Node3D
 ## The fighters on the stage, as models.
 
+## Two blades have met, each in somebody's hand. They cross here, as a place on the map, in the picture that's about to show it.
+signal met(one: int, other: int, at: Vector2)
+
 const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
@@ -39,6 +42,8 @@ var _lain := 0.0
 # Who's standing on somebody he has just killed: for how long, and how much of that the game didn't stand still.
 var _trod: Dictionary[int, Vector2] = {}
 var _froze := 0.0
+# Whose blades have met since the last picture, and where that is between the two.
+var _meets: Array[Array] = []
 
 
 func show_match(flat: Overlay) -> void:
@@ -49,12 +54,13 @@ func show_match(flat: Overlay) -> void:
 		_models[id].queue_free()
 	_models.clear()
 	_trod.clear()
+	_meets.clear()
 	if not series:
 		return
 	if not series.event.is_connected(_event):
 		series.event.connect(_event)
 	for body: Fighter in series.fighters:
-		_models[body.id] = FighterModel.build(body.id, body.power)
+		_models[body.id] = FighterModel.build(body.id)
 		_models[body.id].scale = Vector3.ONE * SIZE
 		_models[body.id].paint(&"fore", FORE)
 		_models[body.id].put_back(BACK)
@@ -67,9 +73,15 @@ func dress(night: bool) -> void:
 		_models[id].dress(night)
 
 
-func _event(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if kind == &"stomp":
 		_trod[actor] = Vector2.ZERO
+	elif kind == &"clash" and value == 1:
+		_meets.append([actor, target, Fall.moved(series, kind, actor, target, at)])
+	elif kind == &"burst":
+		_models[target].spare()
+		if _models.has(actor):
+			_models[actor].deny()
 
 
 # While the game stands still for a kill nothing ticks, but the boots go on down.
@@ -137,7 +149,39 @@ func tick(flat: Overlay, dt: float) -> void:
 			var away := at - places[0]
 			copies.append(own * Vector3(away.x, -away.y, 0))
 		model.echo(copies)
-		model.paint(&"wash", _wash(body, model.bro >= 0) if body.hp > 0 else Color(1, 1, 1, 0))
+		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
+	for pair: Array in _meets:
+		met.emit(pair[0], pair[1], _crossing(_models[pair[0]], _models[pair[1]], pair[2]))
+	_meets.clear()
+
+
+# Where the light of one crosses the light of the other, or comes closest to it, and "near" if one of them has none.
+func _crossing(one: FighterModel, other: FighterModel, near: Vector2) -> Vector2:
+	var there := near
+	var gap := INF
+	for mine: PackedVector2Array in _lines(one, near):
+		for theirs: PackedVector2Array in _lines(other, near):
+			var ends := Geometry2D.get_closest_points_between_segments(mine[0], mine[1], theirs[0], theirs[1])
+			if ends[0].distance_to(ends[1]) < gap:
+				gap = ends[0].distance_to(ends[1])
+				there = (ends[0] + ends[1]) * 0.5
+	return there
+
+
+# His beams from one end to the other, as places on the map, on the same side of a seam as "near". Only before line_up: until then
+# he's right in the plane of the fight.
+func _lines(model: FighterModel, near: Vector2) -> Array[PackedVector2Array]:
+	var lines: Array[PackedVector2Array] = []
+	var kit: Array = series.fighters[series.players.find(_models.find_key(model))].kit
+	var tip := FighterModel.Rays.tip(kit)
+	var flat := model.pixel.inverse()
+	var feet := Vector2(model.position.x, -model.position.y) * FighterModel.UNIT
+	feet += series.arena.delta(near, feet) - (feet - near)
+	for hilt: Transform3D in model.hilts():
+		var from := flat * (hilt * (-tip if FighterModel.Perks.Perk.DOUBLE in kit else Vector3.ZERO))
+		var to := flat * (hilt * tip)
+		lines.append(PackedVector2Array([feet + Vector2(from.x, -from.y), feet + Vector2(to.x, -to.y)]))
+	return lines
 
 
 ## Where the beams in somebody's hands show in this camera's picture, each from one end to the other. A double one has both on one line.
@@ -192,22 +236,9 @@ func line_up(eye: Vector3) -> void:
 		_models[body.id].scale = Vector3.ONE * SIZE * share * lerpf(1.0, TALLER, _lain)
 
 
-# The colour that floods a body for a moment, and how much of it.
-func _wash(body: Fighter, bro: bool) -> Color:
-	# A bro's pose tells what has just happened to him, so that has to stay clear.
-	if bro and (body.entry > 0 or body.protection > 0):
-		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))
-	if body.protection > 0 and not body.sword:
-		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
-	# Not while they hold a shot they've caught, or the hands and the face would drown in it.
-	if body.perfect_flash > 0 and body.catching <= 0:
-		return Color(_bright(body), minf(0.8, body.perfect_flash * 5.0))
-	# Nobody can hurt them just now.
+# The colour that floods a body for a moment, and how much of it: only for whoever nobody can hurt just now. His pose tells what has
+# happened to him, so that has to stay clear.
+func _wash(body: Fighter) -> Color:
 	if body.entry > 0 or body.protection > 0:
-		return Color(Look.CREW[body.id][0], 0.35 + 0.25 * sin(_clock * 34.0))
+		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))
 	return Color(1, 1, 1, 0)
-
-
-# Their own colour lit up, so it's still clear who it was.
-func _bright(body: Fighter) -> Color:
-	return Look.CREW[body.id][0].lerp(Look.HOT, 0.35)

@@ -56,8 +56,6 @@ func _init(left: Model.Remains, still: Array[Transform3D], owners: PackedInt32Ar
 	_bro = left.figure as Bro
 	_figure.armed = 0.0
 	_model = Model.revive(left)
-	# That's for robots, who flail.
-	_model._frantic = false
 	add_child(_model)
 	_from = still.duplicate()
 	_boxes = boxes
@@ -95,8 +93,7 @@ func step(dt: float, waits: bool, down: float, into: Array[Transform3D]) -> void
 		_down = down
 		_lift = -1.0
 	var free := maxf(0.0, _played - HELD)
-	if _bro:
-		_bro.cue = free
+	_bro.cue = free
 	_model.stagger(Model.Act.PANCAKE, dt, Vector2.ZERO, 0.0, down)
 	var up := 1.0 - exp(-SETTLES * free) * cos(QUIVERS * free)
 	var by := pressed(_age)

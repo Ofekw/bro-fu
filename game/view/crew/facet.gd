@@ -7,8 +7,8 @@ extends RefCounted
 const FLESH := [Color("ff6a5a"), Color("ee1238"), Color("a00648")]
 const RIND := [Color("e81040"), Color("b0063c"), Color("5c0450")]
 const MARROW := [Color("ffffff"), Color("fff0d2"), Color("ffb0a0")]
-# The body, its dark line and its neon line.
-const LAYERS := 3
+# The body and its dark line.
+const LAYERS := 2
 # Two facets are part of one plane as long as they face within this many degrees of each other, and a plane this small
 # joins the one beside it, in units squared.
 const ALIKE := 34.0
@@ -33,18 +33,11 @@ var grain := 0.05
 var gloom := 1.0
 # How big whatever's on a bone gets, next to how it was drawn, where that isn't as big.
 var scales := {}
-# At play size the body turns into one colour. The first of these swatches hold their own instead, the
-# next turn into its shade and the last into its palest tint.
-var loud := []
-var deep := []
-var pale := []
-# On these bones every swatch holds its own, for what has to be known by its colours.
-var brash := []
 # A swatch for every side of the rings that follow, for parts that are pale on top and dark below.
 var around := []
 # Parts with no line around them.
 var bare := false
-# Decoration so small that it's left away on somebody at play size, where it would only be specks. Bros only.
+# Decoration so small that it's left away on somebody at play size, where it would only be specks.
 var petty := false
 # Bones whose parts are drawn on another one for now: [that bone, how to get there]. A copy may be a lot bigger, so it has
 # all of its decoration.
@@ -53,8 +46,6 @@ var moves := {}
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
 var rest: Array[Transform3D] = []
-# Whether small facets that face nearly the same way are lit as one plane. Only the bros' shader can, and it has no neon line.
-var whole := false
 # What build() has made its mesh of, for whoever needs the same thing again somewhere else.
 var arrays := []
 var custom := 0
@@ -91,10 +82,6 @@ static func between(lit: Color, shade: Color) -> Color:
 	return Color.from_hsv(mix.h, minf(1.0, maxf(mix.s * 1.25, (lit.s + shade.s) * 0.5)), minf(1.0, mix.v * 1.08))
 
 
-func triangles() -> int:
-	return _at.size() / 3
-
-
 # Corners run counter-clockwise seen from outside. Godot's front faces are clockwise.
 func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c := -1) -> void:
 	if ride_a < 0:
@@ -113,12 +100,6 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	var spans := 2.0 + 64.0 * _joint if _raw else 0.0
 	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
 		spans = 1.0 + 64.0 * maxi(_piece(ride_a), maxi(_piece(ride_b), _piece(ride_c)))
-	if _raw or ink in loud or ride_a in brash:
-		spans += 8.0
-	elif ink in deep:
-		spans += 32.0
-	elif ink in pale:
-		spans += 40.0
 	if petty and not moves:
 		spans += 8.0
 	var chance := _dice.randi_range(0, 255)
@@ -360,12 +341,8 @@ func boulder(size: Vector3, rough := 0.1) -> void:
 	hull(points, 0.0)
 
 
-func _layers() -> int:
-	return LAYERS - int(whole)
-
-
-# Everything twice more, inside out. The shader swells these by a pixel or two and stands them
-# behind the body, which leaves a dark line around the silhouette and a neon one around that.
+# Everything once more, inside out. The shader swells that by a pixel or two and stands it behind the body, which leaves a dark
+# line around the silhouette.
 func _edge() -> PackedVector3Array:
 	var count := _at.size()
 	var outward := {}
@@ -384,7 +361,7 @@ func _edge() -> PackedVector3Array:
 			sum[1] += (spots[j] - middle).normalized() * angle
 			sum[2] += angle
 	var ways := PackedVector3Array()
-	ways.resize(count * _layers())
+	ways.resize(count * LAYERS)
 	for i: int in count:
 		var sum: Array = outward[_corner(i)]
 		var normal: Vector3 = sum[0] / maxf(sum[2], 0.0001)
@@ -394,8 +371,7 @@ func _edge() -> PackedVector3Array:
 		if ride < rest.size():
 			way = rest[ride].basis.inverse() * way
 		ways[i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
-		for layer: int in range(1, _layers()):
-			ways[count * layer + i] = ways[i]
+		ways[count + i] = ways[i]
 	return ways
 
 
@@ -499,13 +475,11 @@ func _boxes() -> Array[AABB]:
 func build() -> ArrayMesh:
 	var boxes := _boxes()
 	var ways := _edge()
-	var planes := _planes() if whole else PackedByteArray()
+	var planes := _planes()
 	var count := _at.size()
 	for list: Variant in [_at, _rides, _lit, _middle, _shade, planes]:
-		var once: Variant = list.duplicate()
-		for layer: int in range(1, _layers()):
-			list.append_array(once)
-	for i: int in range(count, count * _layers(), 3):
+		list.append_array(list.duplicate())
+	for i: int in range(count, count * LAYERS, 3):
 		if _lineless[i % count / 3]:
 			# Nothing is left to draw once its corners are all in one place.
 			for j: int in [1, 2]:
@@ -522,7 +496,7 @@ func build() -> ArrayMesh:
 		_rides[i + 2] = ride
 		ways[i + 2] = way
 		for j: int in 3:
-			_rides[i + j].y += 4.0 if i < count * 2 else 20.0
+			_rides[i + j].y += 4.0
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _at
 	arrays[Mesh.ARRAY_NORMAL] = ways
@@ -530,11 +504,10 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = _rides
 	arrays[Mesh.ARRAY_CUSTOM0] = _middle
 	arrays[Mesh.ARRAY_CUSTOM1] = _shade
+	arrays[Mesh.ARRAY_CUSTOM2] = planes
 	custom = (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
-	if whole:
-		arrays[Mesh.ARRAY_CUSTOM2] = planes
-		custom |= Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
 	var mesh := ArrayMesh.new()
 	mesh.set_meta(&"boxes", boxes)
 	mesh.set_meta(&"wounds", _wounds)

@@ -162,6 +162,7 @@ func _ready() -> void:
 		add_child(stage)
 		_blades = Blades.new()
 		_blades.fist = stage.actors.fist.bind(stage.camera)
+		stage.actors.met.connect(_blades.meet)
 		add_child(_blades)
 		_show_match()
 		add_child(hud)

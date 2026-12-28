@@ -148,7 +148,6 @@ func _init() -> void:
 	arm = 0.21
 	fore = 0.185
 	trigger = 1.0
-	holder = HAND
 	puncher = OFF_HAND
 	grasp = Vector3(0.004, 0.052, 0)
 	gait = 2.3
@@ -159,25 +158,12 @@ func _init() -> void:
 	bones.fill(Transform3D.IDENTITY)
 
 
-func kitted() -> bool:
-	return false
-
-
 func mould(serial: int) -> Facet:
 	var kit := super(serial)
-	kit.whole = true
 	if head_size != 1.0:
 		for bone: int in crown:
 			kit.scales[bone] = head_size
 	return kit
-
-
-# Undead, a bro looks as he always did, only without his colours. The hand that points out of a grave is a different one,
-# and it comes up through the rock.
-func bared() -> ArrayMesh:
-	var kit := mould(4)
-	_grave_hand(kit, Color("f08a4e"))
-	return kit.build()
 
 
 # Everything on the head goes with the head, and what a hand holds goes with the hand.
@@ -187,8 +173,6 @@ func pieces() -> PackedInt32Array:
 	for bone: int in range(TRAIL, ALL):
 		owners[bone] = PELVIS
 	owners[MITT] = owners[puncher]
-	owners[PALM] = owners[OFF_HAND]
-	owners[OTHER_PALM] = owners[HAND]
 	owners[GUN] = HELD
 	for bone: int in [BROW, BROW + 1, LID, LID + 1, MOUTH, MOUTH + 1, MOUTH + 2]:
 		owners[bone] = SKULL
@@ -527,16 +511,6 @@ func _straighten() -> void:
 	scowl = 0.0
 	drowsy = 0.0
 	laid = 0.0
-
-
-# The jaw hangs, and each eye is half shut in its own way.
-func rot() -> void:
-	mouth = YELL
-	drowsy = 0.45 + 0.12 * sin(clock * 1.9)
-	brows = Vector2(0.012, -0.004)
-	scowl = -0.40
-	_make_faces()
-	_straighten()
 
 
 # The fists close round what they hold, with the thumbs towards the blade.
@@ -1425,6 +1399,140 @@ func recoil(t: float) -> void:
 		mouth = YELL
 
 
+# His beam is out. "t" is how many seconds ago that was, or since he last pressed the button in vain, and "left" how many it still
+# takes. Until then he can neither cut nor throw, and that's an invitation, so the whole canyon has to see it: everybody has a shape of
+# his own for it that he never has otherwise, with both hands low and well away from himself, while his legs go on with what they were
+# doing. A hand above the head looks like a blow to come, and any light in the hilt like a blade.
+func fiddle(t: float, left: float, footing: Footing) -> void:
+	var by := smoothstep(0.0, 0.12, left) * _has
+	if by <= 0.0 or footing in [Footing.BUSY, Footing.FLYING]:
+		return
+	var was := dials.duplicate()
+	var both := _wants
+	_wants = 0.0
+	if footing == Footing.WALLED:
+		_rattle(t)
+	else:
+		dials[HOLD] = 0.0
+		if _pair:
+			_clap(t)
+		else:
+			_tinker(t, footing)
+	for i: int in DIALS:
+		dials[i] = lerpf(was[i], dials[i], by)
+	_wants = lerpf(both, _wants, by)
+
+
+func _tinker(_t: float, _footing: Footing) -> void:
+	pass
+
+
+# With one hand on the rock there's only the other one to shake it, out where everybody can see it.
+func _rattle(t: float) -> void:
+	var out := -1.0 if grip > 0.0 else 1.0
+	gun(_off_chest(Vector3(0.32 * out, -0.06 + 0.14 * cos(t * TAU / 0.18), 0.20)), Vector3(-0.3 * out, -1, 0.4))
+	_point(Vector3(0.3 * out, -1, 0.1))
+
+
+# Of two he bangs one on the other.
+func _clap(t: float) -> void:
+	var hit := _knock(t, 0.24)
+	dials[NOD] = 0.15
+	gun(_off_chest(Vector3(0.26, 0.24, 0.10).lerp(Vector3(0.32, 0.02, 0.02), hit)), Vector3(-0.5, -0.6, 0.6))
+	off(_off_chest(Vector3(0.32, -0.26, -0.04).lerp(Vector3(0.32, -0.06, -0.02), hit), -1.0), Vector3(-0.3, -1, -0.5))
+	dials[OPEN] = 0.0
+	_point(Vector3(1, 0.6, 0.1).lerp(Vector3(1, 0.1, 0), hit))
+	_point(Vector3(1, 0.25, -0.1), 1.0, TWIN_X)
+	mouth = FLAT
+	scowl = 0.6
+
+
+# One blow after the other, "each" seconds apart: 1 while it lands, which is right away, and 0 while he reaches back for the next one.
+static func _knock(t: float, each: float) -> float:
+	var at := fposmod(t / each, 1.0)
+	return 1.0 - smoothstep(0.16, 0.50, at) + smoothstep(0.78, 1.0, at)
+
+
+# How far a hand has to be from its shoulder to get to a spot in the picture, however he bends and turns: one that's so far from the
+# middle of his chest, or from where his head begins.
+func _off_chest(at: Vector3, side := 1.0) -> Vector3:
+	return at - _bend(1.0) * (shoulder * Vector3(1, 1, side))
+
+
+func _off_neck(at: Vector3, side := 1.0) -> Vector3:
+	return at + _bend(1.0) * (neck - shoulder * Vector3(1, 1, side))
+
+
+# His shield has taken the blow that would have cut him in half. A moment later he can be running again, so the first picture has
+# all of it: he cringes, like everybody who knows that this was it. Then it dawns on him that he's still in one piece. "t" is in
+# seconds, and "free" is how much of him has time for that. All along, his sword points where he'd cut, because he can at any
+# moment.
+func spared(t: float, free: float, footing: Footing) -> void:
+	var by := free * (1.0 - smoothstep(0.80, 1.0, t / SPARES.y))
+	if by < 0.01 or footing in [Footing.WALLED, Footing.FLYING]:
+		return
+	var was := dials.duplicate()
+	var both := _wants
+	var dawns := smoothstep(SPARES.x - 0.08, SPARES.x + 0.03, t)
+	if dawns > 0.0:
+		_marvel(t - SPARES.x + 0.08, footing)
+	if dawns < 1.0:
+		var next := dials.duplicate()
+		for i: int in DIALS:
+			dials[i] = was[i]
+		_cringe()
+		for i: int in DIALS:
+			dials[i] = lerpf(dials[i], next[i], dawns)
+	for i: int in DIALS:
+		dials[i] = lerpf(was[i], dials[i], by)
+	_wants = lerpf(both, _wants, by)
+
+
+# He had him, and then there was a shield. His sword has only just bounced off it, and what he thinks of that comes out from under it.
+func denied(t: float, free: float, footing: Footing) -> void:
+	var by := free * smoothstep(DENIES.x, DENIES.x + 0.14, t) * (1.0 - smoothstep(0.80, 1.0, t / DENIES.y))
+	if by < 0.01 or footing in [Footing.WALLED, Footing.FLYING]:
+		return
+	var was := dials.duplicate()
+	var both := _wants
+	_fume(t - DENIES.x, footing)
+	for i: int in DIALS:
+		dials[i] = lerpf(was[i], dials[i], by)
+	_wants = lerpf(both, _wants, by)
+
+
+# Each of them in his own way: how he cringes, what he does about being alive, and what he does about somebody else still being it.
+func _cringe() -> void:
+	pass
+
+
+func _marvel(_t: float, _footing: Footing) -> void:
+	pass
+
+
+func _fume(_t: float, _footing: Footing) -> void:
+	pass
+
+
+# His free hand, this far from its shoulder. Whoever has something in it, or needs it for his sword, leaves it there.
+func _gesture(to: Vector3, elbow: Vector3, open := 0.0) -> void:
+	if _pair or _double or _giant:
+		return
+	_wants = 0.0
+	dials[HOLD] = 0.0
+	off(to, elbow)
+	dials[OPEN] = open
+
+
+# His sword, held at this spot in front of his chest, along the line where the next slash would go.
+func _keep_at(at: Vector3) -> void:
+	if _pair or _double or _giant or _has < 0.5:
+		return
+	var way := points.normalized() if points else aim.normalized()
+	gun(_off_chest(at), Vector3(-0.6, -1, 0.5))
+	_point(Vector3(way.x, way.y, 0.1))
+
+
 # A blade has torn the sword out of his hand. "t" is in seconds, "push" says which way that knocks him, 1 is ahead, and "to" is
 # where the sword has got to from there. It's at its worst right away, because the game stands still for that moment: thrown
 # back with a leg in the air, the arm torn up over his head and the hand wide open. As soon as he has his feet under him again
@@ -1912,23 +2020,6 @@ func kneel() -> void:
 	brows = Vector2.ONE * 0.006 * alas
 
 
-func hold() -> void:
-	hips(-0.16, _by_leg(0.38), -0.30)
-	torso(0.05, -0.20)
-	head(-0.30, 0.55)
-	near_foot(-0.40, 0, 0.09, 0.3)
-	far_foot(0.45, 0.04, -0.08, -0.3)
-	var driven := dials.duplicate()
-	hips(-0.30, _by_leg(0.48), 0.60)
-	torso(-0.05, -0.20)
-	head(-0.05, 0.55)
-	near_foot(-0.75, 0, 0.08, 0.7)
-	far_foot(-0.10, 0, -0.07, 0)
-	brace(driven)
-	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
-	scowl = 0.6
-
-
 func slide() -> void:
 	# Into home base, with one leg ahead.
 	var way := 1.0 if speed >= 0 else -1.0
@@ -2143,9 +2234,3 @@ func sulk() -> void:
 	brows = Vector2(-0.002, 0.004)
 	scowl = -0.35
 	drowsy = 0.35
-
-
-func alone(coiled: float, leaping: bool, dizzy: bool) -> void:
-	mouth = YELL if leaping or dizzy else FLAT
-	scowl = 0.5 * coiled
-	brows = Vector2.ONE * (0.010 if dizzy else 0.0)
