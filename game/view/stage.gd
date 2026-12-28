@@ -304,6 +304,8 @@ func _dress() -> void:
 	gore.dress(night)
 	land.transform = Transform3D.IDENTITY
 	sky.tip(0.0)
+	sky.whip(0.0)
+	RenderingServer.global_shader_parameter_set(&"look_whip", 0.0)
 	_look_down(0.0)
 	backdrop.position = place(_middle())
 	backdrop.arrange(key)
