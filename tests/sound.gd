@@ -953,8 +953,8 @@ func _beams() -> void:
 
 
 # Whoever catches hold of a wall smacks a hand onto it, harder out of a fast fall, and feels it. It scrapes for as long as they slide,
-# and two of them are as loud as one. A notch in the rock isn't a new wall, but after a jump off it, it is one again. Nobody hears
-# what computers do among themselves.
+# and two of them are as loud as one, but a long slide sinks back to a trickle. A notch in the rock isn't a new wall, but after a
+# jump off it, it is one again. Nobody hears what computers do among themselves.
 func _walls() -> void:
 	var smacks: Array[float] = []
 	for story: String in ["slowly", "fast", "among computers"]:
@@ -987,7 +987,8 @@ func _walls() -> void:
 			since = 0 if held == 1 or ears.when(&"scrape").has(ears.now) else since + 1
 			if held == 1 and i != 43:
 				grabs.append(ears.now)
-			if story != "among computers" and held and since > 17 or gone > 5 and _heard(ears, &"wall"):
+			var most := 17 if body.grip_time < Sound.WEARS.x else 33
+			if story != "among computers" and held and since > most or gone > 5 and _heard(ears, &"wall"):
 				_fail("Somebody falls %s and hasn't scraped for %d ticks, %d after grabbing a wall and %d after letting go" % [story, since, held, gone])
 		if story == "among computers":
 			grabs.clear()
@@ -1004,11 +1005,21 @@ func _walls() -> void:
 	for i: int in 2:
 		both.hold(i, Vector2(656 + Fighter.HALF_WIDTH if i else 640 - Fighter.HALF_WIDTH, 200))
 		both.game.controls.seats[i].button(Controls.LEFT if i else Controls.RIGHT, true)
-	both.run(60)
+	both.run(30)
 	var rubs: Array = both.ears.lifts.get(&"scrape", [])
 	if rubs.size() < 4 or rubs.any(func(lift: float) -> bool: return absf(lift + 3.0) > 0.1):
 		_fail("Two slide down a wall, this much louder than one: %s" % [rubs])
 	both.ears.free()
+	var long := Duel.new(root, 600)
+	Stage.rock(long.game.arena, Vector2(640, 104), Vector2(656, Stage.FLOOR))
+	long.hold(0, Vector2(640 - Fighter.HALF_WIDTH, 200))
+	long.game.controls.seats[0].button(Controls.RIGHT, true)
+	long.run(240)
+	rubs = long.ears.lifts.get(&"scrape", [0.0])
+	var late := long.ears.when(&"scrape").filter(func(tick: int) -> bool: return tick > 120)
+	if rubs[0] < 0.0 or rubs[-1] > Sound.WORN_DB or late.size() < 3 or late.size() > 6:
+		_fail("Somebody slides down a wall for four seconds, this loud %s, and still scrapes on %s" % [rubs, late])
+	long.ears.free()
 
 
 # Somebody keeps calling the sword they've thrown, whether it's stuck or still flies, and even once they've won. They strain at

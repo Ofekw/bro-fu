@@ -240,6 +240,10 @@ const HARD := 0.2
 const SKID := 500.0
 const SMACK := 0.1
 const RUBS := 0.22
+# Whatever goes on and on gets on people's nerves. Once a slide has lasted this long it sinks back to a trickle: this much
+# quieter, and half as often.
+const WEARS := Vector2(0.5, 1.5)
+const WORN_DB := -6.0
 # A dive is a warning, so only those hear it who have somebody coming down on them, or this close beside them.
 const UNDER := 80.0
 # Somebody who's down shakes their head this long before they're up, and somebody who's flat pops up in this little time. A
@@ -1308,8 +1312,9 @@ func _walls(dt: float) -> void:
 		else:
 			_grips[body.id] -= dt
 			if _grips[body.id] <= 0.0:
-				_hold(&"scrape", body.center(), slides.bind(body), linear_to_db(pow(heard.size(), -0.5)), 1.0, body.center)
-				_grips[body.id] = RUBS * _rng.randf_range(0.8, 1.2)
+				var worn := smoothstep(WEARS.x, WEARS.y, body.grip_time)
+				_hold(&"scrape", body.center(), slides.bind(body), WORN_DB * worn + linear_to_db(pow(heard.size(), -0.5)), 1.0, body.center)
+				_grips[body.id] = RUBS * (1.0 + worn) * _rng.randf_range(0.8, 1.2)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
