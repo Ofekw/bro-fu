@@ -69,7 +69,7 @@ func _init() -> void:
 	fore = 0.220
 	head_size = 0.70
 	stands = 0.770
-	lasts = Vector2(1.1, 1.2)
+	lasts = Vector2(0.9, 0.9)
 	marches = true
 	startled = Vector2(2.0, 2.0)
 	clears = 0.194

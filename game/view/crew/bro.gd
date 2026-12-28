@@ -99,7 +99,7 @@ var lent := false
 # What his halves do then, see encore(). How many seconds the upper one is at it and the other one stays on its feet, and whether
 # that walks off meanwhile. And how far from straight up his arms go when he's cut, the one with the sword first.
 var finale := Finale.STANDS
-var lasts := Vector2(1.0, 0.6)
+var lasts := Vector2(0.8, 0.5)
 var marches := false
 var startled := Vector2(0.65, 0.65)
 # Seconds since his upper half got to where it does that, and less than 0 before. How fast it takes him along, in units, and how far

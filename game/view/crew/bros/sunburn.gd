@@ -103,7 +103,7 @@ func _init() -> void:
 	super()
 	stands = 0.775
 	finale = Finale.CRAWLS
-	lasts = Vector2(1.5, 0.9)
+	lasts = Vector2(1.2, 0.7)
 	startled = Vector2(1.9, 0.3)
 	leans = -0.02
 	strides = 0.235
