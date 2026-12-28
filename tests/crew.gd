@@ -351,6 +351,9 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 				arena.world = Rules.World.NORMAL
 				var other := Fighter.new(2, 0, body.pos + way.rotated(hit.z) * far, arena)
 				other.entry = 0.0
+				# Not whichever way they'd look where this map has its second start.
+				other.facing = 1.0
+				other.aim = Vector2(other.facing, 0)
 				if high > 0.0:
 					arena.world = Rules.World.TILT
 				body.height = high * (turn % 2)
