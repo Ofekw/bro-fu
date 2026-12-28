@@ -24,17 +24,27 @@ const LAYERS := [
 	[Vector3(0.293, 0.87, -0.0374), Vector2(0.0, 0.0105), 0.0],
 ]
 
-# What a slash leaves in the air is behind whoever swings it and just in front of the rock. How close to the fist it comes, and
-# how many pieces there are to a tick. It has two bands, one inside the other: where they start and end, as a share of how wide
-# it is, and how much colour is in them, right behind the light and later on.
+# The way of a slash hangs behind whoever swings the sword. How wide it is in its middle, as a share of how far the slash gets, how
+# wide one is that goes all the way round, how blunt its ends are, and how many pieces it has. There's a white rim, a dark line
+# around that, so that it also stands out from the sky, and what's inside it: where they start and end, as a share of how wide it is,
+# how much colour is in them and how bright that is, and how strong they are where the light has yet to come, right behind it, and
+# where it came from.
 const BEHIND := -0.2
-const FIST := 0.24
-const BETWEEN := 4
-const BANDS := [[0.0, 0.42, 0.55, 1.0], [0.42, 1.0, 0.10, 0.45]]
+const WIDE := 0.50
+const RING := 0.14
+const BLUNT := 0.7
+const PIECES := 12
+const BANDS := [
+	[-0.09, 0.0, 1.0, 0.42, 0.30, 0.9, 0.7],
+	[0.0, 0.16, 0.20, 1.0, 0.70, 1.0, 0.90],
+	[0.16, 1.0, 1.0, 1.0, 0.16, 1.0, 0.65],
+]
+# What's see-through is drawn one after the other. The way of a slash comes after the patches that calm the canyon behind everyone,
+# or they'd wash it out, and the light in somebody's hand after that and after everything that's still flat.
+const AFTER_CALM := 2
+const AFTER_FLAT := 3
 # The golden sword, whoever has it: what glows, the colour and the white. It's much paler than the yellow player's.
 const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
-# After this many seconds it has its own colour.
-const COOLS := 0.045
 
 static var _made := {}
 static var _tips := {}
@@ -84,7 +94,7 @@ static func build(ink: Color, kit: Array, gap: float) -> Node3D:
 	var inks := _inks(ink)
 	for i: int in LAYERS.size():
 		var part := MeshInstance3D.new()
-		part.material_override = paint(inks[i], LAYERS[i], i)
+		part.material_override = paint(inks[i], LAYERS[i], AFTER_FLAT + i)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		made.add_child(part)
 	dress(made, kit, gap)
@@ -95,7 +105,7 @@ static func _inks(ink: Color) -> Array:
 	return [Color(ink, 0.85), _deep(ink), Color.WHITE.lerp(ink, 0.06)]
 
 
-# Makes a light or what a slash leaves in the air golden, or gives it back this colour.
+# Makes a light or the way of a slash golden, or gives it back this colour.
 static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 	var inks: Array = GILT if golden else _inks(ink)
 	if light is MeshInstance3D:
@@ -109,56 +119,63 @@ static func _deep(ink: Color) -> Color:
 	return Color.from_hsv(ink.h, minf(1.0, ink.s * 1.25), ink.v * 0.94)
 
 
-# What a slash leaves in the air. sweep() draws it.
+# The way of a slash. route() draws it.
 static func wake(ink: Color) -> MeshInstance3D:
 	var made := MeshInstance3D.new()
 	made.mesh = ImmediateMesh.new()
-	made.material_override = paint(_deep(ink), [Vector3.ZERO, Vector2.ZERO, 0.0], -1)
+	made.material_override = paint(_deep(ink), [Vector3.ZERO, Vector2.ZERO, 0.0], AFTER_CALM)
 	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	made.visible = false
 	return made
 
 
-# A crescent for every end of a light, along the way it has come in the last "long" seconds: as wide as the light is long where
-# it is now, and a point where it began. Each of its samples has how old it is, where the fist was, the angle of the light and
-# how far out it went from the fist.
-static func sweep(into: ImmediateMesh, arcs: Array[Array], long: float) -> void:
+# All of the way of a slash at once, so that the first picture of it already says where it goes. It's a crescent, as far out as the
+# slash gets, pale where the light has yet to come and bright where it has been. "turn" is where he aims in the picture. All other
+# angles count from there to the side the blade comes from, which is the left one if "way" is 1. For every end of a light "cuts"
+# has where it is and where it came from, and "left" is how much of all this hasn't faded yet.
+static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: float, way: float, cuts: Array[Vector2], left: float) -> void:
 	into.clear_surfaces()
+	var ends := minf(arc, PI)
+	var stops: Array[float] = []
+	for i: int in PIECES + 1:
+		stops.append(lerpf(-ends, ends, float(i) / PIECES))
+	for cut: Vector2 in cuts:
+		for stop: float in [cut.x, cut.y, cut.x + TAU, cut.x - TAU]:
+			if absf(stop) < ends:
+				stops.append(stop)
+	stops.sort()
 	into.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	into.surface_set_normal(Vector3.BACK)
-	for arc: Array in arcs:
-		var steps := (arc.size() - 1) * BETWEEN
-		var fist := Vector3.ZERO
-		var way := Vector3.ZERO
-		var edge := Vector2.ZERO
-		for i: int in steps + 1:
-			var at := float(i) / BETWEEN
-			var before: Array = arc[floori(at)]
-			var after: Array = arc[ceili(at)]
-			var part := at - floorf(at)
-			var old := lerpf(before[0], after[0], part)
-			var angle := lerpf(before[2], after[2], part)
-			var here: Vector3 = (before[1] as Vector3).lerp(after[1], part) * Vector3(1, 1, 0) + Vector3(0, 0, BEHIND)
-			var there := Vector3(cos(angle), sin(angle), 0)
-			# From how far out to how far in.
-			var span := Vector2(lerpf(before[3], after[3], part), 0)
-			span.y = lerpf(span.x, minf(FIST, span.x), 0.92 * clampf(1.0 - old / long, 0.0, 1.0) * minf(1.0, 2.5 * i / maxi(1, steps)))
-			if i > 0:
-				var turned := way.cross(there).z > 0.0
-				for band: Array in BANDS:
-					var tint := lerpf(band[2], band[3], minf(1.0, old / COOLS))
-					into.surface_set_color(Color(tint, tint, tint))
-					var a := fist + way * lerpf(edge.x, edge.y, band[0])
-					var b := fist + way * lerpf(edge.x, edge.y, band[1])
-					var c := here + there * lerpf(span.x, span.y, band[0])
-					var d := here + there * lerpf(span.x, span.y, band[1])
-					# The shader only draws the far side of things.
-					for corner: Vector3 in ([a, c, b, b, c, d] if turned else [a, b, c, c, b, d]):
-						into.surface_add_vertex(corner)
-			fist = here
-			way = there
-			edge = span
+	for i: int in range(1, stops.size()):
+		if stops[i] - stops[i - 1] < 0.002:
+			continue
+		# The light that has been here, if any, and the nearest if there are several.
+		var light := INF
+		for cut: Vector2 in cuts:
+			for lap: float in [-TAU, 0.0, TAU]:
+				var at := (stops[i] + stops[i - 1]) * 0.5 - lap
+				if (at - cut.x) * (at - cut.y) < 0.0 and absf(at - cut.x) < absf(at + lap - light):
+					light = cut.x + lap
+		for band: Array in BANDS:
+			var corners: Array[Vector3] = []
+			var tones: Array[Color] = []
+			for angle: float in [stops[i - 1], stops[i]]:
+				var out := Vector3(cos(turn + way * angle), sin(turn + way * angle), 0)
+				var wide := (RING if arc >= PI else WIDE * pow(maxf(0.0, cos(PI * 0.5 * angle / ends)), BLUNT)) * left
+				corners.append(place * (out * (1.0 - wide * band[0])))
+				corners.append(place * (out * (1.0 - wide * band[1])))
+				var strong: float = band[4] if light == INF else lerpf(band[5], band[6], minf(1.0, absf(angle - light) / (2.0 * ends)))
+				tones.append(Color(band[2], band[3], 0, strong * left))
+			# The shader only draws the far side of things.
+			for corner: int in ([0, 2, 1, 1, 2, 3] if way > 0.0 else [0, 1, 2, 2, 1, 3]):
+				into.surface_set_color(tones[corner / 2])
+				into.surface_add_vertex(corners[corner])
 	into.surface_end()
+
+
+# Makes the glow of a light so much wider than it usually is.
+static func kindle(light: Node3D, by: float) -> void:
+	((light.get_child(0) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", LAYERS[0][1] * by)
 
 
 static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:

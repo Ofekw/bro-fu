@@ -306,7 +306,7 @@ func outfit(body: Fighter) -> void:
 
 
 # All as factors of an ordinary sword's own values.
-func _fit(sword: Sword, kit: Array) -> void:
+static func _fit(sword: Sword, kit: Array) -> void:
 	var plain := Sword.new(sword.owner, sword.stage)
 	for value: StringName in [&"reach", &"arc", &"speed", &"straight", &"length", &"edge", &"hole", &"pace"]:
 		sword.set(value, plain.get(value))
