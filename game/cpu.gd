@@ -406,6 +406,13 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = _trek(stage, body, stage.heart, armed)
 	elif _habits.puzzled <= 0.0 and Habits.covets(game, body):
 		travel = _trek(stage, body, _hilt(stage, game.job.sword), armed)
+	elif Habits.revives(game, body):
+		var there := game.fallen(body).pos
+		if stage.delta(body.pos, there).length() < Habits.THERE:
+			_leg = Vector2.INF
+			_steer(game, body, seat, Vector2.ZERO, false, false)
+			return
+		travel = _trek(stage, body, there, armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
 	elif _habits.puzzled > 0.0 and not _comes_back(body):
@@ -428,8 +435,6 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
 					_dash_at(body, seat, travel)
 					return
-	elif armed and rival and game.holds_out(body):
-		travel = _trek(stage, body, _pick_haven(game, body), true)
 	elif rival and _habits.spares(rival):
 		# Let them get their sword first.
 		var gap := stage.delta(body.center(), rival.center())
@@ -439,7 +444,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		var gap := stage.delta(body.center(), rival.center())
 		var side := signf(gap.x) if gap.x else body.facing
 		if _clock < _back_until or body.sword.out > 0.0 or absf(gap.x) < DUEL_GAP.x:
-			travel = Vector2.ZERO if _roped(game, body, -side) else Vector2(-side * 106.0, 0)
+			# With a wall or a rope behind it, it stands its ground.
+			var back := -side * STRIDE
+			travel = Vector2.ZERO if _roped(game, body, -side) or stage.ground.reach_x(_chest(body), back) != back else Vector2(-side * 106.0, 0)
 		elif absf(gap.x) > DUEL_GAP.y:
 			travel = Vector2(side * 106.0, 0)
 		_steer(game, body, seat, travel, false, false)

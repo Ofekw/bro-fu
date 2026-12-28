@@ -45,6 +45,8 @@ var _swings: Dictionary[int, int] = {}
 var _swung: Dictionary[int, Vector2] = {}
 # How long each guest who's out has been watching their partner without a sword.
 var _watched := {}
+# Who lies there with their partner standing on them.
+var _lifted: Array[int] = []
 var captured := false
 var presets := {}
 # The power-ups each seat starts a sword fight with, as in --kits=HOOK+BLAST,,GIANT.
@@ -765,7 +767,7 @@ func _parse() -> bool:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
 					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords", &"gets_up"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
@@ -924,6 +926,8 @@ func _run() -> void:
 		game.tick(STEP)
 		if match_now.phase == Series.Phase.PLAY:
 			_note_crowd(match_now)
+			if detail:
+				_note_lifts(match_now)
 		if ledger:
 			ledger.tick(frame, match_now)
 		if where.has(frame):
@@ -991,6 +995,19 @@ func _expose(bout: Series) -> bool:
 			push_error("Could not save frame %d: %s" % [frame, error_string(error)])
 			return false
 	return true
+
+
+# Whenever somebody starts to stand on their partner to bring them back, and how much that still takes.
+func _note_lifts(bout: Series) -> void:
+	for body: Fighter in bout.fighters:
+		var lifted: bool = body.get(&"lifted") == true # Older versions of the game don't know that.
+		if lifted and body.id not in _lifted:
+			var mate := bout.teammate(body)
+			print(JSON.stringify({"event":"lift", "frame":frame, "t":snappedf(frame * STEP, 0.01), "map":bout.map, "in_map":frame - map_start,
+				"player":mate.id + 1 if mate else 0, "target":body.id + 1, "left":snappedf(body.return_in, 0.01)}))
+			_lifted.append(body.id)
+		elif not lifted:
+			_lifted.erase(body.id)
 
 
 # The busiest tick has the most swords flying past the most living fighters.

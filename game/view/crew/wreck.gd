@@ -86,6 +86,8 @@ const DRAINS := 0.25
 const FLESH := [Vector3(1.0, 0.93, 0.80), Vector3(0.58, 0.02, 0.10), Vector3(0.88, 0.10, 0.16)]
 const STEEL := [Vector3(0.95, 0.99, 1.0), Vector3(0.40, 0.46, 0.58), Vector3(0.80, 0.05, 0.14)]
 const MACHINES := [1, 3]
+# How fast that place moves if his partner walks over to it, in pixels a second.
+const SHIFTS := 500.0
 # What flies off a bro and was on his face until then, by his number: the glasses. See scraps.gd.
 const SHED := {0: Physique.FACE}
 # Where the limbs are that went with the other half.
@@ -309,8 +311,10 @@ var _over := Vector3.BACK
 var _ends: Array[Vector3] = []
 var _trunk: Array[int] = []
 var _soft: Array[int] = []
-# How every piece lay when they started to find each other: where, how near, how it was turned, how big and how squashed.
+# How every piece lay when they started to find each other: where, how near, how it was turned, how big and how squashed. Then how far
+# from where he was cut they're going to.
 var _strewn: Array[Array] = []
+var _aside := Vector2.ZERO
 
 
 func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNumberGenerator, how: Style) -> void:
@@ -1536,6 +1540,7 @@ func gather(share: float, dt: float, aside: Vector2) -> void:
 		return
 	if _puppet:
 		_collapse(0.4, 0.0)
+	_aside = _aside.move_toward(aside, SHIFTS * dt) if _strewn else aside
 	if not _strewn:
 		for piece: Piece in pieces:
 			_strewn.append([piece.at, piece.depth, Quaternion(piece.turn.orthonormalized()), piece.size, piece.press, piece.lag])
@@ -1547,7 +1552,7 @@ func gather(share: float, dt: float, aside: Vector2) -> void:
 		var was := _strewn[i]
 		var whole := piece.baked.affine_inverse()
 		var goal := whole * piece.home
-		piece.at = arena.wrap_point(was[0] + arena.delta(was[0], root + aside + Vector2(goal.x, -goal.y) * _ppu) * near)
+		piece.at = arena.wrap_point(was[0] + arena.delta(was[0], root + _aside + Vector2(goal.x, -goal.y) * _ppu) * near)
 		piece.depth = lerpf(was[1], goal.z * _ppu, near)
 		piece.turn = Basis((was[2] as Quaternion).slerp(Quaternion(whole.basis.orthonormalized()), near))
 		piece.size = lerpf(was[3], 1.0, near)

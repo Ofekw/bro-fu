@@ -1213,28 +1213,37 @@ func _walls() -> void:
 	long.ears.free()
 
 
-# In teams whoever is cut gets up again, and first there's all of them to be heard coming back together. If their partner goes
-# down, too, that breaks off at once.
+# In teams somebody's partner can bring them back by standing on them, and before they're up there's all of them to be heard coming back
+# together. If their partner goes down, too, or leaves, that breaks off at once.
 func _mends() -> void:
-	for falls: bool in [false, true]:
+	for how: String in ["stays", "falls, too", "leaves"]:
 		var duel := Duel.new(root, 50, [], Series.Mode.LAST, 4)
-		duel.game.rules.gets_up = 2
+		duel.game.rules.revive = 2
 		duel.press(1, Controls.ATTACK)
-		while not duel.ears.when(&"mend") and duel.ears.now < 200:
+		while duel.game.fighters[0].hp > 0 and duel.ears.now < 200:
+			duel.run(1)
+		# Not into the same slash.
+		duel.run(20)
+		var partner := duel.game.fighters[2]
+		partner.center_on(duel.game.fighters[0].center())
+		while not duel.ears.when(&"mend") and duel.ears.now < 400:
 			duel.run(1)
 		var from := duel.ears.now
 		duel.run(20)
-		if falls:
-			duel.game.fighters[2].strike(1, Vector2.UP)
+		if how != "stays":
+			if how == "leaves":
+				partner.center_on(partner.center() - Vector2(90, 0))
+			else:
+				partner.strike(1, Vector2.UP)
 			duel.run(12)
-			if duel.game.phase != Series.Phase.RESULT or "mend" in _heard(duel.ears, &"pad"):
-				_fail("Somebody's partner falls while they're getting up, and that doesn't break off: %s" % duel.ears.told)
+			if "mend" in _heard(duel.ears, &"pad"):
+				_fail("Somebody's partner %s while they're bringing them back, and that doesn't break off: %s" % [how, duel.ears.told])
 		duel.run(60)
 		var ups := duel.ears.when(&"return")
 		var due := from + roundi(Series.GATHERS / STEP)
-		if duel.ears.when(&"mend") != [from] or ups.size() != int(not falls) or ups.any(func(tick: int) -> bool: return absi(tick - due) > 1):
+		if duel.ears.when(&"mend") != [from] or ups.size() != int(how == "stays") or ups.any(func(tick: int) -> bool: return absi(tick - due) > 1):
 			_fail("Somebody is cut, their partner %s, they come back together on %s and get up on %s, not on %d" % [
-				"falls, too" if falls else "stands", duel.ears.when(&"mend"), ups, due])
+				how, duel.ears.when(&"mend"), ups, due])
 		duel.ears.free()
 
 

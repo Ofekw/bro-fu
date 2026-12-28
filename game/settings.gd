@@ -35,7 +35,7 @@ const TALL := 396.0
 const APART := 12.0
 # A test fails as soon as one of them does nothing.
 const ROWS := {
-	Page.MATCH: [&"tilt", &"restless", &"disarms", &"to_win", &"handicap", &"respawn", &"seconds", &"flow", &"dash_ways"],
+	Page.MATCH: [&"tilt", &"restless", &"disarms", &"to_win", &"handicap", &"revive", &"respawn", &"seconds", &"flow", &"dash_ways"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
@@ -48,6 +48,7 @@ const LABELS := {
 	&"disarms": ["FIRST CUT DISARMS", "", Icon.SWORD],
 	&"to_win": ["MATCH LENGTH", "", Icon.TROPHY],
 	&"handicap": ["COMEBACK SHIELD", "", Icon.SHIELD],
+	&"revive": ["REVIVE", "", Icon.HEART],
 	&"respawn": ["RESPAWN TIME", "", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
 	&"flow": ["DASH FEEL", "GLIDE SLIDES ON AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
@@ -280,6 +281,9 @@ func hint() -> String:
 		&"handicap" when draft.mode != Rules.Mode.LAST: return "ONLY IN LAST MAN STANDING"
 		&"handicap" when draft.handicap: return "%d ROUNDS BEHIND? YOUR SHIELD TAKES THE FIRST HIT" % draft.handicap
 		&"handicap": return "AHEAD OR BEHIND, EVERYBODY STARTS THE SAME"
+		&"revive" when draft.mode != Rules.Mode.LAST: return "ONLY FOR TEAMS IN LAST MAN STANDING"
+		&"revive" when draft.revive: return "IN TEAMS: STAND ON YOUR PARTNER TO BRING THEM BACK"
+		&"revive": return "IN TEAMS: WHOEVER IS OUT STAYS OUT"
 		&"respawn" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
 		&"respawn": return "HOW LONG YOU'RE OUT" if draft.respawn else "1 SEC FOR TWO PLAYERS, 2 FOR MORE"
 		&"seconds" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
@@ -300,6 +304,7 @@ func value(row: int) -> String:
 		&"tilt": return ["NEVER", "ALWAYS", "SOMETIMES", "EVERY ROUND"][v]
 		&"to_win": return ["SHORT", "NORMAL", "LONG"][Rules.OPTIONS[key].find(v)]
 		&"handicap": return "%d BEHIND" % v if v else "OFF"
+		&"revive": return "%d SEC" % v if v else "OFF"
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"light": return ["MIX", "DAY", "NIGHT"][v]

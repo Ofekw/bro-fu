@@ -26,6 +26,9 @@ const DEFT := 0.6
 const HOOKS := 0.7
 const WIDE_OF := 90.0
 const HEADLONG := 0.5
+# How near they go to their partner to bring them back, and what share of the time they need for it is enough for them.
+const THERE := 10.0
+const NERVE := 0.4
 
 # One habit a line, for CHILLER, TRY-HARD and CRACKED. Unless it says otherwise, that's how much of it they do compared with
 # CRACKED.
@@ -305,6 +308,18 @@ static func covets(game: Series, body: Fighter) -> bool:
 		return false
 	return not game.fighters.any(func(mate: Fighter) -> bool:
 		return mate != body and mate.side == body.side and mate.hp > 0 and game.arena.delta(mate.center(), gold.pos).length() < far)
+
+
+## Whether to run to their partner and bring them back: nobody who could stop them may be there long before they're done. They don't
+## wait until it's quite safe, because it hardly ever is.
+static func revives(game: Series, body: Fighter) -> bool:
+	var out := game.fallen(body)
+	if not out:
+		return false
+	var takes := game.arena.delta(body.pos, out.pos).length() / Fighter.SPEED + out.return_in
+	return not game.fighters.any(func(rival: Fighter) -> bool:
+		return rival.side != body.side and rival.hp > 0 and rival.sword.in_hand() and rival.daze <= 0.0 \
+				and game.arena.delta(rival.pos, out.pos).length() / Fighter.SPEED < takes * NERVE)
 
 
 func _among(span: Vector2) -> float:

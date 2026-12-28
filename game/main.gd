@@ -29,7 +29,6 @@ const ASKED := {
 	"throw=arc": [&"arc", true], "throw=flat": [&"arc", false],
 	"swing=combo": [&"swing", Rules.Swing.COMBO], "swing=beam": [&"swing", Rules.Swing.BEAM], "swing=steady": [&"swing", Rules.Swing.STEADY],
 	"flip=up": [&"flip", Rules.Flip.UP], "flip=over": [&"flip", Rules.Flip.OVER],
-	"up=2": [&"gets_up", 2], "up=3": [&"gets_up", 3],
 	"skill=0": [&"skill", Rules.Skill.CHILLER], "skill=1": [&"skill", Rules.Skill.TRY_HARD], "skill=2": [&"skill", Rules.Skill.CRACKED],
 }
 
@@ -1042,8 +1041,7 @@ func tick(dt: float) -> void:
 	var held := series != null and series.holds()
 	if series and not paused:
 		controls.sample_sticks(series.arena.lies)
-		# While somebody can still slash back, computers may as well.
-		if frozen and not (held and rules.gets_up):
+		if frozen:
 			pass
 		elif series.phase == Series.Phase.PLAY:
 			_played += dt

@@ -81,7 +81,6 @@ var _wide := 0.0
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
 var _sudden := false
-var _final := false
 
 
 func show_match(game: Series) -> void:
@@ -107,7 +106,6 @@ func show_match(game: Series) -> void:
 func open_map() -> void:
 	_before.assign(series.scores)
 	_sudden = false
-	_final = false
 	_hold = 0.0
 	_wide = maxf(_wide, _room(false))
 	var ready := series.queue_opens_at()
@@ -205,11 +203,6 @@ func tick(dt: float) -> void:
 
 # Moves the middle plate towards what it should say.
 func _talk(dt: float) -> void:
-	if not _final and series.rules.gets_up and series.pairs and not series.timed and series.phase == Series.Phase.PLAY \
-			and series.elapsed >= series.countdown:
-		# From here on nobody gets up again.
-		_final = true
-		say("LAST LIFE", 1.2)
 	if not _sudden and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= series.sudden:
 		_sudden = true
 		if series.rules.disarms:
@@ -325,14 +318,13 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
 
 
-# How far a player who is out has come towards their return.
+# How far a player who is out has come towards their return in a game with a clock. In the others it's their partner who brings them
+# back, and that shows where they lie.
 func _back(body: Fighter) -> float:
-	if series.phase != Series.Phase.PLAY or body.return_in <= 0.0:
-		return 0.0
 	# Nobody returns once the map is over.
-	if series.timed and series.elapsed + body.return_in > series.rules.seconds:
+	if not series.timed or series.phase != Series.Phase.PLAY or series.elapsed + body.return_in > series.rules.seconds:
 		return 0.0
-	return clampf(1.0 - body.return_in / (series.out_for if series.timed else series.rules.gets_up), 0.02, 1.0)
+	return clampf(1.0 - body.return_in / series.out_for, 0.02, 1.0)
 
 
 func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array) -> void:

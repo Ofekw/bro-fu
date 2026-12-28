@@ -631,7 +631,8 @@ func tick(dt: float, quiet := false) -> void:
 		var alive := up <= 1.0
 		if up > 0.0 and alive:
 			var body := _series.fighters[_series.players.find(wreck.whose())]
-			wreck.gather(up, dt, Vector2.ZERO if _lay else surfaces.arena.delta(_places.get(body.id, body.center()), body.center()))
+			var moved := Vector2.ZERO if _lay else surfaces.arena.delta(_places.get(body.id, body.center()), body.center())
+			wreck.gather(up, dt, moved + body.rises)
 		elif alive:
 			alive = wreck.tick(dt)
 		if wreck.laden and not wreck.ways and not wreck.parting():
@@ -660,12 +661,12 @@ func tick(dt: float, quiet := false) -> void:
 
 # How far somebody is on their way back up in a match where people do that, from 0 to 1, or 2 once they are.
 func _up(wreck: Wreck) -> float:
-	if not _series or not _series.rules.gets_up or _series.timed:
+	if not _series or not _series.rules.revive or _series.timed:
 		return 0.0
 	var body := _series.fighters[_series.players.find(wreck.whose())]
 	if body.hp > 0:
 		return 2.0
-	return clampf(1.0 - body.return_in / Series.GATHERS, 0.0, 1.0) if body.return_in > 0.0 and _series.phase == Series.Phase.PLAY else 0.0
+	return clampf(1.0 - body.return_in / _series.rules.revive, 0.0, 1.0) if body.return_in > 0.0 and _series.phase == Series.Phase.PLAY else 0.0
 
 
 # Whoever has just fallen. While the picture stands still for a cut there's nothing to see but that, and the blood comes when it

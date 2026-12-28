@@ -1122,7 +1122,7 @@ func _rows_that_count() -> void:
 				_fail("%s is a row without a sign" % key)
 			if key in Rules.BARE:
 				_fail("The sword game decides %s by itself, so it can't be in the settings" % key)
-			elif key in [&"to_win", &"handicap", &"still", &"music_volume", &"effects_volume", &"rumble"]:
+			elif key in [&"to_win", &"handicap", &"revive", &"still", &"music_volume", &"effects_volume", &"rumble"]:
 				if not code.contains(".%s" % key):
 					_fail("Nobody reads %s, so it can't be in the settings" % key)
 			elif not _tells_apart(key, 12 if page == Settings.Page.ROOFS else 0, 3000):

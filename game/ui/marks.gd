@@ -46,6 +46,8 @@ const BIG := 1.6
 const DOWN := 1.1
 # How long it says who did it if they get up again, because then it isn't the end.
 const NAMED := 0.6
+# How long the skull of somebody who can be brought back stays away after the last one was there.
+const HIDES := 0.4
 const ASIDE := 110.0
 const HIGH := 190.0
 const CLEAR := 6.0
@@ -364,6 +366,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, TALL)
 	mark.lone = true
+	mark.hides = 0.0
 	mark.taken = 0.0
 	mark.gone = 0.0
 	mark.rim = true
@@ -684,22 +687,20 @@ func tick(dt: float) -> void:
 	queue_redraw()
 
 
-# The skull of whoever is out goes after a moment. But if they get up again it stays until then, over where that will be, and shows how
-# long it takes.
+# The skull of whoever is out goes after a moment. But if their partner can bring them back it stays over the place for that.
 func _wait_for(body: Fighter, mark: Mark, dt: float) -> void:
-	var comes := body.return_in > 0.0 and not series.timed and series.phase == Series.Phase.PLAY
-	mark.wait = body.return_in / series.rules.gets_up if comes else 0.0
-	if not comes:
+	mark.stays = series.waits(body)
+	if not mark.stays:
 		return
 	mark.feet += arena.delta(mark.feet, _feet(body)) * (1.0 - exp(-dt * 6.0))
 	if mark.gone > NAMED and mark.by >= 0:
-		# That's long enough to read who did it. The skull stays where it is.
+		# That's long enough to read who did it. The skull stays where it is, and from there it goes to its place.
 		mark.by = -1
 		mark.aside.x += Marker.APART.y * mark.zoom
 
 
 func _is_there(mark: Mark) -> bool:
-	return mark.gone < DOWN or mark.wait > 0.0
+	return mark.gone < DOWN or mark.stays
 
 
 # Before the controls open. It's the time to find yourself.
@@ -881,10 +882,17 @@ func _place(dt: float) -> void:
 			var hang := _hang(mark)
 			mark.out = 1 if hang.y > 1.0 else -1
 			_put_down(mark, hang + mark.aside)
-			hides = _slip(mark, dt)
+			if mark.stays and mark.by < 0:
+				# It says whose place that is, so it hangs right over it. As soon as anybody is there it's gone, and it doesn't blink.
+				mark.aside = mark.aside.lerp(Vector2.ZERO, 1.0 if still else 1.0 - exp(-dt * SLIP))
+				mark.hides = HIDES if anyone_in(mark.box()) else maxf(0.0, mark.hides - dt)
+				hides = mark.hides > 0.0
+				least = 0.0
+			else:
+				hides = _slip(mark, dt)
 			if hides and mark.news > 0.0 and mark.seen <= BEHIND + 0.05 and fmod(mark.told, TRIES) < dt:
 				_find_room(mark)
-			if hides:
+			if hides and least > 0.0:
 				least = BEHIND
 			_put_down(mark, hang + mark.aside)
 			# Markers don't dim a skull, because they lie on top.
@@ -1112,7 +1120,7 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		if not _in_play(body) and _is_there(mark):
-			mark.draw(self, _shown(mark) * (1.0 if mark.wait else 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
+			mark.draw(self, _shown(mark) * (1.0 if mark.stays else 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
 	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
 		if _in_play(body):

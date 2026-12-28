@@ -29,8 +29,8 @@ var _failed := false
 var _disarms := false
 # What comes of hammering on Slash.
 var _swing := Rules.Swing.FREE
-# After how many seconds somebody gets up again.
-var _gets_up := 0
+# How many seconds somebody's partner has to stand on them.
+var _revive := 0
 
 
 # Writes down what the match asks it, and answers however the check wants.
@@ -110,7 +110,9 @@ func _initialize() -> void:
 	_check_call_gold()
 	_check_freeze()
 	_check_last_moment()
-	_check_getting_up()
+	_check_revive()
+	_check_revive_after_a_turn()
+	_check_revived_by_computers()
 	_check_shield()
 	_check_comeback()
 	_check_sent_back()
@@ -764,8 +766,7 @@ func _check_freeze() -> void:
 # A slash that gets to somebody makes everything stand still first, and only then does it take their sword or their life. If they
 # slash back in that moment, it's still a clash, unless their own sword has only just come to rest or has gone.
 func _check_last_moment() -> void:
-	_check_slashing_back(Series.LONG_MOMENT, [false])
-	_check_slashing_back(Series.LAST_MOMENT, [true, false])
+	_check_slashing_back()
 	var hold := roundi(Series.LAST_MOMENT / STEP)
 	for why: String in ["has only just slashed", "has no sword", "loses it to somebody else just then"]:
 		_disarms = true
@@ -807,10 +808,9 @@ func _check_last_moment() -> void:
 
 
 # On every tick of this moment somebody can still slash back, and on none after it.
-func _check_slashing_back(moment: float, ways: Array[bool]) -> void:
-	var hold := roundi(moment / STEP)
-	_gets_up = 2 if moment == Series.LONG_MOMENT else 0
-	for disarms: bool in ways:
+func _check_slashing_back() -> void:
+	var hold := roundi(Series.LAST_MOMENT / STEP)
+	for disarms: bool in [true, false]:
 		var worst := "disarm 0>1" if disarms else "ko 0>1 slash"
 		for late: int in hold + 1:
 			_disarms = disarms
@@ -833,67 +833,127 @@ func _check_slashing_back(moment: float, ways: Array[bool]) -> void:
 			_expect("Slashing back %d ticks after a slash has got to them" % late, ["slash 0", "slash 1", "clash 0>1"])
 			if _dead() or not _game.fighters[1].sword.in_hand():
 				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
-	_gets_up = 0
 
 
-# In teams whoever is cut gets up again right there, as long as their partner stands and it isn't sudden death yet. The round is
-# over once both of them are down.
-func _check_getting_up() -> void:
-	for after: int in [0, 2]:
-		_gets_up = after
+# In teams somebody who's cut lies there until their partner has stood on them for long enough, all in all. The round is over once both
+# of them are down.
+func _check_revive() -> void:
+	for needs: int in [0, 1, 2]:
+		_revive = needs
 		_teams()
-		var fell := _game.fighters[1].pos
 		_slash_at(0)
 		_ticks(20)
-		var waits := 0
-		while _game.fighters[1].hp <= 0 and waits < 200:
-			_ticks(1)
-			waits += 1
+		var out := _game.fighters[1]
+		var there := out.center()
+		var stood := 0
+		# Up to them, away in the middle of it, and back again.
+		for part: Array in [[Vector2(50, 0), 90], [Vector2(-36, 0), needs * 30], [Vector2(48, 0), 90], [Vector2(12, 0), 200]]:
+			var near: bool = absf(part[0].x) <= Series.BESIDE.x
+			_game.fighters[3].center_on(there + part[0])
+			for tick: int in part[1]:
+				if _game.fighters[1].hp > 0:
+					break
+				_ticks(1)
+				stood += int(near)
 		var back := _game.fighters[1]
-		if after == 0:
-			if back.hp > 0 or _game.phase != Series.Phase.PLAY:
-				_fail("Whoever is cut gets up again, though nobody asked for that")
+		if not needs:
+			if back.hp > 0 or _game.waits(back) or _game.phase != Series.Phase.PLAY:
+				_fail("Somebody who's cut can be brought back, though nobody asked for that")
 			continue
-		if absf(waits * STEP - after) > 0.35:
-			_fail("Whoever is cut gets up after %.2f s, not after %d" % [waits * STEP, after])
-		if back.pos.distance_to(fell) > 4.0 or back.entry <= 0.0 or not back.sword.in_hand() or _game.swords.count(back.sword) != 1:
-			_fail("They get up %d px from where they fell, safe for %.1f s, with %d swords" % [
-				roundi(back.pos.distance_to(fell)), back.entry, _game.swords.count(back.sword)])
-		if not _game.swords.all(func(sword: Sword) -> bool: return sword in _game.fighters.map(func(body: Fighter) -> Sword: return body.sword)):
-			_fail("Their old sword is still there")
+		if back.hp <= 0 or absi(stood - needs * 60) > 1:
+			_fail("Somebody's partner has to stand on them for %d s, not for %.2f" % [needs, stood * STEP])
+		if not (back.center() - there).abs().is_equal_approx(Vector2(Series.ASIDE, 0)) or _game.fighters[3].center().distance_to(back.center()) < Series.ASIDE or back.entry <= 0.0 or not back.sword.in_hand():
+			_fail("They get up %s from where they lay, safe for %.1f s" % [back.center() - there, back.entry])
+		if _game.swords != _game.fighters.map(func(body: Fighter) -> Sword: return body.sword) and _game.swords.size() != 4:
+			_fail("Everybody has one sword afterwards, not %d in all" % _game.swords.size())
 
-	_gets_up = 2
+	_revive = 1
 	_teams()
-	_game.fighters[2].strike(0, Vector2.UP)
-	_game.fighters[2].return_in = 1.0
 	_slash_at(0)
 	_ticks(20)
 	_game.fighters[3].strike(0, Vector2.UP)
 	_ticks(1)
 	if _game.phase != Series.Phase.RESULT or _game.round_winner != 0:
 		_fail("Both of a side are down, and the round goes on")
-	_ticks(75)
-	if _dead() != 3:
-		_fail("Once the round is over nobody gets up any more")
 
+	# A lift takes them along.
 	_teams()
-	_game.fighters[1].center_on(Stage.MIDDLE + Vector2(90, -170))
-	_game.fighters[1].strike(0, Vector2.UP)
-	_game.fighters[1].return_in = 1.0
-	_ticks(62)
-	if _game.fighters[1].hp <= 0 or _game.fighters[1].pos.distance_to(Stage.MIDDLE + Vector2(90, 0)) > 1.0:
-		_fail("Whoever is cut in the air should get up on the ground below, not at %s" % _game.fighters[1].pos)
+	var lift := Arena.Platform.new(Stage.MIDDLE.x + 180, Stage.FLOOR - 60, 120, Arena.Kind.LIFT)
+	_game.arena.platforms.append(lift)
+	var rider := _game.fighters[1]
+	rider.center_on(lift.pos - Vector2(0, Fighter.HALF_HEIGHT))
+	_game.cut(_game.fighters[0].sword, rider, &"slash")
+	_ticks(12)
+	for way: float in [-1.5, 1.5]:
+		for tick: int in 40:
+			lift.ride(lift.pos + Vector2(0, way))
+			_ticks(1)
+		if absf(rider.pos.y - lift.pos.y) > 2.0:
+			_fail("Somebody lies on a lift that goes %s, and they're %.0f px from it" % ["up" if way < 0.0 else "down", rider.pos.y - lift.pos.y])
 
-	# Whoever is down by then still does.
-	for late: bool in [false, true]:
+	# Whoever is cut in the air lies on the ground below, and nobody gets to them behind the ropes.
+	for roped: bool in [false, true]:
 		_teams()
-		_game.elapsed = _game.countdown - (0.0 if late else 0.5)
-		_slash_at(0)
-		_ticks(160)
-		if (_game.fighters[1].hp > 0) == late:
-			_fail("Cut %s the countdown to sudden death, somebody %s" % ["during" if late else "before", "gets up again" if late else "stays down"])
-	_gets_up = 0
+		var out := _game.fighters[1]
+		out.center_on(Stage.MIDDLE + Vector2(90, -170))
+		_game.cut(_game.fighters[0].sword, out, &"slash")
+		_game.fighters[3].center_on(Stage.MIDDLE + Vector2(90, 0) - Vector2(0, Fighter.HALF_HEIGHT))
+		_ticks(20)
+		_game.edge = out.pos.x + 1.0 if roped else 0.0
+		_ticks(1)
+		_game.edge = 0.0
+		_ticks(60)
+		var back := _game.fighters[1]
+		if (back.hp > 0) == roped or absf(back.pos.x - Stage.MIDDLE.x - 90.0) > Series.ASIDE + 1.0 or absf(back.pos.y - Stage.FLOOR) > 1.0:
+			_fail("Somebody is cut in the air%s, and they're %s at %s" % [", and then the ropes pass them" if roped else "", "up" if back.hp > 0 else "down", back.pos])
+	_revive = 0
 
+
+# When the canyon turns the place comes along: it's on the ground there, clear of the rock, and their partner can still use it.
+func _check_revive_after_a_turn() -> void:
+	for world: Rules.World in [Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+		for key: int in range(330, 336):
+			_company(key, Rules.Skill.TRY_HARD)
+			while _game.phase != Series.Phase.PLAY:
+				_ticks(1)
+			_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
+			_ticks(10)
+			_game.turn_over(_game.fighters[0], world)
+			var stage := _game.arena
+			var out := _game.fighters[1]
+			var waited := 0
+			while waited < 300 and (stage.world != world or stage.turn):
+				_ticks(1)
+				waited += 1
+			_ticks(1)
+			var lies_well: bool = not stage.relief.pit_at(out.center()) if stage.lies else out.room_below(8.0) < 1.0 and not stage.ground.hits(out.box().grow(-1.0))
+			_game.fighters[3].center_on(out.center())
+			_game.fighters[3].ground = null
+			_ticks(80)
+			if not lies_well or _game.fighters[1].hp <= 0:
+				_fail("Seed %d: after %s P2 lies %s and is %s" % [key, Rules.world_name(world), "well" if lies_well else "badly", "back" if _game.fighters[1].hp > 0 else "still there"])
+
+
+# Computers do that as well, if there's nobody near who could stop them, on a map of the game's own and in the lying canyon.
+func _check_revived_by_computers() -> void:
+	for lies: bool in [false, true]:
+		var backs := 0
+		for key: int in range(300, 310):
+			var brains := _company(key, Rules.Skill.TRY_HARD, Series.Mode.LAST, lies)
+			while _game.phase != Series.Phase.PLAY:
+				_ticks(1)
+			var out := _game.fighters[1]
+			for rival: int in [0, 2]:
+				_game.fighters[rival].sword.drop(_game.arena.wrap_point(out.pos + Vector2(500, 0)))
+			_game.cut(_game.fighters[0].sword, out, &"slash")
+			for tick: int in 420:
+				_think([_game.fighters[3]], brains)
+				_ticks(1)
+				if _game.fighters[1].hp > 0:
+					backs += 1
+					break
+		if backs < 8:
+			_fail("Computers bring their partner back in %d of 10 rounds%s" % [backs, " in the lying canyon" if lies else ""])
 
 # A shield takes one hit, whatever it is, and that's the end of it. Whoever did it comes away from them, and for half a second nobody
 # can do anything to them. The next hit kills.
@@ -2308,7 +2368,7 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	rules.swords = true
 	rules.disarms = _disarms
 	rules.swing = _swing
-	rules.gets_up = _gets_up
+	rules.revive = _revive
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0
@@ -2321,7 +2381,7 @@ func _teams() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var rules := Arena.Rules.new()
-	rules.gets_up = _gets_up
+	rules.revive = _revive
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0

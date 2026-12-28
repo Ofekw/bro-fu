@@ -1342,15 +1342,15 @@ func _walls(dt: float) -> void:
 				_grips[body.id] = RUBS * (1.0 + worn) * _rng.randf_range(0.8, 1.2)
 
 
-# All that's left of whoever gets up again goes back to where it was on them, and falls apart again if their partner goes down, too.
+# All that's left of somebody goes back to where it was on them for as long as their partner stands there, and falls apart again after that.
 func _mend() -> void:
 	for body: Fighter in _series.fighters:
-		if _series.timed or body.hp > 0 or body.return_in <= 0.0 or body.return_in > Series.GATHERS:
+		if not _series.waits(body) or not body.lifted or body.return_in > Series.GATHERS:
 			_mending.erase(body.id)
 		elif body.id not in _mending:
 			_mending.append(body.id)
 			var lift := AMONG_DB if _among_computers(body.id, -1, body.center()) else 0.0
-			_hold(&"mend", body.center(), func() -> bool: return body.return_in > 0.0, lift)
+			_hold(&"mend", body.center(), func() -> bool: return body.lifted and body.return_in > 0.0, lift)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a

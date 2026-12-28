@@ -86,6 +86,7 @@ const OPTIONS := {
 	&"still": TOGGLE,
 	&"to_win": [4, 7, 10],
 	&"handicap": [0, 2, 3, 4],
+	&"revive": [0, 1, 2, 3],
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
@@ -152,6 +153,8 @@ var swords: bool:
 @export var to_win := 7
 ## Whoever is this many won rounds behind the leader there starts the next one with a shield, or 0 for nobody.
 @export var handicap := 3
+## In teams somebody who's out there is back once their partner has stood on them for this many seconds, or never with 0.
+@export var revive := 1
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.
@@ -163,9 +166,6 @@ var swords: bool:
 @export var arc := true
 ## What becomes of somebody who slashes again and again. Only the page's address asks for that as well.
 @export var swing := Swing.FREE
-## In teams, how many seconds after a cut somebody gets up again as long as their partner stands, or 0 to be out for the round. Then
-## there's also twice as long to slash back. Only the page's address asks for that, and it's never saved.
-@export var gets_up := 0
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
 @export var disarms := false
 ## How well the computer players fight, in a sword fight only.

@@ -86,6 +86,7 @@ func _run() -> void:
 	_comes_in_front()
 	_turn_signs()
 	_brought_along()
+	await _brought_back()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -882,6 +883,36 @@ func _brought_along() -> void:
 		_ticks(60)
 		if bout.phase != Series.Phase.PLAY or herald.gifts:
 			_fail("Once the fight is on, nothing of that should be left")
+
+
+# Somebody whose partner can bring them back lies on a bar in their own colour, and their skull stays right over it. While their
+# partner stands there the skull makes room, and the bar fills up. Once they're back all of it is gone.
+func _brought_back() -> void:
+	_open_air()
+	var bout := game.series
+	Stage.rock(bout.arena, Vector2(160, 432), Vector2(1120, 480))
+	_ticks(30)
+	game.hud._match.marks.still = false
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var skull := marks._marks[1]
+	bout.cut(bout.fighters[0].sword, bout.fighters[1], &"slash")
+	_ticks(150)
+	var out := bout.fighters[1]
+	var strip := _around(out.pos + Vector2(0, 12), Vector2(Series.BESIDE.x, 10))
+	var empty := await _as_it_is()
+	var lit := _painted(empty, strip, Main.Ui.Look.CREW[1][0], 90)
+	if lit < 60 or not marks._is_there(skull) or skull.seen < 1.0 or absf(skull.at.x - strip.get_center().x) > 12.0:
+		_fail("P2 lies there, with %d pixels of their colour on the ground and their skull at %s, not over %s" % [lit, skull.at, strip])
+	bout.fighters[3].center_on(out.center())
+	bout.fighters[3].ground = null # Or they'd still be standing on what they stood on before.
+	_ticks(roundi(bout.rules.revive * 60 * 0.7))
+	var filled := _changed(empty, await _as_it_is(), strip)
+	if skull.seen > 0.0 or filled < 150:
+		_fail("While P4 stands on them, the skull should be gone and the bar should fill up (%d pixels)" % filled)
+	_ticks(45)
+	if bout.fighters[1].hp <= 0 or game.stage.beds._beds:
+		_fail("P2 should be back by now, with nothing left where they lay: %d hp, %.2f s to go, %d places" % [
+			bout.fighters[1].hp, bout.fighters[1].return_in, game.stage.beds._beds.size()])
 
 
 # The part of the screen these signs take up right now.

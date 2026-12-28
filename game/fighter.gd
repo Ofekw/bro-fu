@@ -192,6 +192,9 @@ var wall := 0.0
 var outward := 0.0
 var hp := FULL_HP
 var return_in := 0.0
+## Whether their partner stands on them right now to bring them back, and how far from where they lie they'll get up.
+var lifted := false
+var rises := Vector2.ZERO
 ## How long they've been on this map without a break, in seconds.
 var here := 0.0
 var entry := 0.0

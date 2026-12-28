@@ -49,10 +49,6 @@ const BROW := Vector2(11.0, 3.0)
 const LARGE := 1.5
 const APART := Vector2(-25.0, 17.0)
 const PAIR := Vector2(44.0, 24.0)
-# The bar that runs out under the skull of somebody who gets up again: how big it is, the air over it, and how thick its dark edge.
-const WAIT := Vector2(44.0, 8.0)
-const UNDER := 4.0
-const EDGED := 3.0
 # The dark edge around the signs that have to stand out on their own.
 const BOLD := 2.6
 # The stone of whoever did something to them has a beak that points at theirs, or at their skull: how long it is, the air in
@@ -90,8 +86,9 @@ var by := -1
 var told := 0.0
 # Nothing is left of the marker but a big skull, and whoever did it.
 var lone := false
-# How much of the time is left until they get up again, from 1 to 0. Nothing for whoever is out for good.
-var wait := 0.0
+# Whether they can be brought back. Then it stays over the place for that, and hides for this much longer because somebody was there.
+var stays := false
+var hides := 0.0
 # The light rim goes out while their dash comes back.
 var rim := true
 # How solid everything beside the stone is.
@@ -138,8 +135,6 @@ func tick(dt: float, still := false) -> void:
 func measure(dt := INF) -> void:
 	if lone:
 		var room := PAIR if by >= 0 else Vector2(Type.width(Icon.SKULL, LONE), LONE) * 0.5 + Vector2.ONE * BOLD
-		if wait > 0.0:
-			room = Vector2(maxf(room.x, WAIT.x * 0.5 + EDGED), room.y + _lift())
 		half = room * (1.0 + bump) * zoom
 		full = half
 		snug = half
@@ -193,11 +188,6 @@ func _shut() -> float:
 # How far from this stone the one is of whoever knocked their sword away, from middle to middle.
 func _robber() -> float:
 	return STONE * Badge.ROOM[id] * grow + AIR + BEAK + STONE * Badge.ROOM[thief]
-
-
-# How far everything moves up for the bar.
-func _lift() -> float:
-	return (UNDER + WAIT.y + EDGED) * 0.5 if wait > 0.0 else 0.0
 
 
 # Where it is on screen.
@@ -262,7 +252,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 func _draw_skull(on: CanvasItem, strength: float) -> void:
 	var size := zoom * (1.0 + bump)
 	var dark := Color(Look.INK, strength)
-	var middle := at - Vector2(0, _lift() * size)
+	var middle := at
 	if by >= 0:
 		on.draw_set_transform(middle + Vector2(APART.x * size, 0), 0.0, Vector2.ONE * size * LARGE)
 		middle.x += APART.y * size
@@ -271,10 +261,6 @@ func _draw_skull(on: CanvasItem, strength: float) -> void:
 	on.draw_set_transform(middle, 0.0, Vector2.ONE * size)
 	Type.draw(on, Icon.SKULL, Vector2(0, -LONE * 0.5), LONE, Color(Look.CREW[id][0], strength), Type.MID, BOLD, dark)
 	Type.draw(on, str(id + 1), Vector2(0, BROW.y - LONE * 0.5), BROW.x, dark, Type.MID)
-	if wait > 0.0:
-		var bar := Rect2(-WAIT.x * 0.5, LONE * 0.5 + UNDER, WAIT.x, WAIT.y)
-		on.draw_rect(bar.grow(EDGED), dark)
-		on.draw_rect(Rect2(bar.position, Vector2(bar.size.x * wait, bar.size.y)), Color(Look.CREW[id][0], strength))
 	on.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

@@ -527,6 +527,11 @@ static func puffs() -> ShaderMaterial:
 	return _material(&"puffs", "res://game/view/puffs.gdshader")
 
 
+# Where somebody lies who can be brought back.
+static func bed() -> ShaderMaterial:
+	return _material(&"bed", "res://game/view/bed.gdshader")
+
+
 # The shield round somebody.
 static func bubble() -> ShaderMaterial:
 	return _material(&"bubble", "res://game/view/bubble.gdshader")
