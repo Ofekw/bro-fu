@@ -2,12 +2,12 @@ extends Node2D
 ## The score at the top of the screen: who's ahead, who's out and how long is left.
 ##
 ## The plate in the middle speaks for the game. It opens to say what's happening and closes again on
-## the clock or on how many maps it takes, so no words ever lie over the middle of the fight. Three sides leave no middle,
-## so there it stands in front of them. The board draws in while it has nothing to say and fades while
-## someone fights behind it. Before the ropes close in, a line under it burns down. Between maps it
-## opens into a row for each side, takes the new point and closes again. It does that right where it is,
-## unless it would cover whoever has won or whoever has only just gone down. Whoever is so far behind that they get a shield
-## has it at the end of their row.
+## the clock or on how many maps it takes to win, so no words ever lie over the middle of the fight.
+## Three sides leave no middle, so there it stands in front of them. The board draws in while it has
+## nothing to say and fades while someone fights behind it. Before the ropes close in, a line under it
+## burns down. Between maps it opens into a row for each side, takes the new point and closes again. It
+## does that right where it is, unless it would cover whoever has won or whoever has only just gone
+## down. Whoever is so far behind that they get a shield has it at the end of their row.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -20,13 +20,14 @@ const Type = preload("res://game/ui/type.gd")
 
 # The middle of its top edge.
 const TOP := Vector2(640, 5)
-# How far its rows stay from the edges of the picture. When they have to make way, they try one spot after another this far apart,
-# and rather go this many pixels than cover somebody.
+# How far its rows stay from the edges of the picture. When they have to make way, they try one spot after
+# another this far apart, and rather go this many pixels than cover somebody.
 const EDGE := Vector2(16, 12)
 const STRIDE := 40.0
 const COVERS := 3000.0
-# How big it is at the top while it speaks and while it doesn't, and the widest it may get there, because signs hang right
-# beside it. Then how big the rows are at most, how tall all of them are together, and how far they may reach to one side.
+# How big it is at the top while it speaks and while it doesn't, and the widest it may get there, because
+# signs hang right beside it. Then how big the rows are at most, how tall all of them are together, and how
+# far they may reach to one side.
 const SPEAKING := 1.0
 const REST := 0.9
 const SPREAD := 616.0
@@ -38,9 +39,9 @@ const SEAM := 4.0
 # How big a badge and a score are. They're this far apart in size so that nobody reads the two numbers as one.
 const STONE := 12.0
 const TALLY := 27.0
-# From one row to the next. Then the room for one badge, for a score of one digit or up to three, and for the bar of whoever leads
-# a timed game with the number behind it that says what a map has brought. How big that number is, and how long the bar takes to grow
-# by it.
+# From one row to the next. Then the room for one badge, for a score of one digit or up to three, and for the
+# bar of whoever leads a timed game, with the number behind it that says what a map has brought. How big that
+# number is, and how long the bar takes to grow by it.
 const ROW := 42.0
 const BADGE_STEP := 31.0
 const SCORE: Array[float] = [26.0, 50.0]
@@ -56,7 +57,8 @@ const DIGITS := 21.0
 const POP := 0.34
 # How long the rows are up before the new point lands.
 const LAND := 0.26
-# How wide the tab is that has the shield of whoever is far behind, how long after that point a new one comes, and how long that takes.
+# How wide the tab is that has the shield of whoever is far behind, how long after that point a new one
+# comes, and how long that takes.
 const GUARD := 42.0
 const GUARDS := 0.12
 const GUARDED := 0.3
@@ -128,7 +130,6 @@ var _fold := 0.0
 # How plainly the line under the board shows.
 var _lit := 0.0
 var _sudden := false
-static var white := true
 
 
 func show_match(game: Series) -> void:
@@ -332,8 +333,8 @@ func _heading() -> String:
 	return COMEBACK if series.sides.any(func(side: int) -> bool: return _keeper(side) >= 0 and not _told[side]) else ""
 
 
-# Whoever had a shield in this map and still needs one has it at the end of their row from the start. For anybody else it comes after
-# the point that has put them this far behind, and the first time it says what it's called.
+# Whoever had a shield in this map and still needs one has it at the end of their row from the start. For anybody
+# else it comes after the point that has put them this far behind, and the first time it says what it's called.
 func _shield(dt: float, open: bool, landed: bool) -> void:
 	var news: Array[int] = []
 	for side: int in series.sides:
@@ -385,7 +386,7 @@ func _room(speaking: bool) -> float:
 		return _length * (SHOUTS if _loud else 1.0) + PAD * 2.0
 	if focus > 0.0 and series.phase == Series.Phase.RESULT:
 		return 0.0
-	return 62.0 if series.timed else Type.width(_goal(), DIGITS) + PAD * 2.0
+	return _load() + PAD * 2.0
 
 
 # Everything the picture shows. Cutting its shapes is slow, so it's only drawn again when one of these changes.
@@ -447,9 +448,14 @@ func _tones(side: int) -> Array:
 	return Look.TEAM[side] if series.pairs else Look.CREW[side]
 
 
-# How many maps it takes to win.
-func _goal() -> String:
-	return Icon.mode(series.mode) + " %d" % series.to_win
+# What the middle carries while it has nothing to say: how many maps it takes to win, or how long this one still lasts.
+func _sign() -> String:
+	return (Icon.CLOCK if series.timed else Icon.mode(series.mode)) + " "
+
+
+# How wide that is, with room for any time a clock may show.
+func _load() -> float:
+	return Type.width(_sign() + ("88" if series.timed else str(series.to_win)), DIGITS)
 
 
 func _side_width() -> float:
@@ -516,8 +522,7 @@ func _score(sheet: Pen.Sheet, side: int, at: Vector2, tones: Array) -> void:
 	var words := str(_shown[side])
 	# Two digits where there's room for one may lie a little over its edges.
 	var tall := TALLY * minf(1.0, (SCORE[0 if series.to_win else 1] + 5.0) / Type.width(words, TALLY)) * (1.18 if share > 0.6 else 1.0)
-	var tint: Color = Look.PAPER.lerp(tones[0], share) if white else (tones[0] as Color).lerp(Color.WHITE, share)
-	sheet.type(words, at - Vector2(0, tall * 0.5), tall, Color(tint, 1.0 - _fold), Type.MID)
+	sheet.type(words, at - Vector2(0, tall * 0.5), tall, Color(Look.PAPER.lerp(tones[0], share), 1.0 - _fold), Type.MID)
 
 
 # How far a player who is out has come towards their return in a game with a clock. In the others it's their partner who brings them
@@ -542,7 +547,9 @@ func _slots(sheet: Pen.Sheet, side: int, pen: Vector2, tones: Array) -> void:
 		var stone := Pen.bar(at, SLOT * (1.0 + 1.1 * share * share))
 		if share > 0.0:
 			sheet.glow(stone, Color(Look.GLOW, share), 14.0 * share)
-		sheet.gem(stone, Color((tones[0] as Color).lerp(Color.WHITE, share), _out), Color((tones[1] as Color).lerp(Color.WHITE, share), _out))
+		var light := (tones[0] as Color).lerp(Color.WHITE, share)
+		var dark := (tones[1] as Color).lerp(Color.WHITE, share)
+		sheet.gem(stone, Color(light, _out), Color(dark, _out))
 
 
 # A timed game takes no certain number, so their bar only shows how much they have beside whoever leads. What this map has brought
@@ -564,7 +571,8 @@ func _bar(sheet: Pen.Sheet, side: int, pen: Vector2, tones: Array) -> void:
 		sheet.gem(piece, Color(tint.lerp(Color.WHITE, maxf(0.6, heat)), _out), Color(tint.lerp(Color.WHITE, maxf(0.25, heat)), _out),
 			0.0, maxf(0.0, has - from + SLANT - SLOT.x))
 	if since > 0.0 and series.scores[side] > _before[side]:
-		sheet.type("+%d" % (series.scores[side] - _before[side]), pen + Vector2(has + SLANT + 5.0, -GAINED * 0.5), GAINED, Color(Look.PAPER, _out))
+		var behind := pen + Vector2(has + SLANT + 5.0, -GAINED * 0.5)
+		sheet.type("+%d" % (series.scores[side] - _before[side]), behind, GAINED, Color(Look.PAPER, _out))
 
 
 # From here to there at every height, so a third of the bar really is one.
@@ -581,8 +589,8 @@ func _clock() -> String:
 	return str(ceili(series.sudden - series.elapsed))
 
 
-# How much of the line under the board is left. It's there once the time until sudden death is no longer than it burns, and the first
-# one who goes out sees to that. So it never has to jump.
+# How much of the line under the board is left. It's there once the time until sudden death is no longer than it
+# burns, and the first one who goes out sees to that. So it never has to jump.
 func _left() -> float:
 	var left := series.sudden - series.elapsed
 	return clampf(left / BURNS, 0.0, 1.0) if not series.timed and series.phase == Series.Phase.PLAY and left <= BURNS else 0.0
@@ -600,28 +608,29 @@ func _core(sheet: Pen.Sheet, at: Vector2) -> void:
 	at.y += (_tall() - TALL) * 0.5
 	_plate(sheet, at, _wide, tint.lerp(Color(_tone, 1.0), _tone.a * _said), _tall())
 	if _said > 0.0:
-		var size := DIGITS * _big
 		var ink := Color(Look.INK if _tone.a else Look.PAPER, _said)
 		if _counts:
-			# The words stay where they are for every number, and only the number jumps.
-			var words := _words.left(-1)
-			var left := at.x - _length * 0.5
-			var tall := size
-			if not still and _hurry():
-				tall *= 1.0 + TICKS * smoothstep(0.75, 1.0, fposmod(series.sudden - series.elapsed, 1.0))
-			sheet.type(words, Vector2(left, at.y - size * 0.5), size, ink)
-			sheet.type(_words.right(1), Vector2((left + Type.width(words, DIGITS) + at.x + _length * 0.5) * 0.5, at.y - tall * 0.5), tall, ink, Type.MID)
+			var leap := TICKS * smoothstep(0.75, 1.0, fposmod(series.sudden - series.elapsed, 1.0)) if _hurry() and not still else 0.0
+			_count(sheet, _words.left(-1), _words.right(1), at, _length, DIGITS * (1.0 + leap), ink)
 		else:
+			var size := DIGITS * _big
 			sheet.type(_words, at - Vector2(0, size * 0.5), size, ink, Type.MID)
 	# What it carries goes before it closes.
 	var seen := _idle * smoothstep(30.0, 56.0, _wide)
 	if seen == 0.0:
 		return
-	if series.timed:
-		var tall := DIGITS + (2.0 * snappedf(_beat(), 0.25) if _hurry() else 0.0)
-		sheet.type(_clock(), at - Vector2(0, tall * 0.5), tall, Color(Look.PAPER, seen), Type.MID)
-	else:
-		sheet.type(_goal(), at - Vector2(0, DIGITS * 0.5), DIGITS, Color(Look.BUTTER, seen), Type.MID)
+	# It isn't white, because white numbers are scores.
+	var tall := DIGITS + (2.0 * snappedf(_beat(), 0.25) if _hurry() and series.timed else 0.0)
+	_count(sheet, _sign(), _clock() if series.timed else str(series.to_win), at, _load(), tall,
+		Color(Look.PAPER if _hurry() else Look.BUTTER, seen))
+
+
+# Words with a number behind them, as wide as this together. The words stay where they are, whatever the number does.
+func _count(sheet: Pen.Sheet, words: String, number: String, at: Vector2, wide: float, tall: float, ink: Color) -> void:
+	var left := at.x - wide * 0.5
+	var middle := (left + Type.width(words, DIGITS) + at.x + wide * 0.5) * 0.5
+	sheet.type(words, Vector2(left, at.y - DIGITS * 0.5), DIGITS, ink)
+	sheet.type(number, Vector2(middle, at.y - tall * 0.5), tall, ink, Type.MID)
 
 
 # The time until the ropes close in, right under the plates.
