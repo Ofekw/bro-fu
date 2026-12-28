@@ -18,9 +18,7 @@ const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
-# The same tune by different bands, and what ?music= in the page's address calls them. Without that it's the first one. The
-# files are game/audio/<song>_<layer>.ogg: see tools/audio/music/pack.mjs.
-const SONGS := {&"ac": &"anthem", &"a": &"hero", &"b": &"filter", &"c": &"grind"}
+# The files are game/audio/anthem_<layer>.ogg: see tools/audio/music/pack.mjs.
 const LAYERS := ["calm", "band", "close", "under", "tune", "stutter"]
 # In beats a minute.
 const TEMPO := 126.0
@@ -76,8 +74,6 @@ const LAST_SECONDS := 9.0
 
 enum { CALM, BAND, CLOSE, UNDER, TUNE, STUTTER }
 
-# Which song it is, for good.
-var song: StringName = SONGS[&"ac"]
 # How loud the player wants it, from 0 to 1.
 var volume := 1.0
 # Says how many microseconds have gone by. A slow computer skips some of the game's ticks but none of the song, so
@@ -511,7 +507,7 @@ func _let_in(layer: int, wanted: bool, near: bool, dt: float, full := 1.0) -> vo
 # Browsers unpack a whole clip before it can play, which takes about a tenth of a second for each of these.
 func _clip(layer: String) -> AudioStreamOggVorbis:
 	if not _clips.has(layer):
-		var clip: AudioStreamOggVorbis = load("res://game/audio/%s_%s.ogg" % [song, layer])
+		var clip: AudioStreamOggVorbis = load("res://game/audio/anthem_%s.ogg" % layer)
 		clip.loop = layer in LAYERS
 		clip.loop_offset = RUN_IN
 		if OS.has_feature("web"):

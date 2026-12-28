@@ -636,11 +636,6 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 			_soon(kind, at, GUIDE_DB)
 
 
-## Which soundtrack plays, by its name in the page's address. It has to be settled before this enters the tree.
-func soundtrack(version: StringName) -> void:
-	_music.song = Music.SONGS[version]
-
-
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
 ## sounds quieter, and a quarter of it sounds about half as loud.
 func set_volumes(music: float, effects: float) -> void:

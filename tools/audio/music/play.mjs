@@ -1,5 +1,5 @@
 // Plays a song from songs/ into a sound file.
-//   node tools/audio/music/play.mjs anthem OUT.wav [--only=guitar,bass] [--notes=OUT.json] [--kept=FOLDER]
+//   node tools/audio/music/play.mjs anthem OUT.wav [--only=drums,dirt] [--notes=OUT.json] [--kept=FOLDER]
 //
 // --only plays just those parts, --notes writes down what was played, and --kept saves each part in a
 // folder so that changing the mix, or one part, doesn't play all of them again.
@@ -16,7 +16,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 /** Note times from beats to seconds. */
 export const timed = (notes, beat) => notes.map(note => ({ ...note, at: note.at * beat, long: note.long * beat }));
 
-const source = ["../dsp.mjs", "band.mjs", "desk.mjs", "electro.mjs"].map(file => readFileSync(join(HERE, file))).join("");
+const source = ["../dsp.mjs", "band.mjs", "desk.mjs", "electro.mjs", "players.mjs"].map(file => readFileSync(join(HERE, file))).join("");
 
 function played(song, name, seconds, kept, score = song.parts[name].notes) {
   const part = song.parts[name], notes = timed(score, 60 / song.tempo);

@@ -1,7 +1,7 @@
 // Sudden death comes at high noon. The clock on the town hall counts down to it, tick, tock, tick, and strikes once. Every
 // lost sword flies home, the ropes close in, and from then on one cut is the end.
 //
-// The bell is an E with a B on it, which fits every chord of all three songs, because the band comes back in under it.
+// The bell is an E with a B on it, which fits every chord of the song, because the band comes back in under it.
 import { add, blank, drive, fall, filter, Filter, level, make, mix, pair, place, ring, rise, samples, scale, shape, sum, turning } from "../dsp.mjs";
 import { crack, outdoors, slap, takes, thump } from "../parts.mjs";
 

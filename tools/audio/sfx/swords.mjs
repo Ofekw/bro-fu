@@ -1,6 +1,6 @@
 // Swords of light. Everybody expects those to hum, so these don't: they're silent in the hand, and each one rings on a single
 // note that never bends. What a blade is made of tells you whose it is: thick strings under a palm, glass, steel, or sparks
-// that are all in tune. Their notes are E, B, F sharp and A, which all three songs have, so a fight never argues with the band.
+// that are all in tune. Their notes are E, B, F sharp and A, which the song has too, so a fight never argues with the band.
 //
 // They all speak the same way. A slash is air that gets sharper until the blade is through it, and then the blade rings. In
 // flight each has a beat of its own. Stuck in rock it trembles, and when you call it, it rings twice. Having it back is two

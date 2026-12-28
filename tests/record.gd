@@ -5,7 +5,7 @@ extends SceneTree
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|pay --seats=4 --rules=light:2,tilt:1 --title=2
 #               --kits=HOOK+BLAST,,GIANT gives the first and the third player these power-ups
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
-# Add --mute=Music to leave the music out (--mute=Effects leaves only the music). --music=ac|a|b|c says which soundtrack.
+# Add --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # --draw=no freezes the picture, which is quicker when only the sound matters.
 # A cue has an event's kind (with actor, target and value), or the name of a clip in game\audio without its
 # number. Events that look at the match, such as a power-up, need the clip. With "holds":0.9 it's let go after
@@ -19,7 +19,7 @@ const Sound = preload("res://game/sound.gd")
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 
 var game: Main
-var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":"", "draw":"", "kits":"", "music":""}
+var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":"", "draw":"", "kits":""}
 
 
 # Only events from this script reach the game, so nobody's keyboard or pad can join a recording.

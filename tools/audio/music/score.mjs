@@ -85,6 +85,16 @@ export function grid(rows, { at = 0, step = 0.25 } = {}) {
   }));
 }
 
+/**
+ * A rhythm in sixteenths, "X.xx x.xx": X is loud, x normal, o soft and - barely there. Any other letter is a sound of its
+ * own, and spaces are only for the eye. Gives [{at, sign, loud, gap}], where `gap` is how many beats it is to the next one.
+ */
+export function rhythm(text, at = 0, step = 0.25) {
+  const signs = [...text.replaceAll(/[ |]/g, "")], hits = [];
+  signs.forEach((sign, i) => sign !== "." && hits.push({ at: at + i * step, sign, loud: { X: 1, x: 0.78, o: 0.56, "-": 0.34 }[sign] ?? 0.85 }));
+  return hits.map((hit, i) => ({ ...hit, gap: (hits[i + 1]?.at ?? at + signs.length * step) - hit.at }));
+}
+
 /** The same notes again and again, every `beats`. */
 export const again = (notes, times, beats) =>
   Array.from({ length: times }, (_, i) => notes.map(note => ({ ...note, at: note.at + i * beats }))).flat();

@@ -214,7 +214,7 @@ func _run() -> void:
 	_results()
 	_fanfares()
 	_volumes()
-	_songs()
+	_song()
 	_soundtrack()
 	_slow()
 	_rumbles()
@@ -2563,28 +2563,26 @@ func _fanfares() -> void:
 		duel.ears.free()
 
 
-# Every version can be picked by the name it has in the page's address, and has all of its clips. Every layer is cut to the tempo
-# and has as many phrases as the others, or they'd slip out of step as they loop.
-func _songs() -> void:
-	for version: StringName in Music.SONGS:
-		var sound := Sound.new()
-		sound.soundtrack(version)
-		root.add_child(sound)
-		for i: int in Music.LAYERS.size() + 1:
-			sound.tick(STEP, null)
-		var clips: Dictionary = sound.get(&"_music").get(&"_clips")
-		var loop: int = sound.get(&"_music").get(&"_loop")
-		var long := Music.RUN_IN + loop * 60.0 / Music.TEMPO
-		if loop < 2 * Music.PHRASE or loop % Music.PHRASE:
-			_fail("Version %s loops after %d beats" % [version, loop])
-		for layer: String in Music.LAYERS + ["fanfare"]:
-			var clip: AudioStreamOggVorbis = clips[layer]
-			var loops := layer != "fanfare"
-			if clip.resource_path != "res://game/audio/%s_%s.ogg" % [Music.SONGS[version], layer] or clip.loop != loops:
-				_fail("The %s layer of version %s is %s" % [layer, version, clip.resource_path])
-			elif absf(clip.get_length() - long) > 0.001 if loops else clip.get_length() < Music.LEAD + Music.FANFARE * 60.0 / Music.TEMPO:
-				_fail("%s is %f s long" % [clip.resource_path, clip.get_length()])
-		sound.free()
+# The song has all of its clips. Every layer is cut to the tempo and has as many phrases as the others, or they'd slip out of step
+# as they loop.
+func _song() -> void:
+	var sound := Sound.new()
+	root.add_child(sound)
+	for i: int in Music.LAYERS.size() + 1:
+		sound.tick(STEP, null)
+	var clips: Dictionary = sound.get(&"_music").get(&"_clips")
+	var loop: int = sound.get(&"_music").get(&"_loop")
+	var long := Music.RUN_IN + loop * 60.0 / Music.TEMPO
+	if loop < 2 * Music.PHRASE or loop % Music.PHRASE:
+		_fail("The song loops after %d beats" % loop)
+	for layer: String in Music.LAYERS + ["fanfare"]:
+		var clip: AudioStreamOggVorbis = clips[layer]
+		var loops := layer != "fanfare"
+		if clip.loop != loops:
+			_fail("The %s layer %s" % [layer, "loops" if clip.loop else "stops after one time"])
+		elif absf(clip.get_length() - long) > 0.001 if loops else clip.get_length() < Music.LEAD + Music.FANFARE * 60.0 / Music.TEMPO:
+			_fail("%s is %f s long" % [clip.resource_path, clip.get_length()])
+	sound.free()
 
 
 # The song gets to half a phrase just as the fight starts, and then the band has it, without the filter. A match opens with the
