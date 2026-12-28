@@ -115,7 +115,7 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 	climb = 0.0
 	falls = false
 	lands = false
-	_props.begin(flat, dt, eye)
+	_props.begin(flat, dt)
 	if _arena:
 		_follow()
 		# Only one lap of the map turns, the one in the middle of the view.

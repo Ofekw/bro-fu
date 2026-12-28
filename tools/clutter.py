@@ -64,7 +64,7 @@ LIGHTS = {"day": 1, "night": 2}
 MATTERS = ["fighters", "swords", "verdict", "prize"]
 # What can be left out one at a time, by the names in clutter.gd.
 THINGS = ["fighters", "swords", "prize", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
-          "dust", "sparks", "bursts", "guards", "wakes", "splinters", "confetti", "flashes", "glow", "lamps", "arrows", "loose", "props",
+          "dust", "sparks", "bursts", "guards", "wakes", "splinters", "flashes", "glow", "lamps", "arrows", "loose", "props",
           "rock", "calm", "shake", "weather", "clouds", "balloons", "train", "viaduct", "valley", "sun", "stars", "canyon", "hud"]
 # How busy a moment is: what each thing that happens adds. Anything new counts as 1.
 WEIGHT = collections.defaultdict(lambda: 1.0, {

@@ -1,5 +1,5 @@
 extends Node3D
-## The arena's props as solid models: launch pads, doors, spikes, ammo, the gong, the lift and
+## The arena's props as solid models: launch pads, doors, spikes, the gong, the lift and
 ## glass. What works is bright and moves, and what is empty or asleep is dim and still.
 ##
 ## Everything is placed in pixels from where its prop stands: x to the right, y away from the
@@ -7,12 +7,8 @@ extends Node3D
 ## so a turn costs no more to draw than a still map.
 
 const Arena = preload("res://game/arena.gd")
-const Blast = preload("res://game/blast.gd")
-const Cast = preload("res://game/cast.gd")
-const Charges = preload("res://game/view/props/charges.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Glass = preload("res://game/view/glass.gdshader")
-const Heads = preload("res://game/view/props/heads.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Overlay = preload("res://game/view/overlay.gd")
@@ -33,7 +29,7 @@ const RISEN := 10.0
 const OUT := 24.0
 const SLOT := 14.0
 
-# Neon cyan halfway to white, because glass is paler than ammo.
+# Neon cyan halfway to white.
 const PANE := Color("9beeff")
 # Neon violet halfway to white, because the arrow under a door has to show on ink.
 const DOOR := Color("d0a5ff")
@@ -42,17 +38,13 @@ const DOOR := Color("d0a5ff")
 const DOZE := Color(0.62, 0.55, 0.78)
 const ASLEEP := Color("8f6cf4")
 const WAKES := Vector2(150, 70)
-# How often a burning charge beats, and how much nearer than the fight it is, in units.
-const BEATS := 5.0
-const NEARER := 0.65
 # Spikes at rest: sharp, but nowhere near white. White ones always hurt.
 const STEEL := Color("9c88f4", 0)
 # Anything asleep: violet and ink for white parts, and what painted parts keep of their colours.
 const OFF := Color("3720a9")
 const DIM := Color(0.5, 0.42, 0.75)
-# These change the colours of a shape. A round that isn't ready is dull blue, a door that someone
-# goes through turns white, and a shard with its red root turns into a mint flame.
-const EMPTY := Color(0.35, 0.42, 0.75)
+# These change the colours of a shape. A door that someone goes through turns white, and a shard with its red root turns into a
+# mint flame.
 const FLARE := Color(6, 9, 3)
 const FLAME := Color(0.3, 3.0, 2.0, 0)
 
@@ -66,20 +58,11 @@ var _gates := _part(Models.gate(), 4)
 var _swirls := _part(Models.swirl(), 4)
 var _beds := _part(Models.bed(), 4)
 var _blades := _part(Models.blade(), 20)
-var _racks := _part(Models.rack(46), 4)
-var _cells := _part(Models.cell(), 40)
 var _gongs := _part(Models.gong(), 2)
 var _hulls := _part(Models.hull(), 2)
 var _panes := _part(Models.pane(), 64, _glazing())
-var _straps := _part(Charges.strap(), 16)
-var _sticks := _part(Charges.sticks(), 16)
-var _cords := _part(Models.block(), 128)
-var _heads := _part(Heads.face(false), 4)
-var _headbands := _part(Heads.band(false), 4)
-var _shades := _part(Heads.lenses(false), 4)
 
 var _flat: Overlay
-var _eye := Vector3.BACK
 var _arena: Arena
 # The side of the map being furnished, which is the arena or an Arena.Slice: they go by the same
 # names. Then whether it's the one in play, where it stands and which stretch of it shows. Props in
@@ -93,8 +76,6 @@ var _grown := 1.0
 # What moves by itself follows this. It stands still if the player wants the scenery to.
 var _clock := 0.0
 var _rise := 0.0
-var _rounds := 0
-var _rack_wide := 46.0
 var _glass := PANE
 var _frame := Look.PLUM
 # The prop being placed: what it's measured from, where it stands, which way up is, and how that
@@ -107,7 +88,7 @@ var _turn := Basis.IDENTITY
 
 func _init() -> void:
 	# See-through things that share a priority are drawn from the farthest to the nearest. This puts
-	# the glass before the sheet of shots in front of it, even while the world turns.
+	# the glass before the flat picture in front of it, even while the world turns.
 	_panes.sorting_offset = -1000.0
 
 
@@ -117,9 +98,8 @@ func dress(night: bool) -> void:
 
 
 ## Once a tick: begin, then furnish each side that shows, then finish.
-func begin(flat: Overlay, dt: float, eye: Vector3) -> void:
+func begin(flat: Overlay, dt: float) -> void:
 	_flat = flat
-	_eye = eye
 	_clock = 0.0 if flat.still else flat.time
 	if flat.arena != _arena:
 		_lay_out(flat.arena)
@@ -139,9 +119,6 @@ func furnish(side: Variant, base: Transform3D, ends: Vector2, square := Vector2.
 	_pads()
 	_doors()
 	_spikes()
-	_charges()
-	_stones()
-	_caches()
 	_gong()
 	_lift()
 	_bridges()
@@ -154,14 +131,8 @@ func finish() -> void:
 
 func _lay_out(arena: Arena) -> void:
 	_arena = arena
-	if not arena:
-		return
-	_rise = _height_of_spikes()
-	_rounds = mini(arena.rules.cache_amount, arena.rules.ammo)
-	var wide := maxf(46.0, _span(_rounds) + 14.0)
-	if wide != _rack_wide:
-		_rack_wide = wide
-		_racks.multimesh.mesh = Models.rack(wide)
+	if arena:
+		_rise = _height_of_spikes()
 
 
 # A plank on a spring. It leans towards where it throws, and arrows fly off it that way.
@@ -226,74 +197,6 @@ func _press_down(tint: Color) -> void:
 	_chevron(_spot(0, -19.5, 3.5), Vector2(0, -1), 0.75, tint)
 
 
-# Dynamite. It's dark and still until somebody lights it, and then it has their colour.
-func _charges() -> void:
-	for charge: Arena.Charge in _side.charges:
-		_charge(charge.pos, charge.way, -1, 0.0)
-	if not _home or not _flat.series:
-		return
-	for charge: Arena.Charge in _arena.lit:
-		_charge(charge.pos, charge.way, _arena.lit[charge], 0.0)
-	for shot: Cast.Pulse in _flat.series.pulses:
-		var blast := shot as Blast
-		if blast and not blast.burst and not blast.dead:
-			_charge(blast.pos, blast.way, blast.caster.id, blast.age / Blast.FUSE)
-
-
-func _charge(point: Vector2, way: Vector2i, id: int, burnt: float) -> void:
-	var lit := id >= 0
-	var tint := Color.WHITE
-	if lit:
-		# It beats faster and faster, and swells just before it goes off.
-		var beat := 0.0 if _flat.still else 0.5 - 0.5 * cos(TAU * BEATS * burnt * burnt)
-		tint = Color(Look.along(Look.CREW[id], 0.6 * beat), 0)
-	var side := -1.0 if way.x < 0 else 1.0
-	var size := 1.0 + 0.3 * smoothstep(0.74, 1.0, burnt)
-	for at: Vector2 in _copies(point, REACH):
-		_stand(at, way.y > 0 or _arena.down < 0.0)
-		if lit:
-			# In front of the disc that fills its ring, but still over the same pixels.
-			var share := 1.0 - NEARER / _eye.z
-			_here = Transform3D(Basis.from_scale(Vector3.ONE * share), _eye * (1.0 - share)) * _here
-		var form := Basis(Vector3.BACK, -Charges.LEAN * side * _up).scaled(Vector3.ONE * size)
-		_put(_straps, _foot, form, Color.WHITE)
-		_put(_sticks, _foot, form, tint if lit else Charges.PAPER)
-		_fuse(1.0 - burnt, Vector2(side, 1) * size, lit)
-
-
-# The round stones that nobody has sent rolling yet.
-func _stones() -> void:
-	for middle: Vector2 in _side.stones:
-		for at: Vector2 in _copies(middle, REACH):
-			_stand(at, false)
-			_put(_heads, _foot, Basis.IDENTITY, Color.WHITE)
-			_put(_headbands, _foot, Basis.IDENTITY, Look.TEAL)
-			_put(_shades, _foot, Basis.IDENTITY, Color(Look.PLUM, 0))
-
-
-# How much of it is left, with a spark at the end while it burns.
-func _fuse(left: float, size: Vector2, burns: bool) -> void:
-	var length := left * (Charges.FUSE.size() - 1)
-	for i: int in Charges.FUSE.size() - 1:
-		var share := clampf(length - i, 0, 1)
-		if share <= 0.0:
-			return
-		var from := Charges.FUSE[i].rotated(-Charges.LEAN) * size
-		var step := Charges.FUSE[i + 1].rotated(-Charges.LEAN) * size - from
-		_cord(from + step * share * 0.5, step, step.length() * share + 1.5, 2.6, 2, Charges.CORD)
-		if burns and length <= i + 1:
-			var end := from + step * share
-			for k: int in 3:
-				_cord(end, Vector2.from_angle(_clock * 9.0 + TAU * k / 6.0), 13, 2.2, 6, Color(Look.GOLD[1], 0))
-
-
-# One straight stretch, with a dark rim round it.
-func _cord(middle: Vector2, way: Vector2, tall: float, wide: float, z: float, tint: Color) -> void:
-	var turn := Basis(Vector3.BACK, atan2(way.y * _up, way.x))
-	_add(_cords, Transform3D(turn * Basis.from_scale(Vector3(tall + 3.0, wide + 3.0, 1)), _spot(middle.x, middle.y, z - 1.5)), Color(Look.INK, 0))
-	_add(_cords, Transform3D(turn * Basis.from_scale(Vector3(tall, wide, 1)), _spot(middle.x, middle.y, z)), tint)
-
-
 # Steel blades that wait in an open housing. They're red while they warn and white-hot while they kill, and a plate
 # with their timer closes the housing for that long.
 func _spikes() -> void:
@@ -341,21 +244,6 @@ func _exclaim(x: float) -> void:
 	var gold := Color(Look.GOLD[1], 0)
 	_block(_spot(x, (28.5 if _up > 0.0 else 21.0) + hop, -4), Vector3(8, 13, 7), gold)
 	_block(_spot(x, (17.0 if _up > 0.0 else 32.5) + hop, -4), Vector3(8, 5, 7), gold)
-
-
-# A rack whose rounds rise out of it while it charges. When it's ready they light up and hover.
-func _caches() -> void:
-	for crate: Arena.Cache in _side.caches:
-		var ready_now := crate.cooldown <= 0.0
-		var charge := clampf(1.0 - crate.cooldown / _arena.rules.cache_delay, 0.0, 1.0)
-		for at: Vector2 in _copies(_arena.face(crate.pos), REACH):
-			_stand(at, _arena.down < 0.0)
-			_put(_racks, _foot, Basis.IDENTITY, Color.WHITE)
-			_bar(4.5, 1.5, _rack_wide - 8.0, charge, Look.NEON_CYAN)
-			for i: int in _rounds:
-				var x := _span(i + 1) - 5.0 - _span(_rounds) * 0.5
-				var hover := sin(_clock * 4.0 - i) if ready_now else 0.0
-				_put(_cells, _spot(x, 11.0 * charge - 1.0 + hover, -13), Basis.IDENTITY, Color(1, 1, 1, 0) if ready_now else EMPTY)
 
 
 # A gong in a small temple gate. When it's worth hitting, it sways in front of a crown of rays.
@@ -466,7 +354,7 @@ func _part(shape: ArrayMesh, most: int, ink: Material = Look.paint()) -> Part:
 static func _glazing() -> ShaderMaterial:
 	var glazing := ShaderMaterial.new()
 	glazing.shader = Glass
-	# After the hush behind the fight, and before the sheet of shots in front of it.
+	# After the hush behind the fight, and before the flat picture in front of it.
 	glazing.render_priority = 2
 	return glazing
 
@@ -544,8 +432,3 @@ func _pane(spot: Vector3, size: Vector3, angle: float, tint: Color) -> void:
 # An arrowhead with its tip at a spot. Its way is measured like everything else, so y is away from the ground.
 func _chevron(tip: Vector3, way: Vector2, size: float, tint: Color) -> void:
 	_add(_chevrons, Transform3D(Basis(Vector3.BACK, atan2(way.y * _up, way.x)) * size, tip), tint)
-
-
-# How wide so many shots are side by side. There's a wider gap after every third.
-static func _span(count: int) -> int:
-	return 10 + (count - 1) * 14 + floori((count - 1) / 3.0) * 4

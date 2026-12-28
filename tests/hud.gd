@@ -1292,7 +1292,7 @@ func _lit_rock() -> void:
 	var arena := bout.arena
 	for side: Vector2 in [Vector2(0, 240), Vector2(480, 800), Vector2(1040, 1280)]:
 		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Arena.Ground.DIRT)
-	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
+	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.heat]:
 		node.visible = false
 	game._blades.visible = false
 	game.hud.visible = false

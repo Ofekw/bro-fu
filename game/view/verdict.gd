@@ -4,9 +4,9 @@
 extends "res://game/view/air.gd"
 
 const Fall = preload("res://game/view/fall.gd")
-const Forms = preload("res://game/view/shot_models.gd")
+const Forms = preload("res://game/view/forms.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
-const Shots = preload("res://game/view/shots.gd")
+const Hang = preload("res://game/view/hang.gd")
 const Sword = preload("res://game/sword.gd")
 
 # In front of the rock and the blood, but behind everyone who's still in the fight.
@@ -14,8 +14,8 @@ const AHEAD := 1.0
 # How long it burns with all its might, and how long until it's gone.
 const HOLDS := 0.09
 const LASTS := 0.38
-# Half as wide as each layer of the light is, in pixels: a rim, the dark around it, the colour and the white-hot core.
-const BEAM := [0.0, 10.5, 8.5, 3.0]
+# Half as wide as each layer of the light is, in pixels: the dark around it, the colour and the white-hot core.
+const BEAM := [10.5, 8.5, 3.0]
 # How much of the way from the hand has gone out by the end, and how far the light goes on past whoever it got.
 const LEAVES := 0.55
 const PAST := 30.0
@@ -41,7 +41,7 @@ class Strike:
 
 
 var _front := Node3D.new()
-var _beams := Part.new(Forms.trail(BEAM), 64, Look.shot(), true)
+var _beams := Part.new(Forms.trail(BEAM), 64, Look.burn(), true)
 var _flights: Dictionary[Sword, Flight] = {}
 var _strikes: Array[Strike] = []
 # Where a sword has just blown up.
@@ -116,7 +116,7 @@ func _retrace(strike: Strike, sword: Sword) -> void:
 ## Once a tick, when the camera has found its place.
 func tick(dt: float, eye: Vector3) -> void:
 	_eye = eye
-	_front.transform = Shots._layer(AHEAD, eye)
+	_front.transform = Hang.ahead(AHEAD, eye)
 	if _series:
 		_arena = _series.arena
 		_follow()
@@ -173,4 +173,4 @@ func _beam(at: Vector2, middle: Vector2, end: Vector2, wide: float, tint: Color)
 	var half := middle - at
 	var back := end - at
 	if wide > 0.03 and back.length() > 4.0:
-		_beams.put(Shots._at(Basis.IDENTITY, wide, at), tint, Color(half.x, -half.y, back.x, -back.y) / wide)
+		_beams.put(Hang.at(Basis.IDENTITY, wide, at), tint, Color(half.x, -half.y, back.x, -back.y) / wide)

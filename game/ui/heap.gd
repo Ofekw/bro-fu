@@ -6,7 +6,7 @@ const Actors = preload("res://game/view/actors.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/blow_models.gd")
 const Part = preload("res://game/view/props/part.gd")
-const Shots = preload("res://game/view/shots.gd")
+const Hang = preload("res://game/view/hang.gd")
 const Stage = preload("res://game/view/stage.gd")
 
 # In pixels of a match: how far apart the eyes are from the middle, how high up, and how far they lean to where it looks.
@@ -21,7 +21,7 @@ var _eyes: Part
 
 func build() -> void:
 	var paint := Look.blow()
-	paint.set_shader_parameter(&"depth", Shots.DEPTH)
+	paint.set_shader_parameter(&"depth", Hang.DEPTH)
 	_mound = Part.new(Models.mound(), 1, paint, true)
 	_eyes = Part.new(Models.eye(), 2, paint, true)
 	add_child(_mound)
@@ -34,7 +34,7 @@ func bulge(id: int, spot: Vector3, bulk: float, way: Vector2, since: float) -> v
 	if not _mound or since < 0.0:
 		return
 	# It lies nearly flat, as everything of a blow does, and the shader counts on that.
-	var size := Vector3(1, 1, Shots.DEPTH) * bulk / Actors.SIZE / Stage.UNIT
+	var size := Vector3(1, 1, Hang.DEPTH) * bulk / Actors.SIZE / Stage.UNIT
 	var grown := 1.0 - exp(-14.0 * since)
 	var shake := 0.08 * sin(since * 55.0)
 	var form := Basis.from_scale(Vector3(1.0 - 0.5 * shake, grown + shake, 1) * size)

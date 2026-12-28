@@ -33,11 +33,9 @@ const SUN := [Color("ff64b6"), Color("ff5fb0"), Color("ff70a6"), Color("ff8698")
 # Night. Rock turns deep violet and its seams light up as neon tubes.
 const NIGHT_SKY := [Color("120a8e"), Color("5a10b4"), Color("e02a9a"), Color("ff7a4c")]
 const NIGHT_SUN := [Color("dc06a2"), Color("f00fa1"), Color("f41d90"), Color("fa206d"), Color("fb5a50"), Color("fd884e")]
-const NIGHT_ROCK := Color("5a0477")
 const NEON_PINK := Color("ff6cf2")
 const NEON_CYAN := Color("49e2ff")
-const NEON_AMBER := Color("ffb13c")
-# For lines behind the fight. The three above belong to rock you can stand on.
+# For lines behind the fight. The two above belong to rock you can stand on.
 const NEON_VIOLET := Color("a24cff")
 
 # Energy: a white-hot core inside a pink glow with a violet edge.
@@ -84,13 +82,13 @@ static func along(stops: Array, t: float) -> Color:
 # it gets over lit faces, over shaded ones and at the horizon. Fade is how far off that last one
 # begins and how slowly it builds up, so every row of rock is paler than the one before it. Mist is
 # what lies in the valley, and veil how much of it there is over the nearest rock. Hush is laid
-# over the scenery close behind each player and their shots: by day green and yellow need shade
+# over the scenery close behind each player: by day green and yellow need shade
 # behind them, and red and blue light. Somebody all in black needs light at any hour, whoever plays
-# him. Glow is how strong the light round a shot is, and how much of what's behind it hides.
+# him. Glow is how strong the light round what burns is, and how much of what's behind it hides.
 #
 # Everything behind the fight keeps to a calm range: pastels in a lilac haze by day, cobalt and
 # violet by night, when nothing down there but a thin edge is lit. No fighter wears it, so people,
-# shots and the rock you stand on stay the strongest colours on screen.
+# swords and the rock you stand on stay the strongest colours on screen.
 const DAY := {
 	"sky": [Color("1fd6e6"), Color("3adfe9"), Color("7cebee"), Color("c6f8ef")],
 	"sun": SUN,
@@ -124,11 +122,9 @@ const DAY := {
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"hush_black": Color("fff4f0", 0.55),
 	"glow": Vector2(1.0, 0.6),
-	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
+	# What the light of a blow does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
 	"lamps": Vector3(0.12, 0.22, 0.2),
-	# How much is left of every colour that isn't light while two bros fire.
-	"dusk": Color(0.42, 0.3, 0.74),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -335,7 +331,6 @@ const NIGHT := {
 	"hush_black": Color("b8a8ff", 0.6),
 	"glow": Vector2(0.65, 0.85),
 	"lamps": Vector3(0.4, 0.28, 0.4),
-	"dusk": Color(0.5, 0.38, 0.78),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
@@ -383,7 +378,7 @@ const NIGHT := {
 		[Color("5224a1"), Color("462099")], [Color("872385"), Color("7b1f81")], [Color("732091"), Color("671c8c")],
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
-	# Deeper than the neon above, so that nothing on the rock is as light as a shot or the light round it.
+	# Deeper than the neon above, so that nothing on the rock is as light as a blade or the light round it.
 	"seams": [Color("c02c9e", 0.35), Color("2c68dc", 0.35), Color("c65a2c", 0.35)],
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
@@ -485,7 +480,7 @@ const HILLS: Array[String] = ["today", "soft", "wave"]
 # A tube colours a strip of rock right below it. Past that its light fades out, this far above and below, in pixels.
 const STRIP := 9.0
 const SPILL := Vector2(10.0, 28.0)
-# How much of that strip's light is its own, which is also what carries the light of shots along it.
+# How much of that strip's light is its own, which is also what carries the light of a blow along it.
 const CARRY := 0.55
 
 # The hour the materials are painted for.
@@ -524,14 +519,9 @@ static func paint() -> ShaderMaterial:
 	return _material(&"paint", "res://game/view/paint.gdshader")
 
 
-# Every shot, in its owner's colour. While it can hit someone its core is white-hot.
-static func shot() -> ShaderMaterial:
-	return _material(&"shot", "res://game/view/shot.gdshader")
-
-
-# The same, for marks on the rock. They keep out of the boxes in "keep".
-static func mark() -> ShaderMaterial:
-	return _material(&"mark", "res://game/view/shot.gdshader")
+# What burns, in its owner's colour with a white-hot core.
+static func burn() -> ShaderMaterial:
+	return _material(&"burn", "res://game/view/burn.gdshader")
 
 
 # What a blow leaves in the air, in three shades of whoever it's about.
@@ -549,7 +539,7 @@ static func burst() -> ShaderMaterial:
 	return _material(&"burst", "res://game/view/burst.gdshader")
 
 
-# The light round a shot.
+# The light round what burns.
 static func glow() -> ShaderMaterial:
 	return _material(&"glow", "res://game/view/glow.gdshader")
 
@@ -571,7 +561,6 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
-	RenderingServer.global_shader_parameter_set("look_dusk", hour.dusk)
 	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach", &"horizon", &"sinks"]:
 		far_rock().set_shader_parameter(name, hour[name])
 	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])
@@ -580,7 +569,7 @@ static func apply(next: Dictionary) -> void:
 	far_rock().set_shader_parameter(&"traces", Color(_average(hour.far_rock), hour.traces))
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
-	for ink: ShaderMaterial in [shot(), mark(), blow()]:
+	for ink: ShaderMaterial in [burn(), blow()]:
 		ink.set_shader_parameter(&"hot", HOT)
 		ink.set_shader_parameter(&"ink", INK)
 		ink.set_shader_parameter(&"neon", hour.neon)

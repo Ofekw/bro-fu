@@ -40,10 +40,6 @@ const WING := [Vector2(0, 4), Vector2(12, 9), Vector2(27, 3), Vector2(21, -2), V
 const FEATHER := [
 	Vector2(-1.5, 0), Vector2(-4.5, 12), Vector2(-4, 20), Vector2(0, 26), Vector2(4, 20), Vector2(4.5, 12), Vector2(1.5, 0),
 ]
-# A dart that points right, for the way a shot went.
-const DART := [Vector2(-4, -4.5), Vector2(-2, 0), Vector2(-4, 4.5), Vector2(6, 0)]
-# The head of an arrow that points right, with its tip at the origin.
-const TIP := [Vector2(-21, 0), Vector2(-28, 17), Vector2(0, 0), Vector2(-28, -17)]
 # From the middle of a gong to its edge: a radius, and how far that ring stands out.
 const GONG := [Vector2(4.5, 6), Vector2(7.5, 3), Vector2(14, 3), Vector2(16, 5), Vector2(18.5, 2.5)]
 # Where the corners of a square made of two triangles lie on it.
@@ -181,32 +177,6 @@ static func bed() -> ArrayMesh:
 	return solid.model()
 
 
-# An open rack for ammo: a tray, a post at each corner and an empty gauge along the front.
-static func rack(wide: float) -> ArrayMesh:
-	var solid := Solid.new()
-	var half := wide * 0.5
-	solid.plate(_slab(half, 9, 3), -1, -27, 2, Look.NAVY, [Look.COBALT], [Look.NAVY])
-	for x: float in [3.0 - half, half - 3.0]:
-		for z: float in [-7.0, -21.0]:
-			var middle := Vector2(x, z)
-			var post := [Solid.level(4, 2.2, 22, PI / 4, middle), Solid.level(4, 3.9, 20, PI / 4, middle), Solid.level(4, 3.9, 2, PI / 4, middle)]
-			solid.loft(post, Look.COBALT, [[Look.COBALT], [Look.COBALT]], Look.COBALT)
-	solid.box(Vector3(3.0 - half, 2, -4), Vector3(half - 3.0, 7, 0.5), Look.INK)
-	return solid.model()
-
-
-# One round of ammo, with an edge towards the viewer so it shows two facets.
-static func cell() -> ArrayMesh:
-	var solid := Solid.new()
-	var rings := []
-	for cut: Vector2 in [Vector2(3, 17), Vector2(5.8, 14), Vector2(5.8, 3.5), Vector2(5.8, 0)]:
-		rings.append(Solid.level(6, cut.x, cut.y, PI / 6))
-	var foot := Look.NEON_CYAN.lerp(Look.COBALT, 0.5)
-	solid.loft(rings, Look.HOT, [[Look.HOT], [Look.NEON_CYAN], [foot]], foot)
-	solid.shade()
-	return solid.model()
-
-
 # A gong about its own middle, the same on both sides.
 static func gong() -> ArrayMesh:
 	var solid := Solid.new()
@@ -298,20 +268,6 @@ static func _gores(first: int, last: int) -> Array:
 
 static func feather() -> ArrayMesh:
 	return _cut(FEATHER)
-
-
-static func dart() -> ArrayMesh:
-	return _cut(DART)
-
-
-# The head of the arrow to a knockout. Grown a little, it's the dark board behind it.
-static func tip(grow := 0.0) -> ArrayMesh:
-	return _cut(Solid.inset(TIP, -grow))
-
-
-# The same for an arrowhead that says "this way".
-static func pointer(grow := 0.0) -> ArrayMesh:
-	return _cut(Solid.inset(CHEVRON, -grow))
 
 
 # What a line runs out into, one pixel wide where they meet and one pixel long, for stretching.

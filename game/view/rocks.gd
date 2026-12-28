@@ -1,5 +1,5 @@
 extends RefCounted
-## Low-poly rock, all cut from the same layer cake: mesas, spires, islands, arches and
+## Low-poly rock, all cut from the same layer cake: mesas, spires, arches and
 ## boulders. Everything is centred on x = z = 0 and stands on y = 0.
 
 const Look = preload("res://game/view/look.gd")
@@ -47,40 +47,6 @@ static func mesa(shape: Shape, key: int, rings: Array, sides := 14, grain := 6.0
 	middle.y = rings[-1].y
 	for i: int in sides:
 		shape.tri(middle, low[i], low[(i + 1) % sides], Look.CREAM.lerp(Look.ORANGE, random.randf_range(0.0, 0.22)))
-
-
-# A slab that hangs in the air, flat on top and coming to a crooked point below.
-static func island(shape: Shape, key: int, radius: float, depth: float, grain := 1.6, sides := 11) -> void:
-	var random := RandomNumberGenerator.new()
-	random.seed = key
-	var lift := random.randf() * 19.0
-	var rings: Array[PackedVector3Array] = []
-	var level := PackedFloat32Array()
-	var ways: Array[Vector3] = []
-	var turn := random.randf() * TAU
-	for i: int in sides:
-		var angle := turn + TAU * (i + random.randf_range(-0.3, 0.3)) / sides
-		ways.append(Vector3(cos(angle), 0, sin(angle) * 0.62) * random.randf_range(0.88, 1.1))
-		level.append(lift + random.randf_range(-0.25, 0.25))
-	for ring: Vector2 in [Vector2(1.0, 0.0), Vector2(0.96, -0.22), Vector2(0.74, -0.52), Vector2(0.4, -0.8)]:
-		var corners := PackedVector3Array()
-		for way: Vector3 in ways:
-			corners.append(way * radius * ring.x * random.randf_range(0.93, 1.05)
-				+ Vector3(0, depth * ring.y * random.randf_range(0.88, 1.1), 0))
-		rings.append(corners)
-	var tip := Vector3(random.randf_range(-0.12, 0.12) * radius, -depth, 0)
-	for i: int in sides:
-		var j := (i + 1) % sides
-		shape.tri(Vector3.ZERO, rings[0][i], rings[0][j], Look.CREAM.lerp(Look.ORANGE, random.randf_range(0.0, 0.15)))
-		for r: int in rings.size() - 1:
-			var low := rings[r + 1]
-			var high := rings[r]
-			shape.wall(low[i], low[j], high[j], high[i], random.randi() % Look.TONES, Vector4(
-				level[i] + low[i].y / grain, level[j] + low[j].y / grain, level[j] + high[j].y / grain, level[i] + high[i].y / grain))
-		var last := rings[-1]
-		var end := level[i] + tip.y / grain
-		shape.wall(last[i], tip, tip, last[j], random.randi() % Look.TONES, Vector4(
-			level[i] + last[i].y / grain, end, end, level[j] + last[j].y / grain))
 
 
 # A mesa with a hole worn right through it. The outline and the hole each run from the left

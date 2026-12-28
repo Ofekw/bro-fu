@@ -4,10 +4,10 @@
 extends "res://game/view/air.gd"
 
 const Fall = preload("res://game/view/fall.gd")
-const Forms = preload("res://game/view/shot_models.gd")
+const Forms = preload("res://game/view/forms.gd")
 const Perks = preload("res://game/perks.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
-const Shots = preload("res://game/view/shots.gd")
+const Hang = preload("res://game/view/hang.gd")
 const Sword = preload("res://game/sword.gd")
 
 # Behind everybody, in front of the rock.
@@ -40,7 +40,7 @@ func _init() -> void:
 func tick(dt: float, eye: Vector3) -> void:
 	_eye = eye
 	_clock += dt
-	_front.transform = Shots._layer(AHEAD, eye)
+	_front.transform = Hang.ahead(AHEAD, eye)
 	if _series:
 		_arena = _series.arena
 		var lost: Dictionary[Sword, float] = {}
@@ -60,7 +60,7 @@ func tick(dt: float, eye: Vector3) -> void:
 func _gild(body: Fighter) -> void:
 	var size := GILDS * (1.0 if _flat.still else 1.0 + SWELL * 0.6 * sin(_clock * TAU / BREATH))
 	for at: Vector2 in _flat.spots(body.center() - Vector2(0, 8 * body.down) + Fall.shift(body), size):
-		_glows.put(Shots._at(Basis.IDENTITY, size, at), Color(GOLDEN, 1.0))
+		_glows.put(Hang.at(Basis.IDENTITY, size, at), Color(GOLDEN, 1.0))
 
 
 func _shine(sword: Sword, since: float) -> void:
@@ -71,4 +71,4 @@ func _shine(sword: Sword, since: float) -> void:
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
 	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
 	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
-		_glows.put(Shots._at(along, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))
+		_glows.put(Hang.at(along, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))

@@ -1,6 +1,6 @@
 extends Node3D
-## Whatever hangs in the air between the rock and the shots. It's drawn a little nearer than the fight,
-## but still over the very pixels where it is in the fight.
+## Whatever hangs in the air before the rock. It's drawn a little nearer than the fight, but still over the very pixels where
+## it is in the fight.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")

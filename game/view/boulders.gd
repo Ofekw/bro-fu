@@ -1,5 +1,5 @@
 extends Node3D
-## The rock that has been shot loose. Each piece is a model of its own, cut and painted like the rock
+## The rock that has come loose. Each piece is a model of its own, cut and painted like the rock
 ## it was part of a moment ago. It shakes, cracks, drops, and takes its holes along. An island that has
 ## only been cracked is still part of the map, so all there is of it here is its cracks.
 

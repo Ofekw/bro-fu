@@ -8,21 +8,17 @@ extends Node3D
 const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
 const Beacons = preload("res://game/view/beacons.gd")
-const Blasts = preload("res://game/view/blasts.gd")
 const Blows = preload("res://game/view/blows.gd")
 const Calm = preload("res://game/view/calm.gd")
-const Dusk = preload("res://game/view/dusk.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
+const Heat = preload("res://game/view/heat.gd")
 const Heavens = preload("res://game/view/heavens.gd")
 const Jolt = preload("res://game/view/jolt.gd")
 const Lamps = preload("res://game/view/lamps.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
-const Rollers = preload("res://game/view/rollers.gd")
 const Series = preload("res://game/series.gd")
-const Shots = preload("res://game/view/shots.gd")
-const Stakes = preload("res://game/view/stakes.gd")
 const Traces = preload("res://game/view/traces.gd")
 const Verdict = preload("res://game/view/verdict.gd")
 const Weather = preload("res://game/view/weather.gd")
@@ -62,18 +58,14 @@ var calm := Calm.new(1)
 var world := World.new()
 # What burns lights up the rock.
 var lamps := Lamps.new()
-# The marks that shots leave in the air.
+# Splinters, which are over in a moment.
 var traces := Traces.new()
 var blows := Blows.new()
 var verdict := Verdict.new()
 var beacons := Beacons.new()
-var stakes := Stakes.new()
-var blasts := Blasts.new()
-# The round stones on their way through the rock.
-var rollers := Rollers.new()
 var actors := Actors.new()
 var gore := Gore.new()
-var shots := Shots.new()
+var heat := Heat.new()
 # What is still flat. It is painted on a picture of its own that hangs between the rock and the fighters.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
@@ -81,7 +73,6 @@ var overlay := Overlay.new()
 # straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
 var jolt := Jolt.new()
-var dusk := Dusk.new()
 var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
 var _lean := Vector2.ZERO
@@ -112,13 +103,10 @@ func _ready() -> void:
 	add_child(blows)
 	add_child(verdict)
 	add_child(beacons)
-	add_child(stakes)
-	add_child(blasts)
-	add_child(rollers)
 	add_child(actors)
 	gore.rock = world.side
 	add_child(gore)
-	add_child(shots)
+	add_child(heat)
 	add_child(foyer)
 	_canvas.size = SCREEN
 	_canvas.transparent_bg = true
@@ -197,16 +185,13 @@ func show_match(game: Series) -> void:
 	blows.show_match(overlay)
 	verdict.show_match(overlay)
 	beacons.show_match(overlay)
-	stakes.show_match(overlay)
-	blasts.show_match(overlay)
-	rollers.show_match(overlay)
 	actors.show_match(overlay)
 	gore.show_match(series)
 	foyer.visible = series == null
 	_dress()
 	_aim()
 	_line_up()
-	shots.tick(overlay, camera.position)
+	heat.tick(overlay, camera.position)
 
 
 func tick(dt: float, quiet := false) -> void:
@@ -224,13 +209,10 @@ func tick(dt: float, quiet := false) -> void:
 		jolt.rest()
 	else:
 		jolt.tick(dt)
-	if series:
-		dusk.tick(series, _seen(), dt)
 	_aim()
 	_line_up(dt)
-	overlay.lead(actors.muzzle.bind(camera.position))
-	shots.tick(overlay, camera.position)
-	lamps.tick(overlay, dt, world.paints(), dusk.most())
+	heat.tick(overlay, camera.position)
+	lamps.tick(overlay, dt, world.paints())
 
 
 # Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.
@@ -244,9 +226,6 @@ func _line_up(dt := 0.0) -> void:
 	blows.tick(dt, camera.position)
 	verdict.tick(dt, camera.position)
 	beacons.tick(dt, camera.position)
-	stakes.tick(dt, camera.position)
-	blasts.tick(dt, camera.position)
-	rollers.tick(camera.position)
 	calm.tick(overlay, world.hush, world.close)
 	actors.line_up(camera.position)
 	gore.line_up(camera.position)
@@ -289,15 +268,13 @@ func _middle() -> Vector2:
 	return Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 
 
-func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+func _event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
 	if kind == &"map":
 		_dress()
-	if kind == &"butt":
-		shots.crash(overlay, actor, series.fighters[series.players.find(target)], at)
 	world.event(kind, at)
 	# When the canyon falls onto its back it has landed long before that's over.
 	if kind != &"turned" or not world.falls:
-		jolt.event(series, kind, at, value)
+		jolt.event(series, kind, value)
 
 
 # Paints and arranges everything for the map.
@@ -306,7 +283,6 @@ func _dress() -> void:
 	if night_choice >= 0:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
-	dusk.rest()
 	world.show_map(series.arena if series else null)
 	var key := series.arena.map_seed if series else 108
 	sky.paint(key)

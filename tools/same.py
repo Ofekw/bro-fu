@@ -11,6 +11,7 @@ OUT keeps the numbers and the films of both, and the pictures that differ the mo
     python bench.py linux C:\\shots\\same "python tools/same.py OUT"
 """
 import argparse
+import collections
 import json
 import os
 import shutil
@@ -24,13 +25,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parent
 CHUNK = 10  # Matches for one Godot. Small ones keep every core busy until the end.
-# Films of every way to play, by day and by night, with a knockout, a power-up and the canyon on its back.
-FILMS = [
-    ["--mode=last", "--seed=103", "--light=day", "--at=go:1+30,ko:1,perk:2,absorb:1,boom:1,clash:1,dive:1,crash:1,tumble:1,sudden:1+90,ko:last+4"],
-    ["--mode=slayer", "--seed=204", "--light=night", "--at=go:1+30,ko:2,disarm:3,ko:last+4"],
-    ["--mode=pay", "--seed=77", "--light=day", "--at=go:1+30,ko:1,ko:last+4"],
-    ["--mode=last", "--seed=8", "--light=night", "--rules=swords:true,tilt:1", "--at=go:1+30,ko:1,ko:last+4"],
-]
+# There's a film of every way to play, by day and by night: the mode, the light and the rules.
+WAYS = [("last", "day", ""), ("slayer", "night", ""), ("pay", "day", ""), ("last", "night", "tilt:1")]
+SEEDS = range(1, 9)  # The matches to choose from for each.
+MOMENTS = 9  # In a film, besides the start and the last knockout.
+DULL = {"start", "go", "map", "result", "done", "point", "move", "stats", "summary"}  # Nothing to see there.
 # How far two dots may be apart, in steps of 255, before they count as different, and what share of a picture may be that far off.
 CLOSE, FEW = 24, 0.001
 
@@ -75,13 +74,37 @@ def compare_matches(given, old):
     return not other
 
 
+def films():
+    """Picks a match for each way to play, and what to look at in it, so that together they show as much as possible of what can
+    happen. Whatever hardly ever does comes first."""
+    import capture  # Only runs on Windows.
+
+    def happens(entry):
+        (mode, _, rules), seed = entry
+        events = capture.drive(GAME, [f"--mode={mode}", f"--rules={rules or 'swords:true'}", f"--seed={seed}", "--seconds=100"])
+        return {event["event"] for event in events if event["event"].isalpha()} - DULL  # Every kind once, like a HashSet.
+
+    entries = [(way, seed) for way in WAYS for seed in SEEDS]
+    with ThreadPoolExecutor(4) as pool:
+        kinds = dict(zip(entries, pool.map(happens, entries)))
+    often = collections.Counter(kind for found in kinds.values() for kind in found)
+    shown = set()
+    for way in WAYS:
+        seed = max(SEEDS, key=lambda one: sum(1 / often[kind] for kind in kinds[way, one] - shown))
+        rare = sorted(kinds[way, seed] - shown, key=lambda kind: (often[kind], kind))[:MOMENTS]
+        shown |= set(rare)  # Adds them all.
+        yield way, seed, rare  # Hands out one film at a time, like yield return.
+    print(f"The films show {len(shown)} of {len(often)} kinds of events. Missing: {' '.join(sorted(set(often) - shown)) or 'none'}")
+
+
 def compare_pictures(given, rev):
     import clutter
     clutter.gear()  # A fresh computer has no Pillow.
     from PIL import Image, ImageChops
     worst = []
-    for number, film in enumerate(FILMS):
-        film = film if any(flag.startswith("--rules") for flag in film) else [*film, "--rules=swords:true"]
+    for number, ((mode, light, rules), seed, kinds) in enumerate(films()):
+        moments = ["go:1+30", *(f"{kind}:1+6" for kind in kinds), "ko:last+4"]
+        film = [f"--mode={mode}", f"--light={light}", f"--rules={rules}", f"--seed={seed}", f"--at={','.join(moments)}"]
         sets = [given.out / f"{name}{number}" for name in ("before", "after")]
         for folder, extra in zip(sets, ([f"--rev={rev}"], [])):
             subprocess.run([sys.executable, HERE / "capture.py", folder, *extra, *film, "--clip=off", "--crop=screen",

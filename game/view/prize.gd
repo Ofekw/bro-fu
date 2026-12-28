@@ -7,7 +7,7 @@ extends "res://game/view/air.gd"
 const Icon = preload("res://game/ui/icons.gd")
 const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
-const Rounds = preload("res://game/view/shot_models.gd")
+const Rounds = preload("res://game/view/forms.gd")
 
 # Where in the canyon a bird may start: how far to the side and up, and how deep.
 const WAYS: Array[Vector3] = [

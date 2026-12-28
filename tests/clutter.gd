@@ -16,7 +16,7 @@ const SCREEN := Vector2(1280, 720)
 # as a path of properties that starts at Main. Anything that isn't in here goes by its path, so whatever is new can
 # be left out at once: "stage.blows._puffs".
 const THINGS := {
-	"fighters": ["stage.actors", "stage.shots"], # With the light on their fists and boots.
+	"fighters": ["stage.actors", "stage.heat"], # With the light on their fists and boots.
 	"swords": ["_blades", "stage.blades", "stage.swords", "stage.beacons"],
 	"verdict": ["stage.verdict"],
 	"prize": ["stage.traces._prize"],
@@ -28,13 +28,12 @@ const THINGS := {
 	# What blows and feet leave in the air.
 	"dust": ["stage.blows._puffs"],
 	"sparks": ["stage.blows._chips", "stage.traces._splinters"],
-	"bursts": ["stage.blows._rays", "stage.blows._smacks", "stage.blows._stars"],
+	"bursts": ["stage.blows._rays"],
 	"guards": ["stage.blows._plates", "stage.blows._blades"],
-	"wakes": ["stage.blows._wakes", "stage.blows._ribbon"],
-	"splinters": ["stage.blows._shards", "stage.blows._clods", "stage.blows._slabs", "stage.blows._ridges", "stage.blows._mounds"],
-	"confetti": ["stage.blows._scraps", "stage.blows._hearts", "stage.blows._halves", "stage.blows._ghosts"],
-	"flashes": ["stage.shots._sparks"],
-	"glow": ["stage.shots._glows", "stage.blows._shine", "stage.traces._prize._glows"],
+	"wakes": ["stage.blows._wakes"],
+	"splinters": ["stage.blows._shards"],
+	"flashes": ["stage.heat._sparks"],
+	"glow": ["stage.heat._glows", "stage.traces._prize._glows"],
 	# What says where somebody is about to come down.
 	"arrows": ["stage._pane"],
 	# The rock and what's on it.

@@ -1,17 +1,15 @@
 extends MultiMeshInstance3D
-## Lays a soft patch over the scenery behind everyone and everything that can hit them, in
-## whatever colour sets them off best. When someone is knocked out theirs grows as it fades. The
+## Lays a soft patch over the scenery behind everyone, in whatever colour sets them off best.
+## When someone is knocked out theirs grows as it fades. The
 ## patches lie on the play plane but sort behind it, so nothing in the fight is ever washed out.
 
-const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 
-# How far it reaches round a fighter, a shot and a knockout, in pixels.
+# How far it reaches round a fighter and a knockout, in pixels.
 const FIGHTER := 104.0
-const SHOT := 76.0
 const KNOCKOUT := 190.0
 # How long it stays after a knockout.
 const LINGER := 0.36
@@ -55,9 +53,6 @@ func tick(flat: Overlay, share := 1.0, close := false) -> void:
 			if left > 0:
 				var tint: Color = Look.hour.hush_black if FighterModel.is_dark(body.id) else Look.hour.hush[body.id]
 				_lay(flat, body.center(), lerpf(KNOCKOUT, FIGHTER, left), Color(tint, tint.a * left))
-		for shot: Cast.Pulse in flat.series.pulses:
-			if not shot.hidden:
-				_lay(flat, shot.pos, SHOT, Look.hour.hush[shot.caster.id])
 	multimesh.visible_instance_count = _count
 
 
