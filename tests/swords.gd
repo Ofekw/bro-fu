@@ -110,6 +110,7 @@ func _initialize() -> void:
 	_check_revive()
 	_check_revive_on_ledges()
 	_check_crawl()
+	_check_crawl_ends()
 	_check_crawl_lying()
 	_check_revive_after_a_turn()
 	_check_revived_by_computers()
@@ -956,6 +957,43 @@ func _check_crawl() -> void:
 		_ticks(30)
 		if out.pos != place or out.crawls or not out.lifted:
 			_fail("On %s somebody's partner stands on them, and they move %v" % [case[0], out.pos - place])
+	_revive = 0
+
+
+# Once they've let go, or a computer has got as close to its partner as it can, they lie still: on a flight of steps, and at the end of a
+# ledge that their partner is beyond.
+func _check_crawl_ends() -> void:
+	_revive = 1
+	var high := Stage.FLOOR - 160
+	for steps: bool in [true, false]:
+		_teams()
+		_game.rules.crawl = true
+		Stage.rock(_game.arena, Vector2(400, high), Vector2(680, high + 16))
+		if steps:
+			for i: int in 20:
+				Stage.rock(_game.arena, Vector2(440 + 8 * i, high - 8 * i), Vector2(680, high - 8 * i + 8))
+		Stage.rock(_game.arena, Vector2(800, 200), Vector2(880, 216))
+		_game.fighters[3].center_on(Vector2(840, 200 - Fighter.HALF_HEIGHT))
+		var out := _game.fighters[1]
+		out.center_on(Vector2(470 if steps else 560, high - (32 if steps else 0) - Fighter.HALF_HEIGHT))
+		_game.cut(_game.fighters[0].sword, out, &"slash")
+		var seat := _game.controls.seats[1]
+		if steps:
+			seat.motion(Vector2.RIGHT, false)
+		else:
+			seat.source = Controls.CPU
+		var from := out.pos
+		_ticks(110)
+		seat.motion(Vector2.ZERO, false)
+		_ticks(40)
+		var place := out.pos
+		for tick: int in 90:
+			_ticks(1)
+			if out.pos != place or out.crawls:
+				_fail("Somebody has dragged themselves from %v to %v %s, and %d ticks later they're at %v" % [from, place, "up some steps" if steps else "to the end of a ledge", tick, out.pos])
+				break
+		if place.x < from.x + 40.0 or out.berth <= 0.0 or absf(out.room_below(8.0)) > 0.1:
+			_fail("Somebody drags themselves from %v to %v %s, and the place goes %.0f px from there" % [from, place, "up some steps" if steps else "to the end of a ledge", out.berth])
 	_revive = 0
 
 

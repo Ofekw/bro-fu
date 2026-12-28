@@ -752,11 +752,22 @@ func _crawl(out: Fighter, mate: Fighter, dt: float) -> void:
 	var way := seat.lean() if arena.lies else Vector2(seat.move_axis(), 0)
 	if seat.source == Controls.CPU:
 		way = _creeps(out, arena.delta(out.pos, mate.pos))
-	if not way and absf(out.short) >= FINE and not arena.lies:
+	var back := not way and out.crept and not arena.lies
+	if back and absf(out.short) >= FINE:
 		way = Vector2(signf(out.short), 0)
 	if way and _drag(out, way * CRAWL * dt):
 		out.crawls = way * CRAWL
+		if back:
+			# How far that is they've measured where they let go. From here on they'd climb every slope, a step at a time.
+			out.short = move_toward(out.short, 0.0, CRAWL * dt)
+			return
 		out.crept = true
+		if not arena.lies and fposmod(elapsed, LOOKS * 0.25) < dt:
+			_make_room(out)
+	elif back:
+		# From now on it's a place like any other.
+		out.crept = false
+		out.berth = 0.0
 
 
 # Which way a computer drags itself to get closer to its partner. It only goes over the end of a ledge if they're further down, and
@@ -765,9 +776,11 @@ func _creeps(out: Fighter, gap: Vector2) -> Vector2:
 	if arena.lies:
 		return gap.normalized()
 	var way := Vector2(signf(gap.x), 0)
-	if absf(gap.x) < NEAR_ENOUGH or (gap.y * out.down < Fighter.HALF_HEIGHT and not _ground_beside(out, way.x * BESIDE.x).is_finite()):
+	if absf(gap.x) < NEAR_ENOUGH:
 		return Vector2.ZERO
-	return way
+	# Once it has stopped there it doesn't set off again for just a few steps.
+	var room := BESIDE.x + Fighter.HALF_WIDTH * (2.0 if out.crept else 6.0)
+	return way if gap.y * out.down >= Fighter.HALF_HEIGHT or _ground_beside(out, way.x * room).is_finite() else Vector2.ZERO
 
 
 # This far along the ground, and over the end of a ledge if there's a floor below that. Whoever lies on the canyon's back gets anywhere
@@ -861,8 +874,7 @@ func _find_place(out: Fighter, dt: float) -> void:
 			out.center_on(out.center() + (Vector2(0, out.drops * dt * out.down) if out.drops else fall))
 			out.berth = 0.0
 	# As long as the ground is what it was, the place stays. Measured from where it is now it would climb every slope, a step at a time.
-	var looks := fposmod(elapsed, LOOKS * (0.25 if out.crawls else 1.0)) < dt
-	if not out.drops and (not out.berth or (looks and (out.crept or _ground_by(out) != out.bed))):
+	if not out.drops and (not out.berth or (not out.crept and fposmod(elapsed, LOOKS) < dt and _ground_by(out) != out.bed)):
 		_make_room(out)
 		out.bed = _ground_by(out)
 
