@@ -12,10 +12,9 @@ const MINT := Color("4dfbd6")
 # Teal in shade, so the top of the lift is darker than its lit edge.
 const DECK := Color("0a5e8c")
 # How much colour is left on the lower arm of an arrowhead, on the edge of a gold plank (which turns
-# orange), in the dish of a gong and at the root of a spike (which turns red).
+# orange) and at the root of a spike (which turns red).
 const FOLD := Color(0.93, 0.78, 0.97)
 const PLANK := Color(0.92, 0.60, 0.25)
-const DISH := Color(0.80, 0.64, 0.84)
 const ROOT := Color(1.0, 0.32, 0.42)
 
 # The tip comes last but two, at the origin.
@@ -32,16 +31,8 @@ const GATE := [
 const SWIRL := [Vector2(1, 0), Vector2(0.72, 0.5), Vector2(0.42, 1.1), Vector2(0.16, 1.8)]
 const TONES := [[0.80, 0.67, 0.50], [0.67, 0.50, 0.36], [0.45, 0.33, 0.25], [0.2]]
 const ARMS := 9
-# The colours of a piñata, the one that holds out longest first.
+# The colours of a parachute, from left to right.
 const BANDS := [Color("12d7ff"), Color("ffd21f"), Color("ff5cf0")]
-# The right wing of the bird that carries it, from the shoulder out.
-const WING := [Vector2(0, 4), Vector2(12, 9), Vector2(27, 3), Vector2(21, -2), Vector2(12, -3), Vector2(0, -4)]
-# One of the feathers on its head, from the root up.
-const FEATHER := [
-	Vector2(-1.5, 0), Vector2(-4.5, 12), Vector2(-4, 20), Vector2(0, 26), Vector2(4, 20), Vector2(4.5, 12), Vector2(1.5, 0),
-]
-# From the middle of a gong to its edge: a radius, and how far that ring stands out.
-const GONG := [Vector2(4.5, 6), Vector2(7.5, 3), Vector2(14, 3), Vector2(16, 5), Vector2(18.5, 2.5)]
 # Where the corners of a square made of two triangles lie on it.
 const CORNERS := [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(1, 0)]
 # A bar of gold at its foot and at its top: half as long, how high, half as deep. It's tipped this far towards the
@@ -177,21 +168,6 @@ static func bed() -> ArrayMesh:
 	return solid.model()
 
 
-# A gong about its own middle, the same on both sides.
-static func gong() -> ArrayMesh:
-	var solid := Solid.new()
-	var rings := []
-	for cut: Vector2 in GONG:
-		rings.append(Solid.oval(10, Vector2(cut.x, cut.x), 0, cut.y))
-	for i: int in GONG.size():
-		var cut: Vector2 = GONG[-1 - i]
-		rings.append(Solid.oval(10, Vector2(cut.x, cut.x), 0, -cut.y))
-	var rim := [Color.WHITE]
-	solid.loft(rings, Color.WHITE, [rim, [DISH], rim, rim, rim, rim, rim, [DISH], rim], Color.WHITE)
-	solid.shade()
-	return solid.model()
-
-
 # The lift from its deck down, with a thruster under each end.
 static func hull() -> ArrayMesh:
 	var solid := Solid.new()
@@ -236,7 +212,7 @@ static func emblem(letter: String, tall: float, grow := 0.0) -> ArrayMesh:
 	return solid.model()
 
 
-# An eight-sided board, for the middle of a piñata or a dot in a line.
+# An eight-sided board, for what's behind a sign or a dot in a line.
 static func disc(radius: float) -> ArrayMesh:
 	var outline := []
 	for i: int in 8:
@@ -264,10 +240,6 @@ static func _gores(first: int, last: int) -> Array:
 		outline.append_array([Vector2(18.0 * k - 9.0, 0), Vector2(18.0 * k - 18.0, 5)])
 	outline.append(Vector2(18.0 * first - 27.0, 0))
 	return outline
-
-
-static func feather() -> ArrayMesh:
-	return _cut(FEATHER)
 
 
 # What a line runs out into, one pixel wide where they meet and one pixel long, for stretching.
@@ -301,36 +273,6 @@ static func _ingot() -> Array[PackedVector3Array]:
 			ring.append(Vector3(corner.x * size.x, size.y, corner.y * size.z).rotated(Vector3.RIGHT, TIPPED))
 		rings.append(ring)
 	return rings
-
-
-# The bird that holds a piñata up, seen from the front. It stands on the end of the rope. Its eyes and
-# its feathers move, so they aren't part of it.
-static func bird() -> ArrayMesh:
-	var solid := Solid.new()
-	var shade := Color("d9c6ff")
-	var beak := Color("ff7a1a")
-	solid.loft([
-		Solid.oval(6, Vector2(4, 5), 9, 6), Solid.oval(6, Vector2(8.5, 9), 10, 1), Solid.oval(6, Vector2(6, 7), 11, -8),
-	], Look.PAPER, [[Look.PAPER, Look.PAPER, shade, shade, shade, Look.PAPER], [shade]], shade)
-	solid.loft([
-		Solid.oval(6, Vector2(6, 5.5), 26, 8), Solid.oval(6, Vector2(9.5, 8.5), 26, 3), Solid.oval(6, Vector2(7, 6.5), 26, -5),
-	], Look.PAPER, [[Look.PAPER, Look.PAPER, shade, shade, shade, Look.PAPER], [shade]], shade)
-	var tip := Vector3(0, 14, 17)
-	var root := [Vector3(-3.6, 24, 8), Vector3(3.6, 24, 8), Vector3(0, 19, 8)]
-	for i: int in 3:
-		solid.tri(tip, root[i], root[(i + 1) % 3], beak)
-	for x: float in [-3.0, 3.0]:
-		solid.box(Vector3(x - 0.9, -1, 0), Vector3(x + 0.9, 5, 1.8), beak)
-	solid.shade()
-	return solid.model()
-
-
-# Its right wing. Turned round, it's the left one.
-static func wing() -> ArrayMesh:
-	var solid := Solid.new()
-	solid.plate(WING, 1.6, -1.6, 0.8, Look.PAPER, [Look.PAPER, Look.PAPER, Look.INK, Look.INK, Color("d9c6ff"), Look.PAPER], [Look.INK])
-	solid.shade()
-	return solid.model()
 
 
 # One shape cut out of a board.

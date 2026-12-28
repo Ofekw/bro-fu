@@ -19,7 +19,6 @@ const THINGS := {
 	"fighters": ["stage.actors", "stage.heat"], # With the light on their fists and boots.
 	"swords": ["_blades", "stage.blades", "stage.swords", "stage.beacons"],
 	"verdict": ["stage.verdict"],
-	"prize": ["stage.traces._prize"],
 	# What's left of the fallen.
 	"spray": ["stage.gore._ropes.swarm", "stage.gore._drops.swarm"],
 	"stains": ["stage.gore._mess"],
@@ -33,7 +32,7 @@ const THINGS := {
 	"wakes": ["stage.blows._wakes"],
 	"splinters": ["stage.blows._shards"],
 	"flashes": ["stage.heat._sparks"],
-	"glow": ["stage.heat._glows", "stage.traces._prize._glows"],
+	"glow": ["stage.heat._glows"],
 	# What says where somebody is about to come down.
 	"arrows": ["stage._pane"],
 	# The rock and what's on it.
@@ -193,7 +192,7 @@ func _marks_of(what: String) -> Array:
 			for mark: Object in marks.get(&"_marks"):
 				changes.append([mark, "dart_seen", 0.0])
 		"signs":
-			changes = [[marks.get(&"_prize_sign"), "seen", 0.0], [marks.get(&"_goal_sign"), "seen", 0.0], [marks, "still", true]]
+			changes = [[marks, "still", true]]
 			for puff: Object in marks.get(&"_puffs"):
 				changes.append([puff, "age", puff.get(&"life")])
 	return changes

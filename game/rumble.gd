@@ -4,7 +4,6 @@ extends RefCounted
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 
 # How hard the heavy and the light motor turn, from 0 to 1, and for how many seconds. There are few of these and
@@ -66,7 +65,6 @@ const FELT := {
 	&"perk": [GAIN, NOTHING],
 	&"omen": [TAP, NOTHING],
 	&"world": [TAP, NOTHING],
-	&"whack": [TAP, NOTHING],
 	&"split": [TAP, NOTHING],
 	&"offer": [TAP, KNOCK],
 	&"answer": [HUM, HUM],

@@ -61,9 +61,9 @@ SEEDS = "108,204,12,77,31,5,8,41,3,16,22,27,9,14,19,33,2,11,24,7,6,10,15,28"
 LIGHTS = {"day": 1, "night": 2}
 
 # What the fight is about. The rest of the picture is there to look good and stay out of the way.
-MATTERS = ["fighters", "swords", "verdict", "prize"]
+MATTERS = ["fighters", "swords", "verdict"]
 # What can be left out one at a time, by the names in clutter.gd.
-THINGS = ["fighters", "swords", "prize", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
+THINGS = ["fighters", "swords", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
           "dust", "sparks", "bursts", "guards", "wakes", "splinters", "flashes", "glow", "lamps", "arrows", "loose", "props",
           "rock", "calm", "shake", "weather", "clouds", "balloons", "train", "viaduct", "valley", "sun", "stars", "canyon", "hud"]
 # How busy a moment is: what each thing that happens adds. Anything new counts as 1.

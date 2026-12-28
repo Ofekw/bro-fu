@@ -2,7 +2,6 @@
 extends "res://game/view/air.gd"
 
 const Fall = preload("res://game/view/fall.gd")
-const Prize = preload("res://game/view/prize.gd")
 const Rules = preload("res://game/rules.gd")
 
 # How much room a punch and a dive take, for whatever has to stay out of their way (see ui/marks.gd): where a punch starts and ends,
@@ -14,7 +13,6 @@ const DARK := Vector2(6.5, 4)
 const SOON := 0.3
 
 var _splinters := _part(Models.splinter(), 128)
-var _prize := Prize.new()
 var _bits: Array[Bit] = []
 var _dice := RandomNumberGenerator.new()
 
@@ -34,15 +32,10 @@ class Bit:
 		life = time
 
 
-func _ready() -> void:
-	add_child(_prize)
-
-
 func show_match(flat: Overlay) -> void:
 	if _series and _series.event.is_connected(_event):
 		_series.event.disconnect(_event)
 	super(flat)
-	_prize.show_match(flat)
 	_clear()
 	if _series:
 		_series.event.connect(_event)
@@ -55,7 +48,6 @@ func tick(dt: float, eye: Vector3) -> void:
 		_draw_bits(dt)
 	for part: Part in _parts:
 		part.finish()
-	_prize.tick(dt, eye)
 
 
 func _clear() -> void:

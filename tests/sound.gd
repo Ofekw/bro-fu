@@ -133,7 +133,6 @@ func _run() -> void:
 	_fuses()
 	_golden()
 	_corked()
-	_parachutes()
 	_menus()
 	_guide()
 	_stones()
@@ -1789,53 +1788,8 @@ func _with_gold(apart: float) -> Duel:
 	return duel
 
 
-# What bursts out of the piñata says when anyone can have it, once. If someone was waiting for it up there, it's gone.
-func _parachutes() -> void:
-	for waiting: bool in [false, true]:
-		var inputs := Controls.new()
-		for i: int in 2:
-			inputs.seats[i].assign(i)
-		var rules := Rules.new()
-		rules.pinata = true
-		var game := Series.new(inputs, 57, Series.Mode.SLAYER, rules)
-		var arena := Stage.room(game.arena)
-		var pad := Series.Arena.Pickup.new([Stage.MIDDLE], [Stage.MIDDLE], 57, rules)
-		pad.cooldown = 0.0
-		arena.pickups.append(pad)
-		for i: int in 2:
-			game.fighters[i] = Fighter.new(i, i, arena.spawns[i], arena)
-		game.phase = Series.Phase.PLAY
-		game.step(STEP)
-		var sound := _sound()
-		sound.tick(STEP, game)
-		game.event.connect(sound.event)
-		var prize := game.pinata
-		prize.bands = 1
-		prize.whack(Vector2.UP)
-		game.event.emit(&"whack", 0, -1, prize.pos, 0)
-		var voices: Array = sound.get(&"_groups")[&"prize"]
-		var early := 0
-		for i: int in 90:
-			var ready := prize.catchable()
-			if not ready:
-				early = _playing(voices, "whack_chute")
-				if waiting:
-					game.fighters[0] = Fighter.new(0, 0, prize.pos + Vector2(0, Fighter.HALF_HEIGHT), arena)
-			game.step(STEP)
-			sound.tick(STEP, game)
-			if prize.catchable() and not ready and _playing(voices, "whack_chute") != int(not waiting):
-				_fail("The parachute opens %d times as the prize can be caught. Someone was waiting for it: %s" % [_playing(voices, "whack_chute"), waiting])
-		if early or _playing(voices, "whack_chute") != int(not waiting) or (game.pinata != prize) != waiting:
-			_fail("The parachute opened %d times too soon and %d in all" % [early, _playing(voices, "whack_chute")])
-		sound.free()
-
-
 func _plays(voice: AudioStreamPlayer2D, cue: String) -> bool:
 	return voice.playing and voice.stream.resource_path.get_file().begins_with(cue)
-
-
-func _playing(voices: Array, cue: String) -> int:
-	return voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, cue)).size()
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.

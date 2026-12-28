@@ -84,7 +84,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `boulders.gd`: rock that has come loose, with its cracks, the pulsing line round it and the striped strip where it will land.
-- `props.gd` and `props/`: doors, launch pads, spikes, the gong, the lift and glass bridges.
+- `props.gd` and `props/`: doors, launch pads, spikes, the lift and glass bridges.
 - `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower.
 - `blades.gd`: stand-in swords drawn flat over the picture, with the prize on the map and the ring and flash of one that blows up. A prize for a sword is a round disc. One that turns the canyon is a square card.
 - `card.gd`: the sign on that card. A toy canyon in a square frame swings, rolls or falls onto its back the way the real one will. It's flat faces seen in 3D that can be drawn on any `CanvasItem`, so the menus can show it too. Each step of a turn is one mesh, cut when it's first needed and then kept.

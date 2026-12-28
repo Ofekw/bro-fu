@@ -27,13 +27,6 @@ const MIX := {
 	# How they died, named after Series.how, when there's something to say about it.
 	&"how": [&"how", -9.0, 0.0],
 	&"how_blast": [&"how", -7.0, 0.0],
-	# The gong swells while it charges and rings when it's ready.
-	&"swell": [&"prize", -8.0, 0.0],
-	&"gong": [&"prize", -2.0, 0.0],
-	# In a piñata it has to be knocked out of there first, and then its parachute has to open.
-	&"whack": [&"prize", -4.0, 0.02],
-	&"whack_burst": [&"prize", -2.5, 0.0],
-	&"whack_chute": [&"prize", -5.0, 0.0],
 	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
 	# canyon that turns has to lock into place too, and one that has fallen over gets up with sounds of its own.
 	&"omen": [&"world", -6.0, 0.0],
@@ -178,10 +171,6 @@ const PLACED_DB := 2.2
 const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
 const TURN_BACK := 0.94
-# The gong swells for this long before a prize.
-const SWELL := 1.2
-# Someone waiting on the spot takes the prize sooner than this, and then only the prize sounds.
-const GONG_WAIT := 0.06
 # What people do all the time, which makes room for whatever matters more.
 const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly"]
 # A bang that's still ringing steps back this far for a kill.
@@ -426,17 +415,14 @@ var _series: Series
 # How far into its phase and its map the match was a tick ago.
 var _clock := 0.0
 var _elapsed := 0.0
-# The last world there was, and how long it and the next prize had left a tick ago.
+# The last world there was, and how long it had left a tick ago.
 var _world := Rules.World.NORMAL
 # How much longer whoever lands is coming down after the canyon.
 var _aloft := 0.0
 var _world_left := 0.0
-var _prize_left := 0.0
 var _music := Music.new()
 # How much longer a warning needs room.
 var _hush := 0.0
-# What has burst out of the piñata and can't be caught yet.
-var _popped: Series.Pinata
 
 
 func _ready() -> void:
@@ -649,20 +635,11 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"crash":
 			_soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0) + (CRASH_DB if _crash > 0 else 0.0), maxf(pow(40.0 / value, 0.25), 0.6))
 			_crash = CRASH_TIME
-		&"pickup": _drop("gong")
-		&"gong": _soon(&"gong_world", at, 0.0, 1.0, GONG_WAIT)
-		&"whack":
-			# Each hit is a step up from the last, and none are left when it bursts.
-			_soon(kind if value else &"whack_burst", at, 0.0, SCALE[1] if value == 1 else 1.0)
-			if _series and not value:
-				_popped = _series.pinata
 		&"omen":
-			_drop("gong")
 			# One that's ending winds itself back, unless the canyon has to turn again for it.
 			if value or _turns(_world):
 				_warn(_of_world("omen", value if value else _world))
 		&"world":
-			_drop("gong")
 			if value:
 				_world = value as Rules.World
 				play(_of_world("world", value), CENTRE, _turn_db())
@@ -1169,7 +1146,6 @@ func _forget() -> void:
 	_struck.clear()
 	_dashes.clear()
 	_tries.clear()
-	_popped = null
 	_lock = 0.0
 	_awe = 0.0
 	_quiet = false
@@ -1364,8 +1340,6 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		if series:
 			_count()
 			_wind_back()
-			_swell()
-			_unfold()
 			_rush(dt)
 			_get_up()
 		if series or _tries:
@@ -1454,20 +1428,3 @@ func _wind_back() -> void:
 	if arena.world and not _turns(arena.world) and arena.world_left <= REWIND and _world_left > REWIND:
 		play(_of_world("end", arena.world))
 	_world_left = arena.world_left
-
-
-# The gong swells up to the moment its prize is ready, so nobody has to watch it to be there in time.
-func _swell() -> void:
-	var prize := _series.arena.special()
-	if prize and prize.cooldown <= SWELL and _prize_left > SWELL:
-		play(&"swell", _spot(prize.pos))
-	_prize_left = prize.cooldown if prize else 0.0
-
-
-# What burst out of the piñata says when its parachute has opened, because from then on anyone can have it.
-func _unfold() -> void:
-	if _popped and _popped.catchable():
-		# Someone may have been waiting for it up there.
-		if _popped == _series.pinata:
-			play(&"whack_chute", _spot(_popped.pos))
-		_popped = null

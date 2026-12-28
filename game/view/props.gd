@@ -1,5 +1,5 @@
 extends Node3D
-## The arena's props as solid models: launch pads, doors, spikes, the gong, the lift and
+## The arena's props as solid models: launch pads, doors, spikes, the lift and
 ## glass. What works is bright and moves, and what is empty or asleep is dim and still.
 ##
 ## Everything is placed in pixels from where its prop stands: x to the right, y away from the
@@ -13,7 +13,6 @@ const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Part = preload("res://game/view/props/part.gd")
-const Powers = preload("res://game/powers.gd")
 const Terrain = preload("res://game/view/terrain.gd")
 
 const UNIT := 32.0
@@ -58,7 +57,6 @@ var _gates := _part(Models.gate(), 4)
 var _swirls := _part(Models.swirl(), 4)
 var _beds := _part(Models.bed(), 4)
 var _blades := _part(Models.blade(), 20)
-var _gongs := _part(Models.gong(), 2)
 var _hulls := _part(Models.hull(), 2)
 var _panes := _part(Models.pane(), 64, _glazing())
 
@@ -77,7 +75,6 @@ var _grown := 1.0
 var _clock := 0.0
 var _rise := 0.0
 var _glass := PANE
-var _frame := Look.PLUM
 # The prop being placed: what it's measured from, where it stands, which way up is, and how that
 # turns its shapes.
 var _here := Transform3D.IDENTITY
@@ -94,7 +91,6 @@ func _init() -> void:
 
 func dress(night: bool) -> void:
 	_glass = Look.NEON_CYAN if night else PANE
-	_frame = Look.VIOLET.lerp(Look.PAPER, 0.5) if night else Look.PLUM
 
 
 ## Once a tick: begin, then furnish each side that shows, then finish.
@@ -119,7 +115,6 @@ func furnish(side: Variant, base: Transform3D, ends: Vector2, square := Vector2.
 	_pads()
 	_doors()
 	_spikes()
-	_gong()
 	_lift()
 	_bridges()
 
@@ -246,36 +241,6 @@ func _exclaim(x: float) -> void:
 	_block(_spot(x, (17.0 if _up > 0.0 else 32.5) + hop, -4), Vector3(8, 5, 7), gold)
 
 
-# A gong in a small temple gate. When it's worth hitting, it sways in front of a crown of rays.
-func _gong() -> void:
-	var prize := _arena.special() if _home and not _arena.rules.pinata else null
-	if not prize:
-		return
-	var live := prize.cooldown <= 0.0
-	var size := maxf(1.0, 0.8 / _arena.view.x.x)
-	# The same colour as the sign over it.
-	var tint: Color = Look.NEON_PINK if prize.world else Look.POWER[Powers.family(prize.power)] if prize.power else Look.PAPER
-	var charge := clampf(1.0 - prize.cooldown / prize.charge_time, 0.0, 1.0)
-	var sway := sin(_clock * 3.0) * 0.09 if live else 0.0
-	for at: Vector2 in _copies(_arena.face(prize.pos), REACH * size):
-		_stand(at, _arena.down < 0.0)
-		for x: float in [-24.0, 24.0]:
-			_block(_spot(x * size, 26.0 * size, -12.0 * size), Vector3(6, 56, 8) * size, _frame)
-		_block(_spot(0, 48.0 * size, -12.0 * size), Vector3(56, 4, 5) * size, _frame)
-		_block(_spot(0, 56.0 * size, -12.0 * size), Vector3(66, 6, 12) * size, _frame)
-		var middle := _spot(sin(sway) * 19.0 * size, (48.0 - cos(sway) * 19.0) * size, -12.0 * size)
-		_put(_gongs, middle, Basis(Vector3.BACK, sway * _up) * size, Color(tint, 0) if live else Look.PLUM.lerp(tint, 0.3 + 0.45 * charge))
-		if live:
-			_rays(middle + Vector3(0, 0, -8.0 * size) / UNIT, size, tint)
-
-
-func _rays(middle: Vector3, size: float, tint: Color) -> void:
-	for i: int in 8:
-		var way := Basis(Vector3.BACK, TAU * i / 8 + _clock * 0.6)
-		_add(_shards, Transform3D(way * Basis.from_scale(Vector3(0.9, 0.5, 0.9) * size), middle + way.y * 17.0 * size / UNIT), Color(tint.lerp(Look.HOT, 0.4), 0))
-
-
-# A slab that hovers on two flames. Its lit edge is the side people stand on.
 func _lift() -> void:
 	var lift: Arena.Platform = _side.lift
 	if not lift:
