@@ -6,6 +6,7 @@ const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
+const Card = preload("res://game/view/card.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Gift = preload("res://game/ui/gift.gd")
@@ -56,6 +57,10 @@ const EMBRACE := 3.4
 const SLASHES := [0.0, 0.4]
 const SWINGS := 1.25
 const SHOWN := 2.5
+# Where a card that turns the canyon hangs on screen: before his eyes. How far it reaches to each side, and how fast it's there.
+const CARD := Vector2(897, 306)
+const CARD_HALF := 52.0
+const APPEARS := 0.12
 # Where the switch hangs on screen and how big, and how long its key glows after a press.
 const SWITCH := Vector2(1120, 320)
 const SIZE := 1.12
@@ -95,12 +100,17 @@ var rise := 0.0
 # The rule and its value. A new one starts the act over with a hop.
 var _said := []
 var _arrived := false
+# Whether nothing may move.
+var _still := false
 # What the fighter wears, what the second one does, and who else is there.
 var _wears := 0
 var _both_wear := 0
 var _others: Array[int] = []
-# The power-ups on its sword, and the sword that somebody else has just lost, with the bro it belongs to.
+# The power-ups on its sword, the card in front of him, or NORMAL without one, and for how long it has been there, and the sword that
+# somebody else has just lost, with the bro it belongs to.
 var _kit := []
+var _card := Rules.World.NORMAL
+var _hangs := 0.0
 var _lost: Node3D
 var _whose := -1
 # Somebody who has been cut in two, the rays of that blow, and whether it has come yet.
@@ -144,6 +154,7 @@ func chores() -> Array[Callable]:
 
 # Once a tick, before the cast's own.
 func tick(dt: float, still: bool, settings: Settings) -> void:
+	_still = still
 	var table := settings.page == Settings.Page.CONTROLS
 	var said := [settings.page, settings.index, "" if table else settings.value(settings.index)]
 	if said != _said:
@@ -203,6 +214,7 @@ func _tidy() -> void:
 	_wears = 0
 	_both_wear = 0
 	_kit = []
+	_card = Rules.World.NORMAL
 	if _lost:
 		_lost.visible = false
 	_thick = 0.0
@@ -244,7 +256,7 @@ func _act(settings: Settings, dt: float) -> void:
 			_stand()
 		return
 	if settings.page == Settings.Page.PERKS:
-		_show_off(draft.perks, i, on)
+		_show_off(settings, on)
 		return
 	match settings.rows()[i]:
 		&"tilt" when draft.tilt:
@@ -369,13 +381,21 @@ func _slash() -> void:
 			star.swing(beat - at)
 
 
-# Slashes with a power-up. On the row for all of them it's one after another, as long as any is left.
-func _show_off(mask: int, i: int, on: bool) -> void:
-	var pool := range(Perks.NAMES.size()).filter(func(perk: int) -> bool: return mask & (1 << perk) != 0)
-	if i and on:
-		_kit = [i - 1]
-	elif not i and pool:
-		_kit = [pool[int(since / SHOWN) % pool.size()]]
+# Slashes with a power-up, or has a card in front of him that turns the canyon. On the row for all of them it's one after another,
+# as long as any is left.
+func _show_off(settings: Settings, on: bool) -> void:
+	var row := settings.index
+	_hangs = since
+	if not row and on:
+		var pool := range(1, settings.count()).filter(func(each: int) -> bool: return settings.value(each) == "ON")
+		row = pool[int(since / SHOWN) % pool.size()]
+		_hangs = fposmod(since, SHOWN)
+	if settings.card(row) >= 0:
+		_card = Perks.TURNS[settings.card(row)] if on else Rules.World.NORMAL
+		_stand()
+		return
+	if row and on:
+		_kit = [row - 1]
 	_slash()
 
 
@@ -846,6 +866,12 @@ func overlay(on: CanvasItem, key: Menu.Cap) -> void:
 		on.draw_set_transform(SWITCH, 0.0, Vector2.ONE * SIZE * _open)
 		_switch.draw(on)
 		on.draw_set_transform(Vector2.ZERO)
+	if _card and _hangs > 0.0:
+		var half := CARD_HALF * smoothstep(0.0, APPEARS, _hangs)
+		if _still:
+			Card.paint(on, _card, CARD, half, 0.0)
+		else:
+			Card.paint(on, _card, CARD + Vector2(0, 4.0 * sin(since * 2.4)), half, Card.share(_hangs))
 	var sheet := Pen.Sheet.new(on)
 	for id: int in _stones:
 		Badge.put(sheet, id, _stones[id], Switch.STONE * SIZE)
