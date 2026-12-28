@@ -161,6 +161,7 @@ func _ready() -> void:
 		hud.stage = stage
 		add_child(stage)
 		_blades = Blades.new()
+		_blades.fist = stage.actors.fist.bind(stage.camera)
 		add_child(_blades)
 		_show_match()
 		add_child(hud)

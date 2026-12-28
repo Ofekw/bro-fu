@@ -1155,19 +1155,20 @@ static func _on_screen(at: Vector3) -> Vector2:
 	return Vector2(at.x, at.y)
 
 
-# The throw. The sword left as soon as he wanted it to, so in the first picture his arm already points after it, and then the swing
-# carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still has never changes
-# hands.
+# The throw. The sword left as soon as he wanted it to, so in the first picture his arm already points after it, and it's still
+# stretched out in the next one. Then the swing carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that
+# flies, so the one he still has never changes hands.
 func hurl(t: float) -> void:
 	var by := 1.0 - smoothstep(0.55, 1.0, t)
 	var on := smoothstep(0.0, 0.38, t)
+	var after := smoothstep(0.08, 0.42, t)
 	var heft := lerpf(0.70, 1.35, drew)
 	var side := -1.0 if armed > 0.5 else 1.0
 	var level := absf(flat.x)
-	var swept := flat.angle() - lerpf(0.06, 1.25, on)
-	var far := (arm + fore) * lerpf(0.99, 0.80, on)
+	var swept := flat.angle() - 1.25 * after
+	var far := (arm + fore) * lerpf(0.99, 0.80, after)
 	dials[HOLD] *= 1.0 - by
-	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
+	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * after) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
 	if side < 0.0:
 		_ease(GUN_X, Vector3(-0.25, 0.04, 0.14), Vector3(-0.5, -1, 0.4), by)
 		_point(Vector3(-0.75, 0.66, 0.10), by)

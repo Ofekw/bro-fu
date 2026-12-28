@@ -61,10 +61,15 @@ const DOT_EDGE := 1.8
 # or above their feet while the canyon lies.
 const FURTHER := 48.0
 const FLIES_ON := 0.1
+# The rules have a sword set out from the middle of whoever throws it, but everybody looks at their fist. So that's where its hilt is
+# in the picture in which it leaves, and once it has flown this many pixels it's where it really is.
+const JOINS := 140.0
 const HIPS := Vector2(2.0, 22.0)
 const NECK := Vector2(17.0, 42.0)
 
 var series: Series
+## Where somebody's throwing fist shows in the picture, by their id.
+var fist: Callable
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector3] = []
@@ -78,6 +83,8 @@ var _pings: Dictionary[Sword, float] = {}
 # double one has turned.
 var _thrusts: Dictionary[Sword, Vector3] = {}
 var _turned: Dictionary[Sword, float] = {}
+# How far from its place each one was drawn when it left a fist, and how fast that was.
+var _leaves: Dictionary[Sword, Vector3] = {}
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is.
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _metal: Dictionary[int, ArrayMesh] = {}
@@ -95,6 +102,7 @@ func show_match(bout: Series) -> void:
 	_pings.clear()
 	_thrusts.clear()
 	_turned.clear()
+	_leaves.clear()
 	if series and not series.event.is_connected(_event):
 		series.event.connect(_event)
 	queue_redraw()
@@ -125,6 +133,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"map":
 			_blasts.clear()
 			_pings.clear()
+			_leaves.clear()
 
 
 func _process(dt: float) -> void:
@@ -186,9 +195,13 @@ func _draw() -> void:
 	for sword: Sword in _pings:
 		_point_out(stage, sword, _pings[sword])
 	for sword: Sword in series.swords:
-		if not sword.in_hand():
-			_draw_in(stage, sword)
-			_loose(stage, sword)
+		if sword.in_hand():
+			_leaves.erase(sword)
+			continue
+		if sword not in _leaves or not sword.hot:
+			_leaves[sword] = _leaving(stage, sword)
+		_draw_in(stage, sword)
+		_loose(stage, sword)
 	for blast: Array in _blasts:
 		# A ring right where it ends, from the first frame on. The bang itself is in blows.gd, behind everybody, because it
 		# flings people about and nobody may lose sight of them.
@@ -262,7 +275,7 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	# Its middle is halfway along everything there is of it.
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
 	if sword.golden:
-		_shine(_show(stage, sword.pos, sword.height), zoom)
+		_shine(_spot(stage, sword), zoom)
 		if Rays.solid():
 			_solid(kit, Transform2D(way.angle(), Vector2.ONE * size, 0, _spot(stage, sword) - way * from * size))
 			return
@@ -295,6 +308,8 @@ func _run_through(sword: Sword, body: Fighter) -> void:
 	var stage := series.arena
 	var zoom := stage.view.get_scale().y
 	_thrusts.erase(sword)
+	if sword not in _leaves:
+		_leaves[sword] = Vector3.ZERO
 	var spot := _spot(stage, sword)
 	var middle := _show(stage, sword.pos + stage.delta(sword.pos, body.center()), body.height)
 	var hips := middle - Vector2(0, lerpf(HIPS.x * body.down, HIPS.y, stage.leant)) * zoom
@@ -316,9 +331,36 @@ func _run_through(sword: Sword, body: Fighter) -> void:
 		_thrusts[sword] = Vector3(off.x, off.y, 1.0)
 
 
-# Where one that's out of their hand shows: it shakes if its owner is calling it, and it's in whoever it has just cut.
+# How far from its place one that has only just been thrown is drawn, so that the middle of its hilt is in the fist it comes from, and
+# how fast it flies. Whatever hasn't been thrown is drawn right where it is.
+func _leaving(stage: Arena, sword: Sword) -> Vector3:
+	if not fist.is_valid() or not sword.hot or sword.called or sword.away > 0.04:
+		return Vector3.ZERO
+	var from: Vector2 = fist.call(sword.by)
+	if not from.is_finite():
+		return Vector3.ZERO
+	var zoom := stage.view.get_scale().y
+	var kit: Array = series.perks.looks(sword) if series.perks and sword.owner >= 0 else []
+	var back := _length(kit) * 0.5 * LIGHT
+	if sword.spare:
+		back *= Perks.PRONG
+	elif Perk.DOUBLE in kit:
+		back = 0.0
+	elif sword.golden:
+		back *= GRAND
+	var pace := sword.velocity.length()
+	# Over the edge of the map, the shortest way counts.
+	var off := stage.delta(Vector2.ZERO, (from - _spot(stage, sword)) / zoom + sword.way * back) + sword.way * sword.away * pace
+	return Vector3(off.x, off.y, pace) if off.length() < JOINS else Vector3.ZERO
+
+
+# Where one that's out of their hand shows: it shakes if its owner is calling it, it comes out of the fist that threw it, and it's in
+# whoever it has just cut.
 func _spot(stage: Arena, sword: Sword) -> Vector2:
 	var spot := _show(stage, sword.pos + sword.way.orthogonal() * sin(_clock * SHAKES) * SHAKE * sword.tug, sword.height)
+	if sword.hot and sword in _leaves:
+		var from := _leaves[sword]
+		spot += Vector2(from.x, from.y) * (1.0 - smoothstep(0.0, JOINS, sword.away * from.z)) * stage.view.get_scale().y
 	if sword in _thrusts:
 		var thrust := _thrusts[sword]
 		spot += Vector2(thrust.x, thrust.y) * smoothstep(0.0, 1.0, thrust.z) * stage.view.get_scale().y
