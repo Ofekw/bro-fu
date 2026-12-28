@@ -471,12 +471,24 @@ func _rolled(kind: StringName, stone: Arena.Roller) -> void:
 	roller = null
 
 
-func _ready_duration() -> float:
-	return 1.12 if map == 1 or gun else 0.74
+func _ready_duration(which := map) -> float:
+	return 1.12 if which == 1 or gun else 0.74
 
 
 func queue_opens_at() -> float:
 	return _ready_duration() - EARLY
+
+
+## How many seconds it is until they can fight. That's none while they do, and it never comes once the match is over.
+func fights_in() -> float:
+	match phase:
+		Phase.PLAY:
+			return 0.0
+		Phase.READY:
+			return _ready_duration() - clock
+		Phase.RESULT when not _over():
+			return maxf(freeze, 0.0) + intermission - clock + _ready_duration(map + 1)
+	return INF
 
 
 func shot_ready(body: Fighter) -> bool:

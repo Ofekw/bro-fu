@@ -80,8 +80,8 @@ export function perform(song, { only, kept, finish = song.master } = {}) {
 const RUN_IN = 0.125, SETTLE = 10, RING = 5, LEAD = 0.02;
 const LOUD = -18; // The band and the tune together, in LUFS. The winner gets a little more.
 
-/** How far behind its wall the calm music is: [beat, Hz]. The filter comes and goes, and shuts in time for the bar before a GO. */
-const WALL = [[0, 640], [6, 2600], [10, 1500], [12, 170], [15.4, 620], [16, 640]];
+/** How far behind its wall the calm music is: [beat, Hz]. The filter comes and goes, and shuts in time for the bar before a GO, which can fall on either half. */
+const WALL = [[0, 640], [2.5, 1700], [4, 170], [7.4, 620], [8, 640], [10.5, 2600], [12, 170], [15.4, 620], [16, 640]];
 const wall = beat => {
   const next = WALL.findIndex(([at]) => at > beat), [a, from] = WALL[next - 1], [b, to] = WALL[next];
   return from * (to / from) ** ((beat - a) / (b - a));

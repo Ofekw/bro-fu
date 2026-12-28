@@ -1,8 +1,10 @@
 extends Node
 # Plays the soundtrack: one song, in layers that loop in step. In menus and between fights all of it plays behind a filter,
-# which shuts just before a fight, and on "go" the band drops in without one. The tune comes and goes by the phrase, and when
-# it's nearly over everybody plays. For anything that big they go back to the top of a phrase: for the last seconds or the last
-# two, for a golden sword that's pulled out, for a canyon that hits the ground.
+# which opens up just before a fight, and on "go" the band drops in without one.
+# Most rounds are over within a few bars, so the song doesn't start over for each of them. With the last blow it goes on from
+# about where it is, but so that the next "go" falls on half a phrase. Every other round starts without the tune, which comes and
+# goes by the phrase. When it's nearly over everybody plays. For anything big they go back to the top of a phrase: for the last
+# seconds, for the last two if the tune isn't there yet, for a golden sword that's pulled out, for a canyon that hits the ground.
 # With a kill the picture stands still, and the song gets stuck on the beat it was on. It stutters until the blow comes, more
 # quietly after it, and then it's back on a beat.
 # A canyon that falls onto its back buries the band, and they knock from under the rock until they've dug themselves out. The
@@ -21,9 +23,12 @@ const SONGS := {&"ac": &"anthem", &"a": &"hero", &"b": &"filter", &"c": &"grind"
 const LAYERS := ["calm", "band", "close", "under", "tune", "stutter"]
 # In beats a minute.
 const TEMPO := 126.0
-# In beats. Two phrases make the loop.
+# In beats. Two phrases make the loop, and a round opens on either half of one.
 const PHRASE := 16
 const PHRASES := 2
+const HALF := 8
+# In beats. If "go" comes this much sooner or later than the song expects it, it can stay as it is until then.
+const NEAR := 0.5
 # In beats. The tune's first note comes half a beat before its phrase, and by then its layer has to be open.
 const PICKUP := 0.6
 # In beats. A canyon that has just fallen is left in peace for half a bar, and then the band starts to knock from below. Half a
@@ -62,9 +67,6 @@ const JOIN := 0.04
 # canyon lands, because it starts to go this long before.
 const RUN_DOWN := 0.2
 const GONE := 0.25
-# The song makes way this long before the next map. A browser can take half a second to build one, and until
-# it's done nothing can fade.
-const LEAVE := 0.15
 # A fifth down and a fourth up, so the song stays in key with the effects.
 const SPEEDS := {Rules.World.SLOW: 0.667, Rules.World.RUSH: 1.335}
 # A map with a clock is nearly over when this much is left on it.
@@ -86,12 +88,16 @@ var _live := 0
 var _fanfare: AudioStreamPlayer
 var _clips := {}
 var _cold: Array[String] = []
-# Where the song has got to, and how many beats ago a phrase last started from the top. Until it does, that's below zero. A new
-# start keeps count but stays silent until the old song is gone.
+# Where the song has got to, and how many beats ago it last started from the top of a phrase or with a fight. Until it does, that's
+# below zero. A new start keeps count but stays silent until the old song is gone.
 var _beat := 0.0
 var _played := 0.0
 var _waiting := false
 var _speed := 1.0
+# The tune is there for two phrases out of four. This is how many beats of the four had gone by at that start.
+var _sung := 0.0
+# Whether the song is on its way to a fight.
+var _leads := false
 # How loud the song was behind its filter before the band was let in.
 var _calm := 0.0
 # Whether the band is playing, whether it's nearly over, and whether they're about to go back to the top.
@@ -248,9 +254,12 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	if series != _series:
 		_series = series
 		_map = 0
+		_leads = false
 		_struck = false
 	if series and series.map != _map:
 		_open()
+	elif series and series.phase == Series.Phase.RESULT and series.freeze <= 0.0001 and not _leads:
+		_lead()
 	var over := not series or series.phase == Series.Phase.DONE
 	_honour(over, passed)
 	var menu := over or paused
@@ -285,7 +294,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var below := db_to_linear(STUCK_DB) if stuck else 1.0
 	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight else 0.0)
-	if stuck or over and _won > 0.0 or not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
+	if stuck or over and _won > 0.0:
 		calm = 0.0
 	if turn and hits < GONE or fight and (_stop > 0.0 or _holds()):
 		calm = 0.0
@@ -295,10 +304,14 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_calm = calm
 	var closing := band and _closing()
 	var full := db_to_linear(CLOSE_DB)
-	var speed: float = 1.0 if over else SPEEDS.get(series.arena.world, 1.0)
+	var speed: float = 1.0 if over or _leads else SPEEDS.get(series.arena.world, 1.0)
 	if _go and not over:
-		_start(roundi(_beat / PHRASE), 0.0, speed)
-		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band), 0.0])
+		if _leads:
+			_start_round(_beat, series.map)
+		else:
+			_start(roundi(_beat / PHRASE) * PHRASE, 0.0, speed)
+		_leads = false
+		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band and (closing or _sings())), 0.0])
 		_in = band
 		_tight = _tight or closing
 		_top = false
@@ -306,10 +319,11 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		if not band:
 			_played = PHRASE # Whenever they get to play, that's from the top.
 	elif not paused:
-		# They don't play the same bars again for everybody who comes by, so a phrase has to have gone by since. If another kill
-		# gets in the way of the top, there's a new one.
+		# They don't play the same bars again for everybody who comes by, so a phrase has to have gone by since. That goes for the last
+		# two as well, unless the tune is still missing. If another kill gets in the way of the top, there's a new one.
 		var back := not _in and _played >= PHRASE
-		_top = band and (_top or back or closing and not _tight or _played < 0.0 and _dip * pace > 0.05 - _played)
+		var ends := closing and not _tight and (_played >= PHRASE or not _sings())
+		_top = band and (_top or back or ends or _played < 0.0 and _dip * pace > 0.05 - _played)
 		if _top and (_quiet or not _stutters):
 			_from_the_top()
 			_top = false
@@ -328,17 +342,17 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		return
 	# A slow frame can last longer than JOIN, and then the beat comes before the next one. Whoever joins in after a kill waits for
 	# the beat that ends the dip, and if they're going back to the top, for that.
-	var near := _frozen <= 0.0 and maxf(maxf(_until_beat(0.0), _dip), -_played / pace) <= maxf(JOIN, passed)
+	var top := -_played / pace if fight else 0.0
+	var near := _frozen <= 0.0 and maxf(maxf(_until_beat(0.0), _dip), top) <= maxf(JOIN, passed)
 	var there: bool = _sets[_live][BAND].volume_linear > 0.0
 	var open := band and (not _stutters or near)
-	_fade(_sets[_live][CALM], 0.0 if _stutters or band and (near or there) else _calm, dt / 0.15)
+	_fade(_sets[_live][CALM], 0.0 if _stutters and not near or band and (near or there) else _calm, dt / (JOIN if _stutters else 0.15))
 	_let_in(BAND, open, near, dt)
 	_let_in(CLOSE, open and closing, near, dt, full)
 	_let_in(UNDER, knocks and not _stutters, near or stuck, dt, below)
-	# The tune sings for the first phrase of a fight, has a rest for two and is back for two, and so on. When it counts it never
-	# stops. Its first note is a little early, and before "go" it only sounds if the band is about to play.
+	# The tune's first note is a little early, and before "go" it only sounds if the band is about to play.
 	var early := _played < 0.0 and _played >= -PICKUP and not _stutters and (band or not menu and _ready_to_play())
-	var sings := closing or not over and deciding(series) or fposmod(_played + PICKUP + PHRASE, 4 * PHRASE) < 2 * PHRASE
+	var sings := closing or not over and _sings()
 	_let_in(TUNE, sings and (early or open and (_played >= 0.0 or near)), early or near or there, dt)
 	var stuck_at := 0.0 if near or paused or not _stutters else db_to_linear(AFTER_DB) if _quiet else 1.0
 	_fade(_sets[_live][STUTTER], stuck_at, 1.0 if stuck_at == 1.0 else dt / JOIN)
@@ -358,18 +372,39 @@ func _honour(over: bool, passed: float) -> void:
 			_start(_next(), _won * TEMPO / 60.0)
 
 
-# Each map's song starts on the end of a phrase, so that "go" falls on the next one. They take turns, but a match opens with the
-# first, and so does any map that could settle it.
+# A new map is there. The song has known about it since the last blow, unless somebody couldn't wait for it or the game was paused.
+# A match opens with the first phrase.
 func _open() -> void:
-	var phrase := _next() if _map and not deciding(_series) else 0
-	var left := _series.queue_opens_at() + Series.EARLY - _series.clock if _series.phase == Series.Phase.READY else 0.0
+	var left := _series.fights_in() * TEMPO / 60.0
+	if is_inf(left):
+		left = 0.0
+	if not _leads or absf(_played + left) > NEAR:
+		_start_round(_beat + left if _map else 0.0, _series.map, left)
+	_leads = left > 0.0
 	_map = _series.map
-	_start(phrase, left * TEMPO / 60.0)
 	_in = false
 	_tight = false
 	_top = false
 	_stutters = false
 	_won = 0.0
+
+
+# The last blow of a round has come, or its time is up, and the song is on its way to the next one. It stutters until the calm layer
+# is in time with that.
+func _lead() -> void:
+	_leads = true
+	var left := _series.fights_in() * TEMPO / 60.0
+	if is_inf(left):
+		return # That was the match.
+	_start_round(_beat + left, _series.map + 1, left)
+	_play()
+	if _in and not _stutters:
+		_stutters = true
+		_quiet = _dip > 0.0
+		_dip = DIP_TIME
+	if _dip > 0.0:
+		# If the time ran out, nothing stood still, and the next fight is a tick closer. That mustn't cost a whole beat.
+		_dip = _until_beat(DIP_TIME - JOIN)
 
 
 # Back to the top of the next phrase, on the first beat that leaves the tune room for its first note. If the band is playing, it's
@@ -384,9 +419,14 @@ func _from_the_top() -> void:
 	_play()
 
 
-# The phrase after this one.
+# The beat the phrase after this one starts on.
 func _next() -> int:
-	return (int(_beat / PHRASE) + 1) % PHRASES
+	return (int(_beat / PHRASE) + 1) % PHRASES * PHRASE
+
+
+# Whether it's the tune's turn. When the match could end it never stops.
+func _sings() -> bool:
+	return deciding(_series) or fposmod(_sung + _played + PICKUP, 4 * PHRASE) < 2 * PHRASE
 
 
 # Whether nobody has the golden sword.
@@ -477,13 +517,22 @@ func _clip(layer: String) -> AudioStreamOggVorbis:
 	return _clips[layer]
 
 
-# The song goes on with the top of this phrase, in so many beats.
-func _start(phrase: int, beats := 0.0, speed := 1.0) -> void:
+# The song gets to this beat in so many beats from now. The tune is there from then on, for one phrase.
+func _start(beat: int, beats := 0.0, speed := 1.0) -> void:
 	_live = 1 - _live
-	_beat = fposmod(phrase * PHRASE - beats, PHRASE * PHRASES)
+	_beat = fposmod(beat - beats, PHRASE * PHRASES)
 	_played = -beats
+	_sung = PHRASE
 	_speed = speed
 	_waiting = true
+
+
+# A round starts in so many beats from now, on the half of a phrase that's nearest to this beat. The tune comes and goes at the top
+# of a phrase, and in every other round it isn't there until then.
+func _start_round(beat: float, map: int, beats := 0.0) -> void:
+	var half := roundi(beat / HALF) * HALF
+	_start(half, beats)
+	_sung = 3 * PHRASE + half % PHRASE if map % 2 == 0 else PHRASE - half % PHRASE
 
 
 # Every layer plays from here on, whether it can be heard yet or not.
