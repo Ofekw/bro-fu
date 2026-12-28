@@ -95,7 +95,7 @@ func _trouble(arena: Arena) -> String:
 	var paths := Paths.new(arena.ground, roofs)
 	var middle := paths.node_at(arena.heart - Vector2(0, 16))
 	var home := paths.field(middle)
-	var places := arena.spawns + arena.reserve_spawns + arena._crate_shelter
+	var places := arena.spawns + arena.reserve_spawns
 	for stop: Arena.Platform in arena.circuit:
 		places.append(stop.pos)
 	for place: Vector2 in places:

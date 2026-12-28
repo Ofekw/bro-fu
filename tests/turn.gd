@@ -132,7 +132,7 @@ func _turned_round(arena: Arena, side: Arena.Slice) -> bool:
 
 
 func _layout(side: Arena.Slice) -> Array:
-	var spots: Array[Vector2] = side.spawns + side.reserve_spawns + side._crate_shelter
+	var spots: Array[Vector2] = side.spawns + side.reserve_spawns
 	for list: Array in [side.platforms, side.circuit]:
 		for thing: Variant in list:
 			spots.append(thing.pos)

@@ -5,7 +5,6 @@ const Canyon = preload("res://game/canyon.gd")
 const Charge = preload("res://game/charge.gd")
 const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
-const Powers = preload("res://game/powers.gd")
 const Relief = preload("res://game/relief.gd")
 const Roller = preload("res://game/roller.gd")
 const Rules = preload("res://game/rules.gd")
@@ -26,13 +25,11 @@ const BOTTOM := 696.0
 const HEIGHT := BOTTOM - TOP
 const WIDE_FACTOR := 2.0
 const UNDERSIDE := 22.0
-## Crates and prizes take up a square this big.
+## Prizes take up a square this big.
 const CRATE := 24.0
 const GLASS_WARNING := 0.68
 # How far falling rock has to come before what it runs into makes a crash again.
 const CRASH := 48.0
-const OPENING_CHARGE := 1.35
-const PRIZE_PREVIEW := 1.5
 const SPIKE_WARNING := 1.05
 const SPIKE_OUT := 0.8
 const SPIKE_PERIOD := 4.6
@@ -63,8 +60,6 @@ const NEXT_STIR := Vector2(4.0, 8.0)
 # The same on a map that's played for time.
 const FIRST_TIMED_STIR := Vector2(4.0, 7.0)
 const NEXT_TIMED_STIR := Vector2(5.0, 8.0)
-# How much longer it holds back for whoever has begun on the prize. Four out of five need no more than this to burst it.
-const PATIENCE := 2.0
 # How many seconds into a round it warns that it's about to fall onto its back, or how soon after the first knockout if
 # that comes earlier. They've crossed swords by then, and there are still three or four of them.
 const FIRST_FALL := Vector2(2.5, 5.0)
@@ -75,8 +70,6 @@ const DUEL_FALL := Vector2(1.2, 2.5)
 const WAY_OUT := 26.0
 # How long after a round stone gets going its way is worked out for before that, in seconds.
 const ROLL_AHEAD := 1.2
-# How much clear air a prize needs above the floor before it can hang there.
-const HANG_ROOM := 120.0
 # What a swing can turn each kind of canyon to: the ones with the least ground in the same places.
 const FAR_SIDES: Array[Array] = [
 	[Canyon.Shape.CANYON, Canyon.Shape.ARCH, Canyon.Shape.PILLARS],
@@ -87,8 +80,8 @@ const FAR_SIDES: Array[Array] = [
 	[Canyon.Shape.CANYON, Canyon.Shape.ARCH, Canyon.Shape.PILLARS],
 ]
 # Everything fixed to a slice of the rock. The arena's own are always those of the side in play.
-const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
-	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"stones", &"_paths", &"_crate_shelter"]
+const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns",
+	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"stones", &"_paths"]
 
 var width := WIDTH
 var height := HEIGHT
@@ -185,145 +178,6 @@ class Drop:
 	var air := 0.0
 
 
-class Cache:
-	extends Drop
-
-	var cooldown := 0.0
-	var visitors: Array[int] = []
-
-	func _init(point: Vector2) -> void:
-		pos = point
-
-
-class Pickup:
-	extends Drop
-
-	const CONTACT_OFFSET := Vector2(0, -8)
-
-	var power := 0
-	var world := Rules.World.NORMAL
-	var cooldown := OPENING_CHARGE
-	var charge_time := OPENING_CHARGE
-	var shield := false
-	## It has come along, or is about to, because the canyon turns by itself. From then on it's always in the middle.
-	var along := false
-	## Goes up each time it's put somewhere, even back where it was.
-	var moves := 0
-	var _stops: Array[Vector2]
-	var _shelter: Array[Vector2]
-	var _deck: Array[int] = []
-	# Every world it can hold, in the order they come round.
-	var _effects: Array[int] = []
-	var _next := 0
-	var _suit := 0
-	var _effect := 0
-	var _stock: bool
-	var _delay: float
-
-	func _init(stops: Array[Vector2], shelter: Array[Vector2], key: int, rules: Rules) -> void:
-		_stops = stops
-		_shelter = shelter
-		_stock = rules.shield
-		_delay = rules.special_delay
-		pos = stops[0]
-		# Keep the world coin, effect and suit independent of each other and
-		# of terrain generation. Seed % 4 would always skip the same two suits.
-		var items := RandomNumberGenerator.new()
-		items.seed = key ^ 0x71BC3
-		var coin := items.randf()
-		var lead := rules.first == Rules.First.WORLD or (rules.first == Rules.First.MIX and coin < 0.25)
-		var turns: Array[int] = []
-		var rest: Array[int] = []
-		for id: int in range(1, Rules.WORLD_NAMES.size()):
-			if rules.worlds & (1 << (id - 1)):
-				(turns if Rules.turns(id) else rest).append(id)
-		if turns.is_empty() or rest.is_empty():
-			_effects = turns + rest
-		# Turning the rock changes the most, so every other world does that.
-		for i: int in turns.size() * rest.size():
-			_effects.append(turns[i % turns.size()])
-			_effects.append(rest[i % rest.size()])
-		if not _effects.is_empty():
-			_effect = items.randi_range(0, _effects.size() - 1)
-		if rules.forms:
-			items.seed = key ^ 0xE53A6
-			var enabled: Array[int] = []
-			for id: int in Powers.FAMILIES:
-				if rules.forms & (1 << id):
-					enabled.append(id)
-			var remaining: Array[int] = []
-			for card: int in Powers.for_map(key):
-				if remaining.is_empty():
-					remaining = enabled.duplicate()
-				var hero := Powers.family(card) - 1
-				var chosen := hero if hero in remaining else remaining[items.randi_range(0, remaining.size() - 1)]
-				remaining.erase(chosen)
-				_deck.append(card - hero + chosen)
-		_deal(lead)
-
-	func _deal(prefer_world: bool) -> void:
-		world = Rules.World.NORMAL
-		shield = false
-		power = 0
-		if not _effects.is_empty() and (prefer_world or (_deck.is_empty() and not _stock)):
-			world = _effects[_effect] as Rules.World
-			_effect = (_effect + 1) % _effects.size()
-		else:
-			shield = _stock
-			_stock = false
-			if not _deck.is_empty():
-				power = _deck[_suit]
-				_suit = (_suit + 1) % _deck.size()
-
-	func _put(stop: int) -> void:
-		_next = stop
-		pos = _stops[stop]
-		air = 0
-		moves += 1
-
-	## Ring no sooner than this many seconds from now, and fill up again until then.
-	func wait(time: float) -> void:
-		cooldown = maxf(cooldown, time)
-		charge_time = cooldown
-
-	## Go along to the middle of the side that has come round, and stay there. It shows before it rings. The rock never
-	## turns again, so it holds nothing more that changes the world. False if that leaves nothing.
-	func follow(middle: Vector2) -> bool:
-		_stops = [middle]
-		_shelter = _stops
-		_effects.clear()
-		_put(0)
-		wait(PRIZE_PREVIEW)
-		if world:
-			_deal(false)
-		return power or shield
-
-	func pull_in() -> void:
-		_stops = _shelter
-		_put(mini(_next, _stops.size() - 1))
-
-	## A prize the closing edges reach moves to the middle. The stops run outwards from there.
-	func close_in(middle: float, safe: float) -> void:
-		while _stops.size() > 1 and absf(_stops[-1].x - middle) > safe:
-			_stops.pop_back()
-		if _next >= _stops.size():
-			_put(0)
-
-	func take() -> bool:
-		if _effects.is_empty() and _deck.is_empty() and not _stock:
-			return false
-		_put((_next + 1) % _stops.size())
-		_deal(world == Rules.World.NORMAL)
-		charge_time = _delay
-		cooldown = _delay
-		return true
-
-	## The effect it holds, then the one it deals next. NORMAL stands for none.
-	func line() -> Array[Rules.World]:
-		var next := Rules.World.NORMAL if _effects.is_empty() else _effects[_effect] as Rules.World
-		return [world, next]
-
-
 ## One slice through the rock and everything fixed to it. The names are the arena's own.
 class Slice:
 	var ground: Ground
@@ -333,7 +187,6 @@ class Slice:
 	var circuit: Array[Platform] = []
 	var spawns: Array[Vector2] = []
 	var reserve_spawns: Array[Vector2] = []
-	var caches: Array[Cache] = []
 	var lift: Platform
 	var lift_reach := 0.0
 	var pods: Array[Vector2] = []
@@ -346,7 +199,6 @@ class Slice:
 	## What it costs to get to the middle from each step of its paths.
 	var reach: PackedInt32Array
 	var _paths: Paths
-	var _crate_shelter: Array[Vector2] = []
 
 	func _init(survey: Survey = null, falls := false) -> void:
 		if not survey:
@@ -363,11 +215,9 @@ class Slice:
 			circuit.append(_stop(flat))
 		spawns = survey.starts
 		reserve_spawns = survey.reserves
-		caches = [Cache.new(survey.crates[0]), Cache.new(survey.crates[1])]
 		charges = survey.charges
 		reach = survey.reach
 		_paths = survey.paths
-		_crate_shelter = survey.shelter.slice(3)
 		stones = survey.stones
 		for middle: Vector2 in stones:
 			ground.lay_stone(middle)
@@ -419,8 +269,6 @@ signal rolled(kind: StringName, stone: Roller)
 signal unfolded(side: Slice)
 
 var platforms: Array[Platform] = []
-var pickups: Array[Pickup] = []
-var caches: Array[Cache] = []
 var spawns: Array[Vector2] = []
 var reserve_spawns: Array[Vector2] = []
 ## The six places an objective moves between. On rock, a stand-in as wide as the level ground.
@@ -538,7 +386,6 @@ var _near: Slice
 var _laid := Slice.new()
 var _closed := false
 var _paths: Paths
-var _crate_shelter: Array[Vector2] = []
 var _lift_phase: float
 var _lift_speed: float
 
@@ -570,14 +417,9 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 	hard = _canyon.hard
 	route = shape % Route.size() as Route
 	_near = Slice.new(survey, rules.rockfall)
-	if rules.swords:
-		_near.caches.clear()
 	_sides[Rules.World.NORMAL] = _near
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
-	# With swords a prize is always a power-up, and Perks looks after those.
-	if not rules.swords and (rules.shield or rules.forms or rules.worlds):
-		pickups.append(Pickup.new(_hangable(survey.prizes), _hangable(survey.shelter.slice(0, 3)), key, rules))
 	_furnish(survey)
 	advance(0.0)
 
@@ -602,22 +444,6 @@ static func shape_for(key: int) -> Canyon.Shape:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = key ^ 0x9A11
 	return dice.randi_range(0, Canyon.SHAPES - 1) as Canyon.Shape
-
-
-# With Piñata on, a prize needs room to swing above its spot. The first spot always stays, and so do all the others
-# with enough room. If there are none, the roomiest one does, and it hangs lower there.
-func _hangable(stops: Array[Vector2]) -> Array[Vector2]:
-	if not rules.pinata or stops.size() < 2:
-		return stops
-	var rooms: Array[float] = []
-	for stop: Vector2 in stops:
-		rooms.append(-ground.reach_y(Rect2(stop - Vector2(18, 2), Vector2(36, 1)), -HANG_ROOM))
-	var most: float = rooms.slice(1).max()
-	var roomy: Array[Vector2] = [stops[0]]
-	for i: int in range(1, stops.size()):
-		if rooms[i] == most:
-			roomy.append(stops[i])
-	return roomy
 
 
 # Set up the toy, if it's one of the kinds that only the side the map opens on has.
@@ -665,11 +491,9 @@ func _explore(effect: Rules.World, all := false) -> void:
 		return
 	_surveys.erase(effect)
 	var side := Slice.new(survey, rules.rockfall)
-	if rules.swords:
-		side.caches.clear()
 	_sides[effect] = side
 	if _closed:
-		_tuck_in(side, 1.0)
+		side.spikes.clear()
 	unfolded.emit(side)
 
 
@@ -986,31 +810,9 @@ static func clearing(rock: Ground, box: Rect2) -> Vector2:
 
 func pull_in() -> void:
 	_closed = true
-	for prize: Pickup in pickups:
-		prize.pull_in()
-	_tuck_in(self, down)
+	spikes.clear()
 	for side: Slice in others():
-		_tuck_in(side, 1.0)
-
-
-# Clear one side's spikes and bring its crates in, now that the edges are on their way.
-func _tuck_in(side: Variant, facing: float) -> void:
-	side.spikes.clear()
-	for i: int in side.caches.size():
-		var crate: Cache = side.caches[i]
-		crate.pos = side._crate_shelter[i] - Vector2(0, 0.0 if facing > 0 else UNDERSIDE + CRATE)
-		crate.air = 0
-		crate.visitors.clear()
-
-
-func close_in(edge: float) -> void:
-	for prize: Pickup in pickups:
-		prize.close_in(width * 0.5, width * 0.5 - edge - CRATE)
-
-
-## The prize that's up, or about to be. Other worlds have none, unless it came along.
-func special() -> Pickup:
-	return pickups[0] if not pickups.is_empty() and (not world or pickups[0].along) else null
+		side.spikes.clear()
 
 
 ## The side of a thin roof that's up.
@@ -1139,15 +941,8 @@ func set_world(effect: Rules.World, for_good := false) -> void:
 	world_left = INF if for_good else rules.duration if effect else 0.0
 	# Its clock stands still for as long as an effect lasts, whoever brought that.
 	_wind(Vector2.ZERO if effect else _rest)
-	for pad: Pickup in pickups.duplicate():
-		if pad.along and not pad.follow(heart):
-			pickups.erase(pad)
 	if down != before:
 		flipped = 0.0
-		# A crate's box stays put, then falls the new way.
-		for crate: Cache in caches:
-			crate.pos = wrap_point(crate.pos + Vector2(0, (UNDERSIDE + CRATE) * down))
-			crate.air = 0
 
 
 # Start turning the rock, with another side of it in play from here on. Next time it turns back.
@@ -1171,8 +966,6 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 		_near.set(field, get(field))
 		set(field, turn.to.get(field))
 	_near = turn.to
-	for crate: Cache in turn.from.caches:
-		crate.visitors.clear()
 	# Nobody could have seen them coming.
 	spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
 	turn.pivot = Vector2(width * 0.5, heart.y)
@@ -1238,8 +1031,6 @@ func work() -> void:
 # The effects on their way that turn the rock, soonest first.
 func _upcoming() -> Array[Rules.World]:
 	var line: Array[Rules.World] = [_due, _prized, _stir]
-	if not pickups.is_empty():
-		line.append_array(pickups[0].line())
 	var soon: Array[Rules.World] = []
 	for effect: Rules.World in line:
 		if Rules.turns(effect) and effect not in soon:
@@ -1285,13 +1076,12 @@ func _quarter_turns() -> Array:
 	return STIRS.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
 
 
-## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
-## a while for whoever has begun on the prize. If this is a map it falls over on, the first one out sets that off. The prize
-## comes along to the other side.
-func stirs(begun: bool, someone_out := false) -> Rules.World:
+## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow. If this is
+## a map it falls over on, the first one out sets that off.
+func stirs(someone_out := false) -> Rules.World:
 	if someone_out and _stir == Rules.World.TILT:
 		_stir_in = minf(_stir_in, AFTERSHOCK)
-	if _prized or _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
+	if _prized or _stir_in > 0.0 or _surveys.has(_stir):
 		return Rules.World.NORMAL
 	_stir_in = INF
 	if not Rules.turns(_stir):
@@ -1299,11 +1089,6 @@ func stirs(begun: bool, someone_out := false) -> Rules.World:
 	var side := other_side(_stir)
 	if _stir != Rules.World.TILT:
 		way = side.ground.tipped if _stir == Rules.World.ROLL else _restless.randi_range(0, 1) * 2 - 1
-	for pad: Pickup in pickups:
-		# A second's warning, and then as long as it always shows before it rings.
-		pad.wait(1.0 + PRIZE_PREVIEW)
-		# There are none while the canyon lies on its back.
-		pad.along = _sides.has(_stir)
 	return _stir
 
 
@@ -1534,25 +1319,15 @@ func advance(dt: float) -> void:
 			else:
 				p.solid = true
 	bring_down(dt)
-	for crate: Cache in caches:
-		crate.cooldown = maxf(0.0, crate.cooldown - dt)
-		settle(crate, dt)
-	for side: Slice in others():
-		for crate: Cache in side.caches:
-			crate.cooldown = maxf(0.0, crate.cooldown - dt)
 	if world != Rules.World.NORMAL:
 		world_left = maxf(0.0, world_left - dt)
 		if world_left <= 0.00001:
 			set_world(Rules.World.NORMAL)
 			return
 	_stir_in -= dt
-	var pad := special()
-	if pad:
-		pad.cooldown = maxf(0.0, pad.cooldown - dt)
-		settle(pad, dt)
 
 
-## Let a crate or a prize fall until something catches it.
+## Let a prize fall until something catches it.
 func settle(item: Drop, dt: float) -> void:
 	if not dt:
 		return

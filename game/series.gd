@@ -840,7 +840,7 @@ func _stir() -> void:
 	var left := rules.seconds - PHOTO - elapsed if timed else countdown - elapsed
 	if coming or left <= HEADS_UP:
 		return
-	coming = arena.stirs(false, fighters.any(func(body: Fighter) -> bool: return body.hp <= 0))
+	coming = arena.stirs(fighters.any(func(body: Fighter) -> bool: return body.hp <= 0))
 	if coming:
 		coming_in = HEADS_UP
 		_bringer = null
@@ -1802,7 +1802,6 @@ func _standoff(dt: float) -> void:
 		_call_swords()
 		_throw_back(dt)
 	closing = edge > before
-	arena.close_in(edge)
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
 		_surge()
