@@ -133,7 +133,7 @@ const BLADE_SOON := 0.11
 const SHARP := 0.5
 # How far ahead to look before a slash, how much further than it reaches to start one, how close to jab, and how long
 # it takes to make up our mind.
-const SLASH_LEAD := 0.05
+const SLASH_LEAD := Sword.LANDS
 const SLASH_ROOM := 14.0
 const JAB_RANGE := 70.0
 const DRAW_TIME := Vector2(0.05, 0.3)

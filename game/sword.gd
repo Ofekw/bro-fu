@@ -8,10 +8,10 @@ const Swing = Arena.Rules.Swing
 ## In its owner's hand, slashing, in the air, or stuck in something.
 enum State { HAND, SLASH, FLYING, STUCK }
 
-## How long a slash takes. The blade has come round after LANDS and kills from then on, so whoever slashes back before
-## that turns it into a clash.
+## How long a slash takes. The blade has come round after LANDS, two ticks after the press, and kills from then on. So whoever
+## slashes back before that turns it into a clash.
 const SLASH_TIME := 0.15
-const LANDS := 0.045
+const LANDS := 0.03
 ## From the start of one slash to the next.
 const REST := 0.3
 # With COMBO: how soon after the start of a slash the next one still belongs to the same row, how soon it can come, how long the

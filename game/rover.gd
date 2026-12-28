@@ -97,7 +97,7 @@ const OPENING := Vector2(1.2, 2.2)
 const LANDING := Vector2(0.3, 0.7)
 # How long it takes to slash at somebody who has come close, and how far ahead it looks for that and for a punch.
 const DRAW := Vector2(0.04, 0.2)
-const LEAD := 0.05
+const LEAD := Sword.LANDS
 const PUNCH_LEAD := 0.08
 # How close somebody has to be for a punch, which it runs at them with but no closer than this, and how long it leaves it at
 # that before it tries again.

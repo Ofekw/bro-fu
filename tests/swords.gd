@@ -15,7 +15,9 @@ const Sword = preload("res://game/sword.gd")
 
 const STEP := 1.0 / 60
 # How many ticks after the press a slash kills.
-const LANDS := 3
+const LANDS := 2
+# How many ticks after two swords have met somebody can do each of these again.
+const FREE_AGAIN := {"runs": 2, "jumps": 2, "dashes": 2, "slashes": 9, "winds up for a throw": 9}
 # How far two people who dash at each other get, with both dashes together.
 const DASHED := 300.0
 
@@ -91,6 +93,7 @@ func _initialize() -> void:
 	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
+	_check_free_again()
 	_check_slash_help()
 	_check_combo()
 	_check_beam()
@@ -233,6 +236,39 @@ func _check_slash() -> void:
 	_expect("A second slash that's pressed too early", ["slash 0"])
 	_ticks(8)
 	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# Two blades that meet hold on to each other for two ticks and no longer. As soon as they're apart both can run, jump and dash, and
+# soon after that they can slash and throw again. Nobody should ever stand there pressing buttons that do nothing.
+func _check_free_again() -> void:
+	for act: String in FREE_AGAIN:
+		_pair(50)
+		var body := _game.fighters[0]
+		_slash_at(0)
+		_slash_at(1)
+		_ticks(LANDS + 1)
+		_expect("Slashing at each other at once", ["slash 0", "slash 1", "clash 0>1"])
+		_said.clear()
+		var after := 0
+		for tick: int in 30:
+			match act:
+				"runs":
+					_hold(0, Controls.RIGHT)
+				"jumps":
+					_press(0, Controls.JUMP)
+				"dashes":
+					_press(0, Controls.DODGE)
+				"slashes":
+					_slash_at(0)
+				"winds up for a throw":
+					_throw_at(0)
+			_ticks(1)
+			if act == "runs" and body.velocity.x > 0.0 or act == "jumps" and body.velocity.y < -300.0 or act == "dashes" and body.dash > 0.0 \
+					or act == "slashes" and "slash 0" in _said or act == "winds up for a throw" and body.drawn > 0.0:
+				after = tick + 1
+				break
+		if not after or after > FREE_AGAIN[act]:
+			_fail("After two swords have met it takes %d ticks until somebody %s again, not %d" % [after, act, FREE_AGAIN[act]])
 
 
 # From a gamepad it turns to somebody right beside them if it would go past, even if they're a step too far away. But not all the

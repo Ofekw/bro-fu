@@ -50,7 +50,7 @@ const SPENT := 0.12
 # How far a slash has come round when another blade stops it, as a share of the way to where it kills.
 const LOCKS := 0.33
 # How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
-const LOCKS_TWO := 0.2
+const LOCKS_TWO := 0.17
 # How long an ordinary beam takes to go out or to come back.
 const DOUSED := 0.1
 # How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of

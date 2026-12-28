@@ -69,10 +69,11 @@ const DAZE_TIME := 0.9
 const SQUASH_TIME := 0.45
 const SQUASH_MERCY := 0.3
 const STEADY := 0.6
-# Two swords that meet: how long they stay locked, how hard that pushes them apart, and how soon either can slash again.
-const LOCK_TIME := 0.08
+# Two swords that meet: how long they stay locked, how hard that pushes them apart, and how long after that until either can
+# slash or throw again. They can run, jump and dash as soon as they're apart.
+const LOCK_TIME := 0.03
 const CLASH_PUSH := 560.0
-const CLASH_TIME := 0.2
+const CLASH_TIME := 0.1
 # When their sword takes a hit for them: how hard it throws them back, how long until they have hold of themselves again,
 # and how long nobody can hurt them.
 const DISARM_PUSH := 560.0

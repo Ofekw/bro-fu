@@ -17,8 +17,8 @@ const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
 # The Bro-Fu fills up in both arms until it goes off. That's a kick, and the hardest one there is follows when its two
 # fists meet.
 const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8, 0.11]]
-# Two blades lock, and a moment later they fly apart. A sword that's back in its owner's hand clicks into place.
-const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
+# Two blades meet and throw each other back. A sword that's back in its owner's hand clicks into place.
+const CLASH := [[0.9, 0.7, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 # One they call tears loose and pulls harder and harder on their arm, until it knocks into their palm.
 const PULL := [[0.45, 0.2, 0.06], [0.1, 0.25, 0.12], [0.15, 0.35, 0.12], [0.2, 0.5, 0.12]]
