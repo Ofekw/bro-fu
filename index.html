@@ -33,6 +33,11 @@ header p { margin-top: 10px; font-size: 19px; line-height: 1.35; letter-spacing:
 .film { position: relative; aspect-ratio: 16 / 9; background: var(--ink) url(poster.jpg) center / cover; cursor: pointer; }
 .film video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; visibility: hidden; }
 .film video.on { visibility: visible; }
+.alone {
+	position: absolute; left: 14px; bottom: 14px; padding: 7px 18px 6px; background: var(--butter); color: var(--ink); font-size: clamp(14px, 1.6vw, 20px); line-height: 1; letter-spacing: .06em;
+	clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); visibility: hidden;
+}
+.film.bare .alone { visibility: visible; }
 /* The words are as big as the room between the slanted edges lets them be. "Light swing" is 5.9 em wide, "In the game now" 9.5. */
 .slabs {
 	display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
@@ -109,6 +114,7 @@ header p { margin-top: 10px; font-size: 19px; line-height: 1.35; letter-spacing:
 		<video src="none.mp4" playsinline preload="auto"></video>
 		<video src="swing.mp4" playsinline preload="auto"></video>
 		<video src="air.mp4" playsinline preload="auto"></video>
+		<span class="alone">Only the misses</span>
 	</div>
 	<div class="slabs">
 		<button class="slab" type="button" aria-pressed="false"><span class="body"><svg class="sign" viewBox="0 0 34 34" aria-hidden="true"><path class="play" d="M5 1h7l20 16-20 16H5z"/><path class="stop" d="M8 4h24l-6 26H2z"/></svg><span><span class="name">No sound</span><span class="what">Silent misses</span></span><span class="beam"><b></b></span></span></button>
@@ -120,12 +126,14 @@ header p { margin-top: 10px; font-size: 19px; line-height: 1.35; letter-spacing:
 const films = [...document.querySelectorAll("video")];
 const slabs = [...document.querySelectorAll(".slab")];
 const OURS = 1;
-const MISSES = [0.051,0.149,0.1702,0.176,0.3481,0.349,0.3779,0.4202,0.4683,0.6423,0.7048,0.7192,0.7769];
+const MISSES = [[0.051,0.149,0.1702,0.176,0.3481,0.349,0.3779,0.4202,0.4683,0.6423,0.7048,0.7192,0.7769],[0.018,0.0189,0.0434,0.0795,0.1205,0.191,0.2746,0.2926,0.2975,0.4443,0.4451,0.4697,0.5057,0.5467,0.6951,0.7484,0.7607,0.8098],[0.018,0.0189,0.0434,0.0795,0.1205,0.191,0.2746,0.2926,0.2975,0.4443,0.4451,0.4697,0.5057,0.5467,0.6951,0.7484,0.7607,0.8098]];
+const ALONE = 1.8; // So many seconds of the films with a sound have nothing but misses in them.
+const stage = document.querySelector(".film");
 let now = -1;
 
-for (const slab of slabs) {
+for (const [i, slab] of slabs.entries()) {
 	const beam = slab.querySelector(".beam");
-	for (const at of MISSES) {
+	for (const at of MISSES[i]) {
 		const notch = beam.appendChild(document.createElement("i"));
 		notch.style.setProperty("--at", `${at * 100}%`);
 	}
@@ -144,6 +152,7 @@ function show() {
 function stop() {
 	if (now < 0) return;
 	films[now].pause();
+	stage.classList.remove("bare");
 	now = -1;
 	show();
 }
@@ -177,11 +186,12 @@ function draw() {
 	if (now < 0) return;
 	const film = films[now];
 	slabs[now].style.setProperty("--share", film.duration ? film.currentTime / film.duration : 0);
+	stage.classList.toggle("bare", now > 0 && film.currentTime < ALONE);
 	requestAnimationFrame(draw);
 }
 
 slabs.forEach((slab, i) => slab.addEventListener("click", () => play(i)));
-document.querySelector(".film").addEventListener("click", () => play(now < 0 ? OURS : now));
+stage.addEventListener("click", () => play(now < 0 ? OURS : now));
 films.forEach((film, i) => {
 	for (const what of ["playing", "waiting", "loadeddata", "canplay"]) film.addEventListener(what, show);
 	film.addEventListener("ended", () => i === now && stop());
