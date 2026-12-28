@@ -687,12 +687,12 @@ func disarm(way: Vector2) -> Hit:
 
 ## Hang on to someone else's sword for a moment, and then fly off this way.
 func lock_blades(way: Vector2) -> void:
-	sword.meet()
+	sword.met = true
 	stagger(way, 0.0, LOCK_TIME)
 	velocity = Vector2.ZERO
 	lock = LOCK_TIME
 	_recoil = way
-	sword.rest = maxf(sword.rest if sword.dark else 0.0, LOCK_TIME + CLASH_TIME)
+	sword.rest = LOCK_TIME + CLASH_TIME
 
 
 ## Blown off their feet by a blast that hasn't hurt them, at this speed. In the air they can still do everything they
@@ -776,7 +776,7 @@ func gust() -> float:
 ## there it flies as soon as the button is let go. Slashing or dashing calls that off.
 func wield(dt: float, seat: Controls.Seat) -> Blade:
 	# A press that comes too early counts as soon as it can.
-	if dry and sword.press():
+	if dry:
 		_fist_buffer = maxf(_fist_buffer, minf(maxf(sword.rest, dash) + dt, 0.3))
 	if seat.pressed & Controls.THROW:
 		_throw_buffer = maxf(_throw_buffer, minf(maxf(dash, Sword.SLASH_TIME) + dt, 0.3))
@@ -793,7 +793,7 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 		if _throw_buffer > 0.0 and seat.held & Controls.THROW:
 			_throw_buffer = 2.0 * dt
 		return Blade.NONE
-	var slashes := (_fist_buffer > 0.0 or sword.owes()) and sword.rest <= 0.0
+	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
 	var full := WIND_TIME if stage.rules.arc else DRAW_TIME
 	if drawn > 0.0 and not slashes:
 		var far := wound()

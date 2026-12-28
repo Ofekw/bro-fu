@@ -767,7 +767,7 @@ func _parse() -> bool:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
 					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"arc", &"flip", &"swords"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:

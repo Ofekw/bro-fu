@@ -104,7 +104,6 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(actor, CLASH)
 			_feel(target, CLASH)
 		&"throw" when value: _feel(actor, TAP)
-		&"slash" when value == 2: _feel(actor, KNOCK) # The big one of three.
 		&"recall" when value: _feel(actor, PULL)
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)

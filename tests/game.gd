@@ -805,7 +805,7 @@ func _default_loadout() -> void:
 	var up := _screen(actor.center()) + Vector2.UP * 90
 	for many: int in 3:
 		_click(up)
-		_ticks(30)
+		_ticks(40) # Until their battery is full again.
 		if slashes.size() != many + 1:
 			_fail("Each fresh click should slash once, expected %d got %d" % [many + 1, slashes.size()])
 			return
@@ -959,15 +959,13 @@ func _swords_for_all() -> void:
 			[["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER, &"perks": Main.Rules.ALL_PERKS & ~Main.Rules.CARDS[Main.Rules.World.TILT]}],
 			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
 			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
-			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
-			[["swing=steady"], {&"swing": Main.Rules.Swing.STEADY}],
 			[["perk=hook"], {&"perks": 16}], [["perk=double", "perk=blast"], {&"perks": 129}],
 			[["perk=flip"], {&"perks": Main.Rules.CARDS[Main.Rules.World.FLIP]}],
 			[["flip=up"], {&"flip": Main.Rules.Flip.UP}], [["flip=over"], {&"flip": Main.Rules.Flip.OVER}],
 			[["skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
 		var expected := {&"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD,
-				&"swing": Main.Rules.Swing.FREE, &"perks": Main.Rules.ALL_PERKS, &"flip": Main.Rules.Flip.OFF}
+				&"perks": Main.Rules.ALL_PERKS, &"flip": Main.Rules.Flip.OFF}
 		expected.merge(case[1], true)
 		for rule: StringName in expected:
 			if game.rules.get(rule) != expected[rule]:

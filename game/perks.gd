@@ -352,7 +352,7 @@ func _swap(body: Fighter) -> void:
 
 ## Someone has started to slash. Their sword's [code]reach[/code] and [code]arc[/code] count from here on.
 func slash(body: Fighter) -> void:
-	if body.has(Perk.GIANT) and not body.sword.dark:
+	if body.has(Perk.GIANT):
 		body.sword.rest *= GIANT_REST
 
 

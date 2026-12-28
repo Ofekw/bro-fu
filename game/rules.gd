@@ -10,9 +10,6 @@ enum First { MIX, SUIT, WORLD }
 enum Tilt { NEVER, ALWAYS, SOMETIMES, FALLS }
 ## How well computer players fight with a sword.
 enum Skill { CHILLER, TRY_HARD, CRACKED }
-## What becomes of whoever hammers on Slash: nothing, or their beam goes out. With COMBO three presses belong together, the third is a
-## big one, and after that it's out as well. With BEAM each slash into nothing makes it shorter, until it goes out.
-enum Swing { FREE, COMBO, BEAM, STEADY }
 ## What the canyon does in every round while both ways of a flip are being tried out: nothing of the kind, everybody falls up, or
 ## it turns onto its head with everybody still the right way up.
 enum Flip { OFF, UP, OVER }
@@ -87,6 +84,7 @@ const OPTIONS := {
 	&"to_win": [4, 7, 10],
 	&"handicap": [0, 2, 3, 4],
 	&"revive": [0, 1, 2, 3],
+	&"battery": [1, 2, 3, 4, 5, 0],
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
@@ -155,6 +153,8 @@ var swords: bool:
 @export var handicap := 3
 ## In teams somebody who's out there is back once their partner has stood on them for this many seconds, or never with 0.
 @export var revive := 1
+## How many slashes into nothing a sword's battery is good for before the beam goes out for a while, or 0 if it never does.
+@export var battery := 3
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.
@@ -164,8 +164,6 @@ var swords: bool:
 ## A sword flies in an arc, and the longer they wind up the further it goes. Without it, it flies straight ahead and then drops.
 ## Only the page's address asks for that, and it's never saved.
 @export var arc := true
-## What becomes of somebody who slashes again and again. Only the page's address asks for that as well.
-@export var swing := Swing.FREE
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
 @export var disarms := false
 ## How well the computer players fight, in a sword fight only.

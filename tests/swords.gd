@@ -27,8 +27,8 @@ var _said: Array[String] = []
 var _failed := false
 # Whether a sword in the hand takes the first hit.
 var _disarms := false
-# What comes of hammering on Slash.
-var _swing := Rules.Swing.FREE
+# How many slashes into nothing their battery is good for.
+var _battery := 3
 # How many seconds somebody's partner has to stand on them.
 var _revive := 0
 
@@ -95,9 +95,7 @@ func _initialize() -> void:
 	_check_what_you_see()
 	_check_free_again()
 	_check_slash_help()
-	_check_hammering()
-	_check_combo()
-	_check_beam()
+	_check_battery()
 	_check_throw()
 	_check_draw()
 	_check_leap()
@@ -353,136 +351,87 @@ func _check_slash_help() -> void:
 		_fail("With somebody beside them a slash doesn't meet the sword that's flying at them: %s" % [_said])
 
 
-# Whoever presses Slash again before they could have seen whether the last one hits has no beam as soon as that one is over: not to
-# slash with, not to throw and not to stop anybody. In a combo it's the fourth press that does it. The beam comes back once they've
-# let go of the button for a moment. Shortly before they can slash again a press counts for the next one. A clash or a hit excuses
-# everything, and so does digging with nobody near.
-func _check_hammering() -> void:
-	for swing: Rules.Swing in [Rules.Swing.FREE, Rules.Swing.COMBO, Rules.Swing.BEAM, Rules.Swing.STEADY]:
-		_swing = swing
-		var free := swing == Rules.Swing.FREE
-		var rule: String = Rules.Swing.keys()[swing]
-		var second := "slash 0 again" if swing == Rules.Swing.COMBO else "slash 0"
+# Every slash into nothing uses up some of a sword's battery, and once that's empty there's no beam for a second: not to slash with,
+# not to throw and not to stop anybody. Up to then it cuts as far as ever. However often they press meanwhile, it's back just as
+# soon, and shortly before that a press counts for the next slash.
+func _check_battery() -> void:
+	var goes := {0: [6, 0], 1: [2, 2], 3: [3, 1], 5: [5, 1]}
+	for most: int in goes:
+		_battery = most
 		_pair(300)
-		var begun := _hammer(40)
-		if begun.size() != (3 if free else 1) or ("snuff 0" in _said) == free:
-			_fail("Hammering with %s: %s" % [rule, _said])
+		_hammer(100)
+		var counted := [_said.count("slash 0"), _said.count("snuff 0")]
+		if counted != goes[most]:
+			_fail("Hammering at nothing for 100 ticks with a battery for %d: %s" % [most, _said])
+	_battery = 3
 
-		_pair(300)
-		for tick: int in [12, 20]:
-			_slash_at(0)
-			_ticks(tick)
-		var said: Array[String] = ["slash 0", second]
-		if swing == Rules.Swing.BEAM:
-			said.append("snuff 0")
-		_expect("A press shortly before they can slash again, with %s" % rule, said)
-
-		_pair(50)
-		_slash_at(1)
-		_hammer(24)
-		_expect("Hammering through a clash with %s" % rule, ["slash 0", "slash 1", "clash 0>1", second, "ko 0>1 slash"])
-
-		for apart: int in [200, 400]:
-			_pair(apart)
-			var at := snappedf(_game.fighters[0].pos.x, 8)
-			Stage.rock(_game.arena, Vector2(at + 24, Stage.FLOOR - 64), Vector2(at + 88, Stage.FLOOR), Arena.Ground.DIRT)
-			_hammer(25)
-			if "dig 0 =20" not in _said or ("snuff 0" in _said) != (apart == 200 and not free):
-				_fail("Hammering at rock with %s and somebody %d px away: %s" % [rule, apart, _said])
-		if free:
-			continue
-
-		_pair(300)
-		for press: int in 4 if swing == Rules.Swing.COMBO else 2:
-			_slash_at(0)
-			_ticks(3)
-		_ticks(40)
+	# It only takes a slash that gets to nothing at all.
+	for what: String in ["nothing", "dirt", "bedrock", "a slash", "a flying sword", "somebody just near enough"]:
+		_pair({"a slash": 50.0, "somebody just near enough": 57.0}.get(what, 300.0))
+		_waste(2)
+		var body := _game.fighters[0]
+		var at := snappedf(body.pos.x, 8)
+		match what:
+			"dirt", "bedrock":
+				Stage.rock(_game.arena, Vector2(at + 24, Stage.FLOOR - 64), Vector2(at + 88, Stage.FLOOR),
+						Arena.Ground.DIRT if what == "dirt" else Arena.Ground.BEDROCK)
+			"a slash": _slash_at(1)
+			"a flying sword": _game.fighters[1].sword.fly(body.center() + Vector2(130, 0), Vector2.LEFT, 0.0)
+		if body.sword.beam > 0.0:
+			_fail("After two slashes into nothing there's one left, not %.2f of the battery" % body.sword.beam)
 		_slash_at(0)
-		_ticks(roundi(Sword.OUT_TIME / STEP) - 1)
-		_expect("Slash pressed too often with %s, and again before their beam is back" % rule, ["slash 0", "snuff 0"])
-		_ticks(3)
-		_expect("Letting go of Slash with %s" % rule, ["slash 0", "snuff 0", "relight 0"])
+		_ticks(20)
+		var met := {"nothing": "snuff 0", "dirt": "dig 0 =20", "bedrock": "slash 0", "a slash": "clash 0>1", "a flying sword": "parry 0>1",
+				"somebody just near enough": "ko 0>1 slash"}
+		if met[what] not in _said or ("snuff 0" in _said) != (what == "nothing"):
+			_fail("The last slash of a battery, and it gets to %s: %s" % [what, _said])
 
-		_pair(120)
-		_hammer(20)
-		_game.fighters[1].center_on(_game.fighters[0].center() + Vector2(50, 0))
-		_said.clear()
-		_slash_at(1)
-		_ticks(1)
-		_slash_at(0)
-		_ticks(12)
-		_expect("A slash at somebody whose beam is out, with %s" % rule, ["slash 1", "ko 1>0 slash"])
-
+	# Half a second at rest makes up for one of them, so it takes three in a hurry.
+	for wait: int in [36, 42]:
 		_pair(300)
-		_hammer(20)
+		_hammer(160, wait)
+		if ("snuff 0" in _said) != (wait == 36):
+			_fail("A slash into nothing every %d ticks: %s" % [wait, _said])
+	_pair(300)
+	_waste(2)
+	_ticks(60)
+	if _game.fighters[0].sword.beam < 1.0:
+		_fail("A second after two slashes into nothing the battery is full again, not at %.2f" % _game.fighters[0].sword.beam)
+
+	for presses: Array in [[], [5, 25], [5, 25, 40]]:
+		_pair(300)
+		_waste(3)
 		_said.clear()
-		_throw_at(0)
-		_ticks(8)
-		_hold(0, Controls.THROW)
-		_ticks(roundi(Sword.OUT_TIME / STEP))
-		_expect("Throw while their beam is out, with %s" % rule, ["relight 0"])
-		_release(0, Controls.THROW)
-		_ticks(1)
-		_expect("Throw, held until their beam is back, with %s" % rule, ["relight 0", "throw 0"])
-	_swing = Rules.Swing.FREE
+		for tick: int in 70:
+			if tick in presses:
+				_slash_at(0)
+			_ticks(1)
+			if _said:
+				if absi(tick - 49) > 1 or (_said[0] == "slash 0") != (40 in presses):
+					_fail("Their beam is back after %d ticks, with Slash pressed on %s: %s" % [tick, presses, _said])
+				break
 
-
-# One, two, big: the third in a row gets to somebody who's too far away for the others, and after that the beam is out. It doesn't
-# matter how quickly they press, but whoever waits in between starts again.
-func _check_combo() -> void:
-	_swing = Rules.Swing.COMBO
-	_pair(74)
-	_hammer(60, 20)
-	_expect("Three slashes at somebody a little too far away", ["slash 0", "slash 0 again", "slash 0 big", "ko 0>1 slash"])
+	_pair(120)
+	_waste(3)
+	_game.fighters[1].center_on(_game.fighters[0].center() + Vector2(50, 0))
+	_said.clear()
+	_slash_at(1)
+	_ticks(1)
+	_slash_at(0)
+	_ticks(12)
+	_expect("A slash at somebody whose beam is out", ["slash 1", "ko 1>0 slash"])
 
 	_pair(300)
-	for press: int in 3:
-		_slash_at(0)
-		_ticks(3)
-	_ticks(30)
-	_expect("Slash pressed three times at once", ["slash 0", "slash 0 again", "slash 0 big", "snuff 0"])
-
-	for wait: int in [25, 36]:
-		_pair(300)
-		for slash: int in 3:
-			_slash_at(0)
-			_ticks(wait)
-		var said: Array[String] = ["slash 0", "slash 0", "slash 0"]
-		if wait < Sword.ROW * 60:
-			said = ["slash 0", "slash 0 again", "slash 0 big", "snuff 0"]
-		_expect("Three slashes, %d ticks apart" % wait, said)
-	_swing = Rules.Swing.FREE
-
-
-# Every slash into nothing leaves less of it, until there's none for a while. It grows back by itself, and a clash brings back all
-# of it at once.
-func _check_beam() -> void:
-	_swing = Rules.Swing.BEAM
-	for wait: int in [20, 50]:
-		_pair(50)
-		for slash: int in 2:
-			_game.controls.seats[0].aim = Vector2.LEFT
-			_press(0, Controls.ATTACK)
-			_ticks(wait)
-		_slash_at(0)
-		_ticks(12)
-		var said: Array[String] = ["slash 0", "slash 0", "snuff 0"]
-		if wait == 50:
-			said = ["slash 0", "slash 0", "slash 0", "ko 0>1 slash"]
-		_expect("A slash after two that met nobody, %d ticks apart" % wait, said)
-
-	_pair(50)
-	_game.controls.seats[0].aim = Vector2.LEFT
-	_press(0, Controls.ATTACK)
-	_ticks(20)
-	var sword := _game.fighters[0].sword
-	var before := sword.reach
-	_slash_at(0)
-	_slash_at(1)
-	_ticks(12)
-	if "clash 0>1" not in _said or before >= 52.0 or sword.reach < 52.0:
-		_fail("A clash with part of a beam: %s, it gets %d px far before that and %d px after" % [_said, before, sword.reach])
-	_swing = Rules.Swing.FREE
+	_waste(3)
+	_said.clear()
+	_throw_at(0)
+	_ticks(8)
+	_hold(0, Controls.THROW)
+	_ticks(roundi(Sword.OUT_TIME / STEP))
+	_expect("Throw while their beam is out", ["relight 0"])
+	_release(0, Controls.THROW)
+	_ticks(1)
+	_expect("Throw, held until their beam is back", ["relight 0", "throw 0"])
 
 
 # It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
@@ -2367,7 +2316,7 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	var rules := Arena.Rules.new()
 	rules.swords = true
 	rules.disarms = _disarms
-	rules.swing = _swing
+	rules.battery = _battery
 	rules.revive = _revive
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
@@ -2408,7 +2357,7 @@ func _place(game: Series, places: Array[float]) -> void:
 func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
 	match kind:
 		&"slash":
-			_said.append("slash %d%s" % [actor, ["", " again", " big"][value]])
+			_said.append("slash %d" % actor)
 		&"throw", &"recall", &"snuff", &"relight":
 			_said.append("%s %d" % [kind, actor])
 		&"fetch":
@@ -2462,6 +2411,15 @@ func _hammer(count: int, every := 1) -> Array[int]:
 		if _said.slice(before).any(func(said: String) -> bool: return said.begins_with("slash 0")):
 			begun.append(tick)
 	return begun
+
+
+# This many slashes as fast as they can, away from the other one and into nothing.
+func _waste(times: int) -> void:
+	for slash: int in times:
+		_game.controls.seats[0].aim = Vector2.LEFT
+		_press(0, Controls.ATTACK)
+		_ticks(20)
+	_said.clear()
 
 
 # This far past them, or past something that's here, in radians.

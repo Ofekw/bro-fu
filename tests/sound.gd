@@ -1055,80 +1055,71 @@ func _winds() -> void:
 	both.ears.free()
 
 
-# One, two, big: the second of three slashes in a row is higher, and the last one lower and wider than the first. Or slashes at
-# nothing use their beam up, and get higher the less of it there is. Then it goes out, and the ring of the last slash with it.
-# Meanwhile every press strikes a flint, and it can be heard and felt to light up again, unless they slash that very moment or have
-# lost it by then.
+# Slashes at nothing empty a sword's battery, and they get higher the less of it there is. Then it goes out, and the ring of the last
+# slash with it. Meanwhile every press strikes a flint, and it can be heard and felt to light up again, unless they slash that very
+# moment or have lost it by then.
 func _beams() -> void:
-	for row: bool in [true, false]:
-		for story: String in ["waits", "slashes at once", "is knocked down", "is a computer"]:
-			var duel := Duel.new(root, 600)
-			var ears := duel.ears
-			var body := duel.game.fighters[0]
-			var human := story != "is a computer"
-			var rumble := Rumble.new(duel.game.controls)
-			var felt := {}
-			var begun := {}
-			var struck := []
-			rumble.series = duel.game
-			rumble.shake = func(_pad: int, heavy: float, _light: float, _seconds: float) -> void: felt.get_or_add(ears.now, heavy)
-			duel.game.event.connect(rumble.event)
-			duel.game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
-				begun.get_or_add(kind, []).append(ears.now))
-			duel.game.rules.swing = Rules.Swing.COMBO if row else Rules.Swing.BEAM
-			if row: # Something to slash at. With the other rule that would spare their beam.
-				Stage.rock(duel.game.arena, Vector2(368, Stage.FLOOR - 64), Vector2(432, Stage.FLOOR), Stage.Ground.DIRT)
-			if not human:
-				duel.game.controls.seats[0].source = Controls.CPU
-			var rings := false
-			while ears.now < 200 and not begun.has(&"relight"):
-				var gone: int = ears.now - begun[&"snuff"][0] if begun.has(&"snuff") else -1
-				var hurries := story == "slashes at once" and absf(body.sword.out - 3 * STEP) < 0.5 * STEP
-				if ears.now in ([0, 4, 8] if row else [0, 30, 50]) or gone in [5, 20] or hurries:
-					duel.press(0, Controls.ATTACK)
-					if gone > 0:
-						struck.append(ears.now + 1)
-				if gone == 30 and story == "is knocked down":
-					duel.game.knock_down(body, duel.game.fighters[1], Vector2.LEFT, &"punch")
-				duel.run(1)
-				rumble.tick(STEP)
-				if gone == 5:
-					rings = "slash_deep" in _heard(ears, &"sword")
-					duel.game.freeze = 4.5 * STEP # One press is one press, even if the picture stands still.
-			var slashes: Array = begun.get(&"slash", [])
-			var out: Array = begun.get(&"snuff", [])
-			var back: Array = begun.get(&"relight", [])
-			var who := "Somebody with %s who %s" % ["three in a row" if row else "a beam that gets used up", story]
-			if slashes.size() != (4 if story == "slashes at once" else 3) or out.size() != 1 or back.size() != 1:
-				_fail("%s: %s" % [who, begun])
-				ears.free()
-				continue
-			var pitches: Array = ears.pitches[&"slash_deep"].slice(0, 3)
-			if pitches != Array(Sound.ROW if row else Sound.SHORT):
-				_fail("%s slashes at these pitches: %s" % [who, pitches])
-			if row and human and ears.when(&"dig_small").size() != 3:
-				_fail("%s only scratches the rock, and that sounds like %s" % [who, ears.told])
-			if ears.when(&"snuff_deep") != out or rings:
-				_fail("%s has none from tick %d on: %s, and the slash %s" % [who, out[0], ears.when(&"snuff_deep"), "rings on" if rings else "stops"])
-			if ears.when(&"flint") != (struck if human else []):
-				_fail("%s presses on %s and strikes on %s" % [who, struck, ears.when(&"flint")])
-			if ears.when(&"relight_deep") != (back if story in ["waits", "is a computer"] else []):
-				_fail("%s has it back on tick %d and hears %s" % [who, back[0], ears.told])
-			if human and (not felt.has(out[0]) or not felt.has(back[0]) or row != (felt[slashes[2]] > felt[slashes[0]])):
-				_fail("%s slashes on %s and feels %s" % [who, slashes, felt])
+	for story: String in ["waits", "slashes at once", "is knocked down", "is a computer"]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		var body := duel.game.fighters[0]
+		var human := story != "is a computer"
+		var rumble := Rumble.new(duel.game.controls)
+		var felt := []
+		var begun := {}
+		var struck := []
+		rumble.series = duel.game
+		rumble.shake = func(_pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt.append(ears.now)
+		duel.game.event.connect(rumble.event)
+		duel.game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
+			begun.get_or_add(kind, []).append(ears.now))
+		if not human:
+			duel.game.controls.seats[0].source = Controls.CPU
+		var rings := false
+		while ears.now < 200 and not begun.has(&"relight"):
+			var gone: int = ears.now - begun[&"snuff"][0] if begun.has(&"snuff") else -1
+			var hurries := story == "slashes at once" and absf(body.sword.out - 3 * STEP) < 0.5 * STEP
+			if ears.now in [0, 20, 40] or gone in [5, 20] or hurries:
+				duel.press(0, Controls.ATTACK)
+				if gone > 0:
+					struck.append(ears.now + 1)
+			if gone == 30 and story == "is knocked down":
+				duel.game.knock_down(body, duel.game.fighters[1], Vector2.LEFT, &"punch")
+			duel.run(1)
+			rumble.tick(STEP)
+			if gone == 5:
+				rings = "slash_deep" in _heard(ears, &"sword")
+				duel.game.freeze = 4.5 * STEP # One press is one press, even if the picture stands still.
+		var slashes: Array = begun.get(&"slash", [])
+		var out: Array = begun.get(&"snuff", [])
+		var back: Array = begun.get(&"relight", [])
+		var who := "Somebody with an empty battery who %s" % story
+		if slashes.size() != (4 if story == "slashes at once" else 3) or out.size() != 1 or back.size() != 1:
+			_fail("%s: %s" % [who, begun])
 			ears.free()
+			continue
+		var pitches: Array = ears.pitches[&"slash_deep"].slice(0, 3)
+		if pitches != Array(Sound.THIN):
+			_fail("%s slashes at these pitches: %s" % [who, pitches])
+		if ears.when(&"snuff_deep") != out or rings:
+			_fail("%s has none from tick %d on: %s, and the slash %s" % [who, out[0], ears.when(&"snuff_deep"), "rings on" if rings else "stops"])
+		if ears.when(&"flint") != (struck if human else []):
+			_fail("%s presses on %s and strikes on %s" % [who, struck, ears.when(&"flint")])
+		if ears.when(&"relight_deep") != (back if story in ["waits", "is a computer"] else []):
+			_fail("%s has it back on tick %d and hears %s" % [who, back[0], ears.told])
+		if human and (out[0] not in felt or back[0] not in felt):
+			_fail("%s feels something on %s" % [who, felt])
+		ears.free()
 
 
 # Whoever misses hardly makes a noise, whatever they do it with and even if it scratches the rock. What they hit can be heard.
 func _misses() -> void:
 	var kits := {"a double sword": [Perks.Perk.DOUBLE], "one in each hand": [Perks.Perk.TWIN], "a giant's sword": [Perks.Perk.GIANT]}
-	for way: String in ["a sword", "three in a row", "a fist"] + kits.keys():
+	for way: String in ["a sword", "a fist"] + kits.keys():
 		for rock: bool in [false, true]:
 			var duel := Duel.new(root, 600, kits.get(way, []))
 			if rock:
 				Stage.rock(duel.game.arena, Vector2(368, Stage.FLOOR - 64), Vector2(432, Stage.FLOOR), Stage.Ground.DIRT)
-			if way == "three in a row":
-				duel.game.rules.swing = Rules.Swing.COMBO
 			if way == "a fist":
 				duel.game.swords[0].drop(Vector2(900, Stage.FLOOR - 40))
 			duel.run(60)
@@ -2100,7 +2091,7 @@ func _perks() -> void:
 		duel = Duel.new(root, 600, kit)
 		for i: int in 2:
 			duel.press(0, Controls.ATTACK)
-			duel.run(40)
+			duel.run(60) # Long enough to fill up their battery again.
 		var low := 1.0 / Sound.FOURTH if Perks.Perk.GIANT in kit else 1.0
 		var due := {&"slash_deep": [low, low * (Sound.FOURTH if Perks.Perk.TWIN in kit else 1.0)]}
 		if duel.ears.pitches != due:

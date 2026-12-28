@@ -80,8 +80,6 @@ const ASIDE := 44.0
 const HOLDS_ON := 8.0
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
-# With nobody this close, anybody who's digging can hammer on Slash as fast as they like.
-const PEACE := 240.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
 const LOSS := Vector2(280, 460)
 const DISARM_LOSS := Vector2(280, 720)
@@ -1022,7 +1020,7 @@ func _handle(body: Fighter, dt: float) -> void:
 			_reach_for(body)
 			if perks:
 				perks.slash(body)
-			event.emit(&"slash", body.id, -1, body.center(), body.sword.turn)
+			event.emit(&"slash", body.id, -1, body.center(), 0)
 		Fighter.Blade.DRAW:
 			event.emit(&"draw", body.id, -1, body.center(), 0)
 		Fighter.Blade.THROW:
@@ -1155,13 +1153,11 @@ func _fence(dt: float) -> void:
 			if rival.hp > 0 and rival.side != body.side and not body.sword.has_cut(rival.id) and body.cuts(rival.center()):
 				hits.append([body.sword, rival])
 		var rock := body.carve()
-		if rock.is_finite() and arena.dig(rock, body.sword.bite, Arena.Ground.YIELD, body.id):
-			var rival := nearest_rival(body)
-			if rival and arena.delta(body.center(), rival.center()).length() < PEACE:
-				body.sword.dug = true
-			else:
-				body.sword.met = true
-			event.emit(&"dig", body.id, -1, rock, roundi(body.sword.bite))
+		if rock.is_finite():
+			# Rock counts as well, even if it's too hard to give way.
+			body.sword.dug = true
+			if arena.dig(rock, Sword.BITE, Arena.Ground.YIELD, body.id):
+				event.emit(&"dig", body.id, -1, rock, roundi(Sword.BITE))
 	for hit: Array in hits:
 		var sword: Sword = hit[0]
 		var rival: Fighter = hit[1]
@@ -1195,14 +1191,14 @@ func _settle() -> void:
 		# Something else may also have got them on that very tick. Nobody who still had their sword then dies of this one.
 		if rival.hp <= 0 or (not hit[2] and not rival.sword.in_hand()):
 			continue
-		sword.meet()
+		sword.met = true
 		if not _slashes_back(rival, by):
 			cut(sword, rival, &"slash")
 			continue
 		controls.seats[rival.id].queued &= ~Controls.ATTACK
 		rival.turn_to(Slopes.towards(rival, by).normalized())
 		rival.sword.slash()
-		event.emit(&"slash", rival.id, -1, rival.center(), rival.sword.turn)
+		event.emit(&"slash", rival.id, -1, rival.center(), 0)
 		if by.id < rival.id:
 			_lock(by, rival)
 		else:
@@ -1260,7 +1256,7 @@ func _lock(one: Fighter, other: Fighter) -> void:
 
 
 func _parry(body: Fighter, sword: Sword) -> void:
-	body.sword.meet()
+	body.sword.met = true
 	var sender := fighters[players.find(sword.by)]
 	var way := Slopes.towards(body, sender).normalized()
 	var gap := arena.delta(body.center(), sender.center())

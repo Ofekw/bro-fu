@@ -56,7 +56,7 @@ const TURNS_AWAY := 1.4
 const LOCKS := 0.33
 # How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
 const LOCKS_TWO := 0.17
-# How long an ordinary beam takes to go out or to come back, and how small solid gold is while it's out.
+# How long an ordinary beam takes to come back or to get thinner, and how small solid gold is while it's out.
 const DOUSED := 0.1
 const STUB := 0.45
 # How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of
@@ -340,8 +340,9 @@ var _booped := false
 var _rising := 0.0
 # The light in his sword hand, the one in his other hand, and the way of his slash.
 var _lights: Array[Node3D] = []
-# How long the beam is, next to an ordinary one.
+# How much of the beam has come out of the hilt, and how full its battery is.
 var _long := 1.0
+var _full := 1.0
 # What his power-ups have made of his sword: the list, what can be seen of it as one number, and whether he has one in either
 # hand right now.
 var _kit: Array = []
@@ -361,9 +362,9 @@ var _way := 1.0
 var _arcs: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 var _ends: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _lingers := 0.0
-# How wide his light glows, how far the wind-up has got it and how much of its flash is left, and whether he has to wait before he
-# can slash again.
-var _kindled := Vector3(1, 0, 0)
+# How thick his light is, how wide it glows, how far the wind-up has got it and how much of its flash is left, and whether he has to
+# wait before he can slash again.
+var _kindled := Vector4.INF
 var _rests := false
 # How a pixel of the picture lies in this node's own space, for whoever stands upright as large as in the fights. The stage says so
 # for everybody else.
@@ -832,7 +833,9 @@ func pose(body: Fighter, dt: float) -> void:
 		equip(body.kit, not bare and body.other != null and body.other.in_hand())
 		if body.sword:
 			gild(body.sword.golden)
-			_long = move_toward(_long, 0.0 if body.sword.out > 0.0 else body.sword.beam, dt / DOUSED)
+			# Once it's out it's gone at once, or it would look as if it could still cut somebody.
+			_long = 0.0 if body.sword.out > 0.0 else move_toward(_long, 1.0, dt / DOUSED)
+			_full = move_toward(_full, body.sword.beam, dt / DOUSED)
 	_robbed += dt
 	_seized += dt
 	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
@@ -1321,7 +1324,7 @@ func gild(golden: bool) -> void:
 	if golden != _gilt:
 		_gilt = golden
 		_shone = 0.0
-		_kindled = Vector3.INF
+		_kindled = Vector4.INF
 		for light: Node3D in _lights:
 			Rays.gild(light, golden, Roster.INKS[player])
 		_show_gold()
@@ -1530,10 +1533,11 @@ func _polish(held: Basis) -> void:
 		gleam.z = 0.0
 	var glint := Transform3D(Basis.from_scale(Vector3.ONE * maxf(gleam.z, 0.001)), Vector3(gleam.x, -gleam.y, 0.03) * Rays.REACH)
 	var rays := Transform3D(Basis(Vector3.BACK, _shone * 0.7) * (Rays.HUSHED if _is_dull() else 1.0), _beam_end() * 0.5)
+	var slim := Transform3D(Basis.from_scale(Vector3(1, lerpf(Rays.THIN_GOLD, 1.0, _full), 1)), Vector3.ZERO)
 	for copy: Node3D in [_inner] + _echoes:
 		var light := copy.get_child(_parts.size())
 		(light.get_child(3) as MeshInstance3D).mesh = metal
-		(light.get_child(3) as MeshInstance3D).transform = turn
+		(light.get_child(3) as MeshInstance3D).transform = turn * slim
 		var skin: ShaderMaterial = (light.get_child(3) as MeshInstance3D).material_override
 		skin.set_shader_parameter(&"blank", _flash)
 		skin.set_shader_parameter(&"lit", Rays.DULL_GOLD if _is_dull() else 1.0)
@@ -1585,13 +1589,15 @@ func _swoosh(dt: float) -> void:
 		_lights[2].transform = _inner.transform.affine_inverse()
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
-	var glows := Vector3(HOT if cuts else 0.0 if _is_dull() else 1.0, _charge, _flash)
+	var glows := Vector4(Rays.thick(_kit, _full), HOT if cuts else 0.0 if _is_dull() else 1.0, _charge, _flash)
 	if _solid():
-		glows.x = Rays.AURA[1] * (Rays.HUSHED if _is_dull() else 1.0)
+		# The pale light round whoever is king is always as big. The blade itself isn't.
+		glows.x = 1.0
+		glows.y = Rays.AURA[1] * (Rays.HUSHED if _is_dull() else 1.0)
 	if glows != _kindled:
 		_kindled = glows
 		for light: Node3D in [_lights[0], _lights[1]]:
-			Rays.kindle(light, glows.x, glows.y, glows.z)
+			Rays.kindle(light, glows.x, glows.y, glows.z, glows.w)
 
 
 # How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody. So does the light

@@ -59,6 +59,13 @@ const DULL: Array[float] = [0.25, 0.9, 0.0]
 const INNER := 0.014
 const DULL_GOLD := 0.45
 const HUSHED := 0.5
+# How thick a light is says how much is left of its battery: this many times what LAYERS say with one more slash in it, and this many
+# times once it's full. For a giant one that's less, because it's fat already. It stays just as long and just as bright, because it
+# cuts just as well. The blade of solid gold gets narrower, down to this share.
+const THIN := 0.5
+const FULL := 1.4
+const FULL_GIANT := 1.15
+const THIN_GOLD := 0.5
 # What the golden sword is: a beam like everybody's, solid gold, a beam that makes its holder king, or both. Whoever is king has a
 # crown on their number and rays round the blade. It's both, and the others are only still there for the address. What a slash with
 # solid gold leaves in the air.
@@ -136,6 +143,7 @@ static func build(ink: Color, kit: Array, gap: float) -> Node3D:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		made.add_child(part)
 	dress(made, kit, gap)
+	kindle(made, thick(kit, 1.0), 1.0, 0.0, 0.0)
 	return made
 
 
@@ -218,19 +226,26 @@ static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: flo
 	into.surface_end()
 
 
-# Makes the glow of a light "by" times as wide as it usually is, or turns it off if that's 0, because it can't cut. "share" is how far
-# somebody has wound up for a throw, and "flash" how much is left of the flash once they can't any further, both 0 to 1.
-static func kindle(light: Node3D, by: float, share: float, flash := 0.0) -> void:
+# How many times what LAYERS say a light is thick with this much left of its battery, 0 to 1.
+static func thick(kit: Array, left: float) -> float:
+	return lerpf(THIN, FULL_GIANT if Blade.Perk.GIANT in kit else FULL, left)
+
+
+# Makes a light "by" times as thick as LAYERS say, and its glow "hot" times as wide as it usually is, or turns that off if it's 0,
+# because it can't cut. "share" is how far somebody has wound up for a throw, and "flash" how much is left of the flash once they can't
+# any further, both 0 to 1.
+static func kindle(light: Node3D, by: float, hot: float, share: float, flash: float) -> void:
 	for i: int in LAYERS.size():
-		var from: Array = LAYERS[i] if by > 0.0 else LAYERS[mini(i + 1, 2)]
-		var more: Vector2 = from[1] * (by if by > 0.0 and i == 0 else 1.0)
-		more.x += CHARGED[i] * pow(share, EARLY) + FLASHES[i] * flash
-		if by <= 0.0 and i == 1:
+		var from: Array = LAYERS[i] if hot > 0.0 else LAYERS[mini(i + 1, 2)]
+		var more: Vector2 = from[1] * (hot if hot > 0.0 and i == 0 else 1.0)
+		if hot <= 0.0 and i == 1:
 			more.x += INNER
+		more *= by
+		more.x += CHARGED[i] * pow(share, EARLY) + FLASHES[i] * flash
 		var layer: ShaderMaterial = (light.get_child(i) as MeshInstance3D).material_override
-		layer.set_shader_parameter(&"wide", from[0])
+		layer.set_shader_parameter(&"wide", from[0] * by)
 		layer.set_shader_parameter(&"more", more)
-		layer.set_shader_parameter(&"lit", 1.0 if by > 0.0 else DULL[i])
+		layer.set_shader_parameter(&"lit", 1.0 if hot > 0.0 else DULL[i])
 
 
 static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:

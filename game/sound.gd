@@ -51,7 +51,7 @@ const MIX := {
 	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up.
 	&"slash": [&"sword", -20.0, 0.008],
-	# If three slashes in a row or too many of them blow their beam out, every press only strikes a flint until it lights up again.
+	# Once slashing into nothing has emptied its battery, every press only strikes a flint until the beam lights up again.
 	&"snuff": [&"sword", -14.0, 0.0],
 	&"flint": [&"sword", -23.0, 0.05],
 	&"relight": [&"sword", -18.0, 0.0],
@@ -230,10 +230,8 @@ const FELL_DB := -8.0
 const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
 const THUD_DB := -3.0
-# One, two, big: the second slash of a row is a third higher, and the last one a fifth lower than the first. If slashes use the beam
-# up instead, they get higher the less of it is left. Either way every sword stays in the key of the music.
-const ROW: Array[float] = [1.0, 1.189, 0.667]
-const SHORT: Array[float] = [1.0, 1.189, 1.335]
+# The less of its battery is left, the higher a sword slashes. Every step of that is in the key of the music.
+const THIN: Array[float] = [1.0, 1.189, 1.335]
 # The steps a wind-up climbs, in semitones, and how much louder each one is. It ends two octaves up.
 const WINDS := [0, 5, 10, 12, 17, 22]
 const WIND_DB := 1.6
@@ -767,8 +765,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			# With one in each hand they take turns, and the second is a little higher.
 			_second[actor] = _both(actor) and not _second.get(actor, true)
 			var sword := _fighter(actor).sword
-			var turn := ROW[value] * SHORT[roundi(maxf(0.0, 1.0 - sword.beam) / Sword.COST)]
-			_soon(_blade(kind, sword), at, 0.0, turn * _size(actor) * (FOURTH if _second[actor] else 1.0))
+			var climbs := THIN[roundi((1.0 - sword.beam) * (THIN.size() - 1))]
+			_soon(_blade(kind, sword), at, 0.0, climbs * _size(actor) * (FOURTH if _second[actor] else 1.0))
 		# Their last slash stops ringing.
 		&"snuff":
 			var sword := _fighter(actor).sword
@@ -936,7 +934,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass
-		&"dig" when (value == Sword.BITE or value == Sword.BIG_BITE) and _fighter(actor).slashing(): _dig(at, value)
+		&"dig" when value == Sword.BITE and _fighter(actor).slashing(): _dig(at, value)
 		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way, and whoever flies
 		# to their hook crashes through it.
 		&"dig":
