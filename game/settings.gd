@@ -45,7 +45,7 @@ const ROWS := {
 }
 # The same for a sword fight, which has far fewer. A test fails as soon as one of them does nothing there.
 const SWORD_ROWS := {
-	Page.MATCH: [&"tilt", &"restless", &"disarms", &"respawn", &"seconds", &"flow", &"dash_ways"],
+	Page.MATCH: [&"tilt", &"restless", &"disarms", &"to_win", &"respawn", &"seconds", &"flow", &"dash_ways"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
@@ -60,6 +60,7 @@ const LABELS := {
 	&"tilt": ["TILT WORLD (2.5D)", "", Icon.TILT],
 	&"restless": ["RESTLESS CANYON", "THE CANYON TURNS BY ITSELF, ABOUT ONCE A ROUND", Icon.TURN],
 	&"disarms": ["FIRST CUT DISARMS", "", Icon.SWORD],
+	&"to_win": ["MATCH LENGTH", "", Icon.TROPHY],
 	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
 	&"photo_finish": ["PHOTO FINISH", "TWO MAPS WIN. THE LAST 5 SECONDS COUNT DOUBLE, AND A DRAW GOES ON", Icon.FINISH],
@@ -386,6 +387,8 @@ func _sword_hint(key: StringName) -> String:
 			return "ONLY FALLS ONTO ITS BACK WHEN SOMEBODY TAKES TILT"
 		&"tilt": return TILT_HINTS[draft.tilt]
 		&"disarms": return "LOSE YOUR SWORD, THEN LOSE YOUR HEAD" if draft.disarms else "ONE CUT AND YOU'RE OUT, EVEN WITH A SWORD IN YOUR HAND"
+		&"to_win" when draft.mode == Rules.Mode.LAST: return "FIRST TO WIN %d ROUNDS" % draft.to_win
+		&"to_win": return "FOR LAST MAN STANDING. THE OTHER GAMES GO BY MAPS"
 		&"respawn" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
 		&"respawn": return "HOW LONG YOU'RE OUT" if draft.respawn else "1 SEC FOR TWO PLAYERS, 2 FOR MORE"
 		&"rockfall": return "ROCK THAT'S CUT LOOSE DROPS ON WHOEVER IS BELOW"
@@ -415,6 +418,7 @@ func value(row: int) -> String:
 	match key:
 		&"tilt": return ["NEVER", "ALWAYS", "SOMETIMES", "EVERY ROUND"][v]
 		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v] if v else "NO SUIT"
+		&"to_win": return ["SHORT", "NORMAL", "LONG"][Rules.OPTIONS[key].find(v)]
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"first": return ["MIX", "SUIT", "TWIST"][v]
