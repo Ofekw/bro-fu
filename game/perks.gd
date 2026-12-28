@@ -284,6 +284,8 @@ func open() -> void:
 ## they carry all they can. A round is over so soon that there's hardly time to race for them.
 func console(won: int) -> void:
 	presents.clear()
+	if not _match:
+		return
 	for body: Fighter in _bout().fighters:
 		if body.side != won and kits[body.id].size() < MOST and _lacks(body):
 			presents.append(Vector2i(body.id, _deal(body)))
@@ -875,8 +877,8 @@ func _offer(dt: float) -> void:
 		var present: Vector2i = presents.pop_front()
 		_given += 1
 		give(present.x, present.y as Perk)
-	if not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
-		# Whoever is out must not miss anything.
+	if not prize and not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
+		# Whoever is out must not miss anything new. What's up already stays, or many a prize would only flash.
 		_put_back()
 		return
 	_steady += dt

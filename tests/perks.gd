@@ -677,7 +677,8 @@ func _check_carrying() -> void:
 		_fail("Whoever has lost the round has one more now: %s" % _names(_game.fighters[1].kit))
 
 
-# There's one from the start, the next comes five seconds after it's taken, and none once somebody is out.
+# There's one from the start, and the next comes five seconds after it's taken. Once somebody is out, nothing new comes, but what's up
+# already can still be taken.
 func _check_prizes() -> void:
 	for seed_key: int in [108, 2024, 57]:
 		_match(seed_key, 4)
@@ -712,10 +713,13 @@ func _check_prizes() -> void:
 		if perks.prize and perks.prize.perk == perk:
 			_fail("Seed %d: there's only one of each" % seed_key)
 		_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
-		# Everything stands still for a moment first.
-		_ticks(10)
+		_ticks(60)
 		if perks.prize:
-			_fail("Seed %d: with somebody out there's still a prize" % seed_key)
+			_put(2, perks.prize.center())
+			_ticks(1)
+		if perks.prize or perks.kits[2].size() != 2:
+			_fail("Seed %d: with somebody out, the prize that's up still goes to whoever touches it: %s" % [seed_key, perks.kits])
+		perks._to_come = 1
 		_ticks(400)
 		if perks.prize:
 			_fail("Seed %d: with somebody out another prize comes" % seed_key)
