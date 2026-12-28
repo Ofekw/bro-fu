@@ -143,6 +143,7 @@ func _run() -> void:
 	_dashes()
 	_clash()
 	_blade()
+	_winds()
 	_calls()
 	_cuts()
 	_boops()
@@ -195,9 +196,9 @@ func _clips() -> void:
 	for perk: String in Perks.Perk:
 		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
-		for kind: String in ["slash", "fly", "stick", "here", "ping", "fetch", "lost", "come", "palm"]:
+		for kind: String in ["slash", "wind", "full", "fly", "stick", "here", "ping", "fetch", "lost", "come", "palm"]:
 			wanted.append("%s_%s" % [kind, blade])
-	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold", "come_gold", "palm_gold"])
+	wanted.append_array(["slash_gold", "wind_gold", "full_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold", "come_gold", "palm_gold"])
 	for bro: Dictionary in Roster.LIST:
 		for about: String in ["ko", "two", "three", "robbed", "win"] if bro.has("voice") else []:
 			wanted.append("says_%s_%s" % [bro.voice, about])
@@ -239,7 +240,7 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "sling", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+		if cue.get_slice("_", 0) not in ["slash", "draw", "wind", "full", "sling", "whoosh", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
 			continue
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
@@ -832,6 +833,57 @@ func _blade() -> void:
 		_fail("Nobody can be heard sending a sword back")
 
 
+# Winding up for a throw clicks from step to step, higher and louder, and rings on the very tick it won't go any further. It stops as
+# soon as they do something else, and stands still with the picture. A toss doesn't click, and nor does what computers do among
+# themselves. The further they've wound up, the more there is to hear of the throw and of where it ends.
+func _winds() -> void:
+	const STEPS := [7, 12, 17, 22, 27, 32]
+	var thrown := {}
+	for deed: Array in [["all the way", 60, STEPS, [36]], ["for a toss", 6, [], []], ["and then slashes", 60, [7, 12], []],
+			["through a standstill", 60, [7, 12, 23, 28, 33, 38], [42]], ["among computers", 60, [], []], ["for a straight throw", 60, [], []]]:
+		var story: String = deed[0]
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		var seat: Controls.Seat = duel.game.controls.seats[0]
+		var rumble := Rumble.new(duel.game.controls)
+		var felt := {}
+		rumble.series = duel.game
+		rumble.shake = func(_pad: int, _heavy: float, light: float, _seconds: float) -> void: felt[ears.now] = light
+		Stage.rock(duel.game.arena, Vector2(800, Stage.FLOOR - 400), Vector2(816, Stage.FLOOR))
+		if story == "among computers":
+			seat.source = Controls.CPU
+		duel.game.rules.arc = story != "for a straight throw"
+		seat.aim = Vector2.RIGHT
+		seat.button(Controls.THROW, true)
+		for i: int in deed[1]:
+			if i == 15 and story == "and then slashes":
+				seat.button(Controls.ATTACK, true)
+				seat.button(Controls.ATTACK, false)
+			elif i == 15 and story == "through a standstill":
+				duel.game.freeze = 5.5 * STEP
+			duel.run(1)
+			rumble.tick(STEP)
+		seat.button(Controls.THROW, false)
+		while ears.now < 200 and duel.game.fighters[0].sword.state != Sword.State.STUCK:
+			duel.run(1)
+		if ears.when(&"wind_deep") != deed[2] or ears.when(&"full_deep") != deed[3]:
+			_fail("Somebody winds up %s, which clicks on %s and rings on %s" % [story, ears.when(&"wind_deep"), ears.when(&"full_deep")])
+		if not felt.has_all(deed[2] + deed[3]):
+			_fail("Somebody winds up %s, and it clicks on %s, but their pad does on %s" % [story, deed[2] + deed[3], felt.keys()])
+		for climbs: Array in [ears.pitches.get(&"wind_deep", []), ears.lifts.get(&"wind_deep", []), deed[2].map(func(at: int) -> float: return felt.get(at, 0.0))]:
+			for i: int in range(1, climbs.size()):
+				if climbs[i] <= climbs[i - 1]:
+					_fail("Somebody winds up %s, and that climbs like this: %s" % [story, climbs])
+					break
+		thrown[story] = [&"sling", &"whoosh", &"stick_deep"].map(func(cue: StringName) -> Array: return ears.lifts.get(cue, []))
+		ears.free()
+	var hard: Array = thrown["all the way"]
+	var toss: Array = thrown["for a toss"]
+	var heard := (hard + toss).map(func(lifts: Array) -> int: return lifts.size())
+	if heard != [1, 1, 1, 1, 0, 1] or hard[0][0] <= toss[0][0] or hard[2][0] <= toss[2][0]:
+		_fail("A throw with everything they've got and a toss sound like %s and %s" % [hard, toss])
+
+
 # Somebody keeps calling the sword they've thrown, whether it's stuck or still flies, and even once they've won. They strain at
 # it until it tears loose, it rolls home, higher and louder all the way, and it smacks into their palm. If they let go at once,
 # it only answers, and one that can blow up does that instead.
@@ -1157,7 +1209,7 @@ func _calm() -> void:
 			ears.tick(STEP, duel.game)
 		var due := [&"slash_deep", &"sling", &"fly_deep", &"disarm", &"sock", &"clash_bang"]
 		if near:
-			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"heft", &"fan", &"lost_deep"]
+			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"heft", &"fan", &"whoosh", &"lost_deep"]
 		if held != near or not ears.told.has_all(due) or not near and ears.told.size() != due.size():
 			_fail("What a computer does %s somebody holds things up: %s. It sounds like %s" % ["next to" if near else "far from", held, ears.told])
 		# They hear all about every kill and whoever they knock down themselves, and everybody drops after the canyon.

@@ -31,7 +31,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 **Slash** cuts whoever is right in front of you and takes a bite out of the rock. On a pad it also turns to somebody right beside you when you point past them. Two swords that meet clash, and nobody gets hurt. Even when a slash has just got to you, slashing back in that very moment stops it. A slash at the right moment sends a flying sword back where it came from. Slashing the other way doesn't help.
 
-**Throw** lets your sword fly in an arc until it sticks in something. A tap is a short toss. Hold it and your beam grows: the longer you do, up to 0.6 seconds, the harder, higher and further it goes. It doesn't slow you down. Dots show the first half of the way, and wound up too far it sails right over somebody's head. On a pad, a throw that's only a little off still gets there.
+**Throw** lets your sword fly in an arc until it sticks in something. A tap is a short toss. Hold it and your beam grows: the longer you do, up to 0.6 seconds, the harder, higher and further it goes. You hear and feel it click its way up, and it rings when that's all there is. It doesn't slow you down. Dots show the first half of the way, and wound up too far it sails right over somebody's head. On a pad, a throw that's only a little off still gets there.
 
 **Call it back:** hold **Throw** again and it flies back to your hand, straight through the rock, and cuts whoever is in its way. A line of light runs from the sword to your hand, so everybody can see which way it comes. One that was knocked out of your hand doesn't come: that one you have to fetch.
 

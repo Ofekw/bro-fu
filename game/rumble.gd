@@ -31,6 +31,9 @@ const SQUASH := [[0.5, 0.4, 0.12]]
 const POP := [[0.1, 0.6, 0.08]]
 # Whoever springs out of a pit has only just come down in it. It goes still, so that the snap can be felt on its own.
 const SNAP := [[0.0, 0.0, 0.03], [0.5, 1.0, 0.06]]
+# Winding up for a throw clicks harder from step to step, and then it snaps into place. The throw itself is never lost in that.
+const WINDS := [[[0.05, 0.2, 0.05]], [[0.07, 0.3, 0.05]], [[0.09, 0.4, 0.05]], [[0.11, 0.5, 0.05]], [[0.13, 0.6, 0.05]],
+	[[0.15, 0.7, 0.05]], [[0.0, 0.0, 0.04], [0.2, 1.0, 0.06]]]
 # The whole canyon lands on its back.
 const FLAT := [[1.0, 0.8, 0.22]]
 const NOTHING := []
@@ -105,6 +108,8 @@ var _running := {}
 var _cuts: Array[Vector2i] = []
 # Who's flat.
 var _flat: Array[int] = []
+# How often everyone's wind-up has clicked so far.
+var _clicks: Dictionary[int, int] = {}
 # Whether the canyon has hit something since it began to turn.
 var _banged := false
 # Who gets the switch for the next gun, and how long until it's there.
@@ -192,6 +197,11 @@ func tick(dt: float) -> void:
 		_flat.erase(id)
 		if fights:
 			_feel(id, POP)
+	for body: Fighter in series.fighters if series else []:
+		var clicks := body.clicks()
+		if clicks > _clicks.get(body.id, 0):
+			_feel(body.id, WINDS[clicks - 1])
+		_clicks[body.id] = clicks
 	for pad: int in _running.keys():
 		_running[pad][1] -= dt
 		if _running[pad][1] > 0.001:

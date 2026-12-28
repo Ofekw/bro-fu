@@ -96,6 +96,8 @@ const DRAWN_PACE := 0.7
 # goes as far as a tap.
 const WIND_TIME := 0.6
 const TAP := 0.1
+# Everybody hears and feels that: it clicks this often, and with the last one it won't go any further.
+const CLICKS := 7
 const BARE_PACE := 1.18
 # How long they hold Throw before the sword they've thrown sets out for them.
 const CALL_TIME := 0.15
@@ -859,6 +861,13 @@ func aims_throw() -> bool:
 ## How far they've wound up for a throw in an arc, 0 to 1.
 func wound() -> float:
 	return clampf((drawn * WIND_TIME - TAP) / (WIND_TIME - TAP), 0.0, 1.0)
+
+
+## How often that has clicked by now. A tap doesn't click at all.
+func clicks() -> int:
+	if hp <= 0 or not sword or not sword.in_hand() or not stage.rules.arc:
+		return 0
+	return CLICKS if wound() > 0.9999 else ceili(wound() * (CLICKS - 1) - 0.01)
 
 
 ## How long they have to hold Throw for that.

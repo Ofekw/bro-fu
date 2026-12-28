@@ -48,6 +48,11 @@ const MIX := {
 	&"slash": [&"sword", -10.0, 0.008],
 	&"draw": [&"sword", -18.0, 0.04],
 	&"sling": [&"sword", -14.0, 0.04],
+	# Winding up for one clicks from step to step, and rings when it won't go any further. The more of that there was, the more
+	# air it takes along.
+	&"wind": [&"wind", -10.0, 0.0],
+	&"full": [&"wind", -8.0, 0.0],
+	&"whoosh": [&"sword", -9.0, 0.03],
 	&"stick": [&"sword", -9.0, 0.005],
 	&"fetch": [&"sword", -6.0, 0.0],
 	&"here": [&"sword", -11.0, 0.0],
@@ -152,7 +157,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4,
 	&"whistle": 4, &"fist": 5, &"blast": 4, &"fuse": 7, &"rope": 4, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8,
-	&"duel": 7, &"silly": 4, &"says": 1,
+	&"duel": 7, &"silly": 4, &"says": 1, &"wind": 6,
 }
 # What everyone's sword is made of, in the order they sit.
 const BLADES := ["deep", "glass", "steel", "hot"]
@@ -173,7 +178,7 @@ const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
 const TURN_BACK := 0.94
 # What people do all the time, which makes room for whatever matters more.
-const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly"]
+const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly", &"wind"]
 # A bang that's still ringing steps back this far for a kill.
 const STEP_BACK_DB := -6.0
 # How loud something is says how much it matters. Whatever starts leaves everything before it this much
@@ -190,7 +195,7 @@ const FEET_DB := -5.0
 # These push nothing either. Nobody misses them, or the ones after them, while something is ringing that's this much louder.
 # It fades by so many dB a second.
 const LITTLE: Array[StringName] = [&"move", &"rock", &"chunk"]
-const SMALL: Array[StringName] = [&"sword", &"silly", &"fist"]
+const SMALL: Array[StringName] = [&"sword", &"silly", &"fist", &"wind"]
 const DROWNS := 8.0
 const FADES := 40.0
 # What computers do is this much softer there for as long as somebody who's playing is alive, unless it happens this close
@@ -211,6 +216,11 @@ const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
 const THUD_DB := -3.0
 const TURN_DB := -6.0
+# The steps a wind-up climbs, in semitones, and how much louder each one is. It ends two octaves up.
+const WINDS := [0, 5, 10, 12, 17, 22]
+const WIND_DB := 1.6
+# From this far wound up on, a throw takes air along.
+const HARD := 0.2
 # A dive is a warning, so only those hear it who have somebody coming down on them, or this close beside them.
 const UNDER := 80.0
 # Somebody who's down shakes their head this long before they're up, and somebody who's flat pops up in this little time. A
@@ -382,6 +392,8 @@ var _second: Dictionary[int, bool] = {}
 var _bored: Dictionary[int, float] = {}
 # Who has just dashed, and may still change their mind about the way.
 var _dashes: Array[int] = []
+# How often everyone's wind-up has clicked so far.
+var _clicks: Dictionary[int, int] = {}
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -723,8 +735,12 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"heft", at)
 		&"draw": _soon(kind, at)
 		&"throw":
-			_soon(&"sling", at, 0.0, _size(actor))
-			_fly(_fighter(actor).sword)
+			var sword := _fighter(actor).sword
+			var hard := sword.wound
+			_soon(&"sling", at, lerpf(-1.5, 1.5, hard), lerpf(1.12, 0.94, hard) * _size(actor))
+			if not _soft and hard > HARD:
+				_soon(&"whoosh", at, lerpf(-10.0, 0.0, hard), lerpf(1.1, 0.92, hard) * _size(actor))
+			_fly(sword)
 			if not _soft and _has(actor, Perks.Perk.DOUBLE):
 				_soon(&"whirl", at)
 			if not _soft and _has(actor, Perks.Perk.SPLIT):
@@ -752,7 +768,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if sword and sword.golden:
 				_soon(_blade(kind, sword), at, -_soft)
 			else:
-				_soon(_blade(kind, _fighter(actor).own), at, SPARE_DB if sword and sword.spare else 0.0 if value < 2 else FELL_DB, _size(actor))
+				var hits := SPARE_DB if sword and sword.spare else FELL_DB if value > 1 or not sword else lerpf(-3.0, 1.5, sword.wound)
+				_soon(_blade(kind, _fighter(actor).own), at, hits, _size(actor))
 		# One they threw themselves comes if they keep calling, and it only answers if they don't. They strain at it until it
 		# sets out.
 		&"whistle":
@@ -1142,6 +1159,7 @@ func _forget() -> void:
 	_queue.clear()
 	_struck.clear()
 	_dashes.clear()
+	_clicks.clear()
 	_tries.clear()
 	_awe = 0.0
 	_quiet = false
@@ -1209,6 +1227,19 @@ func _rush(dt: float) -> void:
 		if body.dash > 0:
 			var climb := -body.dash_way.y * body.down
 			play(&"rush_up" if climb > LEAN else &"rush_down" if climb < -LEAN else &"rush_level", _spot(body.center()))
+
+
+# Winding up for a throw clicks from step to step, until it won't go any further. Most are thrown long before that.
+func _wind() -> void:
+	for body: Fighter in _series.fighters:
+		var clicks := body.clicks()
+		if clicks > _clicks.get(body.id, 0) and not _among_computers(body.id, -1, body.center()):
+			if clicks == Fighter.CLICKS:
+				play(_blade("full", body.sword), _spot(body.center()), 0.0, _size(body.id))
+			else:
+				var climbs := pow(2.0, WINDS[clicks - 1] / 12.0)
+				play(_blade("wind", body.sword), _spot(body.center()), WIND_DB * (clicks - WINDS.size()), climbs * _size(body.id))
+		_clicks[body.id] = clicks
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
@@ -1331,6 +1362,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_count()
 			_wind_back()
 			_rush(dt)
+			_wind()
 			_get_up()
 		if series or _tries:
 			_let_go()
