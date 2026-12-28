@@ -99,11 +99,9 @@ func _run() -> void:
 	game.settings_path = ""
 	game.controls_path = ""
 	game.rules = Main.Rules.new()
-	game.rules.swords = true
 	for entry: String in flags.rules.split(",", false):
 		var value := entry.get_slice(":", 1)
 		game.rules.set(StringName(entry.get_slice(":", 0)), value.to_int() if value.is_valid_int() else value == "true")
-	game.swords = game.rules.swords
 	root.add_child(game)
 	root.add_child(Gate.new())
 	game.next_seed = flags.seed.to_int()
@@ -112,7 +110,7 @@ func _run() -> void:
 		_mute(flags.mute)
 	await create_timer(maxf(0.05, flags.title.to_float())).timeout
 	_tap(KEY_ENTER)
-	var games := Main.Rules.modes(game.rules.swords)
+	var games := Main.Rules.modes()
 	for i: int in posmod(games.find(MODES.find(flags.mode)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)

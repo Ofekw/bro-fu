@@ -908,21 +908,20 @@ func _sword_modes() -> void:
 		_fail("Could not remove the preset with a mode the sword game hasn't got")
 
 
-# Whoever opens the page gets the game with swords, also if they've saved something in the one with guns. Their volume and the keys
-# they chose count in both, a gamepad has the new buttons, and nothing they saved for the guns is lost. ?guns=1 is the way back.
+# Whoever has saved something in the game with guns finds their volume and the keys they chose. A gamepad has the new buttons, and that
+# file stays as it was.
 func _swords_for_all() -> void:
 	var folder := "user://test-both-games-%d" % OS.get_process_id()
 	DirAccess.make_dir_absolute(folder)
 	var old := Main.Rules.new()
 	for rule: Array in [[&"mode", Series.Mode.DESK], [&"ammo", 3], [&"music_volume", 4], [&"still", true]]:
 		old.set(rule[0], rule[1])
-	Bindings.swords = false
 	var layouts: Array[Bindings] = []
 	for id: int in 4:
 		layouts.append(Bindings.new())
 	layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	layouts[0].bind(Bindings.Side.PAD, 5, 0, JOY_BUTTON_LEFT_SHOULDER)
-	# With guns nobody needs a key for The Bro-Fu. With swords that's the throw.
+	# In that game nobody needed a key for what's the throw now.
 	layouts[1].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	for slot: int in Bindings.SLOTS[Bindings.Side.DESK]:
 		layouts[1].clear(Bindings.Side.DESK, 6, slot)
@@ -935,10 +934,9 @@ func _swords_for_all() -> void:
 	_opened(folder, [])
 	var usual := Bindings.new()
 	var first := game.controls.seats[0].layout
-	if not game.rules.swords or game.mode != Series.Mode.LAST or game.rules.music_volume != 4 or not game.rules.still \
-			or not game.notice.is_empty():
-		_fail("Rules saved with guns must bring the sword game, its own mode, their volume and no complaint, not %s, %d, %d, %s and '%s'" \
-			% [game.rules.swords, game.mode, game.rules.music_volume, game.rules.still, game.notice])
+	if game.mode != Series.Mode.LAST or game.rules.music_volume != 4 or not game.rules.still or not game.notice.is_empty():
+		_fail("Rules saved with guns must bring a mode there is, their volume and no complaint, not %d, %d, %s and '%s'" \
+			% [game.mode, game.rules.music_volume, game.rules.still, game.notice])
 	if first.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or first.table[Bindings.Side.PAD] != usual.table[Bindings.Side.PAD]:
 		_fail("The keys somebody chose with guns must work with swords too, and their gamepad must have the buttons for swords")
 	if not game.controls.seats[1].layout.matches(usual):
@@ -947,32 +945,27 @@ func _swords_for_all() -> void:
 	game.settings.draft.music_volume = 6
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 1, KEY_I)
 	_key(KEY_ENTER)
-	_opened(folder, ["swords=1"])
+	_opened(folder, ["swords=1"]) # Links from when that was a choice still work.
 	first = game.controls.seats[0].layout
 	if game.rules.music_volume != 6 or not first.bits(Bindings.Side.DESK, KEY_UP) or not first.bits(Bindings.Side.DESK, KEY_I):
 		_fail("What somebody changes with swords must be there next time, together with the keys they had")
-	_opened(folder, ["guns=1"])
-	if game.rules.swords or Bindings.swords or game.rules.ammo != 3 or game.rules.music_volume != 6:
-		_fail("?guns=1 must bring the game with guns, with its own rules and the volume from both")
-	if not game.controls.seats[0].layout.matches(layouts[0]) or not game.controls.seats[1].layout.matches(layouts[1]) \
-			or FileAccess.get_file_as_bytes(file) != before:
-		_fail("The sword game must leave the buttons for the game with guns alone")
+	if FileAccess.get_file_as_bytes(file) != before:
+		_fail("The buttons saved with guns must stay as they were")
 
 	for name: String in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(name))
 	for case: Array in [
-			[[], {}], [["swords=1"], {}], [["guns=1"], {&"swords": false}],
-			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}],
+			[[], {}], [["tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}],
 			[["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER, &"perks": Main.Rules.ALL_PERKS & ~Main.Rules.CARDS[Main.Rules.World.TILT]}],
-			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
+			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
 			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
 			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
 			[["swing=steady"], {&"swing": Main.Rules.Swing.STEADY}],
 			[["perk=hook"], {&"perks": 16}], [["perk=double", "perk=blast"], {&"perks": 129}],
 			[["flip=up"], {&"flip": Main.Rules.Flip.UP}], [["flip=over"], {&"flip": Main.Rules.Flip.OVER}],
-			[["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
+			[["skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
-		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD,
+		var expected := {&"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD,
 				&"swing": Main.Rules.Swing.FREE, &"perks": Main.Rules.ALL_PERKS, &"flip": Main.Rules.Flip.OFF}
 		expected.merge(case[1], true)
 		for rule: StringName in expected:

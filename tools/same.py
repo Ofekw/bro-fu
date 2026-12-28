@@ -81,7 +81,8 @@ def films():
 
     def happens(entry):
         (mode, _, rules), seed = entry
-        events = capture.drive(GAME, [f"--mode={mode}", f"--rules={rules or 'swords:true'}", f"--seed={seed}", "--seconds=100"])
+        chosen = [f"--rules={rules}"] if rules else []
+        events = capture.drive(GAME, [f"--mode={mode}", *chosen, f"--seed={seed}", "--seconds=100"])  # * lays out what's in the list.
         return {event["event"] for event in events if event["event"].isalpha()} - DULL  # Every kind once, like a HashSet.
 
     entries = [(way, seed) for way in WAYS for seed in SEEDS]

@@ -91,7 +91,7 @@ def main():
     given = parser.parse_args()
     clutter.gear()  # Gets Pillow on GitHub's computers.
     given.out.mkdir(parents=True, exist_ok=True)
-    rules = ",".join(filter(None, ["swords:true", LIGHTS[given.light], given.rules]))  # Leaves out the empty ones.
+    rules = ",".join(filter(None, [LIGHTS[given.light], given.rules]))  # Leaves out the empty ones.
     flags = [f"--seed={given.seed}", f"--seats={given.seats}", f"--rules={rules}", *given.drive]
 
     log = given.out / "log.jsonl"

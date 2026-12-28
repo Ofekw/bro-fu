@@ -15,9 +15,9 @@ const JUMP := 4
 const ATTACK := 8
 const DODGE := 16
 const DROP := 32
-const BRO := 64
-## In a sword fight the same button throws.
-const THROW := BRO
+const THROW := 64
+## The same button from when there were guns.
+const BRO := THROW
 ## Space hops while the canyon lies on its back. It comes together with whatever Space is bound to.
 const HOP := 128
 const WASD := -2
@@ -26,8 +26,7 @@ const EMPTY := -4
 const SOLO_ORDER := [0, 1, 2, 3]
 const TEAM_ORDER := [0, 2, 1, 3]
 # Lobby and pause commands stay on these inputs whatever the gameplay bindings say:
-# select a card, Join or Find (ATTACK) and Leave or Yield (DODGE). With swords, the first of them changes who a player is once
-# they're in.
+# select a card, Join or Find (ATTACK) and Leave or Yield (DODGE). The first of them changes who a player is once they're in.
 const MENU_KEYS := {KEY_A: LEFT, KEY_D: RIGHT, KEY_LEFT: LEFT, KEY_RIGHT: RIGHT, KEY_G: DODGE}
 const MENU_PAD := {
 	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_X: ATTACK, JOY_BUTTON_B: DODGE,
@@ -37,7 +36,7 @@ const MENU_ROLES := [
 	{
 		KEY_A: "SELECTS A CARD", KEY_D: "SELECTS A CARD", KEY_F: "JOINS", KEY_G: "LEAVES OR YIELDS",
 		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "CHANGES TEAMS", KEY_TAB: "CHANGES MODE",
-		KEY_H: "OPENS THE GUIDE", KEY_SPACE: "STARTS SOLO OR TOGGLES",
+		KEY_H: "OPENS THE GUIDE", KEY_SPACE: "STARTS SOLO",
 		KEY_LEFT: "SELECTS A CARD", KEY_RIGHT: "SELECTS A CARD", KEY_V: "CHANGES THE CPUS",
 	},
 	{
@@ -48,8 +47,6 @@ const MENU_ROLES := [
 		Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT: "CHANGES THE CPUS",
 	},
 ]
-# These are only there with swords: how good the computer players are.
-const SKILL_INPUTS := [KEY_V, Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT]
 const TRIGGER_RELEASE := 0.28
 # How far a stick has to go before somebody is using the gamepad. A worn one can rest a little off its middle.
 const PUSHED := 0.5
@@ -86,7 +83,6 @@ class Lately:
 class Seat:
 	signal pilot_changed
 
-	const DROP_PRESS := 0.65
 	# How far a stick has to go to point somewhere, and how little it can be off for straight ahead, up or down. For a slash or a
 	# throw it can be further off, 30 degrees.
 	const STEERS := 0.5
@@ -112,16 +108,15 @@ class Seat:
 	## Whether they steer clearly right now, and whether the stick has only just sprung back, a little too far.
 	var steers := false
 	var sprung := false
-	## Which way the stick points that isn't for moving. In a sword fight it only aims a throw, for as long as they hold the button.
+	## Which way the stick points that isn't for moving. It only aims a throw, for as long as they hold the button.
 	var pointed := Vector2.ZERO
 	## Where a CPU wants its next dash to go, or ZERO for wherever it's facing.
 	var bearing := Vector2.ZERO
 	## Up on the D-pad. No action needs it, but a dash can go there.
 	var raised := false
-	## Down on the D-pad. In a sword fight it only aims, until Jump comes with it.
+	## Down on the D-pad. It only aims, until Jump comes with it.
 	var lowered := false
 	var _stick := Vector2.ZERO
-	var _stick_down := false
 	var _steered := Lately.new()
 	var _aimed := Lately.new()
 
@@ -147,7 +142,6 @@ class Seat:
 		raised = false
 		lowered = false
 		_stick = Vector2.ZERO
-		_stick_down = false
 		pointed = Vector2.ZERO
 		steers = false
 		sprung = false
@@ -209,23 +203,13 @@ class Seat:
 		var push := _stick.length()
 		return _stick / push * clampf((push - 0.22) / 0.72, 0.0, 1.0) if push > 0.22 else Vector2.ZERO
 
-	func motion(raw: Vector2, menu: bool) -> void:
+	func motion(raw: Vector2, _menu := false) -> void:
 		_stick = raw
-		if raw.y <= 0.50:
-			_stick_down = false
-		elif menu and raw.y > DROP_PRESS:
-			_stick_down = true
 
 	func sample_stick() -> void:
-		if Bindings.swords and source >= 0:
-			# Down alone only aims. Together with Jump it drops them.
-			if pressed & JUMP and heading().y > 0.9:
-				pressed |= DROP
-			return
-		# X and Y arrive separately, in either order. Decide on the final raw pair.
-		if not _stick_down and _stick.y > DROP_PRESS and _stick.y > absf(_stick.x) + 0.05:
+		# Down alone only aims. Together with Jump it drops them.
+		if source >= 0 and pressed & JUMP and heading().y > 0.9:
 			pressed |= DROP
-			_stick_down = true
 
 	func button(bit: int, down: bool) -> void:
 		if down:
@@ -246,7 +230,7 @@ var click := Vector2.INF
 var pads: Array[int] = []
 ## Whether the keyboard only has a fighter because somebody had to play, and not because anyone asked for one.
 var dealt := false
-## How many bros there are to play as. With guns there's nobody to choose from.
+## How many bros there are to play as.
 var choices := 0
 ## Who each player is as long as nobody chooses.
 var usual: Array[int] = []
@@ -306,7 +290,7 @@ func rebind(next: Array[Bindings]) -> void:
 			seat.held = 0
 			seat.pressed = 0
 		if seat.source >= 0:
-			seat.motion(_stick_of(seat, false), true)
+			seat.motion(_stick_of(seat, false))
 
 
 # The stick a player moves with, or the one they aim with.
@@ -316,10 +300,10 @@ func _stick_of(seat: Seat, aims: bool) -> Vector2:
 
 
 # Hands a stick on to whoever moves with it. In menus it's always the left one that does something.
-func _steer(device: int, right: bool, menu: bool) -> void:
+func _steer(device: int, right: bool) -> void:
 	for seat: Seat in seats:
 		if seat.source == device and seat.layout.swapped == right:
-			seat.motion(_stick_of(seat, false), menu)
+			seat.motion(_stick_of(seat, false))
 
 
 func claim_open(device: int) -> int:
@@ -738,7 +722,7 @@ func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
 		KEY_O when menu: return Cue.SETTINGS
 		KEY_H when menu: return Cue.GUIDE
 		KEY_T when lobby: return teams(WASD)
-		KEY_V when lobby and Bindings.swords: return Cue.SKILL
+		KEY_V when lobby: return Cue.SKILL
 		KEY_C when menu: return _cpu(lobby)
 		KEY_F when menu: return _route(WASD, ATTACK, lobby)
 	if hold:
@@ -749,7 +733,7 @@ func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
 
 
 static func menu_role(side: int, input: int) -> String:
-	return "" if input == SKILL_INPUTS[side] and not Bindings.swords else MENU_ROLES[side].get(input, "")
+	return MENU_ROLES[side].get(input, "")
 
 
 func guide_seat() -> int:
@@ -784,8 +768,7 @@ func setup_input(event: InputEvent, page: Page) -> Cue:
 		key = Bindings.key_of(event)
 	elif event is InputEventJoypadButton:
 		match event.button_index:
-			JOY_BUTTON_START: key = KEY_ENTER
-			JOY_BUTTON_A: key = KEY_SPACE if page == Page.MODIFIERS else KEY_ENTER
+			JOY_BUTTON_START, JOY_BUTTON_A: key = KEY_ENTER
 			JOY_BUTTON_X when page == Page.TITLE: key = KEY_SPACE
 			JOY_BUTTON_B, JOY_BUTTON_BACK: key = KEY_ESCAPE
 			JOY_BUTTON_LEFT_SHOULDER: key = KEY_O
@@ -798,7 +781,6 @@ func setup_input(event: InputEvent, page: Page) -> Cue:
 		KEY_ESCAPE when page != Page.TITLE: return Cue.BACK
 		KEY_TAB when page == Page.MODE: return Cue.NEXT
 		KEY_SPACE when page == Page.TITLE: return Cue.SOLO
-		KEY_SPACE when page == Page.MODIFIERS: return Cue.TOGGLE
 	# Carry the physical input using the player's layout, not the menu command it maps to.
 	_hold(device, Bindings.code_of(event, _side(device)), true, true)
 	if page != Page.TITLE and key in [KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D]:
@@ -834,7 +816,7 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 			# in menus press cards and buttons and never arrive here.
 			return _hold(WASD, input, true, true)
 		var layout := layout_of(WASD)
-		if event.pressed and layout and layout.bits(Bindings.Side.DESK, input) & (ATTACK | THROW if Bindings.swords else ATTACK) and not click.is_finite():
+		if event.pressed and layout and layout.bits(Bindings.Side.DESK, input) & (ATTACK | THROW) and not click.is_finite():
 			click = event.position
 		return _hold(WASD, input, event.pressed)
 	elif event is InputEventJoypadButton:
@@ -853,7 +835,7 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 		if event.button_index == JOY_BUTTON_DPAD_UP and seat_of(device) >= 0:
 			seats[seat_of(device)].raised = event.pressed
 		if event.button_index == JOY_BUTTON_DPAD_DOWN and seat_of(device) >= 0:
-			seats[seat_of(device)].lowered = event.pressed and Bindings.swords
+			seats[seat_of(device)].lowered = event.pressed
 		_hold(device, event.button_index, event.pressed, menu)
 		if menu and event.pressed and MENU_PAD.has(event.button_index):
 			return _route(device, MENU_PAD[event.button_index], lobby)
@@ -869,13 +851,13 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 					_leans[device] = int(signf(stick.x))
 				elif absf(stick.x) < LETS_GO:
 					_leans.erase(device)
-				_steer(device, false, menu)
+				_steer(device, false)
 			JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y:
 				var aim: Vector2 = _right_sticks.get(device, Vector2.ZERO)
 				aim[event.axis - JOY_AXIS_RIGHT_X] = event.axis_value
 				_right_sticks[device] = aim
 				_heard[Vector2i(device, event.axis)] = true
-				_steer(device, true, menu)
+				_steer(device, true)
 			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
 				# Latch even in menus. Crossing the pull threshold again without
 				# releasing the trigger is still the same squeeze.
@@ -888,7 +870,7 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 					_triggers[latch] = true
 					_hold(device, input, true, menu)
 					note_press(device)
-					if lobby and Bindings.swords and event.axis == JOY_AXIS_TRIGGER_RIGHT:
+					if lobby and event.axis == JOY_AXIS_TRIGGER_RIGHT:
 						return Cue.SKILL
 	return Cue.NONE
 
@@ -918,7 +900,7 @@ func _hold(device: int, input: int, down: bool, menu := false) -> Cue:
 	seat.held = _held_bits(device)
 	if down:
 		seat.pressed |= bits
-		if Bindings.swords and device == WASD and input == KEY_SPACE:
+		if device == WASD and input == KEY_SPACE:
 			seat.pressed |= HOP
 		if not menu:
 			seat.used = true
@@ -988,7 +970,7 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 			if device >= 0:
 				seats[cursor].pad_number = _next_pad_number()
 				var stick: Vector2 = _sticks.get(device, Vector2.ZERO)
-				seats[cursor].motion(_stick_of(seats[cursor], false), true)
+				seats[cursor].motion(_stick_of(seats[cursor], false))
 				if absf(stick.x) >= LETS_GO:
 					# The push that lets them in doesn't change who they are.
 					_leans[device] = int(signf(stick.x))
@@ -1082,11 +1064,7 @@ func sample_sticks(freely := false) -> void:
 	for seat: Seat in seats:
 		seat.sample_stick()
 		if seat.source >= 0:
-			var stick := _stick_of(seat, true)
-			if Bindings.swords:
-				seat.point(stick, freely)
-			elif stick.length_squared() >= 0.25 * 0.25:
-				seat.aim = stick.normalized()
+			seat.point(_stick_of(seat, true), freely)
 
 
 func end_tick() -> void:

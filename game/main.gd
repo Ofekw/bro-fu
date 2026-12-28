@@ -35,21 +35,15 @@ const ASKED := {
 # Who the four are, as a game has last said it. The next one in the same process still knows it by that.
 static var _cast: Array[int] = []
 
-# Which game people get who don't ask for one: with swords, or with guns as it was before. ?guns=1 and --guns=1 always bring
-# the one with guns. Tests that mean a certain one say so before the node enters the tree.
-var swords := true
-# What the page's address or the command line asks for, such as "guns=1". Tests put their own in before that, too.
+# What the page's address or the command line asks for, such as "tilt=1". Tests put their own in before the node enters the tree.
 var asked := _options()
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
 # -1 lets the weather come and go. Any other number picks one of the hour's, for good: ?weather=1 or --weather=1.
 var stage_weather := -1
-# Two players hardly fire in Gold Rush unless they can throw the gold, so without that it takes a third.
-var gold_for_two := false
 var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
-var modifier := 0
 var settings_path := "user://house-rules.cfg"
 var controls_path := "user://controls.cfg"
 var rules := Rules.new()
@@ -97,7 +91,6 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
-	rules.swords = rules.swords or _asked_for("swords=1") or (swords and not _asked_for("guns=1"))
 	for option: String in ASKED:
 		if _asked_for(option):
 			_lend(ASKED[option][0], ASKED[option][1])
@@ -111,19 +104,13 @@ func _ready() -> void:
 		dealt |= int(_asked_for("perk=" + Series.Perks.NAMES[perk].to_lower())) << perk
 	if dealt:
 		_lend(&"perks", dealt)
-	if rules.swords:
-		# Which ways the canyon may turn is only up to the settings in the game with guns.
-		_lend(&"worlds", Rules.ALL_WORLDS)
-	if rules.mode not in Rules.modes(rules.swords):
+	# A file from the game with guns can say which ways the canyon may turn, or have a mode that's gone.
+	_lend(&"worlds", Rules.ALL_WORLDS)
+	if rules.mode not in Rules.modes():
 		rules.mode = Rules.Mode.LAST
-	if rules.swords != Bindings.swords:
-		Bindings.swords = rules.swords
-		for seat: Controls.Seat in controls.seats:
-			seat.layout.reset()
-	var with_guns := ""
-	if rules.swords and not controls_path.is_empty():
-		# Other buttons, so they're saved in a file of their own.
-		with_guns = controls_path
+	var with_guns := controls_path
+	if not controls_path.is_empty():
+		# That game had other buttons, so these are saved in a file of their own.
 		controls_path = controls_path.get_base_dir().path_join("sword-" + controls_path.get_file())
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
 		var loaded := Controls.load_layouts(controls_path)
@@ -142,10 +129,9 @@ func _ready() -> void:
 		var known := Controls.load_layouts(with_guns)
 		for id: int in known.size():
 			controls.seats[id].layout.take_keys(known[id])
-	if rules.swords:
-		controls.choices = Roster.LIST.size()
-		controls.usual.assign(Roster.SEATS)
-		_load_bros()
+	controls.choices = Roster.LIST.size()
+	controls.usual.assign(Roster.SEATS)
+	_load_bros()
 	_chosen = controls.picks()
 	_recast()
 	# Before anybody shows them or lets them speak.
@@ -177,9 +163,8 @@ func _ready() -> void:
 		hud = Ui.new()
 		hud.stage = stage
 		add_child(stage)
-		if rules.swords:
-			_blades = Blades.new()
-			add_child(_blades)
+		_blades = Blades.new()
+		add_child(_blades)
 		_show_match()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
@@ -265,8 +250,7 @@ func _input(event: InputEvent) -> void:
 		var next := Ui.Fighters.newcomer(controls)
 		if next >= 0:
 			controls.cursor = next # Whoever joins comes in where the sign is.
-		if controls.choices:
-			controls.spare = Ui.Fighters.spare(controls, _needed())
+		controls.spare = Ui.Fighters.spare(controls, _needed())
 	var chosen := controls.cursor
 	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -324,13 +308,7 @@ func _input(event: InputEvent) -> void:
 			_open_settings(device)
 		Controls.Cue.MODE, Controls.Cue.NEXT, Controls.Cue.PREVIOUS:
 			var step := -1 if cue == Controls.Cue.PREVIOUS else 1
-			if page == Page.MODIFIERS:
-				modifier = posmod(modifier + step, Rules.WORLD_NAMES.size() - 1)
-			else:
-				rules.mode = _next_mode(step)
-				_save_setup()
-		Controls.Cue.TOGGLE:
-			rules.worlds ^= 1 << modifier
+			rules.mode = _next_mode(step)
 			_save_setup()
 		Controls.Cue.SKILL:
 			rules.skill = posmod(rules.skill + 1, Rules.SKILL_NAMES.size()) as Rules.Skill
@@ -343,7 +321,7 @@ func _input(event: InputEvent) -> void:
 				if controls.lineup().size() < 2 and not seating:
 					controls.complete_duel(device)
 				_fill(Ui.Fighters.stand_ins(controls, _needed()))
-			if not series and page != _last_page() and cue != Controls.Cue.SOLO:
+			if not series and page != Page.FIGHTERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
 				_gather(device)
@@ -397,11 +375,6 @@ func _input(event: InputEvent) -> void:
 				_gather() # Somebody may be waiting for a place.
 
 
-# The page the match starts from. A sword fight has no twists to pick, so nothing comes after its fighters.
-func _last_page() -> Page:
-	return Page.FIGHTERS if rules.swords else Page.MODIFIERS
-
-
 # Whether a fight is going on, or about to.
 func _running() -> bool:
 	return series != null and not paused and series.phase != Series.Phase.DONE
@@ -453,9 +426,7 @@ func _lets_in(event: InputEvent, device: int) -> bool:
 	if series and series.phase == Series.Phase.DONE:
 		_note("P%d IS IN THE NEXT MATCH" % (controls.seat_of(device) + 1))
 	elif not series:
-		if page == Page.MODIFIERS:
-			_note("P%d IS IN" % (controls.seat_of(device) + 1))
-		elif stage:
+		if stage:
 			_choose_next()
 		_gather()
 	return not goes_on
@@ -659,7 +630,7 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 		KEY_NONE: return _canyon_choice(point)
 		KEY_ENTER: return Controls.Cue.START
 		KEY_ESCAPE: return Controls.Cue.BACK
-		KEY_SPACE: return Controls.Cue.SOLO if page == Page.TITLE else Controls.Cue.TOGGLE
+		KEY_SPACE: return Controls.Cue.SOLO
 		KEY_A: return _walk(controls.cursor, -1) if page == Page.FIGHTERS else Controls.Cue.PREVIOUS
 		KEY_D: return _walk(controls.cursor, 1) if page == Page.FIGHTERS else Controls.Cue.NEXT
 		KEY_V: return _grade(point)
@@ -684,10 +655,7 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 		return _choose(choice)
 	var id := Ui.Fighters.order(controls, _needed())[choice]
 	if id in controls.humans():
-		if controls.choices > 1:
-			return controls.pick(id, 1)
-		controls.seat_identified.emit(id)
-		return Controls.Cue.NONE
+		return controls.pick(id, 1)
 	return controls.select_card(controls.card_order().find(id), true)
 
 
@@ -716,42 +684,23 @@ func _grade(point: Vector2) -> Controls.Cue:
 	return Controls.Cue.NONE
 
 
-# Picks a mode, or picks a modifier and switches it.
+# Picks a mode.
 func _choose(i: int) -> Controls.Cue:
-	if page == Page.MODIFIERS:
-		modifier = i
-		return Controls.Cue.TOGGLE
-	var kind := Rules.modes(rules.swords)[i]
-	if _needs_third(kind):
-		_press(Controls.Cue.NEED_DEVICE)
-		_note("GOLD RUSH TAKES 3 PLAYERS")
-	else:
-		rules.mode = kind
-		_save_setup()
-		_press(Controls.Cue.MODE)
+	rules.mode = Rules.modes()[i]
+	_save_setup()
+	_press(Controls.Cue.MODE)
 	return Controls.Cue.NONE
 
 
-# The mode this many places on in the menu, or the one after that if it takes more people.
+# The mode this many places on in the menu.
 func _next_mode(step: int) -> Series.Mode:
-	var row := Rules.modes(rules.swords)
-	var place := row.find(mode) + step
-	if _needs_third(row[posmod(place, row.size())]):
-		place += step
-	return row[posmod(place, row.size())]
-
-
-func _needs_third(kind: Series.Mode) -> bool:
-	return kind == Series.Mode.PAY and controls.lineup().size() == 2 and not _gold_for_two()
-
-
-func _gold_for_two() -> bool:
-	return gold_for_two or rules.throw_gold or rules.swords
+	var row := Rules.modes()
+	return row[posmod(row.find(mode) + step, row.size())]
 
 
 # How many have to fight in this mode.
 func _needed() -> int:
-	return Ui.Fighters.needed(mode, _gold_for_two())
+	return Ui.Fighters.needed(mode, true)
 
 
 # Puts a computer player in each of these seats that is still open.
@@ -980,7 +929,7 @@ func _start() -> void:
 		series.event.connect(_rumble.event)
 	_brains.clear()
 	for i: int in 4:
-		_brains.append(Cpu.new(next_seed, i, rules.skill if rules.swords else Rules.Skill.CRACKED))
+		_brains.append(Cpu.new(next_seed, i, rules.skill))
 	next_seed = randi_range(0, 999999)
 	notice_time = 0.0
 
@@ -1139,10 +1088,9 @@ func tick(dt: float) -> void:
 			Input.set_default_cursor_shape(cursor)
 		hud.settings = settings
 		hud.page = page
-		hud.modifier = modifier
 		hud.guide = guide
 		hud.drill.leaving = _leaving / LEAVES
 		hud.options = rules
-		hud.gold_for_two = _gold_for_two()
+		hud.gold_for_two = true
 		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

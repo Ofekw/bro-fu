@@ -19,9 +19,7 @@ enum Flip { OFF, UP, OVER }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const SKILL_NAMES := ["CHILLER", "TRY-HARD", "CRACKED"]
-const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
-# What some of those are called with swords.
-const SWORD_MODES := {Mode.SLAYER: "DEATHMATCH", Mode.PAY: "GOLDEN SWORD"}
+const MODE_NAMES := ["LAST MAN STANDING", "DEATHMATCH", "HOT ROCK", "GATE RUN", "GOLDEN SWORD"]
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
 const WORLD_HINTS := [
 	"NO WORLD EFFECT.",
@@ -87,7 +85,6 @@ const OPTIONS := {
 	&"charges": TOGGLE,
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
-	&"swords": TOGGLE,
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
@@ -147,8 +144,10 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var charges := true
 @export var stones := true
 @export var still := false
-## Everyone has a sword of light instead of a gun. Main says so, it's never saved.
-@export var swords := false
+## It used to be a choice between swords and guns. This stays true until nobody asks any more.
+var swords: bool:
+	get: return true
+	set(_no): pass
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.
@@ -227,14 +226,12 @@ static func world_name(effect: int) -> String:
 
 ## What a way to play is called on screen.
 func mode_name(kind: Mode) -> String:
-	return SWORD_MODES[kind] if swords and kind in SWORD_MODES else MODE_NAMES[kind]
+	return MODE_NAMES[kind]
 
 
-## What can be played, in the order of the menu. With swords it's three to start with.
-static func modes(with_swords: bool) -> Array[Mode]:
-	if with_swords:
-		return [Mode.SLAYER, Mode.LAST, Mode.PAY]
-	return [Mode.LAST, Mode.SLAYER, Mode.DESK, Mode.RUN, Mode.PAY]
+## What can be played, in the order of the menu.
+static func modes(_swords := true) -> Array[Mode]:
+	return [Mode.SLAYER, Mode.LAST, Mode.PAY]
 
 
 ## How many seconds someone is out for, or 0 for until the next map. Left on automatic it's shorter one against one,
@@ -242,7 +239,7 @@ static func modes(with_swords: bool) -> Array[Mode]:
 func return_delay(scoring: Mode, crowd := 4) -> int:
 	if scoring == Mode.LAST:
 		return 0
-	if respawn or (scoring == Mode.SLAYER and not swords):
+	if respawn:
 		return respawn
 	return 1 if crowd == 2 else 2
 
@@ -254,7 +251,7 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	file.set_value("lobby", "changes_only", true)
 	for key: StringName in OPTIONS.keys() + POOLS.keys():
-		if get(key) != defaults.get(key) and key != &"swords":
+		if get(key) != defaults.get(key):
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	file.set_value("rules", "known_perks", ALL_PERKS)

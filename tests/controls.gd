@@ -74,7 +74,7 @@ func _check_places() -> void:
 		_fail("Somebody new must go to seats 2, 3, 2, 0 and nowhere, not %s" % [found])
 
 
-# Who plays whom in the sword game. Two people can be the same bro, and the others make way for them. Each step is what somebody
+# Who plays whom. Two people can be the same bro, and the others make way for them. Each step is what somebody
 # does on the fighters page, and who everybody is afterwards.
 func _check_bros() -> void:
 	var inputs := Controls.new()
@@ -183,31 +183,25 @@ func _check_trigger_through_focus_loss() -> void:
 		_fail("A trigger still squeezed from before the focus loss must not fire again")
 	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
 	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
-	if not seat.pressed & Controls.ATTACK:
-		_fail("Released and squeezed again, the trigger must fire")
+	if not seat.pressed & Controls.THROW:
+		_fail("Released and squeezed again, the trigger must throw")
 
 
 func _check_menu_roles() -> void:
 	# Each fixed menu input reports its job, so the editor can warn about it.
-	var keys: Array = Controls.MENU_KEYS.keys() + [KEY_F, KEY_O, KEY_H, KEY_C, KEY_T, KEY_TAB, KEY_SPACE, KEY_LEFT, KEY_RIGHT]
+	var keys: Array = Controls.MENU_KEYS.keys() + [KEY_F, KEY_O, KEY_H, KEY_C, KEY_T, KEY_V, KEY_TAB, KEY_SPACE, KEY_LEFT, KEY_RIGHT]
 	var buttons: Array = Controls.MENU_PAD.keys() + [
 		JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN,
-		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER,
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT,
 	]
 	for key: Key in keys:
 		if Controls.menu_role(Bindings.Side.DESK, key).is_empty():
 			_fail("Menu key %s needs a role" % OS.get_keycode_string(key))
-	for button: JoyButton in buttons:
+	for button: int in buttons:
 		if Controls.menu_role(Bindings.Side.PAD, button).is_empty():
 			_fail("Menu button %d needs a role" % button)
 	if not Controls.menu_role(Bindings.Side.DESK, KEY_J).is_empty():
 		_fail("A key with no menu job must not warn")
-	# How good the computer players are is only up to people with swords.
-	for swords: bool in [true, false]:
-		Bindings.swords = swords
-		for side: int in 2:
-			if Controls.menu_role(side, Controls.SKILL_INPUTS[side]).is_empty() == swords:
-				_fail("%s needs a role with swords and none with guns" % Bindings.describe(side, Controls.SKILL_INPUTS[side]))
 
 
 func _check_guide_follows_presses() -> void:
@@ -274,7 +268,7 @@ func _check_seat_layouts() -> void:
 	inputs.feed(_button(7, JOY_BUTTON_A, true), false)
 	inputs.feed(_key(KEY_J), false)
 	inputs.feed(_key(KEY_W), false)
-	_expect_masks(inputs, [Controls.JUMP, Controls.JUMP, Controls.JUMP, 0])
+	_expect_masks(inputs, [Controls.JUMP, Controls.JUMP, Controls.JUMP | Controls.THROW, 0])
 	inputs.end_tick()
 	inputs.feed(_button(2, JOY_BUTTON_A, true), false)
 	if inputs.seats[1].pressed:
@@ -373,11 +367,11 @@ func _check_four_pads() -> void:
 		return
 	inputs.feed(_button(3, JOY_BUTTON_DPAD_LEFT, true), false)
 	inputs.feed(_button(9, JOY_BUTTON_A, true), false)
-	inputs.feed(_button(0, JOY_BUTTON_X, true), false)
-	inputs.feed(_button(5, JOY_BUTTON_B, true), false)
+	inputs.feed(_button(0, JOY_BUTTON_B, true), false)
+	inputs.feed(_button(5, JOY_BUTTON_X, true), false)
 	_expect_masks(inputs, [Controls.LEFT, Controls.JUMP, Controls.ATTACK, Controls.DODGE])
 	inputs.end_tick()
-	inputs.feed(_button(0, JOY_BUTTON_X, false), false)
+	inputs.feed(_button(0, JOY_BUTTON_B, false), false)
 	_expect_masks(inputs, [Controls.LEFT, Controls.JUMP, 0, Controls.DODGE])
 	for seat: Controls.Seat in inputs.seats:
 		if seat.pressed != 0:
@@ -402,7 +396,7 @@ func _check_seat_finder() -> void:
 		var seat := inputs.seats[i]
 		if seat.source != pads[i] or seat.held or seat.pressed or seat.label() != "GAMEPAD":
 			_fail("Finding a sparse pad must not play a move or display an OS number")
-	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
+	inputs.feed(_button(4, JOY_BUTTON_B, true), false)
 	if cards.size() != 7 or inputs.seats[3].pressed != Controls.ATTACK:
 		_fail("A gameplay press must attack, not identify a card")
 	inputs = Controls.new()
@@ -427,8 +421,8 @@ func _check_keyboard_and_pads() -> void:
 	inputs.feed(_key(KEY_D), false)
 	inputs.feed(_key(KEY_W), false)
 	inputs.feed(_button(8, JOY_BUTTON_DPAD_LEFT, true), false)
-	inputs.feed(_button(8, JOY_BUTTON_B, true), false)
-	inputs.feed(_button(7, JOY_BUTTON_X, true), false)
+	inputs.feed(_button(8, JOY_BUTTON_X, true), false)
+	inputs.feed(_button(7, JOY_BUTTON_B, true), false)
 	var stick := InputEventJoypadMotion.new()
 	stick.device = 1
 	stick.axis = JOY_AXIS_LEFT_X
@@ -456,14 +450,18 @@ func _check_twin_sticks() -> void:
 	motion.axis_value = 0.11
 	inputs.feed(motion, false)
 	inputs.sample_sticks()
-	if pilot.aim != Vector2.UP or pilot.move_axis() != 0 or inputs.seats[1].aim:
-		_fail("A neutral stick must keep only its owner's previous heading")
+	if pilot.pointed != Vector2.UP or pilot.aim or pilot.move_axis() != 0 or inputs.seats[1].pointed:
+		_fail("A stick that has just been let go must still aim its owner's throw, and nobody else's")
+	for tick: int in Controls.Lately.TICKS:
+		inputs.sample_sticks()
+	if pilot.pointed:
+		_fail("A stick at rest must stop aiming after a moment")
 	motion.axis = JOY_AXIS_TRIGGER_RIGHT
 	var presses := []
 	for value: float in [0.2, 0.84, 0.55, 0.97, 0.36, 0.72, 0.14, 0.91]:
 		motion.axis_value = value
 		inputs.feed(motion, false)
-		if pilot.pressed & Controls.ATTACK:
+		if pilot.pressed & Controls.THROW:
 			presses.append(value)
 		inputs.end_tick()
 	if presses != [0.84, 0.91]:
@@ -471,24 +469,23 @@ func _check_twin_sticks() -> void:
 	inputs.disconnect_pad(11)
 	inputs.feed(_button(11, JOY_BUTTON_X, true), false, true)
 	inputs.sample_sticks()
-	if pilot.aim or pilot.pressed:
+	if pilot.pointed or pilot.pressed:
 		_fail("Disconnected right stick and trigger state must not follow a reused ID")
 	motion.axis_value = 0.91
 	inputs.feed(motion, false, true)
 	motion.axis_value = 1.0
 	inputs.feed(motion, false)
-	if pilot.pressed & Controls.ATTACK:
+	if pilot.pressed & Controls.THROW:
 		_fail("A squeeze begun in pause cannot fire on resume")
 	inputs.release_devices()
 	motion.axis_value = 0.8
 	inputs.feed(motion, false)
-	if pilot.pressed & Controls.ATTACK:
+	if pilot.pressed & Controls.THROW:
 		_fail("Focus loss must not turn a held trigger into a new squeeze")
 
 
 # Somebody can have their sticks the other way round. In menus the left one goes on doing what it always did.
 func _check_swapped_sticks() -> void:
-	Bindings.swords = true
 	var inputs := Controls.new()
 	inputs.seats[1].layout.swapped = true
 	var push := func(device: int, axis: JoyAxis, value: float, lobby := false) -> void:
@@ -535,7 +532,6 @@ func _check_swapped_sticks() -> void:
 		_fail("Sticks swapped in mid-push must do their new jobs right away: %.2f, %s, %s" % [usual.move_axis(), usual.aim, usual.pointed])
 	if other.move_axis() or other.heading() or other.pointed != Vector2.DOWN:
 		_fail("Swapped back, the right stick must only aim again")
-	Bindings.swords = false
 
 
 # Where they're pointing for a dash. The keyboard's jump key is also its up, a pad's jump button isn't.
@@ -649,11 +645,11 @@ func _check_custom_bindings() -> void:
 	inputs.pointer = Vector2(300, 200)
 	inputs.feed(_mouse(MOUSE_BUTTON_LEFT, true, Vector2(640, 360)), false)
 	if inputs.seats[0].pressed or inputs.click.is_finite():
-		_fail("An unbound mouse button must neither shoot nor fix the shot angle")
+		_fail("An unbound mouse button must neither slash nor fix where it goes")
 	inputs.feed(_mouse(MOUSE_BUTTON_LEFT, false, Vector2(640, 360)), false)
 	inputs.feed(_key(KEY_J), false)
 	if inputs.seats[0].pressed != Controls.ATTACK or inputs.click.is_finite():
-		_fail("A shooting key must fire and keep aiming at the pointer")
+		_fail("A key for it must slash and keep aiming at the pointer")
 	inputs.feed(_mouse(MOUSE_BUTTON_RIGHT, true, Vector2(10, 10)), false)
 	if inputs.seats[0].move_axis() != -1:
 		_fail("A mouse button can be bound to movement")
@@ -668,8 +664,8 @@ func _check_custom_bindings() -> void:
 	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
 	inputs.end_tick()
 	inputs.feed(trigger, false)
-	if inputs.seats[1].pressed != Controls.ATTACK:
-		_fail("Rebinding the left trigger must leave the default right trigger shooting")
+	if inputs.seats[1].pressed != Controls.THROW:
+		_fail("Rebinding the left trigger must leave the default right trigger throwing")
 	trigger.axis = JOY_AXIS_TRIGGER_LEFT
 	trigger.axis_value = 0.1
 	inputs.feed(trigger, false)
@@ -748,28 +744,28 @@ func _check_shared_pad_actions() -> void:
 	inputs.feed(_button(4, JOY_BUTTON_A, true), true)
 	inputs.feed(_button(4, JOY_BUTTON_A, false), true)
 	var seat := inputs.seats[0]
-	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
+	inputs.feed(_button(4, JOY_BUTTON_Y, true), false)
 	inputs.end_tick()
 	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
-	if not seat.pressed & Controls.ATTACK:
-		_fail("Squeezing RT while X holds Shoot must still fire")
+	if not seat.pressed & Controls.THROW:
+		_fail("Squeezing RT while Y holds Throw must still count")
 	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
-	if not seat.held & Controls.ATTACK:
-		_fail("Letting go of RT must keep Shoot held while X is down")
-	inputs.feed(_button(4, JOY_BUTTON_X, false), false)
+	if not seat.held & Controls.THROW:
+		_fail("Letting go of RT must keep Throw held while Y is down")
+	inputs.feed(_button(4, JOY_BUTTON_Y, false), false)
 	if seat.held:
-		_fail("Shoot must release once X and RT are both up")
+		_fail("Throw must release once Y and RT are both up")
 	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
 	inputs.end_tick()
-	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
-	if not seat.pressed & Controls.ATTACK:
-		_fail("Tapping X while RT holds Shoot must still fire")
-	inputs.feed(_button(4, JOY_BUTTON_X, false), false)
-	if not seat.held & Controls.ATTACK:
-		_fail("Letting go of X must keep Shoot held while RT is squeezed")
+	inputs.feed(_button(4, JOY_BUTTON_Y, true), false)
+	if not seat.pressed & Controls.THROW:
+		_fail("Tapping Y while RT holds Throw must still count")
+	inputs.feed(_button(4, JOY_BUTTON_Y, false), false)
+	if not seat.held & Controls.THROW:
+		_fail("Letting go of Y must keep Throw held while RT is squeezed")
 	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
 	if seat.held:
-		_fail("Shoot must release once RT and X are both up")
+		_fail("Throw must release once RT and Y are both up")
 
 
 func _check_shared_keys() -> void:
@@ -821,7 +817,7 @@ func _check_stale_holds() -> void:
 		_fail("A pad that drops with inputs held must rejoin with nothing held")
 	inputs.feed(_button(6, JOY_BUTTON_DPAD_LEFT, false), false)
 	inputs.feed(_button(6, JOY_BUTTON_B, true), false)
-	if seat.held != Controls.DODGE:
+	if seat.held != Controls.ATTACK:
 		_fail("Inputs held before a disconnect must not come back after a rejoin")
 	inputs.feed(_button(6, JOY_BUTTON_B, false), false)
 	inputs.end_tick()
@@ -841,8 +837,8 @@ func _check_stale_holds() -> void:
 	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
 	inputs.end_tick()
 	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
-	if seat.pressed != Controls.ATTACK:
-		_fail("A fresh squeeze after focus loss must fire")
+	if seat.pressed != Controls.THROW:
+		_fail("A fresh squeeze after focus loss must throw")
 
 
 func _check_menu_carry() -> void:
@@ -861,7 +857,7 @@ func _check_menu_carry() -> void:
 	inputs.end_tick()
 	inputs.feed(_button(5, JOY_BUTTON_DPAD_RIGHT, true), false)
 	if seat.held != Controls.LEFT | Controls.RIGHT or seat.pressed != Controls.RIGHT:
-		_fail("A trigger squeezed in the lobby must not hold Shoot in the match")
+		_fail("A trigger squeezed in the lobby must not hold Throw in the match")
 
 
 func _trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadMotion:

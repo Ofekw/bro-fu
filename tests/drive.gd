@@ -762,8 +762,9 @@ func _parse() -> bool:
 					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
 					if options.get(setting) is int:
 						option = int(option)
-					# Only the page's address asks for these, so they aren't on the list of rules somebody can save.
-					if setting not in [&"all_turns", &"arc", &"swing", &"flip"] and not options.accepts(setting, option):
+					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
+					# in many a command from when that was a choice.
+					if setting not in [&"all_turns", &"arc", &"swing", &"flip", &"swords"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:

@@ -63,6 +63,7 @@ const NAMES := ["P1", "P2", "P3", "P4"]
 
 
 func _initialize() -> void:
+	Model.cast.assign([-1, -1, -1, -1]) # The fighters with guns, for as long as their bodies are around.
 	var problems := PackedStringArray()
 	var sits := []
 	var arms := PackedFloat32Array()
@@ -75,7 +76,6 @@ func _initialize() -> void:
 		_dive(who, problems)
 		_reel(who, problems)
 		arms.append(_hail(who, problems))
-		_suit_up(who, problems)
 		_carry(who, problems)
 		_cock(who, problems)
 		_climb(who, problems)
@@ -372,8 +372,8 @@ func _haunt(who: int, problems: PackedStringArray) -> void:
 	body.undead = false
 	for tick: int in 30:
 		model.pose(body, STEP)
-	if model._parts[3].visible or model._parts[4].visible or (model.figure.kitted() and model.limb(Physique.GUN).basis.y.length() < 0.5):
-		problems.append("%s doesn't get its gun back" % NAMES[who])
+	if model._parts[3].visible or model._parts[4].visible:
+		problems.append("%s keeps its claws once it's back among the living" % NAMES[who])
 	model.free()
 
 
@@ -431,54 +431,6 @@ func _hail(who: int, problems: PackedStringArray) -> float:
 						tall = maxf(tall, fist.y)
 	model.free()
 	return tall
-
-
-# Puts on every hero's gear the way a pickup does. It has to be the same size on everybody, the gun has
-# to point down the line of fire wherever that goes, and it's gone once it has been thrown.
-func _suit_up(who: int, problems: PackedStringArray) -> void:
-	var arena := Arena.new(108, 4)
-	var body := Fighter.new(who, 0, arena.spawns[who], arena)
-	body.entry = 0.0
-	var model: Node3D = Model.build(who, 0)
-	var farthest := 0.0
-	var most := 0
-	for hero: int in range(Powers.FAMILIES, -1, -1):
-		var title := "%s as %s" % [NAMES[who], Powers.HEROES[hero]]
-		body.power = hero
-		body.unarmed = false
-		model.pose(body, STEP)
-		if not model.figure.kitted():
-			continue
-		var gear: ArrayMesh = model._parts[2].mesh
-		if gear != Suits.mesh(hero) or not model._parts[2].visible:
-			problems.append("%s wears something else" % title)
-		# Every triangle is stored three times: the body, the dark line and the bright one.
-		most = maxi(most, gear.surface_get_array_len(0) / 9)
-		for angle: int in range(0, 360, 30):
-			model.aim = Vector2.from_angle(deg_to_rad(angle))
-			for tick: int in 60:
-				model.perform(Act.IDLE, STEP)
-			var gun: Transform3D = model.limb(Physique.GUN)
-			var pack: Transform3D = model.limb(Physique.PACK)
-			var line := Vector2(gun.basis.x.x, -gun.basis.x.y)
-			var from := _flat(model.muzzle()) - MIDDLE
-			farthest = maxf(farthest, from.length())
-			if absf(absf(gun.basis.determinant()) - 1.0) > 0.02 or absf(absf(pack.basis.determinant()) / pow(Suits.HEFT, 3.0) - 1.0) > 0.02:
-				problems.append("%s: the gear is the wrong size at %d degrees" % [title, angle])
-			if line.dot(model.aim) < 0.99:
-				problems.append("%s aims at %d degrees and the gun points along %.2v" % [title, angle, line])
-		body.unarmed = true
-		for tick: int in 30:
-			model.pose(body, STEP)
-		if model.limb(Physique.GUN).basis.x.length() > 0.01:
-			problems.append("%s still has a gun after throwing it" % title)
-	print("%s shoots from up to %.2f away from the middle, with up to %d triangles of gear" % [NAMES[who], farthest, most])
-	# The stage ignores a gun more than 56 pixels from where the rules start the shot, 14 from the middle.
-	if farthest > 2.1:
-		problems.append("%s: shots leave %.2f units away from the middle" % [NAMES[who], farthest])
-	if most > 450:
-		problems.append("%d triangles of gear is too many" % most)
-	model.free()
 
 
 # Whatever a body does, the device on its back stays upright with its face to the camera, off the head and

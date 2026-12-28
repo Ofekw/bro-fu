@@ -11,7 +11,8 @@ enum Side { DESK, PAD }
 # The Controls action bits in table order: LEFT, RIGHT, JUMP, DROP, ATTACK, DODGE, BRO.
 # They must match the constants in game/controls.gd; tests/bindings.gd checks them.
 const ACTIONS := [1, 2, 4, 32, 8, 16, 64]
-const NAMES := ["MOVE LEFT", "MOVE RIGHT", "JUMP", "DROP", "SHOOT", "DASH", "BRO-FU"]
+const NAMES := ["MOVE LEFT", "MOVE RIGHT", "JUMP", "DROP", "SLASH", "DASH", "THROW"]
+# What they're called in the file. Two of them have had another job.
 const IDS := ["left", "right", "jump", "drop", "shoot", "dash", "bro"]
 const SLOTS := [3, 3]
 const NONE := -1
@@ -24,19 +25,13 @@ const DEFAULTS := [
 		[KEY_A], [KEY_D], [KEY_W], [KEY_S], [MOUSE | MOUSE_BUTTON_LEFT], [KEY_SPACE, KEY_SHIFT, KEY_G],
 		[MOUSE | MOUSE_BUTTON_RIGHT, KEY_E],
 	],
+	# Down is for aiming there, so it doesn't drop by itself.
 	[
-		[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_DPAD_RIGHT], [JOY_BUTTON_A], [JOY_BUTTON_DPAD_DOWN],
-		[JOY_BUTTON_X, TRIGGER | JOY_AXIS_TRIGGER_RIGHT], [JOY_BUTTON_B],
-		[JOY_BUTTON_LEFT_SHOULDER, TRIGGER | JOY_AXIS_TRIGGER_LEFT],
+		[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_DPAD_RIGHT], [JOY_BUTTON_A], [],
+		[JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_X],
+		[JOY_BUTTON_Y, TRIGGER | JOY_AXIS_TRIGGER_LEFT, TRIGGER | JOY_AXIS_TRIGGER_RIGHT],
 	],
 ]
-# What a pad does in a sword fight. Down is for aiming there, so it doesn't drop by itself.
-const SWORD_PAD := [
-	[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_DPAD_RIGHT], [JOY_BUTTON_A], [],
-	[JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_X],
-	[JOY_BUTTON_Y, TRIGGER | JOY_AXIS_TRIGGER_LEFT, TRIGGER | JOY_AXIS_TRIGGER_RIGHT],
-]
-const SWORD_NAMES := {"shoot": "SLASH", "bro": "THROW"}
 # Pause, start, fullscreen and sound answer these everywhere, even mid-match.
 const RESERVED := [
 	[KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F11, KEY_M],
@@ -84,8 +79,10 @@ const VERSION := 2
 const SECTIONS := ["p1", "p2", "p3", "p4"]
 const STICKS := "sticks_swapped"
 
-## Whether everyone fights with swords. That has buttons and a file of its own.
-static var swords := false
+## It used to be a choice between swords and guns. This stays true until nobody asks any more.
+static var swords: bool:
+	get: return true
+	set(_no): pass
 
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
@@ -109,7 +106,7 @@ func reset() -> void:
 			var slots := []
 			slots.resize(SLOTS[side])
 			slots.fill(NONE)
-			var preset: Array = defaults(side)[row]
+			var preset: Array = DEFAULTS[side][row]
 			for i: int in preset.size():
 				slots[i] = preset[i]
 			rows.append(slots)
@@ -131,11 +128,10 @@ func matches(other: RefCounted) -> bool:
 
 func missing() -> String:
 	# The first action this layout leaves without any way to do it, or "". The left
-	# stick moves and drops on a pad, so only the pad's other actions need a button. The
-	# Bro-Fu is a house rule, and nobody has to use it.
+	# stick moves and drops on a pad, so only the pad's other actions need a button.
 	for side: int in SLOTS.size():
 		for row: int in ACTIONS.size():
-			if (IDS[row] == "bro" and not swords) or (side == Side.PAD and ACTIONS[row] in [1, 2, 32]):
+			if side == Side.PAD and ACTIONS[row] in [1, 2, 32]:
 				continue
 			if table[side][row].all(func(input: int) -> bool: return input == NONE):
 				return "NO %s FOR %s" % ["KEY" if side == Side.DESK else "PAD BUTTON", name_of(row)]
@@ -208,7 +204,7 @@ func read(file: ConfigFile, section: String) -> void:
 			slots.fill(NONE)
 			var saved: Variant = file.get_value(section, _entry(side, row)) if file.has_section_key(section, _entry(side, row)) else null
 			if not saved is Array:
-				# A file from before The Bro-Fu has no row for it, and nothing is wrong with that.
+				# An old file can be without the last row, and nothing is wrong with that.
 				if IDS[row] != "bro" or file.has_section_key(section, _entry(side, row)):
 					repairs += 1
 				broken.append(row)
@@ -232,7 +228,7 @@ func read(file: ConfigFile, section: String) -> void:
 		# Broken rows take their defaults last, minus any input the file already uses.
 		for row: int in broken:
 			var slot := 0
-			for input: int in defaults(side)[row]:
+			for input: int in DEFAULTS[side][row]:
 				if not seen.has(input):
 					rows[row][slot] = input
 					seen[input] = true
@@ -242,12 +238,8 @@ func read(file: ConfigFile, section: String) -> void:
 	_index()
 
 
-static func defaults(side: int) -> Array:
-	return SWORD_PAD if swords and side == Side.PAD else DEFAULTS[side]
-
-
 static func name_of(row: int) -> String:
-	return SWORD_NAMES.get(IDS[row], NAMES[row]) if swords else NAMES[row]
+	return NAMES[row]
 
 
 static func _entry(side: int, row: int) -> String:

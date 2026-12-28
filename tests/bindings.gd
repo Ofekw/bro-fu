@@ -5,7 +5,6 @@ const Controls = preload("res://game/controls.gd")
 const Rules = preload("res://game/rules.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const GuidePage = preload("res://game/ui/pages/guide.gd")
-const Icon = preload("res://game/ui/icons.gd")
 const Options = preload("res://game/ui/pages/options.gd")
 const Settings = preload("res://game/settings.gd")
 
@@ -15,10 +14,6 @@ const RT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT
 const LT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT
 # The guide has its buttons below the stage, or in a row of the sheet over a paused match.
 const PLACES := [GuidePage.PRESSED.size.x, GuidePage.KEYED]
-# The moves of a fight with guns, by their numbers.
-const GUNS := [
-	Drill.Move.MOVE, Drill.Move.JUMP, Drill.Move.DROP, Drill.Move.AIM, Drill.Move.SHOOT, Drill.Move.DASH, Drill.Move.BRO,
-]
 
 var failures := 0
 
@@ -73,18 +68,19 @@ func _check_labels() -> void:
 
 
 func _check_guide() -> void:
-	# What comes first for each move, as long as nobody has changed anything.
-	_shown_first({
-		DESK: ["A D", "W", "S", "mouse", "mouse", "cluster plus SPACE", "mouse"],
-		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "stick plus B", "LT"],
-	}, GUNS)
-	# With swords a punch is a slash without one, and on a gamepad a drop takes two at once.
-	Bindings.swords = true
-	var fencing := Drill.new().stops()
-	_shown_first({
+	# What comes first for each move, as long as nobody has changed anything. A punch is a slash without a sword, and on a gamepad
+	# a drop takes two at once.
+	var stops := Drill.new().stops()
+	var first := {
 		DESK: ["mouse", "mouse", "mouse", "W", "cluster plus SPACE", "S", "A D"],
 		PAD: ["B", "Y", "B", "A", "stick plus X", "stick plus A", "stick"],
-	}, fencing)
+	}
+	for wide: float in PLACES:
+		var cells := _guide_cells(Bindings.new(), wide)
+		for side: int in first:
+			for i: int in stops.size():
+				if cells[side][i][0] != first[side][i]:
+					_fail("On %.0f pixels the guide should show '%s' for move %d, not %s" % [wide, first[side][i], stops[i], cells[side][i]])
 	# Whichever stick moves is the one to push.
 	var layout := Bindings.new()
 	for swapped: bool in [false, true]:
@@ -95,8 +91,7 @@ func _check_guide() -> void:
 				for cap: GuidePage.Menu.Cap in row:
 					if cap.art == &"stick" and cap.label != wanted:
 						_fail("Move %d needs stick %s when swapped is %s, not %s" % [move, wanted, swapped, cap.label])
-	Bindings.swords = false
-	var level: PackedStringArray = _guide_cells(Bindings.new(), GuidePage.KEYED, false)[DESK][Drill.Move.DASH]
+	var level: PackedStringArray = _guide_cells(Bindings.new(), GuidePage.KEYED, false)[DESK][stops.find(Drill.Move.DASH)]
 	if level[0] != "SPACE":
 		_fail("If a dash only goes sideways, the guide should just show 'SPACE', not %s" % [level])
 	# The longest names still fit.
@@ -111,31 +106,19 @@ func _check_guide() -> void:
 	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
 	for wide: float in PLACES:
 		_guide_cells(crowded, wide)
-		Bindings.swords = true
-		_guide_cells(crowded, wide, true, fencing)
-		Bindings.swords = false
 	# MOVE always shows a key for each side, so a second left key can't blur the pair.
 	var extra := Bindings.new()
 	extra.bind(DESK, 0, 1, KEY_SCROLLLOCK)
-	var pairs: PackedStringArray = _guide_cells(extra, GuidePage.KEYED)[DESK][Drill.Move.MOVE]
+	var pairs: PackedStringArray = _guide_cells(extra, GuidePage.KEYED)[DESK][stops.find(Drill.Move.MOVE)]
 	if pairs != PackedStringArray(["A D"]):
 		_fail("Keyboard move should read 'A D', not %s" % [pairs])
 
 
-func _shown_first(first: Dictionary, moves: Array) -> void:
-	for wide: float in PLACES:
-		var cells := _guide_cells(Bindings.new(), wide, true, moves)
-		for side: int in first:
-			for i: int in moves.size():
-				if cells[side][i][0] != first[side][i]:
-					_fail("On %.0f pixels the guide should show '%s' for move %d, not %s" % [wide, first[side][i], moves[i], cells[side][i]])
-
-
-# What the guide shows for each of these moves on both sides of a layout, in a box this wide. It has to fit in there. Sticks
-# and mice go by their names.
-func _guide_cells(layout: Bindings, wide: float, any_way := true, moves: Array = GUNS) -> Dictionary[int, Array]:
+# What the guide shows for each move on both sides of a layout, in a box this wide. It has to fit in there. Sticks and mice go by
+# their names.
+func _guide_cells(layout: Bindings, wide: float, any_way := true) -> Dictionary[int, Array]:
 	var cells: Dictionary[int, Array] = {DESK: [], PAD: []}
-	for move: int in moves:
+	for move: int in Drill.new().stops():
 		var both: Array[Array] = [GuidePage.ways(layout, DESK, move, any_way), GuidePage.ways(layout, PAD, move, any_way)]
 		var space := GuidePage.room(wide)
 		var size := GuidePage.fit(both, wide)
@@ -150,9 +133,8 @@ func _guide_cells(layout: Bindings, wide: float, any_way := true, moves: Array =
 	return cells
 
 
-# With swords a gamepad has no button for Drop. Its first field says what does it all the same, until somebody fills it.
+# A gamepad has no button for Drop. Its first field says what does it all the same, until somebody fills it.
 func _check_drop() -> void:
-	Bindings.swords = true
 	var layout := Bindings.new()
 	var drop := Bindings.ACTIONS.find(Controls.DROP)
 	var jump := Bindings.ACTIONS.find(Controls.JUMP)
@@ -168,7 +150,6 @@ func _check_drop() -> void:
 	for slot: int in Bindings.SLOTS[PAD]:
 		layout.clear(PAD, jump, slot)
 	_shows_drop(layout, "", "while no button jumps")
-	Bindings.swords = false
 
 
 func _shows_drop(layout: Bindings, wanted: String, when: String) -> void:
@@ -189,23 +170,23 @@ func _check_defaults() -> void:
 		KEY_A: Controls.LEFT, KEY_D: Controls.RIGHT, KEY_W: Controls.JUMP, KEY_S: Controls.DROP,
 		KEY_SPACE: Controls.DODGE, KEY_SHIFT: Controls.DODGE, KEY_G: Controls.DODGE,
 		Bindings.MOUSE | MOUSE_BUTTON_LEFT: Controls.ATTACK,
-		Bindings.MOUSE | MOUSE_BUTTON_RIGHT: Controls.BRO, KEY_E: Controls.BRO,
+		Bindings.MOUSE | MOUSE_BUTTON_RIGHT: Controls.THROW, KEY_E: Controls.THROW,
 	}
 	var pad := {
 		JOY_BUTTON_DPAD_LEFT: Controls.LEFT, JOY_BUTTON_DPAD_RIGHT: Controls.RIGHT,
-		JOY_BUTTON_A: Controls.JUMP, JOY_BUTTON_DPAD_DOWN: Controls.DROP,
-		JOY_BUTTON_X: Controls.ATTACK, RT: Controls.ATTACK, JOY_BUTTON_B: Controls.DODGE,
-		JOY_BUTTON_LEFT_SHOULDER: Controls.BRO, LT: Controls.BRO,
+		JOY_BUTTON_A: Controls.JUMP, JOY_BUTTON_X: Controls.DODGE, JOY_BUTTON_B: Controls.ATTACK,
+		JOY_BUTTON_LEFT_SHOULDER: Controls.ATTACK, JOY_BUTTON_RIGHT_SHOULDER: Controls.ATTACK,
+		JOY_BUTTON_Y: Controls.THROW, LT: Controls.THROW, RT: Controls.THROW,
 	}
 	for input: int in desk:
 		if table.bits(DESK, input) != desk[input]:
-			_fail("Default keyboard and mouse must match the original layout: %s" % Bindings.describe(DESK, input))
+			_fail("%s does something else than it should as long as nobody has changed it" % Bindings.describe(DESK, input))
 	for input: int in pad:
 		if table.bits(PAD, input) != pad[input]:
-			_fail("Default pad must match the original layout: %s" % Bindings.describe(PAD, input))
-	if table.bits(DESK, KEY_J) or table.bits(PAD, JOY_BUTTON_Y) or table.bits(PAD, JOY_BUTTON_RIGHT_SHOULDER):
+			_fail("%s does something else than it should as long as nobody has changed it" % Bindings.describe(PAD, input))
+	if table.bits(DESK, KEY_J) or table.bits(PAD, JOY_BUTTON_DPAD_DOWN) or table.bits(PAD, JOY_BUTTON_LEFT_STICK):
 		_fail("Unbound inputs must not drive any action")
-	if Bindings.ACTIONS != [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP, Controls.ATTACK, Controls.DODGE, Controls.BRO]:
+	if Bindings.ACTIONS != [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP, Controls.ATTACK, Controls.DODGE, Controls.THROW]:
 		_fail("Binding rows must use the Controls action bits")
 
 
@@ -224,8 +205,8 @@ func _check_moves() -> void:
 	if table.bits(DESK, KEY_SPACE):
 		_fail("A cleared slot must release its input")
 	table.bind(PAD, 2, 0, LT)
-	table.bind(PAD, 4, 1, JOY_BUTTON_A)
-	if table.bits(PAD, LT) != Controls.JUMP or table.bits(PAD, JOY_BUTTON_A) != Controls.ATTACK:
+	table.bind(PAD, 6, 2, JOY_BUTTON_A)
+	if table.bits(PAD, LT) != Controls.JUMP or table.bits(PAD, JOY_BUTTON_A) != Controls.THROW:
 		_fail("Pad buttons and triggers must bind independently of the keyboard")
 	if table.bits(PAD, RT) or table.bits(DESK, KEY_A) != Controls.LEFT:
 		_fail("A pad rebind must not touch the keyboard table or keep the replaced trigger")
@@ -324,7 +305,7 @@ func _check_round_trip() -> void:
 	saved[1].bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
 	saved[2].bind(PAD, 5, 0, LT)
 	saved[2].swapped = true
-	saved[3].clear(PAD, 4, 1)
+	saved[3].clear(PAD, 6, 2)
 	if Controls.save_layouts(path, saved) != OK:
 		_fail("Could not save test bindings")
 		return
@@ -358,13 +339,14 @@ func _check_repairs() -> void:
 		"a reserved key is dropped": ["jump_keys", [KEY_ENTER, KEY_UP, none], 2, DESK, [none, KEY_UP, none], 1],
 		"junk key codes are dropped": ["jump_keys", [1, 0x263A, KEY_SPECIAL | 999], 2, DESK, [KEY_W, none, none], 3],
 		"a short row is padded": ["jump_pad", [JOY_BUTTON_A], 2, PAD, [JOY_BUTTON_A, none, none], 0],
-		"a long row loses its extras": ["shoot_pad", [JOY_BUTTON_X, RT, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER], 4, PAD, [JOY_BUTTON_X, RT, JOY_BUTTON_Y], 1],
-		"empty extras are harmless": ["shoot_pad", [JOY_BUTTON_X, RT, none, none], 4, PAD, [JOY_BUTTON_X, RT, none], 0],
+		"a long row loses its extras": ["shoot_pad", [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_SHOULDER], 4, PAD,
+			[JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_LEFT_STICK], 1],
+		"empty extras are harmless": ["shoot_pad", [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK, none, none], 4, PAD, [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK, none], 0],
 		"a broken row takes its defaults": ["left_keys", KEY_A, 0, DESK, [KEY_A, none, none], 1],
 		"a missing row takes its defaults": ["left_keys", null, 0, DESK, [KEY_A, none, none], 1],
 		"a stray value is dropped": ["left_keys", ["A", KEY_J, none], 0, DESK, [none, KEY_J, none], 1],
-		"a file is from before The Bro-Fu": ["bro_keys", null, 6, DESK, [Bindings.MOUSE | MOUSE_BUTTON_RIGHT, KEY_E, none], 0],
-		"The Bro-Fu's row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_LEFT_SHOULDER, LT, none], 1],
+		"an old file is without the last row": ["bro_keys", null, 6, DESK, [Bindings.MOUSE | MOUSE_BUTTON_RIGHT, KEY_E, none], 0],
+		"the last row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_Y, LT, RT], 1],
 		"a file is from before the sticks could be swapped": [Bindings.STICKS, null, 0, PAD, [JOY_BUTTON_DPAD_LEFT, none, none], 0],
 		"it makes no sense which stick moves": [Bindings.STICKS, 3, 0, PAD, [JOY_BUTTON_DPAD_LEFT, none, none], 1],
 	}
@@ -384,7 +366,7 @@ func _check_repairs() -> void:
 			_fail("Expected %s: got %s with %d repairs" % [reason, slots, p2.repairs])
 		if p2.swapped:
 			_fail("The left stick must move unless the file clearly says otherwise when %s" % reason)
-		if p2.code(DESK, 1, 0) != KEY_D or p2.code(PAD, 5, 0) != JOY_BUTTON_B:
+		if p2.code(DESK, 1, 0) != KEY_D or p2.code(PAD, 5, 0) != JOY_BUTTON_X:
 			_fail("Repairing one entry must keep the rest of the file when %s" % reason)
 		if loaded[0].repairs or loaded[0].code(DESK, 2, 0) != KEY_UP:
 			_fail("Repairing P2 must leave P1's layout alone when %s" % reason)
@@ -394,11 +376,10 @@ func _check_repairs() -> void:
 	gaps.clear(PAD, 0, 0)
 	if not gaps.missing().is_empty():
 		_fail("The left stick still moves, so an empty pad move row is fine")
-	for slot: int in 2:
-		gaps.clear(DESK, 6, slot)
+	for slot: int in 3:
 		gaps.clear(PAD, 6, slot)
-	if not gaps.missing().is_empty():
-		_fail("Nobody has to have a button for The Bro-Fu")
+	if gaps.missing() != "NO PAD BUTTON FOR THROW":
+		_fail("A gamepad without a button to throw must be reported, got '%s'" % gaps.missing())
 	gaps.clear(DESK, 0, 0)
 	if gaps.missing() != "NO KEY FOR MOVE LEFT":
 		_fail("An empty keyboard row must be reported, got '%s'" % gaps.missing())
