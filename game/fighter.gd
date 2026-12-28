@@ -313,6 +313,8 @@ var _attack_buffer := 0.0
 var _jumping := false
 var _wall_grace := 0.0
 var _wall_normal := 0.0
+# Whether they've jumped off a wall since they last stood somewhere.
+var _kicked := false
 var _kick_lock := 0.0
 var _kick_axis := 0.0
 var _last_axis := 0.0
@@ -431,6 +433,7 @@ func _drop_hold() -> void:
 	wall = 0
 	outward = 0
 	_wall_grace = 0
+	_kicked = false
 	_ledge_grace = 0
 	_jumping = false
 	air_jump = true
@@ -1449,6 +1452,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		or (undead and windup > 0.0 and ground != null)
 	if ground != null:
 		_wall_grace = 0.0
+		_kicked = false
 		var stands := _carried(arena)
 		_ledge_grace = 0.095
 		if not stands:
@@ -1495,12 +1499,15 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	# Rock is never quite straight, so a hand that has hold of it follows it one cell in or out.
 	wall = rail_normal(arena, arena.ground.CELL if gripping else 0.0) if not ground else 0.0
 	# Once they're no longer rising, a wall they push against holds them for as long as they do, and they can jump off it.
-	var falls := not ground and dash <= 0.0 and not _committed and velocity.y * down >= 0.0
-	var leans := falls and -wall * axis > (LEAN if gripping else PUSH)
+	var rises := velocity.y * down < 0.0
+	var ready := not ground and dash <= 0.0 and not _committed and (not rises or rebounds())
+	var leans := ready and -wall * axis > (LEAN if gripping else PUSH)
 	if leans:
 		_wall_grace = GRIP_GRACE
 		_wall_normal = wall
-	if leans and arena.rules.climb:
+		if _kick_lock <= 0.0:
+			outward = 0.0
+	if leans and not rises and arena.rules.climb:
 		if not gripping:
 			air_jump = true
 			coast = 0.0
@@ -1524,11 +1531,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			off = nearby
 		elif off * axis > 0:
 			off = 0.0
-		if falls and not kick and absf(axis) > PUSH and _ledge_grace <= 0.0:
+		if ready and not kick and absf(axis) > PUSH and _ledge_grace <= 0.0:
 			# A moment too early for the wall they're about to touch. Don't spend the second jump on that.
 			if nearby * axis < 0:
 				kick = nearby
-			else:
+			elif velocity.x * axis > 0:
 				waits = _queued_jump > dt and rail_normal(arena, absf(velocity.x) * EARLY) * axis < 0
 
 	# Ignore pressure held into the wall at takeoff, not a deliberate new input.
@@ -1585,6 +1592,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			ground = null
 			air_jump = true
 			_jumping = true
+			_kicked = true
 		elif not ground and wall * facing < 0:
 			facing = wall
 		_dash_to(Vector2(facing * 0.84, -0.52 * down) if _escaping else _dash_heading(_pointed, curled), seat)
@@ -1631,6 +1639,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			velocity = Vector2(425.0 * facing, -JUMP_SPEED * down)
 			_kick_lock = KICK_LOCK
 			_kick_axis = signf(axis)
+			_kicked = true
 			_wall_grace = 0.0
 			_wall_normal = kick
 			outward = kick
@@ -1741,6 +1750,12 @@ func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:
 ## Which way a jump takes them off the wall they hold on to or have only just let go of. Otherwise 0.
 func hold() -> float:
 	return _wall_normal if _wall_grace > 0.0 else 0.0
+
+
+## Whether a wall they push against is there to jump off even on their way up: once they've come off another one, or have no
+## second jump left. Everybody else needs that one to get onto the ledge above.
+func rebounds() -> bool:
+	return _kicked or not air_jump
 
 
 # Which way the wall beside the body faces, or 0.

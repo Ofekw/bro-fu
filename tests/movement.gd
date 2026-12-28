@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_wrap_landings()
 	_hold_on()
 	_jump_off()
+	_rebound()
 	_nearly()
 	_lost_hold()
 	_bulges()
@@ -214,6 +215,58 @@ func _jump_off() -> void:
 					if not body.gripping or body.wall != (-side if across else side) or out < 45 or (rise < 100 and not across):
 						_fail("After jump %d they should hold on again: across %s, wall %s, %.0f px out, %.0f px up" % [time, across, body.wall, out, rise])
 						return
+
+
+# Whoever has come off one wall jumps off the next one as soon as they push against it, even on their way up. So does whoever has no
+# second jump left. Once they've stood somewhere, Jump is that second jump again, up to the ledge above.
+func _rebound() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for away: int in [1, -1]:
+			for wide: int in [120, 56]:
+				for early: int in [0, 3]:
+					_shaft(world)
+					var across := _wall_at(away) + away * wide
+					Stage.rock(arena, Vector2(minf(across, _wall_at(-away)), 88), Vector2(maxf(across, _wall_at(-away)), 696))
+					_lean(away)
+					_step(10)
+					_jump()
+					seat.motion(Vector2(away, 0), false)
+					for tick: int in 30:
+						if (across - body.pos.x) * away - Fighter.HALF_WIDTH <= maxf(0.1, early * absf(body.velocity.x) / 60):
+							break
+						_step(1)
+					var rises := body.velocity.y * body.down < -100
+					if not early:
+						_step(4)
+					if body.gripping or body.outward and body._kick_lock <= 0:
+						_fail("On the way up nobody holds on to a wall, or aims away from it")
+					var move := _jump()
+					for tick: int in 4:
+						if move == Fighter.Move.NONE:
+							move = _step(1)
+					if not rises or move != Fighter.Move.KICK or body.velocity.x * away > -400 or not body.air_jump:
+						_fail("Between walls %d px apart, Jump %d ticks before the second one should go on up off it: move %d, %s, world %d" % [
+								wide, early, move, body.velocity, world])
+			for left: bool in [false, true]:
+				_shaft(world)
+				_lean(away, Vector2(0, -500))
+				body.air_jump = left
+				if _jump() != (Fighter.Move.FLIP if left else Fighter.Move.KICK):
+					_fail("Going up along a wall, Jump should be %s" % ["the second jump" if left else "a jump off it"])
+	_walled()
+	_lean(1)
+	_step(10)
+	_jump()
+	seat.motion(Vector2.ZERO, false)
+	for tick: int in 120:
+		if not body.ground:
+			_step(1)
+	body.pos = _face(1)
+	seat.motion(Vector2.LEFT, false)
+	_jump()
+	_step(8)
+	if _jump() != Fighter.Move.FLIP:
+		_fail("Once they've landed, Jump beside a wall should be the second jump again")
 
 
 # People let go and press Jump at nearly the same moment, or press it just before they touch the wall.
