@@ -154,7 +154,7 @@ func _run_on(edge: int, out: int) -> int:
 
 # A stack, with an island over one shoulder.
 func _lookout(middle: float, wide: float, lean: int) -> void:
-	_pillar(middle + lean * wide * 0.15, _part(0.54, 0.68), clampf(wide * _rng.randf_range(0.36, 0.46), 12, 24))
+	_bored(middle + lean * wide * 0.15, _part(0.54, 0.68), clampf(wide * _rng.randf_range(0.36, 0.46), 12, 24))
 	_island(middle - lean * wide * 0.2, _part(0.24, 0.34), clampf(wide * _rng.randf_range(0.38, 0.46), 12, 24), _part(0.14, 0.2))
 
 
@@ -167,20 +167,13 @@ func _stairs(middle: float, wide: float, lean: int) -> void:
 			wide / count * _rng.randf_range(0.82, 0.98), _part(0.11, 0.17))
 
 
-# One broad stack with a way through it.
-func _stack(middle: float, wide: float, lean: int) -> void:
-	var cap := clampf(wide * _rng.randf_range(0.5, 0.62), 16, 34)
-	var top := _part(0.34, 0.48)
-	_pillar(middle, top, cap)
-	var deck := top + _whole(15, 18)
-	if cap < 24:
-		_nook(middle, deck, cap * 0.5 + 1, lean)
-	else:
-		_tunnel([Vector2(middle - cap * 0.5, deck), Vector2(middle + cap * 0.5, deck)])
+# One broad stack.
+func _stack(middle: float, wide: float, _lean: int) -> void:
+	_bored(middle, _part(0.34, 0.48), clampf(wide * _rng.randf_range(0.5, 0.62), 16, 34))
 
 
-# A deck on two legs.
-func _gate(middle: float, wide: float, _lean: int) -> void:
+# A deck on two legs, with a doorway through each, one of them higher up.
+func _gate(middle: float, wide: float, lean: int) -> void:
 	var half := clampf(wide * _rng.randf_range(0.34, 0.4), 12, 20)
 	var top := _part(0.36, 0.5)
 	var base := ground.rows + 1.0
@@ -191,6 +184,10 @@ func _gate(middle: float, wide: float, _lean: int) -> void:
 	var leg := maxf(5, half * 0.42)
 	_paint([Vector2(middle - half + leg, base), Vector2(middle - half + leg, top + 14), Vector2(middle - half + leg + 3, top + 9),
 		Vector2(middle + half - leg - 3, top + 9), Vector2(middle + half - leg, top + 14), Vector2(middle + half - leg, base)], Ground.AIR)
+	for side: int in [-1, 1]:
+		var door := middle + side * (half - leg * 0.5)
+		var deck := roundf(lerpf(top + 14, ground.rows, 0.45 if side == lean else 0.75))
+		_tunnel([Vector2(door - leg, deck), Vector2(door + leg, deck)])
 
 
 # One great island with a tunnel right through it.
@@ -205,8 +202,19 @@ func _hollow(middle: float, wide: float, _lean: int) -> void:
 # Two stacks, one taller than the other.
 func _twins(middle: float, wide: float, lean: int) -> void:
 	var cap := clampf(wide * _rng.randf_range(0.3, 0.36), 12, 20)
-	_pillar(middle - lean * wide * 0.25, _part(0.34, 0.44), cap)
-	_pillar(middle + lean * wide * 0.25, _part(0.58, 0.72), cap * _rng.randf_range(0.8, 1.1))
+	_bored(middle - lean * wide * 0.25, _part(0.34, 0.44), cap)
+	_bored(middle + lean * wide * 0.25, _part(0.58, 0.72), cap * _rng.randf_range(0.8, 1.1))
+
+
+# A stack with a hole blasted clean through it about halfway down, so nobody has to go all the way round. Low ones do without.
+func _bored(middle: float, top: float, cap: float) -> void:
+	_pillar(middle, top, cap)
+	if ground.rows - top < 24:
+		return
+	var deck := roundf(lerpf(top, ground.rows, _rng.randf_range(0.5, 0.6)))
+	if cap >= 18:
+		_room(middle, deck, 5.5)
+	_tunnel([Vector2(middle - cap * 0.6, deck), Vector2(middle + cap * 0.6, deck)])
 
 
 # Somewhere between two shares of the way down.

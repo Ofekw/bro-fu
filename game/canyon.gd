@@ -115,14 +115,16 @@ func _canyon() -> void:
 		_cliff(far + two, low + 2, far + two + _across(0, 6), ground.rows + 1, 1),
 		_wall(far, ground.rows + 1, low),
 	])
-	# The bridge leaves the low mesa a step or two below its top and runs into a cave in the high one. It's what everybody
-	# fights over: air below it, and the tall wall of the high mesa beside it.
+	# The bridge leaves the low mesa a step or two below its top and breaks off short of the high one, right across from where
+	# a cave opens in the tall wall. It's what everybody fights over: air below it, the wall beside it and a way down between
+	# the two. Once the canyon has rolled over, that's a doorway at the foot of the bridge.
 	var span := low + _whole(1, 2)
-	core = roundi(one + gap * 0.5)
+	var tip := one + roundf(8 * lerpf(1, _fit.x, 0.6))
+	core = roundi((tip + far) * 0.5)
 	_mass([
-		PackedVector2Array([Vector2(one - 3, span), Vector2(far + 3, span)]),
+		PackedVector2Array([Vector2(tip, span), Vector2(far + 3, span)]),
 		PackedVector2Array([Vector2(far + 3, span + 11), Vector2(far - gap * 0.22, span + 6),
-			Vector2(one + gap * 0.3, span + 5), Vector2(one - 3, span + 12)]),
+			Vector2(lerpf(tip, far, 0.3), span + 5), Vector2(tip + 1, span + 3)]),
 	])
 	var cave := roundf(_whole(21, 25) * lerpf(1, _fit.x, 0.8))
 	var from := roundf(one * _rng.randf_range(0.34, 0.4))
@@ -134,12 +136,15 @@ func _canyon() -> void:
 	_tunnel([Vector2(-8, side), Vector2(8, side)])
 	_room(10 * lerpf(1, _fit.x, 0.5) + 2, side, 6.5)
 	_tunnel([Vector2(12, side), Vector2(from + 5, span + 1)])
+	# A round room in the low mesa whose roof has fallen in, so there's always a second way out.
 	var under := _down(65, 68)
-	_room(far + two * 0.5, under, 7)
+	var den := far + two * 0.5
+	_room(den, under, 7)
+	_paint([Vector2(den - 5.5, low - 3), Vector2(den + 5.5, low - 3), Vector2(den + 4.5, under - 7), Vector2(den - 4.5, under - 7)], Ground.AIR)
 	if _rng.randi() & 1:
-		_tunnel([Vector2(far - 8, under), Vector2(far + two * 0.5, under)])
+		_tunnel([Vector2(far - 8, under), Vector2(den, under)])
 	else:
-		_tunnel([Vector2(far + two * 0.5, under), Vector2(far + two + 10, under - _whole(0, 3))])
+		_tunnel([Vector2(den, under), Vector2(far + two + 10, under - _whole(0, 3))])
 	var rest := ground.columns - far - two
 	_island(far + two + rest * _rng.randf_range(0.42, 0.58), _down(20, 25), _across(18, 22), _down(12, 14))
 
