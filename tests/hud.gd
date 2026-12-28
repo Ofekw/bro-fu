@@ -42,6 +42,7 @@ func _run() -> void:
 	_where_to()
 	_signs()
 	_tried_out_loud()
+	_runs_dry()
 	await _sword_moves()
 	_sword_scenes()
 	_falls_in_two()
@@ -2123,7 +2124,7 @@ func _tried_out_loud() -> void:
 	var heard: Array[String] = []
 	game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
 	var turns := {}
-	for i: int in 600:
+	for i: int in 900:
 		_ticks(1)
 		turns[game.hud.drill.who] = true
 	if heard:
@@ -2131,8 +2132,8 @@ func _tried_out_loud() -> void:
 	if turns.size() < 3:
 		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 	for one: Array in [
-		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash clash slash cut"],
-		[_key.bind(KEY_W), "jump flip land jump cling scrape scrape scrape scrape scrape kick land jump land"], [slashes, "slash slash disarm lost stick slash cut", true],
+		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash clash slash cut slash slash slash"],
+		[_key.bind(KEY_W), "jump flip land jump cling scrape scrape scrape scrape scrape kick land jump land"], [slashes, "slash slash disarm lost stick slash cut slash slash slash", true],
 		[_key.bind(KEY_S), "jump land land jump dive stomp land"], [_key.bind(KEY_SPACE), "dash land sling dash dodge"],
 		[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
 	]:
@@ -2158,6 +2159,47 @@ func _tried_out_loud() -> void:
 		var turned := range(told.size()).all(func(i: int) -> bool: return told[i] == one[2][i % one[2].size()])
 		if told.size() < one[2].size() or not turned:
 			_fail("Hammering the button of move %d must show %s in turn, not %s" % [one[0], one[2], told])
+
+
+# Slashes at nothing make a sword thinner until it's out, and a moment later it's as good as new. Whoever acts out that rule in the
+# settings and whoever shows how to slash need as many as it takes in a match, and the guide says so meanwhile.
+func _runs_dry() -> void:
+	_fresh_3d()
+	_key(KEY_O)
+	game.settings.index = game.settings.rows().find(&"battery")
+	for one: Array in [[3, [1.0, 0.5, 0.0, -1.0, 1.0]], [1, [1.0, -1.0, 1.0]], [0, [1.0]]]:
+		game.settings.draft.battery = one[0]
+		_ticks(2)
+		var seen := _levels(0, 300)
+		if seen.slice(0, one[1].size()) != one[1] or not one[0] and seen.size() > 1:
+			_fail("With %d misses the sword in the settings must be as full as %s, not %s" % [one[0], one[1], seen])
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+		_key(key)
+	_click(Vector2(640, 300))
+	var drill: Drill = game.hud.drill
+	var steps := _levels(drill.who, 480, func() -> void:
+		var says: Array = Ui.GuidePage.tips(drill, game.rules, false)[drill.extra]
+		if says[0] != Ui.Icon.BATTERY:
+			_fail("While the sword is out the guide must say why, not %s" % says[1]))
+	if steps.slice(0, 5) != [1.0, 0.5, 0.0, -1.0, 1.0]:
+		_fail("In the guide a sword must run dry after three misses and come back, not go through %s" % [steps])
+
+
+# Every level at which that fighter's sword stays for a while, or -1 once it's out.
+func _levels(id: int, ticks: int, once_out := Callable()) -> Array:
+	var seen := []
+	var before := INF
+	for i: int in ticks:
+		_ticks(1)
+		var model: Variant = game.hud._lobby.cast.hire(id).model
+		var now: float = model._full if model._long > 0.0 else -1.0
+		if now == before and (not seen or seen[-1] != now):
+			seen.append(now)
+			if now < 0.0 and once_out.is_valid():
+				once_out.call()
+		before = now
+	return seen
 
 
 # The guide begins with a slash, and whatever a player presses shows what it does in a match: a slash without a sword is a punch,
@@ -2308,17 +2350,18 @@ func _falls_in_two() -> void:
 			continue
 		var out := (drill.who + 1) % 4
 		var takes := _takes_up(victim)
+		var told := false
 		for i: int in 75:
 			_ticks(1)
 			takes = takes.merge(_takes_up(victim))
+			told = told or drill.tagged == 1.0 and drill.tag.lone and drill.tag.id == out and drill.tag.by == drill.who
 			if cast.hire(out).model.visible:
 				_fail("%s kills P%d, but he still stands there" % [blow[0], out + 1])
 				break
 		if not room.encloses(takes):
 			_fail("%s: what's left of him must stay in the picture and below the signs, not go as far as %s" % [blow[0], takes])
-		if drill.tagged < 1.0 or not drill.tag.lone or drill.tag.id != out or drill.tag.by != drill.who:
-			_fail("%s must leave P%d's skull with P%d's stone, not P%d's with P%d's (%.1f)" % [
-				blow[0], out + 1, drill.who + 1, drill.tag.id + 1, drill.tag.by + 1, drill.tagged])
+		if not told:
+			_fail("%s must leave P%d's skull with P%d's stone" % [blow[0], out + 1, drill.who + 1])
 		_key(KEY_ENTER)
 		_ticks(45)
 		if victim.wreck:

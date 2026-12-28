@@ -39,6 +39,11 @@ const DUELS := [
 	[DUEL - 0.4, Act.RUN, Vector2.ZERO, 1.0],
 	[DUEL, Act.IDLE, Vector2.ZERO, 1.0],
 ]
+# When he starts to slash at nothing after that, how long it is from one to the next, and how long he stands there once his sword is
+# back. It takes as many as put it out.
+const WASTES := DUEL - 0.2
+const HASTE := 0.4
+const RELIEF := 0.55
 # Where a sword comes down behind the attacker, how long it's in the air and how high it gets, at which angle it sticks in the
 # ground, with y up, how deep, and how far behind everybody it is, so it never hides a face.
 const AWAY := -4.0
@@ -250,20 +255,34 @@ func _chest(spot: Vector2) -> Vector3:
 	return _at(spot + Vector2(0, WAIST * _k))
 
 
+# The steps of a fight. With a battery in his sword he goes on slashing until it's out, and waits until it's back.
+func _fight() -> Array:
+	var misses := options.battery
+	if not misses:
+		return DUELS
+	var steps := DUELS.slice(0, 7) + [[WASTES, Act.IDLE, Vector2.ZERO, 1.0]]
+	for i: int in misses - 1:
+		steps.append([WASTES + HASTE * (i + 1), Act.IDLE, Vector2.ZERO, 1.0, true])
+	steps.append([WASTES + HASTE * (misses - 1) + Sword.SLASH_TIME + Sword.OUT_TIME + RELIEF, Act.IDLE, Vector2.ZERO, 1.0, true])
+	return steps
+
+
 # When both swing, their swords meet and throw both of them back. Whoever doesn't swing is cut in two, or only loses his sword the
 # first time, if that's how they play.
 func _duel(dt: float) -> void:
 	var robs := options.disarms
-	var beat := _walk(_cut(DUELS, 1), dt) + _ahead
+	var misses := options.battery
+	var beat := _walk(_cut(_fight(), 1), dt) + _ahead
 	var actor := cast.hire(_id)
 	var meets: float = CUTS[1] + Sword.LANDS
 	var kills: float = CUTS[2] + Sword.LANDS
-	for cut: float in CUTS:
+	var cuts: Array = CUTS + range(misses).map(func(i: int) -> float: return WASTES + HASTE * i)
+	for cut: float in cuts:
 		if Demo.passes(cut, beat, dt):
 			_say(&"slash", _chest(_spot))
 		if beat < cut:
-			# Another press is the next one, once there's somebody to hit.
-			if _stands(1):
+			# Another press is the next one, once there's somebody to hit or nobody any more.
+			if cut >= WASTES or _stands(1):
 				drill.next = cut - _ahead
 			break
 		var since := beat - cut
@@ -271,14 +290,19 @@ func _duel(dt: float) -> void:
 			actor.model.clash(beat - meets)
 		else:
 			# The blade stands still in whoever it kills, like the rest of the picture.
-			actor.model.swing(maxf(Sword.LANDS, since - Victim.STILL) if beat >= kills else since)
-		if since < Sword.LANDS + (Fighter.LOCK_TIME + BOUNCES if cut == CUTS[1] else 0.0):
+			actor.model.swing(maxf(Sword.LANDS, since - Victim.STILL) if cut == CUTS[2] and beat >= kills else since)
+		# From one slash at nothing to the next it takes as long as in a match.
+		if since < (Sword.REST if cut >= WASTES else Sword.LANDS + (Fighter.LOCK_TIME + BOUNCES if cut == CUTS[1] else 0.0)):
 			_carry_on()
 			break
+	if misses:
+		var dries := Demo.waste(actor.model, misses, WASTES, HASTE, beat)
+		if beat >= dries and beat < dries + Sword.OUT_TIME:
+			_carry_on()
 	var beside := _put(BESIDE)
 	var shoved := _put(SHOVED)
 	var other := (_id + 1) % 4
-	drill.extra = int(beat >= CUTS[2] - 0.5)
+	drill.extra = int(beat >= CUTS[2] - 0.5) + int(misses > 0 and beat >= WASTES - 0.3)
 	if robs and beat >= meets and cast.hired(other):
 		cast.hire(other).model.figure.armed = 0.0
 	if beat < meets:
@@ -301,6 +325,9 @@ func _duel(dt: float) -> void:
 			actor.to.x -= RECOIL * _k * back * (1.0 - clampf((beat - CUTS[2] + 0.5) / 0.2, 0.0, 1.0))
 	else:
 		_slay(1, shoved, -1.0, &"slash", Vector2.RIGHT, beat - kills, Victim.STILL + SPLASH)
+		# Once it's about the battery, nobody has to know any more who has killed whom.
+		if misses and beat >= WASTES - 0.3:
+			_out = -1
 	# It goes with whoever has lost it.
 	if robs and beat >= meets and beat < kills:
 		_whirl(1, beside, -1.0, AWAY, beat - meets, dt)

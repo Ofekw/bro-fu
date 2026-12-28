@@ -73,6 +73,8 @@ const CRACKED := "\ue0ac"
 # A beam of light on a hilt, leaning like one in a hand, and the same one after somebody has thrown it.
 const SWORD := "\ue0af"
 const THROWN := "\ue0b0"
+# What keeps it burning, with a third of it used up.
+const BATTERY := "\ue0b2"
 # What the power-ups do to a sword: a blade at both ends, two of them, a huge one beside an ordinary one, one that becomes three, a
 # hook for people, off the walls, through them, and a bang.
 const BOTH_WAYS := "\ue0c0"
@@ -166,6 +168,7 @@ const CUTS := {
 	RICOCHET: "80,43 81,9 48,19 58,27 37,53 12,17 0,25 37,79 70,36;77,81 77,91 10,91 10,81",
 	THROUGH: "0,43 0,57 66,57 66,73 97,50 66,27 66,43;44,65 44,98 25,98 25,65;44,2 44,35 25,35 25,2",
 	BANG: "44,1 52,31 73,17 63,41 95,43 66,55 83,74 58,68 62,99 44,74 29,94 30,68 0,77 23,55 0,44 25,41 12,12 37,31",
+	BATTERY: "0,18 92,18 92,36 104,36 104,64 92,64 92,82 0,82|13,31 79,31 79,69 13,69;21,39 37,39 37,61 21,61;43,39 59,39 59,61 43,61",
 	THROWN: "18,41 36,41 36,59 18,59;36,29 47,29 47,71 36,71;53,37 104,37 119,50 104,63 53,63;6,10 64,10 57,22 -1,22;-1,78 57,78 64,90 6,90",
 	WAYS: "50,-6 74,21 61,21 61,39 79,39 79,26 106,50 79,74 79,61 61,61 61,79 74,79 50,106 26,79 39,79 39,61 21,61 21,74 -6,50 21,26 21,39 39,39 39,21 26,21",
 }

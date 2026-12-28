@@ -182,7 +182,11 @@ static func _panel(on: CanvasItem, drill: Drill, controls: Controls, rules: Rule
 static func tips(drill: Drill, rules: Rules, swapped := false) -> Array:
 	match drill.at:
 		Move.SLASH:
-			return [ROBS, SLAYS] if rules.disarms else [STOPS, CUTS]
+			var known: Array = [ROBS, SLAYS] if rules.disarms else [STOPS, CUTS]
+			if not rules.battery:
+				return known
+			var misses := "1 MISS" if rules.battery == 1 else "%d MISSES" % rules.battery
+			return known + [[Icon.BATTERY, misses + ": YOUR SWORD GOES OUT"]]
 		Move.THROW:
 			return [FLIES[0 if drill.using == Drill.DESK else 1 + int(swapped)], FETCHES]
 		Move.PUNCH:

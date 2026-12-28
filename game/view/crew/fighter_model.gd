@@ -1025,6 +1025,18 @@ func swing(since: float) -> void:
 	_spent = maxf(0.0, 1.0 + (Sword.REST - since) / SPENT)
 
 
+# The battery of his sword without a simulation behind it: how much of it is left, and how long ago his beam went out, or less than
+# nothing if it hasn't.
+func drain(left: float, since := -1.0) -> void:
+	var dark := since >= 0.0 and since < Sword.OUT_TIME
+	_outs = maxf(0.0, since)
+	_left = Sword.OUT_TIME - since if dark else 0.0
+	_long = 0.0 if dark else 1.0 if since < 0.0 else minf(1.0, (since - Sword.OUT_TIME) / DOUSED)
+	_full = left if since < Sword.OUT_TIME else maxf(left, _long)
+	if dark:
+		_spent = clampf(1.0 + (HELD - since) / SPENT, 0.0, _spent)
+
+
 # Another blade stops his slash without a simulation behind it: how long ago. Both push for a moment, and then his hands fly up.
 func clash(since: float) -> void:
 	swipe = -1.0

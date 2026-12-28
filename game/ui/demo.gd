@@ -170,6 +170,8 @@ func _act(settings: Settings, dt: float) -> void:
 			twist = Rules.World.SWING
 		&"disarms":
 			_cut_down(not on, dt)
+		&"battery":
+			_drain(draft.battery)
 		&"respawn":
 			# Out, and back after as long as it's set to.
 			if fposmod(since, draft.return_delay(Rules.Mode.SLAYER) + STAYS) < STAYS:
@@ -216,6 +218,7 @@ static func settle(model: FighterModel) -> void:
 	model.figure.climb = 0.0
 	model.clash(INF)
 	model.swing(INF)
+	model.drain(1.0)
 	model.rob(INF)
 	model.regain(INF)
 
@@ -227,6 +230,35 @@ func _slash() -> void:
 	for at: float in SLASHES:
 		if beat >= at:
 			star.swing(beat - at)
+
+
+# What slashes at nothing do to his sword, the first of them at "first" and then one "every" so many seconds: each time it gets
+# thinner, the last one puts it out, and after a while it's back. Says when it goes out.
+static func waste(model: FighterModel, misses: int, first: float, every: float, beat: float) -> float:
+	var dries := first + every * (misses - 1) + Sword.SLASH_TIME
+	var gone := 0.0
+	for i: int in misses:
+		gone += clampf((beat - first - every * i - Sword.SLASH_TIME) / FighterModel.DOUSED, 0.0, 1.0)
+	model.drain(1.0 - minf(1.0, gone / (misses - 1)) if misses > 1 else 1.0, beat - dries)
+	return dries
+
+
+# He slashes at nothing until his sword is out, and once it's back he starts again. Without a battery he never has to stop.
+func _drain(misses: int) -> void:
+	const BEGINS := 0.5
+	const EVERY := 0.45
+	const RESTS := 0.9
+	var star := _ask(HOME, SMALL).model
+	if not misses:
+		star.swing(0.05 if _still else fposmod(since, EVERY))
+		return
+	var dries := BEGINS + EVERY * (misses - 1) + Sword.SLASH_TIME
+	# Without motion he stands there with one that's out.
+	var beat := dries + 0.3 if _still else fposmod(since, dries + Sword.OUT_TIME + RESTS)
+	for i: int in misses:
+		if beat >= BEGINS + EVERY * i:
+			star.swing(beat - BEGINS - EVERY * i)
+	waste(star, misses, BEGINS, EVERY, beat)
 
 
 # Slashes with a power-up, or has a card in front of him that turns the canyon. On the row for all of them it's one after another,
