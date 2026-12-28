@@ -145,13 +145,13 @@ const NEWS := 1.5
 const RICH := 1.75
 # What goes beside their skull if whoever or whatever did it may not be there to see.
 const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"roll": Icon.BOULDER, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
+# How much air a marker leaves round the beam in its own fighter's hand, so that everybody sees where the next slash goes.
+const SHINES := 5.0
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
 const REACH := 30.0
 const AROUND := 9.0
-# Slower than this they stand still.
-const STANDS := 60.0
 const RECOIL := 10.0
 # Without a sword it points at theirs instead: a pair of arrows with a light that runs along them. How big they are and how
 # far apart. A sword nearby shines brightly enough on its own, so they go out this close to it and come back this far away.
@@ -325,6 +325,8 @@ var still := false
 var time := 0.0
 # Where the switch between the next map's guns hangs during a fight.
 var panel := Rect2()
+# Takes a player and returns where the beams in their hands are on the screen, as pairs of ends.
+var beams: Callable
 # How tall everyone is, from their feet to just over their head.
 var _tall := HEAD
 var _marks: Array[Mark] = []
@@ -1146,14 +1148,6 @@ static func _waits(body: Fighter, mark: Mark) -> float:
 	return mark.rest / Fighter.POUNCE_REST if body.undead else clampf(body.cooldown / mark.reload, 0.0, 1.0)
 
 
-# Whether nothing else shows yet where somebody at a gamepad points: up, down or at a slant, or anywhere while they stand still in a
-# canyon that lies on its back. A mouse is where it is, and dots show the way of a throw.
-func _points_aside(body: Fighter) -> bool:
-	if body.drawn > 0.0 or series.controls.seats[body.id].source < 0:
-		return false
-	return body.velocity.length() < STANDS if arena.lies else absf(body.aim.y) > 0.1
-
-
 # Which way they'd go, or their shot.
 static func _way(body: Fighter) -> Vector2:
 	return body.grave.aim if _rising(body) else body.pounce_way() if body.undead else body.aim
@@ -1209,8 +1203,28 @@ func _hang(mark: Mark) -> Vector2:
 	var box := Rect2(mark.head + beyond - whole, whole * 2.0).grow(10.0 if mark.low else 2.0)
 	mark.low = tip < edge or tip > SCREEN.y - edge or (way.y < -0.5 and box.intersects(panel))
 	if mark.low:
-		return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head
-	return way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
+		return _off_beams(mark, pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head)
+	return _off_beams(mark, way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x)))
+
+
+# From there just far enough to the side that it doesn't cover the beam in their hand. That one is ahead of them when they point up.
+func _off_beams(mark: Mark, hang: Vector2) -> Vector2:
+	var body := _body(mark.id)
+	if not beams.is_valid() or not body.sword or not body.sword.in_hand() or body.slashing():
+		return hang
+	var ends: PackedVector2Array = beams.call(mark.id)
+	for i: int in range(0, ends.size(), 2):
+		var beam := ends[i + 1] - ends[i]
+		var way := beam.normalized()
+		var aside := way.orthogonal()
+		var from := mark.head + hang - ends[i]
+		var along := from.dot(way)
+		var reach := mark.half.dot(way.abs())
+		var off := from.dot(aside)
+		var needs := mark.half.dot(aside.abs()) + SHINES
+		if along + reach > 0.0 and along - reach < beam.length() and absf(off) < needs:
+			hang += aside * ((needs if off >= 0.0 else -needs) - off)
+	return hang
 
 
 # Hangs the marker of everyone still in the fight beyond their head, then keeps those off each other. The
@@ -1783,7 +1797,8 @@ func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
 	return Vector2(at.x, maxf(at.y, PLUS.y))
 
 
-# Which way the next shot goes. White at its heart means the gun is ready. Whoever has lost their sword sees where that is.
+# Which way the next shot goes. White at its heart means the gun is ready. A sword points the way by itself, and whoever has lost
+# theirs sees where it is.
 func _dart(body: Fighter, mark: Mark) -> void:
 	if series.phase > Series.Phase.PLAY or _waiting():
 		return
@@ -1797,9 +1812,7 @@ func _dart(body: Fighter, mark: Mark) -> void:
 			draw_mesh(_darts[body.id], null, place, Color(1, 1, 1, lit))
 			draw_mesh(_dart_core, null, place, Color(1, 1, 1, lit))
 		return
-	if (series.carrying(body) and not body.laden) or _bracing(body):
-		return
-	if body.sword and not _points_aside(body):
+	if body.sword or (series.carrying(body) and not body.laden) or _bracing(body):
 		return
 	var ready := _can_go(body, mark)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
