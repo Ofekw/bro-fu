@@ -865,7 +865,8 @@ func _check_copies() -> void:
 
 
 # Boots take somebody a good way further at once when they come down on a head, and the camera has already moved that tick.
-# Even at the very edge of the picture that doesn't bring the only one at the controls up at the other end.
+# Even at the very edge of the picture that doesn't bring the only one at the controls up at the other end. The middle is fine, since
+# that head decides the round and the camera goes there.
 func _check_rim() -> void:
 	for way: int in [-1, 1]:
 		_pair(Vector2.ZERO, Vector2(0, 23 * way))
@@ -882,7 +883,7 @@ func _check_rim() -> void:
 		_game._framing._show(_game.arena)
 		for tick: int in 30:
 			_ticks(1)
-			if (_shown(body).y - Arena.SCREEN.y * 0.5) * way < 0:
+			if (_shown(body).y - Arena.SCREEN.y * 0.5) * way < Arena.SCREEN.y * -0.25:
 				_fail("Coming down on a head at the edge brings P1 up at %s" % _shown(body))
 				break
 		if &"stomp" not in _said:

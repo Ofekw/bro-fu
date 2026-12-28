@@ -114,7 +114,8 @@ func tick(flat: Overlay, dt: float) -> void:
 	_clock += dt
 	_lain = series.arena.leant
 	var victor := -1
-	if series.phase == Series.Phase.RESULT:
+	# Whoever has just won finishes that cut first.
+	if series.phase == Series.Phase.RESULT and series.slow_left() <= 0.0:
 		victor = series.round_winner
 	elif series.phase == Series.Phase.DONE:
 		victor = series.winner

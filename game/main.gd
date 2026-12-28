@@ -1060,7 +1060,9 @@ func tick(dt: float) -> void:
 	controls.end_tick()
 	if stage:
 		if not paused and not frozen:
-			stage.tick(dt, settings.draft.still if settings else rules.still)
+			# What stands still goes on at its own speed until everybody has seen it.
+			var pace := series.pace() if series and series.freeze <= 0.0001 else 1.0
+			stage.tick(dt * pace, settings.draft.still if settings else rules.still)
 		if _blades:
 			# The results have swords of their own, and nothing of the fight in front of them.
 			_blades.visible = series != null and series.phase != Series.Phase.DONE

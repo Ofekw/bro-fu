@@ -1504,7 +1504,8 @@ func _blade_light() -> void:
 	stage.tick(0.5, false)
 	if (await _shine_of(stage.verdict, Vector2(640, 360), Vector2(640, 360))).w:
 		_fail("The light of a throw should be gone half a second later")
-	# P1 throws at the floor in front of them.
+	# P1 throws at the floor in front of them. That throw decided the round, and its slow motion would dim the canyon.
+	bout.slows = 0.0
 	var other := bout.fighters[0]
 	other.sword.fly(other.center(), Vector2(0.6, 0.8))
 	_ticks(30)

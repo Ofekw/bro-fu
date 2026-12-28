@@ -107,6 +107,8 @@ func _initialize() -> void:
 	_check_call_gold()
 	_check_freeze()
 	_check_last_moment()
+	_check_slow_end()
+	_check_slow_matches()
 	_check_revive()
 	_check_revive_on_ledges()
 	_check_crawl()
@@ -701,12 +703,12 @@ func _check_freeze() -> void:
 		_ticks(1)
 		if _dead():
 			break
-	if not is_equal_approx(_game.freeze, Series.LAST_FREEZE - Series.LAST_MOMENT):
-		_fail("The cut that decides a round stops everything for another %.2f s" % _game.freeze)
+	if not is_equal_approx(_game.freeze, Series.CUT_FREEZE - Series.LAST_MOMENT):
+		_fail("A cut stops everything for another %.2f s" % _game.freeze)
 	var at := body.pos
-	_ticks(5)
+	_ticks(1)
 	_press(0, Controls.JUMP)
-	_ticks(6)
+	_ticks(2)
 	if body.pos != at:
 		_fail("Someone moves %s while everything stands still" % (body.pos - at))
 	_ticks(6)
@@ -744,9 +746,9 @@ func _check_last_moment() -> void:
 		_expect("Pressing Slash when a slash gets to somebody who %s" % why, said)
 
 	# That's part of how long it stands still anyway, and there's nothing to wait for if they can't be hurt.
-	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE, Series.LAST_FREEZE]:
+	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE]:
 		_disarms = long == Series.DISARM_FREEZE
-		_pair(50, Series.Mode.LAST if long == Series.LAST_FREEZE else Series.Mode.SLAYER)
+		_pair(50)
 		_game.fighters[1].protection = 1.0 if long == 0.0 else 0.0
 		_slash_at(0)
 		var still := 0
@@ -785,6 +787,103 @@ func _check_slashing_back() -> void:
 			if _dead() or not _game.fighters[1].sword.in_hand():
 				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
 
+
+# The cut that decides a round goes by in slow motion and from close by, with whoever it got in the picture. The next round is on no
+# later for it, and by the time the score opens everything is as it was before. Nobody can skip it with a press they meant for the fight.
+func _check_slow_end() -> void:
+	for how: String in ["a slash", "a throw from far away", "the last slash of a match", "a slash with the camera at rest", "a slash with everything kept still"]:
+		_pair(440 if "far away" in how else 50)
+		_game._framing = null if "at rest" in how else Series.Framing.new(_game.arena, _game.fighters, _game.controls)
+		_game.rules.still = "kept still" in how
+		if "match" in how:
+			_game.scores[0] = _game.to_win - 1
+		if "far away" in how:
+			_throw_far(0)
+		else:
+			_slash_at(0)
+		for tick: int in 120:
+			if _dead():
+				break
+			_ticks(1)
+		var long := Series.SLOW_FINAL if "match" in how else Series.SLOW
+		if not is_equal_approx(_game.slow_left(), _game.freeze + long):
+			_fail("After %s it's slow for %.2f s, and %.2f s of that it stands still" % [how, _game.slow_left(), _game.freeze])
+		var plain := _game.arena.view.get_scale().x
+		var closest := plain
+		var last := Series.SLOWEST
+		var took := 0
+		while _game.phase not in [Series.Phase.PLAY, Series.Phase.DONE] and took < 300:
+			_game.advance_result()
+			_ticks(1)
+			took += 1
+			if _game.phase != Series.Phase.RESULT:
+				continue
+			var pace := _game.pace()
+			var zoom := _game.arena.view.get_scale().x
+			closest = maxf(closest, zoom)
+			if _game.freeze > 0.0001:
+				if pace:
+					_fail("After %s everything stands still, but its pace is %.2f" % [how, pace])
+				continue
+			if pace < last - 0.001 or pace > last + 0.12:
+				_fail("After %s the pace jumps from %.2f to %.2f" % [how, last, pace])
+			last = pace
+			if _game.clock < Series.RESULT_GUARD - 0.001:
+				if _game.slow_left() <= 0.0:
+					_fail("After %s it's over %.2f s too early" % [how, Series.RESULT_GUARD - _game.clock])
+			elif pace < 1.0 or _game.slow_left() > 0.001 or _game.closeness() > 0.001 or not is_equal_approx(zoom, plain):
+				_fail("After %s the score opens at a pace of %.2f and %.2f times as close" % [how, pace, zoom / plain])
+		var gets := Series.CLOSER_FINAL if "match" in how else 1.0 if "at rest" in how or "kept still" in how else Series.CLOSER
+		if absf(closest / plain - gets) > 0.01:
+			_fail("After %s the camera gets %.2f times as close, not %.2f" % [how, closest / plain, gets])
+		if "match" not in how and took * STEP > 2.42:
+			_fail("After %s the next round is on %.2f s later" % [how, took * STEP])
+
+	for how: String in ["a cut that decides nothing", "a round that nobody was cut for"]:
+		_pair(50, Series.Mode.SLAYER if "nothing" in how else Series.Mode.LAST)
+		if "nothing" in how:
+			_slash_at(0)
+		else:
+			_game.fighters[1].strike(Vector2.UP)
+		for tick: int in 40:
+			_ticks(1)
+			if _game.slow_left() > 0.0 or _game.closeness() > 0.0 or (_game.freeze <= 0.0001 and _game.pace() < 1.0):
+				_fail("After %s everything is slow for %.2f s" % [how, _game.slow_left()])
+				break
+		if not _dead():
+			_fail("Nobody is down after %s" % how)
+
+
+# On maps of the game's own, standing or lying, whoever was cut last is in the picture while it's close, wherever they were and whoever
+# did it. While the canyon stands nothing above or below it comes into the picture.
+func _check_slow_matches() -> void:
+	for lies: bool in [false, true]:
+		var seen := 0
+		for key: int in [340, 341, 342]:
+			var brains := _company(key, Rules.Skill.CRACKED, Series.Mode.LAST, lies)
+			var out: Fighter
+			var plain := 1.0
+			for tick: int in 1500:
+				_think(_game.fighters, brains)
+				_ticks(1)
+				var stage := _game.arena
+				if _game.phase != Series.Phase.RESULT:
+					out = null
+					plain = stage.view.get_scale().x
+					continue
+				if not out and _game._felled:
+					out = _game._felled[-1]
+					seen += 1
+				if out and _game.closeness() > 0.999:
+					var at := stage.on_screen(_game._framing._shows(stage, out))
+					if not Rect2(Vector2.ZERO, Arena.SCREEN).grow(-60).has_point(at):
+						_fail("Seed %d, %s: whoever was cut last shows at %v" % [key, "lying" if lies else "standing", at])
+				if not stage.lies and ((stage.view * Vector2(0, Arena.TOP)).y > 0.5 or (stage.view * Vector2(0, stage.bottom)).y < Arena.SCREEN.y - 0.5):
+					_fail("Seed %d: the picture shows more than the map from top to bottom: %s" % [key, stage.view])
+				if _game.clock >= Series.RESULT_GUARD and not is_equal_approx(stage.view.get_scale().x, plain):
+					_fail("Seed %d: the score opens %.2f times as close" % [key, stage.view.get_scale().x / plain])
+		if seen < 6:
+			_fail("Only %d rounds %s ended with a cut" % [seen, "lying" if lies else "standing"])
 
 # In teams somebody who's cut lies there until their partner has stood on them for long enough, all in all. The round is over once both
 # of them are down.
