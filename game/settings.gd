@@ -57,7 +57,7 @@ const LABELS := {
 	&"start_shield": ["STARTING SHIELD", "EVERYONE SURVIVES THE FIRST HIT", Icon.SHIELD],
 	&"tilt": ["TILT WORLD (2.5D)", "", Icon.TILT],
 	&"restless": ["RESTLESS CANYON", "THE CANYON TURNS BY ITSELF, ABOUT ONCE A ROUND", Icon.TURN],
-	&"disarms": ["EVERY CUT KILLS", "", Icon.SKULL],
+	&"disarms": ["FIRST CUT DISARMS", "", Icon.SWORD],
 	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
 	&"photo_finish": ["PHOTO FINISH", "TWO MAPS WIN. THE LAST 5 SECONDS COUNT DOUBLE, AND A DRAW GOES ON", Icon.FINISH],
@@ -405,7 +405,6 @@ func value(row: int) -> String:
 	var v: Variant = draft.get(key)
 	match key:
 		&"tilt": return ["NEVER", "ALWAYS", "SOMETIMES", "EVERY ROUND"][v]
-		&"disarms": return "OFF" if v else "ON"
 		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v] if v else "NO SUIT"
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"

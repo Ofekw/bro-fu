@@ -35,7 +35,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 **Sudden death:** At 19 seconds, 15 in a duel or 7 after the first one is out, the music stops and a clock starts to tick, and three seconds later its bell strikes for **sudden death**: every lost sword flies home, and the walls close in to a ring that throws you back in. The long silence is for the first time in a match and for whenever somebody could win it; otherwise the clock taps along to the music, and the band only ducks for the last tick and the bell. The ring holds for 12 seconds before it closes for good.
 
-**Want to live longer?** Switch off **Every Cut Kills** under **Settings → Rules**. Then your sword is your armor: the first cut only knocks it out of your hand, with a clank, and the next one is the end. One you've only just caught holds once, so nobody loses theirs twice in a row. From sudden death on one cut is enough even so. The score shouts it, and a small skull beside everyone's number stays to say so.
+**Want to live longer?** Switch on **First Cut Disarms** under **Settings → Rules**. Then your sword is your armor: the first cut only knocks it out of your hand, with a clank, and the next one is the end. One you've only just caught holds once, so nobody loses theirs twice in a row. From sudden death on one cut is enough even so. The score shouts it, and a small skull beside everyone's number stays to say so.
 
 **Read the stone over a head.** Its color, shape and number belong to one fighter for the whole match. A fist beside it means that their sword is gone. A big skull shows where somebody went down: the number on it says who, and the stone that points at it says who did it. If you're out, **Slash** or **Throw** makes the sword that your partner has lost flash and whisper, twice at the most.
 
@@ -57,12 +57,12 @@ The white sign on a dark disc is a prize, and it shows what that does to a sword
 - **TWIN** gives you a second sword. Throw one and you still have the other.
 - **GIANT** gets much further, but swings slowly.
 - **SPLIT** turns one throw into three: the two short beams fly off beside your sword. They cut somebody, and then they're gone.
-- **HOOK** drags whoever your sword hits to your feet, on its way out as well as on its way back. Whoever still had a sword loses it, can dash away on the way and can hit back once they're there. Whoever had none arrives flat on their back, and the rest is up to you. Rock scrapes them off. It only comes up while **Every Cut Kills** is off, because somebody has to be left to drag.
+- **HOOK** drags whoever your sword hits to your feet, on its way out as well as on its way back. Whoever still had a sword loses it, can dash away on the way and can hit back once they're there. Whoever had none arrives flat on their back, and the rest is up to you. Rock scrapes them off. It only comes up while **First Cut Disarms** is on, because somebody has to be left to drag.
 - **BOUNCE** bounces three times, off rock and off people. It turns towards somebody it can see, or back to you.
 - **PIERCE** reaches a little further and flies through walls, people and other swords in the air. Only blue rock stops it, or a slash.
 - **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Tap **Throw** again to set it off in mid-air. Get to it in time or call it back, and it goes out. Your own only throws you through the air.
 
-With **Every Cut Kills** off, be careful whom you disarm: a sword with BOUNCE or BLAST does its thing when it's knocked away, too. One with BOUNCE can get you as soon as it has bounced, and one with BLAST gives you just enough time to run.
+With **First Cut Disarms** on, be careful whom you disarm: a sword with BOUNCE or BLAST does its thing when it's knocked away, too. One with BOUNCE can get you as soon as it has bounced, and one with BLAST gives you just enough time to run.
 
 From the second round on, everybody without a power-up gets one for free during the countdown. You race for all the others: the first comes up right after GO, where whoever has the fewest gets to it a little sooner, and the second comes later. Nothing comes up any more once somebody is out. About one in four is a violet square card instead: it's not for your sword, it [turns the canyon](#the-canyon-moves).
 
@@ -112,7 +112,7 @@ Open **Settings** with **O / pad LB** from the title or any setup screen. If you
 
 The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart beside it, in `sword-controls.cfg`. While a match is paused only **Sound** and **Controls** open, so nothing you save there can change the rules of the match. A damaged controls entry is dropped on its own, an action left with nothing bound takes its defaults, and the game says so; an unreadable controls file loads the defaults without touching your other settings.
 
-**Rules** starts with what changes the most. **Tilt World** says how often you fight in 2.5D, with the canyon on its back: never, sometimes (default), in every round or always, from the start of each round. **Restless Canyon** lets it turn by itself. **Every Cut Kills** is on, sword or no sword. Without it the first cut only takes your sword. Below that you set how long you're out, how long a map with a clock takes, the feel of a dash (Glide slides on a little after it, Classic stops dead), whether it goes any way or only sideways, and wall grip.
+**Rules** starts with what changes the most. **Tilt World** says how often you fight in 2.5D, with the canyon on its back: never, sometimes (default), in every round or always, from the start of each round. **Restless Canyon** lets it turn by itself. **First Cut Disarms** is off, so one cut is the end, sword or no sword. Switched on, the first one only takes your sword. Below that you set how long you're out, how long a map with a clock takes, the feel of a dash (Glide slides on a little after it, Classic stops dead), whether it goes any way or only sideways, and wall grip.
 
 **Power-ups** has a switch for each of the eight and says what it does. Only the ones that are on come up. The first row switches all of them.
 

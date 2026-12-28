@@ -239,7 +239,7 @@ func _act(settings: Settings, dt: float) -> void:
 		&"restless" when on:
 			twist = Rules.World.SWING
 		&"disarms":
-			_cut_down(on, dt)
+			_cut_down(not on, dt)
 		&"ammo":
 			_shoot(draft.ammo, dt)
 		&"start_form":
