@@ -2,8 +2,8 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 
-enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO, SKILL, CAST }
-enum Page { TITLE, MODE, FIGHTERS, MODIFIERS }
+enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, SOLO, SKILL, CAST }
+enum Page { TITLE, MODE, FIGHTERS }
 
 signal seat_identified(id: int)
 # A team shuffle carried a layout to another seat, so the saved file is out of date.

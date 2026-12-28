@@ -1699,14 +1699,14 @@ func _house_pages() -> void:
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS, Settings.Page.SOUND]:
 		screen.page = page
 		if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.SAVE.position.y:
-			_fail("The %s page has more rows than its panel holds" % screen.title(page))
+			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
 	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS]:
 		screen.page = page
 		screen.index = 1
 		for lit: bool in [false, true, false]:
 			if screen.changed() != lit:
-				_fail("On the %s page there must be %s to save" % [screen.title(page), "something" if lit else "nothing"])
+				_fail("On the %s page there must be %s to save" % [Settings.TABS[page], "something" if lit else "nothing"])
 			_key(KEY_D)
 		_key(KEY_A)
 	screen.layouts[2].clear(0, 0, 0)
@@ -1809,7 +1809,7 @@ func _fenced_out() -> void:
 				if cast.there(0) and cast.hire(0).model.visible and not demo.twist:
 					highest = minf(highest, _head(cast.hire(0).model).position.y)
 			if highest < tabs + 10:
-				_fail("%s under %s: his head goes up to %d, behind the tabs, which end at %d" % [screen.label(row), screen.title(page), highest, tabs])
+				_fail("%s under %s: his head goes up to %d, behind the tabs, which end at %d" % [screen.label(row), Settings.TABS[page], highest, tabs])
 			if page == Settings.Page.PERKS and row:
 				var card := screen.card(row)
 				if demo._kit != ([] if card >= 0 else [row - 1]) or demo._card != (Perks.TURNS[card] if card >= 0 else Rules.World.NORMAL):
@@ -1825,12 +1825,12 @@ func _fenced_out() -> void:
 				screen.draft.mode = mode
 				for i: int in 11:
 					_key(KEY_RIGHT)
-					var lines := Menu.wrap(screen.hint(), Options.WORDS, Options.LONGER)
-					if Options.BELOW + lines.size() * (Options.WORDS + 8) + 18 > Settings.RESET.position.y:
+					var lines := Menu.wrap(screen.hint(), Options.WORDS, Options.LINE)
+					if Options.SPEAKER.y + lines.size() * (Options.WORDS + 8) + 18 > Settings.RESET.position.y:
 						_fail("There's no room above the buttons for '%s'" % screen.hint())
 			screen.draft = before
 	screen.page = Settings.Page.MATCH
-	screen.index = Settings.SWORD_ROWS[Settings.Page.MATCH].find(&"disarms")
+	screen.index = Settings.ROWS[Settings.Page.MATCH].find(&"disarms")
 	for at_once: bool in [false, true]:
 		screen.draft.disarms = not at_once
 		var goes: Array[String] = []
@@ -1870,7 +1870,7 @@ func _tipped_over() -> void:
 	var demo: Variant = game.hud._lobby.demo
 	var star: Variant = game.hud._lobby.cast.hire(0).model
 	screen.page = Settings.Page.MATCH
-	var row: int = Settings.SWORD_ROWS[Settings.Page.MATCH].find(&"tilt")
+	var row: int = Settings.ROWS[Settings.Page.MATCH].find(&"tilt")
 	for tilt: Rules.Tilt in [Rules.Tilt.NEVER, Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS, Rules.Tilt.ALWAYS]:
 		screen.index = row + 1
 		_ticks(60)
@@ -1939,7 +1939,7 @@ func _every_move() -> void:
 	var second := game.controls.seat_of(5)
 	var asks := Rect2i(735, 565, 256, 26)
 	var asked := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
-	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.SHOOT, JOY_BUTTON_RIGHT_SHOULDER, second], [Drill.Move.DASH, JOY_BUTTON_X, second]]:
+	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.THROW, KEY_E, 0], [Drill.Move.SLASH, JOY_BUTTON_RIGHT_SHOULDER, second], [Drill.Move.DASH, JOY_BUTTON_X, second]]:
 		var move: int = press[0]
 		var plate := Rect2i(_sign_of(move))
 		var tint: Color = Main.Ui.Look.CREW[press[2]][0]
@@ -1959,7 +1959,7 @@ func _every_move() -> void:
 	var left := _painted(image, asks, Main.Ui.Look.GOLD[1])
 	if asked < 300 or left > asked / 10:
 		_fail("The guide must ask for a button until somebody tries one: %d, then %d golden pixels" % [asked, left])
-	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.SHOOT, second]]:
+	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.SLASH, second]]:
 		var ticked := _painted(image, Rect2i(_sign_of(known[0])), Main.Ui.Look.CREW[known[1]][0])
 		if ticked < 80 or ticked > 500:
 			_fail("Move %d must have a check in the color of P%d, who has tried it, but %d pixels have it" % [known[0], known[1] + 1, ticked])
@@ -1981,8 +1981,8 @@ func _every_move() -> void:
 		_fail("Holding B must close the guide")
 	_ticks(120)
 	var moves: Variant = lobby.moves
-	for part: Node3D in [moves._pillar.node, moves._plank.node, moves._ledge.node, moves._rock.node, moves._gift, moves._wind, moves._beam]:
-		if part and part.visible:
+	for part: Node3D in [moves._pillar.node, moves._plank.node, moves._ledge.node, moves._rock.node, moves._wind]:
+		if part.visible:
 			_fail("Nothing from the guide may stay once it is closed, but %s does" % part)
 	if moves._victim.wreck:
 		_fail("Whoever was killed in the guide may not lie there once it is closed")
@@ -1992,8 +1992,7 @@ func _every_move() -> void:
 
 # Where the guide has the sign of a move.
 func _sign_of(move: int) -> Rect2:
-	var list: Array[int] = game.hud.drill.stops()
-	return Ui.GuidePage._box(list.find(move), list.size())
+	return Ui.GuidePage._box(Drill.STOPS.find(move))
 
 
 # A click on a sign turns the guide to its move, and Enter or Start to the next one. That's no try at anything.
@@ -2006,8 +2005,8 @@ func _signs() -> void:
 	for turn: Callable in [_click.bind(_sign_of(Drill.Move.DASH).get_center()), _key.bind(KEY_ENTER), _pad.bind(5, JOY_BUTTON_START), _key.bind(KEY_ENTER)]:
 		turn.call()
 		seen.append(drill.at)
-	if seen != [Drill.Move.DASH, Drill.Move.DROP, Drill.Move.MOVE, Drill.Move.SHOOT] or drill.tried.min() < INF:
-		_fail("A click on the dash, Enter, Start and Enter must show moves 5, 2, 0 and 4 and try nothing, not %s" % [seen])
+	if seen != [Drill.Move.DASH, Drill.Move.DROP, Drill.Move.MOVE, Drill.Move.SLASH] or drill.tried.min() < INF:
+		_fail("A click on the dash, Enter, Start and Enter must show moves 4, 2, 0 and 3 and try nothing, not %s" % [seen])
 	# Whoever has run out of the picture is back as soon as somebody tries something else.
 	_click(_sign_of(Drill.Move.MOVE).get_center())
 	var model: Node3D = game.hud._lobby.cast.hire(drill.who).model
@@ -2101,8 +2100,8 @@ func _tried_out_loud() -> void:
 	# Whoever hammers a button gets to see all of it, too: nobody throws again before they have it back, and nobody is cut in two
 	# before two swords have met or one has been lost.
 	for one: Array in [
-		[Drill.Move.SHOOT, slashes, ["clash", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
-		[Drill.Move.SHOOT, slashes, ["disarm", "cut"], true], [Drill.Move.PUNCH, slashes, ["sock"]],
+		[Drill.Move.SLASH, slashes, ["clash", "cut"]], [Drill.Move.THROW, _key.bind(KEY_E), ["sling", "fetch"]],
+		[Drill.Move.SLASH, slashes, ["disarm", "cut"], true], [Drill.Move.PUNCH, slashes, ["sock"]],
 	]:
 		heard.clear()
 		game.rules.disarms = one.size() > 3
@@ -2128,28 +2127,20 @@ func _sword_moves() -> void:
 	var drill: Drill = game.hud.drill
 	var page := Ui.GuidePage
 	var second := game.controls.seat_of(5)
-	if drill.at != Drill.Move.SHOOT:
-		_fail("With swords the guide must begin with a slash, not with move %d" % drill.at)
-	for cuts: bool in [true, false]:
-		game.rules.disarms = cuts
-		for move: int in drill.stops():
-			drill.pick(move)
-			for tip: Array in page.tips(drill, game.rules):
-				for word: String in ["SHOT", "SHOOT", "GUN", "CRATE"]:
-					if word in tip[1] or word in page.named(move):
-						_fail("Nobody has a gun, but move %d says %s: %s" % [move, page.named(move), tip[1]])
+	if drill.at != Drill.Move.SLASH:
+		_fail("The guide must begin with a slash, not with move %d" % drill.at)
 	var shows := func(what: String, move: int, id: int) -> void:
 		if drill.at != move or drill.who != id:
 			_fail("%s must show move %d by P%d, not move %d by P%d" % [what, move, id + 1, drill.at, drill.who + 1])
 	for press: Array in [
-			["E", _key.bind(KEY_E), Drill.Move.BRO, 0], ["A click", _click.bind(Vector2(640, 300)), Drill.Move.SHOOT, 0],
+			["E", _key.bind(KEY_E), Drill.Move.THROW, 0], ["A click", _click.bind(Vector2(640, 300)), Drill.Move.SLASH, 0],
 			["W", _key.bind(KEY_W), Drill.Move.JUMP, 0], ["Space", _key.bind(KEY_SPACE), Drill.Move.DASH, 0],
-			["Y", _pad.bind(5, JOY_BUTTON_Y), Drill.Move.BRO, second], ["B", _pad.bind(5, JOY_BUTTON_B), Drill.Move.SHOOT, second],
+			["Y", _pad.bind(5, JOY_BUTTON_Y), Drill.Move.THROW, second], ["B", _pad.bind(5, JOY_BUTTON_B), Drill.Move.SLASH, second],
 			["A", _pad.bind(5, JOY_BUTTON_A), Drill.Move.JUMP, second], ["X", _pad.bind(5, JOY_BUTTON_X), Drill.Move.DASH, second]]:
 		_ticks(100)
 		press[1].call()
 		shows.callv([press[0]] + press.slice(2))
-		if drill.at == Drill.Move.BRO:
+		if drill.at == Drill.Move.THROW:
 			for swapped: bool in [false, true]:
 				var says: String = page.tips(drill, game.rules, swapped)[0][1]
 				if ("POINT" if press[3] == 0 else "LEFT STICK" if swapped else "RIGHT STICK") not in says:
@@ -2184,7 +2175,7 @@ func _sword_moves() -> void:
 	_key(KEY_H)
 	_ticks(2)
 	# Over a paused match every move has a row, and what to know about them is below.
-	var row := Rect2i(Rect2(page.SHEET + Vector2(0, drill.stops().find(Drill.Move.JUMP) * page.NEXT_ROW), page.ROW))
+	var row := Rect2i(Rect2(page.SHEET + Vector2(0, Drill.STOPS.find(Drill.Move.JUMP) * page.NEXT_ROW), page.ROW))
 	var dark := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
 	_key(KEY_W)
 	_ticks(1)
@@ -2306,10 +2297,10 @@ func _takes_up(victim: Variant) -> Rect2:
 func _block_pages() -> void:
 	_fresh_3d()
 	_key(KEY_ENTER)
-	var table := Choose.buttons(Controls.Page.MODE)
-	var modes: Array = Rules.modes(true)
+	var table := Choose.buttons()
+	var modes: Array = Rules.modes()
 	for i: int in [2, 0, 1]:
-		_click(Row.box(i, modes.size(), Row.MODES).get_center())
+		_click(Row.box(i, modes.size()).get_center())
 		if game.rules.mode != modes[i]:
 			_fail("A click on the block of mode %d picked mode %d" % [modes[i], game.rules.mode])
 	_click(table[KEY_D].get_center())
@@ -2835,11 +2826,11 @@ func _stand_ins() -> void:
 			for i: int in 4:
 				inputs.seats[i].assign(sources[i])
 			inputs.cursor = cursor
-			var promised := Fighters.stand_ins(inputs, game._needed())
+			var promised := Fighters.stand_ins(inputs, Ui.Fighters.LEAST)
 			promised.sort()
 			if cursor == 0:
 				shown = promised
-			var row := Fighters.order(inputs, game._needed())
+			var row := Fighters.order(inputs, Ui.Fighters.LEAST)
 			var ranks := row.map(func(id: int) -> int:
 				if sources[id] not in [Controls.CPU, Controls.EMPTY]:
 					return 0
@@ -2856,7 +2847,7 @@ func _stand_ins() -> void:
 		var sources: Array[int] = seated.call(table)
 		for i: int in 4:
 			game.controls.seats[i].assign(sources[i])
-		var promised := Fighters.stand_ins(game.controls, game._needed())
+		var promised := Fighters.stand_ins(game.controls, Ui.Fighters.LEAST)
 		promised.sort()
 		game.page = Controls.Page.FIGHTERS
 		_key(KEY_ENTER)

@@ -91,9 +91,9 @@ func _click_on(key: Key) -> void:
 	elif game.series:
 		table = Ui.Results.BUTTONS
 	elif game.page == Controls.Page.FIGHTERS:
-		table = Ui.Fighters.buttons(game.controls, game._needed())
+		table = Ui.Fighters.buttons(game.controls, Ui.Fighters.LEAST)
 	elif game.page != Controls.Page.TITLE:
-		table = Ui.Choose.buttons(game.page)
+		table = Ui.Choose.buttons()
 	if key in table:
 		_click((table[key] as Rect2).get_center())
 	else:
@@ -105,12 +105,12 @@ func _click_choice(i: int) -> void:
 	if game.page == Controls.Page.FIGHTERS:
 		_click(Vector2(Ui.Fighters.Lineup.PLACES[i], 300))
 	else:
-		_click(Ui.Choose.Row.box(i, Ui.Choose._count(game.page), Ui.Choose._layout(game.page)).get_center())
+		_click(Ui.Choose.Row.box(i, Ui.Choose._count()).get_center())
 
 
 # The middle of the tab of one of the settings' pages.
 func _tab(page: Settings.Page) -> Vector2:
-	return Settings.tab_rect(game.settings.pages().find(page)).get_center()
+	return Settings.tab_rect(page).get_center()
 
 
 # Move the match into the shared room, shown a little smaller so clicks have to go through the view.
@@ -993,8 +993,8 @@ func _sword_settings() -> void:
 	var titles: Array[String] = []
 	if not screen.label(0).contains("2.5D"):
 		_fail("The first thing in the settings must say that it's about 2.5D, not '%s'" % screen.label(0))
-	for each: Settings.Page in screen.pages():
-		titles.append(screen.title(screen.page))
+	for each: Settings.Page in Settings.Page.values():
+		titles.append(Settings.TABS[screen.page])
 		if each != screen.page:
 			_fail("Tab must open the pages in the order of their tabs, not %s after %s" % [screen.page, each])
 		if each != Settings.Page.CONTROLS:
@@ -1057,8 +1057,8 @@ func _sword_settings() -> void:
 	var usual := Rules.new()
 	if saved.read_from(file) != OK:
 		_fail("The settings can't be read any more")
-	for page: Settings.Page in Settings.SWORD_ROWS:
-		for key: StringName in Settings.SWORD_ROWS[page]:
+	for page: Settings.Page in Settings.ROWS:
+		for key: StringName in Settings.ROWS[page]:
 			if saved.get(key) != usual.get(key):
 				_fail("Resetting must bring back %s" % key)
 	if saved.perks != usual.perks or saved.ammo != 3 or saved.worlds != 1 or saved.forms != 6 or saved.skill != Rules.Skill.CRACKED:
@@ -1116,8 +1116,8 @@ func _sword_settings() -> void:
 # with its first choice has to go differently from the same one with its last. What no fight shows, somebody has to read at least.
 func _rows_that_count() -> void:
 	var code := _code("res://game")
-	for page: Settings.Page in Settings.SWORD_ROWS:
-		for key: StringName in Settings.SWORD_ROWS[page]:
+	for page: Settings.Page in Settings.ROWS:
+		for key: StringName in Settings.ROWS[page]:
 			if key in Rules.BARE:
 				_fail("The sword game decides %s by itself, so it can't be in the settings" % key)
 			elif key in [&"to_win", &"still", &"music_volume", &"effects_volume", &"rumble"]:

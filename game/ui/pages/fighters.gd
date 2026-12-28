@@ -4,9 +4,9 @@ extends RefCounted
 ## head is who controls the fighter, and below their feet what that person can press.
 ##
 ## Whoever fights stands on the left, side by side, and the place after them says how to join.
-## "least" is how many have to fight in the chosen mode.
+## "least" is how many have to fight.
 ##
-## With swords, everybody who's in can be any of the bros. His name is below their feet, between two arrows.
+## Everybody who's in can be any of the bros. His name is below their feet, between two arrows.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
@@ -22,13 +22,14 @@ const Pen = preload("res://game/ui/pen.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
-const Series = preload("res://game/series.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Type = preload("res://game/ui/type.gd")
 const Ui = preload("res://game/ui/ui.gd")
 
 # The button that changes the game, under the title.
 const MODE := Rect2(428, 72, 424, 36)
+# How many have to fight.
+const LEAST := 2
 # What a click on a place may hit, from its middle.
 const REACH := Rect2(-140, 160, 280, 314)
 # Where each fighter's mark clears their head, from the top of their stone. None goes higher than TOP, or it
@@ -42,7 +43,7 @@ const CLEAR := 4.0
 const PLAYS: Array[float] = [20.0, 27.0]
 const STONES: Array[float] = [21.0, 26.0]
 # The button that brings a computer player to an open place, or takes one away: how big what it says and its keys are,
-# how far beside the mark it is, and with swords, how far both lean away from the next person in the same team.
+# how far beside the mark it is, and how far both lean away from the next person in the same team.
 const CHANGE := 24.0
 const CHANGE_KEY := 20.0
 const BESIDE := 3.0
@@ -141,13 +142,8 @@ class Invite extends RefCounted:
 	var size: float
 
 
-# How good the computer players are, or -1 where that makes no difference. The interface sets it.
-static var level := -1
-
-
-# How many have to fight in a mode.
-static func needed(mode: Series.Mode, gold_for_two: bool) -> int:
-	return 3 if mode == Series.Mode.PAY and not gold_for_two else 2
+# How good the computer players are. The interface sets it.
+static var level := 0
 
 
 # The open seats that going on fills with computer players: the last ones, so people can join from the
@@ -175,8 +171,6 @@ static func newcomer(controls: Controls) -> int:
 # Whether a computer player fights here, so that how good they are matters. One that only keeps a seat for a gamepad doesn't
 # count.
 static func leveled(controls: Controls, least: int) -> bool:
-	if not Bindings.swords:
-		return false
 	return not stand_ins(controls, least).is_empty() \
 		or range(4).any(func(id: int) -> bool: return _who(controls, id) == Controls.CPU)
 
@@ -267,7 +261,7 @@ static func chips(controls: Controls, least: int) -> Array[Seats.Chip]:
 # How far a mark steps aside for the button next to it, so that both together are over the head, or nearly.
 static func _beside(chip: Seats.Chip) -> Vector2:
 	var away := 0.0
-	if chip.key == KEY_C and Bindings.swords:
+	if chip.key == KEY_C:
 		away = LEANS if chip.slot % 2 else -LEANS
 	return Vector2((chip.box.size.x + BESIDE) * 0.5 - away, 0)
 
@@ -404,7 +398,7 @@ static func leaver(point: Vector2, controls: Controls, least: int) -> int:
 
 static func draw(on: Ui, lineup: Lineup) -> void:
 	var controls := on.controls
-	var least := needed(on.mode, on.gold_for_two)
+	var least := LEAST
 	var table := buttons(controls, least)
 	var over := Menu.find(table, controls.pointer)
 	var warm := Menu.warmth(on.time, on.options.still)
@@ -438,7 +432,7 @@ static func draw(on: Ui, lineup: Lineup) -> void:
 		Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 		Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	# Only one thing glows at a time: this one waits until everybody who could join has.
-	Menu.plate(on, "FIGHT!" if Bindings.swords else "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
+	Menu.plate(on, "FIGHT!", Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	_sides(on, lineup, over == KEY_T)
 	_levels(on, lineup, over == KEY_V)
@@ -566,7 +560,7 @@ static func _game(on: Ui, near: bool) -> void:
 	Pen.fill(on, ring, [Color(Look.INK, 0.75)])
 	if near:
 		Pen.frame(on, ring, Look.HOT, 2.0)
-	var label := Icon.mode(on.mode, on.options.swords) + " " + on.options.mode_name(on.mode)
+	var label := Icon.mode(on.mode) + " " + on.options.mode_name(on.mode)
 	var keys := Menu.presses(KEY_TAB, "Y")
 	var room := Menu.span(keys, Menu.PROMPT)
 	var at := MODE.get_center() - Vector2((Type.width(label, 17) + 14.0 + room) * 0.5, 0)

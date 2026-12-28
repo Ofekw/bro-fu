@@ -247,7 +247,7 @@ func _input(event: InputEvent) -> void:
 		var next := Ui.Fighters.newcomer(controls)
 		if next >= 0:
 			controls.cursor = next # Whoever joins comes in where the sign is.
-		controls.spare = Ui.Fighters.spare(controls, _needed())
+		controls.spare = Ui.Fighters.spare(controls, Ui.Fighters.LEAST)
 	var chosen := controls.cursor
 	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -277,7 +277,7 @@ func _input(event: InputEvent) -> void:
 		_choose_next()
 	if cue == Controls.Cue.SOLO and controls.lineup() not in [[], [controls.seat_of(device)]]:
 		return # It's for one person, and somebody else has a seat.
-	if cue == Controls.Cue.SKILL and not Ui.Fighters.leveled(controls, _needed()):
+	if cue == Controls.Cue.SKILL and not Ui.Fighters.leveled(controls, Ui.Fighters.LEAST):
 		return # Only people fight here.
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
@@ -317,7 +317,7 @@ func _input(event: InputEvent) -> void:
 					controls.dealt = device == Controls.WASD
 				if controls.lineup().size() < 2 and not seating:
 					controls.complete_duel(device)
-				_fill(Ui.Fighters.stand_ins(controls, _needed()))
+				_fill(Ui.Fighters.stand_ins(controls, Ui.Fighters.LEAST))
 			if not series and page != Page.FIGHTERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
@@ -339,7 +339,7 @@ func _input(event: InputEvent) -> void:
 				page = Page.FIGHTERS
 				_show_match()
 				_set_pause(false)
-				controls.drop_dealt(_needed())
+				controls.drop_dealt(Ui.Fighters.LEAST)
 				_gather(device)
 			elif series:
 				_set_pause(true, device)
@@ -453,7 +453,7 @@ func _types_in(event: InputEvent) -> bool:
 # Where somebody new goes for the next match, once the fighters are chosen. A computer player who only makes up the number
 # goes for them.
 func _next_seat(device: int) -> int:
-	if controls.awaits(device) < 0 and controls.lineup().size() <= _needed():
+	if controls.awaits(device) < 0 and controls.lineup().size() <= Ui.Fighters.LEAST:
 		for id: int in controls.lineup():
 			if controls.seats[id].source == Controls.CPU and controls.kept_for(id) == Controls.EMPTY:
 				return id
@@ -553,7 +553,7 @@ func _turns_page(event: InputEvent) -> bool:
 		return false
 	var move := -1
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		move = Ui.GuidePage.tile(hud.drill, event.position)
+		move = Ui.GuidePage.tile(event.position)
 		if move < 0:
 			return false
 	elif not (event is InputEventKey and Bindings.key_of(event) in [KEY_ENTER, KEY_KP_ENTER]) and not (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
@@ -622,7 +622,7 @@ static func _asks(event: InputEvent) -> bool:
 
 # A click on a page that stands in the canyon.
 func _canyon_click(point: Vector2) -> Controls.Cue:
-	var button := Ui.key_at(point, page, controls, _needed())
+	var button := Ui.key_at(point, page, controls, Ui.Fighters.LEAST)
 	match button:
 		KEY_NONE: return _canyon_choice(point)
 		KEY_ENTER: return Controls.Cue.START
@@ -638,11 +638,11 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 # A click on one of a page's choices, or on the button of a player who leaves.
 func _canyon_choice(point: Vector2) -> Controls.Cue:
 	if page == Page.FIGHTERS:
-		var leaver := Ui.Fighters.leaver(point, controls, _needed())
+		var leaver := Ui.Fighters.leaver(point, controls, Ui.Fighters.LEAST)
 		if leaver >= 0:
 			controls.leave(leaver, true)
 			return Controls.Cue.LEAVE
-		var turn := Ui.Fighters.turner(point, controls, _needed())
+		var turn := Ui.Fighters.turner(point, controls, Ui.Fighters.LEAST)
 		if turn.y:
 			return controls.pick(turn.x, turn.y)
 	var choice := Ui.choice_at(point, page, controls)
@@ -650,7 +650,7 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 		return Controls.Cue.NONE
 	if page != Page.FIGHTERS:
 		return _choose(choice)
-	var id := Ui.Fighters.order(controls, _needed())[choice]
+	var id := Ui.Fighters.order(controls, Ui.Fighters.LEAST)[choice]
 	if id in controls.humans():
 		return controls.pick(id, 1)
 	return controls.select_card(controls.card_order().find(id), true)
@@ -658,7 +658,7 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 
 # From one seat to the next in the line-up that somebody could take.
 func _walk(from: int, step: int) -> Controls.Cue:
-	var row := Ui.Fighters.order(controls, _needed())
+	var row := Ui.Fighters.order(controls, Ui.Fighters.LEAST)
 	var people := controls.humans()
 	var slot := row.find(from)
 	for i: int in 4:
@@ -695,11 +695,6 @@ func _next_mode(step: int) -> Series.Mode:
 	return row[posmod(row.find(mode) + step, row.size())]
 
 
-# How many have to fight in this mode.
-func _needed() -> int:
-	return Ui.Fighters.needed(mode, true)
-
-
 # Puts a computer player in each of these seats that is still open.
 func _fill(ids: Array[int]) -> void:
 	for id: int in ids:
@@ -712,8 +707,8 @@ func _fill(ids: Array[int]) -> void:
 func _choose_next() -> void:
 	# With four in, the button for computer players takes them out, one by one, until only as many are left as it takes.
 	var count := controls.lineup().size()
-	controls.thins = count == 4 or (controls.thins and count > _needed())
-	var stand_ins := Ui.Fighters.stand_ins(controls, _needed())
+	controls.thins = count == 4 or (controls.thins and count > Ui.Fighters.LEAST)
+	var stand_ins := Ui.Fighters.stand_ins(controls, Ui.Fighters.LEAST)
 	for id: int in 4:
 		if controls.seats[id].source == Controls.EMPTY and id not in stand_ins:
 			controls.cursor = id
@@ -912,7 +907,7 @@ func _apply_settings() -> bool:
 func _start() -> void:
 	if series:
 		# Whoever has picked up a gamepad since the last match began is in this one.
-		controls.drop_dealt(_needed())
+		controls.drop_dealt(Ui.Fighters.LEAST)
 		controls.gather(Controls.EMPTY, true)
 	controls.forget()
 	_played = 0.0
@@ -1088,6 +1083,5 @@ func tick(dt: float) -> void:
 		hud.guide = guide
 		hud.drill.leaving = _leaving / LEAVES
 		hud.options = rules
-		hud.gold_for_two = true
 		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

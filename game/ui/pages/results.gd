@@ -68,7 +68,7 @@ static func key_at(point: Vector2) -> Key:
 
 
 static func draw(on: Ui, podium: Podium) -> void:
-	var played := Icon.mode(on.mode, on.options.swords) + " " + on.options.mode_name(on.mode)
+	var played := Icon.mode(on.mode) + " " + on.options.mode_name(on.mode)
 	Type.draw(on, played, Vector2(28, 26), 20, Look.PAPER, Type.LEFT, 3.0, Look.INK)
 	_scores(on, podium)
 	var best := podium.victor()

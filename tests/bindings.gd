@@ -70,7 +70,7 @@ func _check_labels() -> void:
 func _check_guide() -> void:
 	# What comes first for each move, as long as nobody has changed anything. A punch is a slash without a sword, and on a gamepad
 	# a drop takes two at once.
-	var stops := Drill.new().stops()
+	var stops := Drill.STOPS
 	var first := {
 		DESK: ["mouse", "mouse", "mouse", "W", "cluster plus SPACE", "S", "A D"],
 		PAD: ["B", "Y", "B", "A", "stick plus X", "stick plus A", "stick"],
@@ -85,8 +85,8 @@ func _check_guide() -> void:
 	var layout := Bindings.new()
 	for swapped: bool in [false, true]:
 		layout.swapped = swapped
-		for move: int in [Drill.Move.MOVE, Drill.Move.DROP, Drill.Move.DASH, Drill.Move.AIM]:
-			var wanted := "R" if swapped != (move == Drill.Move.AIM) else "L"
+		var wanted := "R" if swapped else "L"
+		for move: int in [Drill.Move.MOVE, Drill.Move.DROP, Drill.Move.DASH]:
 			for row: Array in GuidePage.ways(layout, PAD, move, true):
 				for cap: GuidePage.Menu.Cap in row:
 					if cap.art == &"stick" and cap.label != wanted:
@@ -118,7 +118,7 @@ func _check_guide() -> void:
 # their names.
 func _guide_cells(layout: Bindings, wide: float, any_way := true) -> Dictionary[int, Array]:
 	var cells: Dictionary[int, Array] = {DESK: [], PAD: []}
-	for move: int in Drill.new().stops():
+	for move: int in Drill.STOPS:
 		var both: Array[Array] = [GuidePage.ways(layout, DESK, move, any_way), GuidePage.ways(layout, PAD, move, any_way)]
 		var space := GuidePage.room(wide)
 		var size := GuidePage.fit(both, wide)

@@ -43,13 +43,6 @@ function back(random) {
   return add(out, drag(random, slide, t => 1 - t / slide, { low: 300, high: 1100 }), 0.008, 0.9);
 }
 
-/** A stone lever goes over: click, clack. */
-function flip(random) {
-  const out = blank(0.12);
-  add(out, stone(random, 1250, { tau: 0.004 }), 0, 0.6);
-  return add(out, stone(random, 780, { tau: 0.012 }), 0.055, 1);
-}
-
 /** Two good shoves, and it hasn't moved. */
 function stuck(random) {
   const out = blank(0.24);
@@ -121,7 +114,7 @@ function columns(random) {
 const dull = true;
 
 export default [
-  ...takes("menu_tap", 3, tap, { dull }), ...takes("menu_press", 2, press, { dull }), ...takes("menu_back", 1, back, { dull }), ...takes("menu_flip", 1, flip, { dull }),
+  ...takes("menu_tap", 3, tap, { dull }), ...takes("menu_press", 2, press, { dull }), ...takes("menu_back", 1, back, { dull }),
   ...takes("stone", 5, block, { dull }), { name: "columns_1", make: columns, dull },
   ...takes("menu_no", 1, stuck, { dull }), ...takes("menu_join", 1, join, { dull }), ...takes("menu_pause", 1, random => mill(random, false), { dull }), ...takes("menu_play", 1, random => mill(random, true), { dull }),
 ];

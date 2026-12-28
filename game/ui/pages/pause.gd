@@ -10,7 +10,6 @@ const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Perks = preload("res://game/perks.gd")
-const Powers = preload("res://game/powers.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
@@ -34,12 +33,12 @@ const DEVICE := 28.0
 const UNDER := 76.0
 const ROBOT := Vector2(61, 20)
 const LEVEL := Vector2(88, 17)
-# How big the word on top is, and where the chosen fighter's suit is explained.
+# How big the word on top is, and where the chosen fighter's power-ups are explained.
 const TITLE := 64.0
-const SUIT := 432.0
-# With swords their power-ups stand there, one below the other: how far apart, how big the disc of each is and how tall the sign on
-# that, how far left of its middle the stone is and how far right of it the name starts, and how much room there is between the
-# longest name and what they do. Right behind the name is the button it works with.
+const KIT := 432.0
+# They stand one below the other: how far apart, how big the disc of each is and how tall the sign on that, how far left of its
+# middle the stone is and how far right of it the name starts, and how much room there is between the longest name and what they do.
+# Right behind the name is the button it works with.
 const PERK := 40.0
 const DISC := 34.0
 const SIGN := 26.0
@@ -138,21 +137,20 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 	if still:
 		since = 9.0
 	on.draw_rect(Rect2(0, 0, 1280, 720), Color(Look.INK, 0.7 * smoothstep(0.0, 0.12, since)))
-	Type.draw(on, Icon.mode(series.mode, series.rules.swords) + " " + series.rules.mode_name(series.mode), Vector2(28, 26), 20, Look.PAPER,
-			Type.LEFT, 3.0, Look.INK)
-	Type.draw(on, Settings.goal(series.mode, series.rules.swords), Vector2(28, 56), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+	Type.draw(on, Icon.mode(series.mode) + " " + series.rules.mode_name(series.mode), Vector2(28, 26), 20, Look.PAPER, Type.LEFT, 3.0,
+			Look.INK)
+	Type.draw(on, Settings.GOALS[series.mode], Vector2(28, 56), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
 	_title(on, controls, caller)
 	var table := buttons(controls)
 	var over := Menu.find(table, controls.pointer)
 	var row := places(controls)
 	var under := pick(controls.pointer, controls)
 	var slot := 0
-	var level := series.rules.skill if Bindings.swords else -1
 	for id: int in row:
 		var t := clampf((since - 0.04 * slot) / 0.18, 0.0, 1.0)
 		var grown := sin(t * PI * 0.5) * (1.0 + 0.3 * sin(t * PI))
 		if grown > 0.05:
-			_player(on, controls, id, row[id], id == under, grown, flash[id], level, still)
+			_player(on, controls, id, row[id], id == under, grown, flash[id], series.rules.skill, still)
 		slot += 1
 	_rivals(on, row.values(), controls.pairs())
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
@@ -161,7 +159,7 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 	var waiting := Seats.waiting(controls)
 	for button: Seats.Chip in chips(controls):
 		Seats.draw(on, button, button.box.has_point(controls.pointer), waiting and button.key == KEY_F and button.caps, warm)
-	_suit(on, controls, series)
+	_kit(on, controls, series)
 	Menu.plate(on, Icon.PLAY + " RESUME", Menu.MAIN, 40, true, over == KEY_ENTER, warm)
 	Seats.caps(on, controls, KEY_ENTER, "START", caller, Vector2(Menu.MAIN.get_center().x, Menu.CAPS), true, Menu.MAIN_KEY)
 	if table.has(KEY_ESCAPE):
@@ -186,7 +184,7 @@ static func _title(on: CanvasItem, controls: Controls, caller: int) -> void:
 		Type.draw(on, _device(caller), at - Vector2(0, 26), 52, Look.PAPER, Type.MID, 4.0, Look.INK)
 
 
-# "level" is how good the computer players are, or -1 when they're all the same.
+# "level" is how good the computer players are.
 static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near: bool, grown: float, flash: float,
 		level: int, still: bool) -> void:
 	var ring := Pen.chip(Rect2(FRAME.position + Vector2(x, ROW), FRAME.size), 16.0)
@@ -198,13 +196,12 @@ static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near:
 	var hop := 0.0 if still else absf(sin(flash / 0.75 * TAU)) * 40.0 * flash
 	Badge.draw(on, id, Vector2(x, ROW - hop), HALF * grown)
 	var source := controls.seats[id].source
-	if source == Controls.CPU and level >= 0:
+	if source == Controls.CPU:
 		Type.draw(on, Icon.SKILLS[level] + " CPU", Vector2(x, ROW + ROBOT.x), ROBOT.y, Look.PAPER, Type.MID, 3.0, Look.INK)
 		Type.draw(on, Rules.SKILL_NAMES[level], Vector2(x, ROW + LEVEL.x), LEVEL.y, Fighters.TEMPERS[level], Type.MID, 3.0,
 				Look.INK)
 		return
-	Type.draw(on, Icon.CPU if source == Controls.CPU else _device(source), Vector2(x, ROW + UNDER - DEVICE * 0.5), DEVICE,
-			Look.PAPER, Type.MID, 3.0, Look.INK)
+	Type.draw(on, _device(source), Vector2(x, ROW + UNDER - DEVICE * 0.5), DEVICE, Look.PAPER, Type.MID, 3.0, Look.INK)
 
 
 # Who fights whom: one team against the other, or everyone for themselves.
@@ -219,32 +216,17 @@ static func _device(source: int) -> String:
 	return Icon.KEYS if source == Controls.WASD else Icon.PAD
 
 
-# What the chosen fighter's sword can do, or with guns what they wear and what that does.
-static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
-	var body := series.fighters[series.players.find(controls.cursor)]
-	if series.rules.swords:
-		_kit(on, controls.seats[body.id], body.id, series)
-		return
-	var family := Powers.family(body.power)
-	var label: String = Icon.GUN + " NO SUIT"
-	var line := "ONE STRAIGHT SHOT PER PRESS"
-	if family:
-		label = Icon.POWERS[family] + " " + Powers.HEROES[family]
-		line = Settings.SUIT_HINTS[family]
-	Badge.draw(on, body.id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
-	Type.draw(on, label, Vector2(662, SUIT), 24, Look.POWER[family] if family else Look.PAPER, Type.MID, 3.5, Look.INK)
-	Type.draw(on, line, Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
-
-
-# The power-ups on somebody's sword, or how to win with a plain one.
-static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -> void:
+# The power-ups on the chosen fighter's sword, or how to win with a plain one.
+static func _kit(on: CanvasItem, controls: Controls, series: Series) -> void:
+	var id := controls.cursor
+	var seat := controls.seats[id]
 	var kit: Array = series.perks.kits.get(id, []) if series.perks else []
 	if not kit:
 		var label := Icon.SWORD + " NO POWER-UPS"
-		Badge.draw(on, id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
-		Type.draw(on, label, Vector2(662, SUIT), 24, Look.PAPER, Type.MID, 3.5, Look.INK)
+		Badge.draw(on, id, Vector2(632 - Type.width(label, 24) * 0.5, KIT + 12), 17)
+		Type.draw(on, label, Vector2(662, KIT), 24, Look.PAPER, Type.MID, 3.5, Look.INK)
 		Type.draw(on, "THE FIRST CUT TAKES YOUR SWORD, THE NEXT ONE YOUR HEAD" if series.rules.disarms else "ONE CUT IS ENOUGH",
-				Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
+				Vector2(640, KIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
 		return
 	var tells := 0.0
 	var wide := 0.0
@@ -253,10 +235,10 @@ static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -
 		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS + (8.0 + Menu.cap_width(key, PRESS) if key else 0.0))
 		wide = maxf(wide, Type.width(Perks.HINTS[perk], 15))
 	var x := 640.0 - (tells + wide - BESIDE) * 0.5
-	Badge.draw(on, id, Vector2(x - BESIDE, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
+	Badge.draw(on, id, Vector2(x - BESIDE, KIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
 	for i: int in kit.size():
 		var perk: int = kit[i]
-		var y := SUIT + PERK * i
+		var y := KIT + PERK * i
 		var middle := Vector2(x, y + 11)
 		for ring: Array in [[2.5, Look.INK], [1.0, Roster.INKS[id]], [-1.5, Look.INK]]:
 			on.draw_circle(middle, DISC * 0.5 + ring[0], ring[1], true, -1.0, true)

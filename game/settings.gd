@@ -2,17 +2,14 @@ extends RefCounted
 
 const Rules = preload("res://game/rules.gd")
 const Perks = preload("res://game/perks.gd")
-const Powers = preload("res://game/powers.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Menu = preload("res://game/ui/menu.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
-enum Page { MATCH, MOVES, SUPPLY, FORMS, WORLDS, ROOFS, SOUND, CONTROLS, PERKS }
-const TABS := ["MATCH", "MOVES", "PICKUPS", "SUITS", "TWISTS", "TERRAIN", "SOUND", "CONTROLS", "POWER-UPS"]
-# Those of a sword fight, in the order of its tabs. The game with guns has all but the last.
-const SWORD_PAGES := [Page.MATCH, Page.PERKS, Page.ROOFS, Page.SOUND, Page.CONTROLS]
+enum Page { MATCH, PERKS, ROOFS, SOUND, CONTROLS }
+const TABS := ["RULES", "POWER-UPS", "TERRAIN", "SOUND", "CONTROLS"]
 # The pages that stay open while a match is paused. The others would change its rules.
 const LIVE := [Page.SOUND, Page.CONTROLS]
 # Binding cells: three keyboard and mouse slots, then three gamepad slots.
@@ -36,67 +33,35 @@ const TOP := 98.0
 const TALL := 396.0
 # How far the cards that turn the canyon stand apart from the power-ups for the sword above them.
 const APART := 12.0
+# A test fails as soon as one of them does nothing.
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds", &"photo_finish", &"bets"],
-	Page.MOVES: [&"flow", &"dash_ways", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
-	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
-	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"stones", &"light", &"dynamic_camera", &"still"],
-	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
-}
-# The same for a sword fight, which has far fewer. A test fails as soon as one of them does nothing there.
-const SWORD_ROWS := {
 	Page.MATCH: [&"tilt", &"restless", &"disarms", &"to_win", &"respawn", &"seconds", &"flow", &"dash_ways"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
-# The pages that say what can come up in a match, and the rule that keeps it.
-const POOL := {Page.FORMS: &"forms", Page.WORLDS: &"worlds", Page.PERKS: &"perks"}
+# The page that says what can come up in a match, and the rule that keeps it.
+const POOL := {Page.PERKS: &"perks"}
 # Each rule's name, what it does and its sign.
 const LABELS := {
-	&"ammo": ["STARTING AMMO", "SHOTS YOU START WITH, AND THE MOST YOU CAN CARRY", Icon.BOLT],
-	&"start_form": ["STARTING SUIT", "EVERYONE GETS THE SAME ONE. RANDOM PICKS A NEW ONE FOR EACH MAP", Icon.MASK],
-	&"warm_up": ["WARM UP", "THE FIRST ROUNDS ARE EASY: ONE BIG SHOT PER PRESS", Icon.FLAME],
-	&"start_shield": ["STARTING SHIELD", "EVERYONE SURVIVES THE FIRST HIT", Icon.SHIELD],
 	&"tilt": ["TILT WORLD (2.5D)", "", Icon.TILT],
 	&"restless": ["RESTLESS CANYON", "THE CANYON TURNS BY ITSELF, ABOUT ONCE A ROUND", Icon.TURN],
 	&"disarms": ["FIRST CUT DISARMS", "", Icon.SWORD],
 	&"to_win": ["MATCH LENGTH", "", Icon.TROPHY],
-	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
+	&"respawn": ["RESPAWN TIME", "", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
-	&"photo_finish": ["PHOTO FINISH", "TWO MAPS WIN. THE LAST 5 SECONDS COUNT DOUBLE, AND A DRAW GOES ON", Icon.FINISH],
-	&"bets": ["BACK A WINNER", "WITHOUT TEAMS: ONCE YOU'RE OUT, BACK A FIGHTER. IF THEY WIN, YOU GET AN EXTRA SHOT", Icon.HEART],
 	&"flow": ["DASH FEEL", "GLIDE SLIDES ON AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
 	&"dash_ways": ["DASH ANY WAY", "HOLD A DIRECTION TO DASH THAT WAY. OFF: ONLY SIDEWAYS", Icon.WAYS],
-	&"fists": ["FISTS", "OUT OF SHOTS? TAP FIRE TO THROW YOUR GUN, HOLD IT TO PUNCH", Icon.FIST],
-	&"boots": ["BOOTS", "PRESS DOWN IN THE AIR TO LAND ON SOMEONE'S HEAD", Icon.BOOT],
-	&"hop_home": ["HOP HOME", "KNOCKED OUT? HOP YOUR HEAD TO YOUR TEAMMATE TO GET BACK IN", Icon.HOP],
-	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.BRO],
-	&"rally": ["RETURN TO SENDER", "DASH STRAIGHT AT A SHOT TO SEND IT BACK", Icon.RETURN],
-	&"zombies": ["NIGHT OF THE LIVING BROS", "ON NIGHT MAPS YOU CLIMB BACK OUT ONCE, AS A ZOMBIE. BITE SOMEONE TO TAKE THEIR PLACE", Icon.HAND],
-	&"poison": ["PICK THE POISON", "WHOEVER IS OUT FIRST CHOOSES EVERYONE'S NEXT GUN", Icon.POISON],
-	&"throw_gold": ["THROW THE GOLD", "IN GOLD RUSH, FIRE THROWS IT TO A TEAMMATE OR AT A RIVAL'S HEAD", Icon.GOLD],
-	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
-	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
-	&"special_delay": ["PRIZE REFILL", "HOW LONG THE NEXT PRIZE TAKES TO COME", Icon.PINATA],
-	&"shield": ["PRIZE SHIELD", "ONE SHIELD PER MAP, ON THE FIRST SUIT OR ON ITS OWN", Icon.SHIELD],
-	&"first": ["FIRST PRIZE", "WHAT THE FIRST PRIZE ON EVERY MAP IS", Icon.TROPHY],
-	&"duration": ["TWIST TIME", "HOW LONG A TWIST LASTS", Icon.CLOCK],
-	&"heads_up": ["HEADS UP", "A SECOND'S WARNING BEFORE A TWIST STARTS OR ENDS", Icon.ALERT],
-	&"pinata": ["PIÑATA", "THE PRIZE HANGS UP HIGH. THREE HITS BURST IT, THEN CATCH IT", Icon.PINATA],
 	&"wide": ["MAP SIZE", "WIDE HAS ROOM FOR FOUR. COMPACT IS SMALLER", Icon.EXPAND],
 	&"lifts": ["LIFTS", "LEDGES THAT CARRY YOU UP AND DOWN", Icon.LIFT],
 	&"glass": ["GLASS BRIDGES", "THEY CRACK UNDERFOOT AND GROW BACK", Icon.GLASS],
 	&"pods": ["LAUNCH PADS", "JUMP ON THE YELLOW PLATE TO FLY ACROSS THE MAP", Icon.PADS],
 	&"doors": ["DOORS", "PRESS DOWN ON A PURPLE DOOR TO GET TO THE OTHER", Icon.DOOR],
-	&"spikes": ["SPIKES", "GOLD LIGHTS WARN YOU A SECOND BEFORE THEY RISE", Icon.SPIKES],
-	&"rockfall": ["FALLING ROCK", "ROCK THAT'S SHOT LOOSE DROPS ON WHOEVER IS BELOW", Icon.FALL],
-	&"charges": ["DYNAMITE", "SHOOT THE STICKS AND THE BANG SENDS EVERYONE FLYING", Icon.DYNAMITE],
-	&"stones": ["BRO-ULDERS", "SHOOT THE BIG STONE HEAD AND IT RUNS PEOPLE OVER", Icon.BOULDER],
+	&"rockfall": ["FALLING ROCK", "ROCK THAT'S CUT LOOSE DROPS ON WHOEVER IS BELOW", Icon.FALL],
 	&"light": ["TIME OF DAY", "MIX IS MOSTLY DAYLIGHT", Icon.SUN],
 	&"dynamic_camera": ["DYNAMIC CAMERA", "FOLLOWS THE FIGHT. OFF: THE PICTURE NEVER MOVES", Icon.CAMERA],
 	&"still": ["STILL SCENERY", "NOTHING MOVES BEHIND THE FIGHT. LIFTS STILL DO", Icon.PAUSE],
 	&"music_volume": ["MUSIC", Icon.NOTE + " " + Icon.NOTE, Icon.NOTE],
-	&"effects_volume": ["EFFECTS", "PEW! PEW!", Icon.SOUND],
+	&"effects_volume": ["EFFECTS", "SWOOSH! CLANG!", Icon.SOUND],
 	&"rumble": ["RUMBLE", "CONTROLLERS SHAKE. YOURS SHOWS YOU HOW HARD", Icon.PAD],
 }
 # What TILT WORLD does, by what it's set to.
@@ -106,35 +71,13 @@ const TILT_HINTS := {
 	Rules.Tilt.FALLS: "EVERY ROUND THE CANYON FALLS ONTO ITS BACK",
 	Rules.Tilt.ALWAYS: "THE CANYON LIES ON ITS BACK FROM THE START",
 }
-# What to do in each game, in the order of Rules.Mode.
-const GOALS := [
-	"BE THE LAST ONE ALIVE", "GET THE MOST KNOCKOUTS", "STAND ON THE GLOWING ROCK",
-	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
-]
-# The same for those that are different with swords.
-const SWORD_GOALS := {Rules.Mode.PAY: "GRAB THE GOLDEN SWORD AND KEEP IT"}
-const SUIT_HINTS := [
-	"WHICH SUITS CAN BE THE PRIZE. THE STARTING SUIT IS SET UNDER MATCH",
-	"A SAW THAT COMES BACK. CATCH IT TO SHOOT AGAIN SOONER",
-	"A WAVE THAT GROWS AS IT FLIES",
-	"A LOOPING COMET THAT BURSTS WIDE",
-	"JUMPS AHEAD IN STEPS. THE GAPS ARE SAFE",
-	"ZIGZAGS ALONG YOUR AIM",
-	"BOUNCES OFF THE GROUND",
-	"CIRCLES YOU ONCE, THEN FLIES WHERE YOU AIM",
-	"A BOMB THAT GOES OFF A MOMENT LATER",
-]
-# What each twist does. One without a line here falls back on the rules' own words.
-const TWIST_HINTS := {
-	Rules.World.NORMAL: "WHICH TWISTS CAN BE THE PRIZE. ONE CHANGES THE RULES FOR EVERYONE",
-	Rules.World.FLOAT: "JUMP HIGH, FALL SLOWLY", Rules.World.HEAVY: "EVERYONE FALLS FAST",
-	Rules.World.FLIP: "EVERYONE FALLS UP", Rules.World.RUSH: "EVERYONE RUNS FASTER",
-	Rules.World.SLOW: "SHOTS FLY AT HALF SPEED", Rules.World.SWING: "THE WHOLE CANYON TURNS",
+# What to do in each game that can be played.
+const GOALS := {
+	Rules.Mode.LAST: "BE THE LAST ONE ALIVE", Rules.Mode.SLAYER: "GET THE MOST KNOCKOUTS",
+	Rules.Mode.PAY: "GRAB THE GOLDEN SWORD AND KEEP IT",
 }
 # One per action, in the order of the bindings.
-const ACTION_ICONS := [Icon.BACK, Icon.NEXT, Icon.UP, Icon.DOWN, Icon.BOLT, Icon.DASH, Icon.ARM]
-# Those of the two that do something else with swords.
-const SWORD_ICONS := {4: Icon.SWORD, 6: Icon.THROWN}
+const ACTION_ICONS := [Icon.BACK, Icon.NEXT, Icon.UP, Icon.DOWN, Icon.SWORD, Icon.DASH, Icon.THROWN]
 const PAD_KEYS := {
 	JOY_BUTTON_DPAD_LEFT: KEY_LEFT, JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT,
 	JOY_BUTTON_DPAD_UP: KEY_UP, JOY_BUTTON_DPAD_DOWN: KEY_DOWN,
@@ -196,19 +139,9 @@ func changed() -> bool:
 	return false
 
 
-## The pages there are, in the order of their tabs.
-func pages() -> Array:
-	return SWORD_PAGES if draft.swords else range(Page.PERKS)
-
-
-## Those that can be opened now.
+## The pages that can be opened now.
 func open_pages() -> Array:
-	return pages().filter(func(each: Page) -> bool: return not locked or each in LIVE)
-
-
-## What a page's tab says.
-func title(which: Page) -> String:
-	return "RULES" if which == Page.MATCH and draft.swords else TABS[which]
+	return Page.values().filter(func(each: Page) -> bool: return not locked or each in LIVE)
 
 
 ## The rules on the open page, in order.
@@ -217,7 +150,7 @@ func rows() -> Array:
 
 
 func _rows_of(which: Page) -> Array:
-	return (SWORD_ROWS if draft.swords else ROWS).get(which, [])
+	return ROWS.get(which, [])
 
 
 # Every rule on the pages that can be opened now.
@@ -235,10 +168,8 @@ static func seat_rect() -> Rect2:
 	return Rect2(168, 101, 130, 44)
 
 
-# With swords there are fewer pages, and a longer name on one of them.
 static func tab_rect(i: int) -> Rect2:
-	var wide := 136 if Bindings.swords else 122
-	return Rect2(136 + i * wide, 26, wide + 13, 60)
+	return Rect2(136 + i * 136, 26, 149, 60)
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
@@ -267,7 +198,7 @@ func cells(row: int) -> int:
 	if page in POOL or page == Page.CONTROLS:
 		return 0
 	var key: StringName = rows()[row]
-	return Rules.OPTIONS[key].back() if page == Page.SOUND or key in [&"ammo", &"cache_amount"] else 0
+	return Rules.OPTIONS[key].back() if page == Page.SOUND else 0
 
 
 # The number of the cell at a point in a row, or 0.
@@ -285,16 +216,11 @@ static func slot_of(cell: int) -> int:
 
 
 func count() -> int:
-	if page == Page.FORMS:
-		return Powers.HEROES.size()
-	if page == Page.WORLDS:
-		return Rules.WORLD_NAMES.size()
 	if page == Page.PERKS:
 		return 1 + Perks.NAMES.size() + Perks.TURNS.size()
 	if page == Page.CONTROLS:
-		# The last button is the Bro-Fu's, and there's nothing for it to do while the rule is off. With swords it throws.
 		# One more row is for the sticks.
-		return Bindings.NAMES.size() - int(not draft.bro_fu and not draft.swords) + 1
+		return Bindings.NAMES.size() + 1
 	return rows().size()
 
 
@@ -304,37 +230,26 @@ func on_sticks(row: int) -> bool:
 
 
 func label(row: int) -> String:
-	if page == Page.FORMS:
-		return Powers.HEROES[row] if row else "ALL SUITS"
-	if page == Page.WORLDS:
-		return Rules.WORLD_NAMES[row] if row else "ALL TWISTS"
 	if page == Page.PERKS:
 		return Perks.TURN_NAMES[card(row)] if card(row) >= 0 else Perks.NAMES[row - 1] if row else "ALL POWER-UPS"
 	if on_sticks(row):
 		return "STICKS"
 	if page == Page.CONTROLS:
-		# These two do more under some house rules, and always with swords.
-		var extra := " " + Icon.BOOT if row == 3 and (draft.boots or draft.swords) \
-			else " " + Icon.FIST if row == 4 and (draft.fists or draft.swords) else ""
+		# These two do more than what they're called.
+		var extra := " " + Icon.BOOT if row == 3 else " " + Icon.FIST if row == 4 else ""
 		return Bindings.name_of(row).trim_prefix("MOVE ") + extra
 	return LABELS[rows()[row]][0]
 
 
 # The sign in front of a row.
 func icon(row: int) -> String:
-	if page == Page.FORMS:
-		return Icon.POWERS[row] if row else Icon.prize(draft.pinata)
-	if page == Page.WORLDS:
-		return Icon.world(row) if row else Icon.prize(draft.pinata)
 	if page == Page.PERKS:
 		return Icon.world(Perks.TURNS[card(row)]) if card(row) >= 0 else Icon.perk(row - 1) if row else Icon.SWORD
 	if on_sticks(row):
 		return Icon.PAD
 	if page == Page.CONTROLS:
-		return SWORD_ICONS[row] if draft.swords and row in SWORD_ICONS else ACTION_ICONS[row]
+		return ACTION_ICONS[row]
 	var key: StringName = rows()[row]
-	if key == &"special_delay":
-		return Icon.prize(draft.pinata)
 	return Icon.MOON if key == &"light" and draft.light == Rules.Light.NIGHT else LABELS[key][2]
 
 
@@ -347,39 +262,11 @@ func hint() -> String:
 		return _controls_hint()
 	if reset_armed:
 		return "PRESS AGAIN TO RESET THE SOUND" if locked else "PRESS AGAIN TO RESET EVERY RULE"
-	if page == Page.FORMS:
-		return SUIT_HINTS[index]
-	if page == Page.WORLDS:
-		return twist_hint(index)
 	if page == Page.PERKS:
 		if not index:
 			return "WHICH POWER-UPS CAN COME UP"
 		return (Perks.TURN_HINTS[card(index)] if card(index) >= 0 else Perks.HINTS[index - 1]).trim_suffix(".")
 	var key: StringName = rows()[index]
-	if draft.swords and _sword_hint(key):
-		return _sword_hint(key)
-	if page in [Page.MATCH, Page.MOVES]:
-		if key == &"warm_up" and not draft.start_form:
-			return "NO DIFFERENCE WITHOUT A SUIT: YOU ONLY EVER FIRE ONE SHOT"
-		if key == &"hop_home" and draft.return_delay(draft.mode):
-			return "NOT NEEDED IN THIS GAME: EVERYONE COMES BACK ON THEIR OWN"
-		if key == &"respawn" and draft.mode == Rules.Mode.LAST:
-			return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
-		if key == &"seconds" and draft.mode == Rules.Mode.LAST:
-			return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
-		if key == &"respawn" and not draft.respawn and draft.return_delay(draft.mode):
-			return "1 SEC FOR TWO PLAYERS, 2 FOR MORE. IN SLAYER YOU STAY OUT"
-		if key == &"seconds" and not draft.return_delay(draft.mode):
-			return "SLAYER ONLY HAS A CLOCK WHEN RESPAWNS ARE ON"
-		if key == &"photo_finish" and draft.mode < Rules.Mode.DESK:
-			return "FOR HOT ROCK, GATE RUN AND GOLD RUSH. THIS GAME ENDS AS ALWAYS"
-		if key == &"bets" and draft.return_delay(draft.mode):
-			return "NOT IN THIS GAME: EVERYONE COMES BACK ON THEIR OWN"
-	return LABELS[key][1]
-
-
-# What a rule does in a sword fight, where that's something else than with guns or depends on what it's set to.
-func _sword_hint(key: StringName) -> String:
 	match key:
 		&"tilt" when draft.mode == Rules.Mode.PAY and draft.tilt in [Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS]:
 			return "NOT IN GOLDEN SWORD. THERE THE CANYON STAYS UP"
@@ -391,18 +278,8 @@ func _sword_hint(key: StringName) -> String:
 		&"to_win": return "FOR LAST MAN STANDING. THE OTHER GAMES GO BY MAPS"
 		&"respawn" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
 		&"respawn": return "HOW LONG YOU'RE OUT" if draft.respawn else "1 SEC FOR TWO PLAYERS, 2 FOR MORE"
-		&"rockfall": return "ROCK THAT'S CUT LOOSE DROPS ON WHOEVER IS BELOW"
-		&"effects_volume": return "SWOOSH! CLANG!"
-	return ""
-
-
-## What to do in a game.
-static func goal(kind: Rules.Mode, swords: bool) -> String:
-	return SWORD_GOALS[kind] if swords and kind in SWORD_GOALS else GOALS[kind]
-
-
-static func twist_hint(i: int) -> String:
-	return TWIST_HINTS.get(i, Rules.WORLD_HINTS[i].trim_suffix("."))
+		&"seconds" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
+	return LABELS[key][1]
 
 
 func value(row: int) -> String:
@@ -417,14 +294,12 @@ func value(row: int) -> String:
 	var v: Variant = draft.get(key)
 	match key:
 		&"tilt": return ["NEVER", "ALWAYS", "SOMETIMES", "EVERY ROUND"][v]
-		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v] if v else "NO SUIT"
 		&"to_win": return ["SHORT", "NORMAL", "LONG"][Rules.OPTIONS[key].find(v)]
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
-		&"first": return ["MIX", "SUIT", "TWIST"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
-		&"respawn" when not v and (draft.swords or draft.return_delay(draft.mode)): return "AUTO"
-		&"ammo", &"cache_amount", &"music_volume", &"effects_volume", &"rumble" when v: return str(v)
+		&"respawn" when not v: return "AUTO"
+		&"music_volume", &"effects_volume", &"rumble" when v: return str(v)
 	if v is bool:
 		return "ON" if v else "OFF"
 	return "%d SEC" % v if v else "OFF"
@@ -457,10 +332,9 @@ func feed(event: InputEvent) -> Action:
 		else:
 			reset_armed = false
 			message = ""
-			var tabs := pages()
-			for i: int in tabs.size():
-				if tab_rect(i).has_point(point):
-					_turn_to(tabs[i])
+			for each: Page in Page.values():
+				if tab_rect(each).has_point(point):
+					_turn_to(each)
 					return Action.EDIT
 			if page == Page.CONTROLS and seat_rect().has_point(point):
 				_pick_seat(-1 if point.x < seat_rect().get_center().x else 1)

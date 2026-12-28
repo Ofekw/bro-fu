@@ -56,7 +56,7 @@ class Cap extends RefCounted:
 	# that are pressed together.
 	var art := &""
 	var parts: Array[Cap] = []
-	# Where a stick, a mouse or a gamepad's cross is pushed, and the mouse button that is pressed: -1 is the left one.
+	# Where a stick or a gamepad's cross is pushed, and the mouse button that is pressed: -1 is the left one.
 	var ways: Array[Vector2] = []
 	var button := 0
 	# Which of those ways it's pushed right now, or zero for all of them, and the way that a key stands for.
@@ -339,28 +339,26 @@ static func _stick(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
 	var knob := at + key.lean * tall * 0.13 * key.heat
 	Pen.fill(on, _round(knob, tall * 0.3), [Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)])
 	Type.draw(on, key.label, knob - Vector2(0, tall * 0.19), tall * 0.38, Look.INK, Type.MID)
-	_ways(on, key, at, Vector2.ONE * tall * 0.47, tall)
+	for way: Vector2 in key.ways:
+		var root := at + way * tall * 0.47
+		var wide := way.orthogonal() * tall * 0.24
+		Pen.fill(on, PackedVector2Array([root + way * tall * 0.26, root + wide, root - wide]), [_pushed(key, way)])
 
 
-# A mouse from above: the button to press is golden, or arrows show that it's moved.
+# A mouse from above. The button to press is golden.
 static func _mouse(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
-	var half := Vector2(0.21, 0.31) * tall if key.ways else Vector2(0.41, 0.49) * tall
+	var half := Vector2(0.41, 0.49) * tall
 	var box := Rect2(at - half, half * 2.0)
 	var ring := Pen.chip(box, half.x * 0.62)
 	_heat(on, ring, key.heat, tall * 0.5)
 	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
 	if key.button:
-		var side := box
-		side.size = Vector2(half.x, half.y)
-		if key.button > 0:
-			side.position.x = at.x
-		_part(on, ring, side, Look.GOLD[1])
+		_part(on, ring, Rect2(at.x if key.button > 0 else box.position.x, box.position.y, half.x, half.y), Look.GOLD[1])
 	var ink := Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)
 	Pen.frame(on, ring, ink, 2.0)
 	var under := box.position.y + half.y
 	on.draw_line(Vector2(box.position.x, under), Vector2(box.end.x, under), ink, 2.0)
 	on.draw_line(Vector2(at.x, box.position.y), Vector2(at.x, under), ink, 2.0)
-	_ways(on, key, at, half + Vector2.ONE * tall * 0.1, tall)
 
 
 # Fills what is inside this box.
@@ -368,14 +366,6 @@ static func _part(on: CanvasItem, ring: PackedVector2Array, box: Rect2, color: C
 	var corners := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
 	for part: PackedVector2Array in Geometry2D.intersect_polygons(ring, corners):
 		Pen.fill(on, part, [color])
-
-
-# An arrow for each way something is pushed, this far from its middle.
-static func _ways(on: CanvasItem, key: Cap, at: Vector2, off: Vector2, tall: float) -> void:
-	for way: Vector2 in key.ways:
-		var root := at + way * off
-		var wide := way.orthogonal() * tall * 0.24
-		Pen.fill(on, PackedVector2Array([root + way * tall * 0.26, root + wide, root - wide]), [_pushed(key, way)])
 
 
 # The ways it isn't pushed right now step back.
@@ -406,7 +396,7 @@ static func cap_width(key: Cap, size: float) -> float:
 	var level := key.ways.any(func(way: Vector2) -> bool: return way.x != 0.0)
 	match key.art:
 		&"stick": return tall * (1.5 if level else 0.84)
-		&"mouse": return tall * (1.16 if level else 0.84)
+		&"mouse": return tall * 0.84
 		&"cluster": return (NEXT_KEY * 2.0 + SMALL_KEY) * _bigger(size)
 		&"plus": return PLUS * 0.72 * _bigger(size)
 	if key.pad and key.label.length() == 1:

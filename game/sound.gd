@@ -174,7 +174,7 @@ const BLADES := ["deep", "glass", "steel", "hot"]
 # What a press in a menu sounds like. The rest are a tap.
 const PRESSES := {
 	Controls.Cue.START: &"menu_press", Controls.Cue.SOLO: &"menu_press", Controls.Cue.GUIDE: &"menu_press", Controls.Cue.SETTINGS: &"menu_press",
-	Controls.Cue.BACK: &"menu_back", Controls.Cue.LEAVE: &"menu_back", Controls.Cue.TOGGLE: &"menu_flip", Controls.Cue.JOIN: &"menu_join",
+	Controls.Cue.BACK: &"menu_back", Controls.Cue.LEAVE: &"menu_back", Controls.Cue.JOIN: &"menu_join",
 	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
 }
 # Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. A punch and a dive

@@ -2,7 +2,6 @@ extends Node2D
 ## Everything drawn over the game: the pages that stand in the canyon, the settings, the controls guide, the break, and what a
 ## match needs until its result.
 
-const Bindings = preload("res://game/bindings.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
 const Controls = preload("res://game/controls.gd")
 const Drill = preload("res://game/ui/drill.gd")
@@ -22,7 +21,6 @@ const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Stage = preload("res://game/view/stage.gd")
-const Switch = preload("res://game/ui/switch.gd")
 const Type = preload("res://game/ui/type.gd")
 const Page = Controls.Page
 
@@ -34,7 +32,6 @@ signal acted(kind: StringName, id: int, at: Vector2, value: int)
 # The pages that stand in the canyon, and what the lobby shows for each.
 const VIEWS := {
 	Page.TITLE: Lobby.View.TITLE, Page.MODE: Lobby.View.MODES, Page.FIGHTERS: Lobby.View.FIGHTERS,
-	Page.MODIFIERS: Lobby.View.WORLDS,
 }
 # The title's buttons, by the key that presses each.
 const TITLE := {
@@ -52,13 +49,11 @@ var stage: Stage:
 		_match.marks.beams = stage.actors.beams.bind(stage.camera)
 var controls: Controls
 var page := Page.TITLE
-var modifier := 0
 var settings: Settings
 var guide := false
 # What people try out in the guide.
 var drill := Drill.new()
 var options: Rules
-var gold_for_two := false
 # The device that called the current break, or Controls.EMPTY when it is open.
 var break_owner := Controls.EMPTY
 var series: Series
@@ -92,7 +87,7 @@ static func key_at(point: Vector2, at: Controls.Page, inputs: Controls, least: i
 	match at:
 		Page.TITLE: return Menu.find(TITLE, point)
 		Page.FIGHTERS: return Menu.find(Fighters.buttons(inputs, least), point)
-	return Menu.find(Choose.buttons(at), point)
+	return Menu.find(Choose.buttons(), point)
 
 
 # Which of a page's choices is at a point, or -1.
@@ -100,7 +95,7 @@ static func choice_at(point: Vector2, at: Controls.Page, inputs: Controls) -> in
 	match at:
 		Page.TITLE: return -1
 		Page.FIGHTERS: return Fighters.pick(point, inputs.pairs())
-	return Choose.pick(point, at)
+	return Choose.pick(point)
 
 
 func _count_pads() -> void:
@@ -129,7 +124,7 @@ func standing() -> Array[int]:
 	var found: Array[int] = []
 	# Nobody has come out before the first tick.
 	if controls:
-		for id: int in Fighters.stand_ins(controls, Fighters.needed(mode, gold_for_two)):
+		for id: int in Fighters.stand_ins(controls, Fighters.LEAST):
 			if _lobby.lineup.seen(id):
 				found.append(id)
 	return found
@@ -146,7 +141,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	if not guide:
 		drill.reader = -1
 	elif drill.reader < 0:
-		drill.open(controls, options.bro_fu, options.dash_ways, _back_in())
+		drill.open(controls, options.dash_ways)
 	else:
 		drill.tick(dt, options.still)
 	for id: int in _card_flash.size():
@@ -180,8 +175,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_lobby.settings = settings
 		_lobby.moves.drill = drill
 		_lobby.moves.options = options
-		_lobby.chosen = modifier if page == Page.MODIFIERS else Rules.modes(options.swords).find(mode)
-		_lobby.worlds = options.worlds
+		_lobby.chosen = Rules.modes().find(mode)
 		if _lobby.view == Lobby.View.FIGHTERS:
 			_seat()
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
@@ -189,23 +183,11 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	stage.sky.position = _lobby.podium.sky
 
 
-# How somebody who's out gets back in, in this match or in the one the menu would start. It takes others to go on
-# without them, and a head takes a teammate too. In the menu nobody knows yet how many there will be.
-func _back_in() -> Drill.Again:
-	var players := series.players.size() if series else 4
-	if options.return_delay(mode) or players < 3:
-		return Drill.Again.NEVER
-	if options.zombies and (series.arena.night if series else options.light != Rules.Light.DAY):
-		return Drill.Again.CLIMB
-	var paired := series.pairs if series else not options.solo
-	return Drill.Again.HOP if options.hop_home and paired else Drill.Again.NEVER
-
-
 # Tells the line-up who is in, and which computer players make up the number.
 func _seat() -> void:
 	var lineup := _lobby.lineup
-	var least := Fighters.needed(mode, gold_for_two)
-	Fighters.level = options.skill if Bindings.swords else -1
+	var least := Fighters.LEAST
+	Fighters.level = options.skill
 	lineup.level = Fighters.level if Fighters.leveled(controls, least) else -1
 	lineup.order = Fighters.order(controls, least)
 	lineup.pairs = controls.pairs()
@@ -231,7 +213,7 @@ func _draw() -> void:
 	elif settings:
 		OptionsPage.draw(self, settings, controls.pointer, notice, time, _staged())
 		if _staged():
-			_lobby.demo.overlay(self, Switch.press(controls.seats[settings.seat]))
+			_lobby.demo.overlay(self)
 	elif paused:
 		PausePage.draw(self, controls, series, break_owner, _card_flash, notice, time, _held, options.still)
 	elif not series:

@@ -1,9 +1,10 @@
 extends "res://game/ui/moves.gd"
-## The stage of the controls guide in a sword fight. One cut or a pair of boots on the head is the end of somebody, unless two
-## swords meet. A sword that was thrown has to be fetched, and whoever has none still has their fists.
+## What they do with a sword on the stage of the controls guide. One cut or a pair of boots on the head is the end of somebody,
+## unless two swords meet. A sword that was thrown has to be fetched, and whoever has none still has their fists.
 
 const Fighter = preload("res://game/fighter.gd")
 const Hilts = preload("res://game/view/crew/hilts.gd")
+const Marker = preload("res://game/ui/marker.gd")
 const Pancake = preload("res://game/view/crew/pancake.gd")
 const Star = preload("res://game/ui/star.gd")
 const Sword = preload("res://game/sword.gd")
@@ -92,6 +93,8 @@ const BOXING := [
 ]
 # How far above a head a jump on it starts and ends.
 const CLEARS := 0.7
+# How big the tag over somebody without a sword is.
+const TAG := 2.0
 
 # How much of the scene is left out at its beginning, because nobody has to wait for it.
 var _ahead := 0.0
@@ -117,10 +120,6 @@ func _init() -> void:
 	super()
 	add_child(_victim)
 	add_child(_star)
-	# Bros are wider and taller than the fighters with guns, and nobody jumps behind the signs up there.
-	_grows = 0.86
-	_sizes[Move.JUMP] = 168.0
-	_sizes[Move.DROP] = 147.0
 
 
 func chores() -> Array[Callable]:
@@ -143,11 +142,12 @@ func tick(dt: float, still: bool) -> void:
 			_victim.sink()
 	options = _rules
 	super(dt, still)
+	_count(dt)
 	if not still:
 		_victim.tick(dt)
 		_star.tick(dt)
 	# Until somebody tries it, the page says what matters most.
-	if drill.at == Move.SHOOT and not options.disarms and not drill.goes():
+	if drill.at == Move.SLASH and not options.disarms and not drill.goes():
 		drill.extra = 1
 
 
@@ -165,24 +165,11 @@ func _put_away() -> void:
 			sword.visible = false
 
 
-func _tidy(model: FighterModel) -> void:
-	super(model)
-	model.figure.armed = 1.0
-	model.clash(INF)
-	model.swing(INF)
-	model.rob(INF)
-	model.regain(INF)
-
-
-func _begins(_move: int) -> float:
-	return 0.0
-
-
 func _pose(move: int) -> float:
 	match move:
-		Move.SHOOT:
+		Move.SLASH:
 			return CUTS[2] + Sword.LANDS + 0.2
-		Move.BRO:
+		Move.THROW:
 			return 0.9
 		Move.DROP:
 			return STRUCK + 0.9
@@ -193,21 +180,19 @@ func _pose(move: int) -> float:
 
 func _start(move: int, rushed: bool) -> void:
 	super(move, rushed)
-	# Nobody shoots at a rock.
-	_broken = true
 	_ahead = 0.0
-	if _still or move not in [Move.SHOOT, Move.BRO, Move.PUNCH]:
+	if _still or move not in [Move.SLASH, Move.THROW, Move.PUNCH]:
 		return
 	if rushed:
 		# From where the scene is, even if they are still on their way back from the last time.
 		_slip.x = _spot.x - _put(0.0).x
 		_spot.x = _put(0.0).x
 		_from = _spot
-	if move == Move.BRO:
+	if move == Move.THROW:
 		return
 	if not rushed:
 		_ahead = CUTS[1] - CALM
-	elif _stands(1 if move == Move.SHOOT else 3):
+	elif _stands(1 if move == Move.SLASH else 3):
 		_ahead = CUTS[1] - CUTS[0]
 
 
@@ -220,40 +205,30 @@ func _stands(step: int) -> bool:
 	return actor.model.visible and actor.act in [Act.IDLE, Act.RUN] and absf(actor.model.position.x - _put(BESIDE).x) < 2.0 * _k
 
 
-func _set_up(move: int, rushed: bool) -> void:
-	super(move, rushed)
-	if move == Move.BRO:
-		_rock.up = true
-		_rock.stands = _at(_put(TARGET + ROCK.x * 0.5), -0.4)
-		if rushed:
-			_rock.share = maxf(_rock.share, 0.01)
-
-
+# Whoever it takes comes running.
 func _wait(dt: float) -> void:
-	var model := cast.hire(_id).model
-	model.figure.armed = 1.0
-	_go_to(0.0, dt)
-	_from = _spot
+	super(dt)
 	var since := drill.played + _led
-	if drill.at == Move.SHOOT:
+	if drill.at == Move.SLASH:
 		_enter(1, _put(BESIDE).x, 1.0, since, dt)
 	elif drill.at == Move.PUNCH:
 		_enter(3, _put(BESIDE).x, 1.0, since, dt)
 		# Theirs flies away before it begins.
 		_bare = _id
-		model.figure.armed = 0.0
+		cast.hire(_id).model.figure.armed = 0.0
 		_whirl(0, _spot, 1.0, AWAY, maxf(0.0, since) / Drill.LEADS * WHIRLS, 0.0)
 
 
 func _act(move: int, dt: float) -> void:
-	cast.hire(_id).model.figure.armed = 1.0
 	match move:
-		Move.SHOOT:
+		Move.SLASH:
 			_duel(dt)
-		Move.BRO:
+		Move.THROW:
 			_hurl(dt)
 		Move.PUNCH:
 			_box(dt)
+		Move.DASH:
+			_dodge(_dash_about(dt), dt)
 		Move.DROP:
 			_stomp(_walk(DROP + _bounce(), dt), dt)
 		_:
@@ -458,11 +433,11 @@ func _stomp(beat: float, dt: float) -> void:
 
 
 # Somebody throws their sword at them from the right, and they dash right through it.
-func _catch(beat: float, dt: float) -> void:
+func _dodge(beat: float, dt: float) -> void:
 	var sniper := _put(SNIPER)
 	var from := Cast.hands(_at(sniper), _tall, Vector2.LEFT)
 	var pace := SLOW * _k
-	var flings := CAUGHT - (from.x - _put(0.15).x) / pace
+	var flings := PASSES - (from.x - _put(0.15).x) / pace
 	var other := (_id + 1) % 4
 	if beat < LEAVES:
 		var rival := _enter(1, sniper.x, 1.0, beat - 0.3, dt)
@@ -479,7 +454,7 @@ func _catch(beat: float, dt: float) -> void:
 		var x := from.x - (beat - flings) * pace
 		if x > -EXIT - _reach():
 			_lay(other, Vector2(x, from.y), PI, -0.3)
-	if Demo.passes(CAUGHT, beat, dt):
+	if Demo.passes(PASSES, beat, dt):
 		_say(&"dodge", _chest(_spot))
 
 
