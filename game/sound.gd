@@ -125,7 +125,9 @@ const MIX := {
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
-	&"kick": [&"move", -18.0, 0.04],
+	&"kick": [&"move", -14.0, 0.04],
+	&"cling": [&"move", -15.0, 0.05],
+	&"scrape": [&"wall", -20.0, 0.08],
 	&"land": [&"move", -21.0, 0.06],
 	&"dash": [&"move", -14.0, 0.04],
 	&"rush": [&"move", -10.0, 0.04],
@@ -165,7 +167,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4,
 	&"whistle": 4, &"fist": 5, &"blast": 4, &"fuse": 7, &"rope": 4, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8,
-	&"duel": 7, &"silly": 4, &"says": 1, &"wind": 6,
+	&"duel": 7, &"silly": 4, &"says": 1, &"wind": 6, &"wall": 8,
 }
 # What everyone's sword is made of, in the order they sit.
 const BLADES := ["deep", "glass", "steel", "hot"]
@@ -186,7 +188,7 @@ const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
 const TURN_BACK := 0.94
 # What people do all the time, which makes room for whatever matters more.
-const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly", &"wind"]
+const EVERYDAY: Array[StringName] = [&"guard", &"rock", &"pad", &"move", &"rope", &"sword", &"silly", &"wind", &"wall"]
 # A bang that's still ringing steps back this far for a kill.
 const STEP_BACK_DB := -6.0
 # How loud something is says how much it matters. Whatever starts leaves everything before it this much
@@ -202,7 +204,7 @@ const AWE_DB := -7.0
 const FEET_DB := -5.0
 # These push nothing either. Nobody misses them, or the ones after them, while something is ringing that's this much louder.
 # It fades by so many dB a second.
-const LITTLE: Array[StringName] = [&"move", &"rock", &"chunk"]
+const LITTLE: Array[StringName] = [&"move", &"rock", &"chunk", &"wall"]
 const SMALL: Array[StringName] = [&"sword", &"silly", &"fist", &"wind"]
 const DROWNS := 8.0
 const FADES := 40.0
@@ -233,6 +235,11 @@ const WINDS := [0, 5, 10, 12, 17, 22]
 const WIND_DB := 1.6
 # From this far wound up on, a throw takes air along.
 const HARD := 0.2
+# How fast they have to come down a wall for their hand to smack onto it as hard as it gets, how long that has to itself, and
+# how long it takes from one handful of rock to the next.
+const SKID := 500.0
+const SMACK := 0.1
+const RUBS := 0.22
 # A dive is a warning, so only those hear it who have somebody coming down on them, or this close beside them.
 const UNDER := 80.0
 # Somebody who's down shakes their head this long before they're up, and somebody who's flat pops up in this little time. A
@@ -406,6 +413,8 @@ var _bored: Dictionary[int, float] = {}
 var _dashes: Array[int] = []
 # How often everyone's wind-up has clicked so far.
 var _clicks: Dictionary[int, int] = {}
+# How long until it scrapes again under everyone who has hold of a wall.
+var _grips: Dictionary[int, float] = {}
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -610,7 +619,7 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 		&"clash": _soon(&"clash_bang", at, GUIDE_DB)
 		&"recall": _soon(&"tug", at, GUIDE_DB)
 		&"slash", &"stick", &"fetch", &"lost": _soon(StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]]), at, GUIDE_DB)
-		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"sock", &"boop":
+		&"jump", &"flip", &"kick", &"cling", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"sock", &"boop":
 			_soon(kind, at, GUIDE_DB)
 
 
@@ -1192,6 +1201,7 @@ func _forget() -> void:
 	_struck.clear()
 	_dashes.clear()
 	_clicks.clear()
+	_grips.clear()
 	_tries.clear()
 	_awe = 0.0
 	_quiet = false
@@ -1279,6 +1289,27 @@ func _strike() -> void:
 		var tries := body.dry and body.hp > 0 and body.sword and body.sword.out > 0.0
 		if tries and not _among_computers(body.id, -1, body.center()):
 			play(&"flint", _spot(body.center()), 0.0, _size(body.id))
+
+
+# Whoever grabs a wall smacks a hand onto it, the harder the faster they were coming down, and it scrapes for as long as they
+# slide. However many of them do that at once, all of it together is as loud as one.
+func _walls(dt: float) -> void:
+	var slides := func(body: Fighter) -> bool: return body.gripping and body.hp > 0
+	var heard := _series.fighters.filter(func(body: Fighter) -> bool:
+		return _series.phase == Series.Phase.PLAY and slides.call(body) and not _among_computers(body.id, -1, body.center()))
+	for body: Fighter in _series.fighters:
+		if body not in heard:
+			# A notch in the rock isn't a new wall.
+			if not body.hold():
+				_grips.erase(body.id)
+		elif not _grips.has(body.id):
+			play(&"cling", _spot(body.center()), lerpf(-2.0, 3.0, minf(body.velocity.y * body.down / SKID, 1.0)))
+			_grips[body.id] = SMACK
+		else:
+			_grips[body.id] -= dt
+			if _grips[body.id] <= 0.0:
+				_hold(&"scrape", body.center(), slides.bind(body), linear_to_db(pow(heard.size(), -0.5)), 1.0, body.center)
+				_grips[body.id] = RUBS * _rng.randf_range(0.8, 1.2)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
@@ -1404,6 +1435,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_wind_back()
 			_rush(dt)
 			_wind()
+			_walls(moved)
 			_get_up()
 		if series or _tries:
 			_let_go()

@@ -115,6 +115,8 @@ var _cuts: Array[Vector2i] = []
 var _flat: Array[int] = []
 # How often everyone's wind-up has clicked so far.
 var _clicks: Dictionary[int, int] = {}
+# Who has hold of a wall.
+var _grips: Array[int] = []
 # Whether the canyon has hit something since it began to turn.
 var _banged := false
 # Who gets the switch for the next gun, and how long until it's there.
@@ -209,6 +211,12 @@ func tick(dt: float) -> void:
 		if clicks > _clicks.get(body.id, 0):
 			_feel(body.id, WINDS[clicks - 1])
 		_clicks[body.id] = clicks
+		# That's a hand on the rock, and they can jump again.
+		if body.gripping and body.id not in _grips:
+			_grips.append(body.id)
+			_feel(body.id, TAP)
+		elif not body.hold():
+			_grips.erase(body.id)
 	for pad: int in _running.keys():
 		_running[pad][1] -= dt
 		if _running[pad][1] > 0.001:

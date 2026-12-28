@@ -145,6 +145,7 @@ func _run() -> void:
 	_blade()
 	_winds()
 	_beams()
+	_walls()
 	_calls()
 	_cuts()
 	_boops()
@@ -242,7 +243,7 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
 			continue
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
@@ -949,6 +950,65 @@ func _beams() -> void:
 			if human and (not felt.has(out[0]) or not felt.has(back[0]) or row != (felt[slashes[2]] > felt[slashes[0]])):
 				_fail("%s slashes on %s and feels %s" % [who, slashes, felt])
 			ears.free()
+
+
+# Whoever catches hold of a wall smacks a hand onto it, harder out of a fast fall, and feels it. It scrapes for as long as they slide,
+# and two of them are as loud as one. A notch in the rock isn't a new wall, but after a jump off it, it is one again. Nobody hears
+# what computers do among themselves.
+func _walls() -> void:
+	var smacks: Array[float] = []
+	for story: String in ["slowly", "fast", "among computers"]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		var body: Fighter = duel.game.fighters[0]
+		var seat: Controls.Seat = duel.game.controls.seats[0]
+		var rumble := Rumble.new(duel.game.controls)
+		var felt: Array[int] = []
+		rumble.series = duel.game
+		rumble.shake = func(_pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt.append(ears.now)
+		Stage.rock(duel.game.arena, Vector2(640, 104), Vector2(656, Stage.FLOOR))
+		duel.hold(0, Vector2(640 - Fighter.HALF_WIDTH, 200))
+		if story == "fast":
+			body.velocity.y = 900.0
+		elif story == "among computers":
+			seat.source = Controls.CPU
+		var grabs: Array[int] = []
+		var held := 0
+		var gone := 0
+		var since := 0
+		for i: int in 200:
+			# They slip off for a moment, then let go, and later they jump off and come back.
+			seat.button(Controls.RIGHT, i < 40 or i in range(43, 60) or i >= 75)
+			seat.button(Controls.JUMP, i == 100)
+			duel.run(1)
+			rumble.tick(STEP)
+			held = held + 1 if body.gripping else 0
+			gone = 0 if body.gripping else gone + 1
+			since = 0 if held == 1 or ears.when(&"scrape").has(ears.now) else since + 1
+			if held == 1 and i != 43:
+				grabs.append(ears.now)
+			if story != "among computers" and held and since > 17 or gone > 5 and _heard(ears, &"wall"):
+				_fail("Somebody falls %s and hasn't scraped for %d ticks, %d after grabbing a wall and %d after letting go" % [story, since, held, gone])
+		if story == "among computers":
+			grabs.clear()
+		if grabs.size() != 3 and story != "among computers" or ears.when(&"cling") != grabs or felt != grabs or ears.when(&"kick").size() != mini(grabs.size(), 1):
+			_fail("Somebody falls %s and gets hold of a wall on %s, which smacks on %s, is felt on %s and sends them off on %s" % [
+				story, grabs, ears.when(&"cling"), felt, ears.when(&"kick")])
+		elif grabs:
+			smacks.append(ears.lifts[&"cling"][0])
+		ears.free()
+	if smacks.size() != 2 or smacks[1] < smacks[0] + 3.0:
+		_fail("Hands smack onto a wall this much louder, slowly and fast: %s" % [smacks])
+	var both := Duel.new(root, 600)
+	Stage.rock(both.game.arena, Vector2(640, 104), Vector2(656, Stage.FLOOR))
+	for i: int in 2:
+		both.hold(i, Vector2(656 + Fighter.HALF_WIDTH if i else 640 - Fighter.HALF_WIDTH, 200))
+		both.game.controls.seats[i].button(Controls.LEFT if i else Controls.RIGHT, true)
+	both.run(60)
+	var rubs: Array = both.ears.lifts.get(&"scrape", [])
+	if rubs.size() < 4 or rubs.any(func(lift: float) -> bool: return absf(lift + 3.0) > 0.1):
+		_fail("Two slide down a wall, this much louder than one: %s" % [rubs])
+	both.ears.free()
 
 
 # Somebody keeps calling the sword they've thrown, whether it's stuck or still flies, and even once they've won. They strain at

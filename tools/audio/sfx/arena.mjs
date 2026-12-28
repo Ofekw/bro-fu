@@ -1,7 +1,7 @@
 // The arena, and people getting about in it. Players set most of these off themselves, several times a
 // second, so those are short and dry and stay under everything else. Only the things that can hurt
 // somebody are built to be noticed.
-import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, scale, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, pink, ring, rise, scale, turning } from "../dsp.mjs";
 import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
@@ -30,12 +30,33 @@ function flip(random, i) {
   return out;
 }
 
-/** A sole slaps a wall and shoves off it, and a bit of the wall comes too. */
-function kick(random, i) {
+/** A palm smacks onto the rock, and the fingers get there one after the other. */
+function cling(random, i) {
   const out = blank(0.16);
-  add(out, slap(random, { low: 450, high: 6000, tau: 0.008 }));
+  add(out, slap(random, { low: 420, high: 4400, tau: 0.009 }));
+  add(out, ring(0.08, [[196 + 9 * i, 0.012, 1], [402 + 20 * i, 0.008, 0.8]]), 0, 0.2);
+  for (const k of [1, 2, 3]) add(out, slap(random, { low: 900, high: 5200, tau: 0.0035 }), 0.011 * k + random.between(-0.002, 0.002), 0.6 - 0.1 * k);
+  return add(out, snaps(random, { count: 5, spread: 0.07, low: 1700, high: 4800, dry: 0.002 }), 0.03, 0.22);
+}
+
+/** And on its way down it rubs, catches and slips, and a few crumbs go ahead of it. This is one handful of many. */
+function scrape(random, i) {
+  const long = 0.32, skin = new Filter(), deep = new Filter(), catches = shake(random, 24 + 5 * i), air = pink(random);
+  const out = make(long, t => {
+    const x = 1.6 * air(), slips = catches();
+    return (1.2 * skin.step(x, 620 * (1 + 0.15 * slips), 1.3).band + 0.7 * deep.step(x, 240, 1).band) * (0.3 + 0.7 * Math.abs(slips)) * Math.sin(Math.PI * t / long);
+  });
+  return add(out, snaps(random, { count: 4, spread: 0.22, low: 900, high: 2600, dry: 0.003 }), 0.03, 0.3);
+}
+
+/** Both boots shove off a wall. It takes all they've got: the jacket cracks open, and a bit of the wall comes too. */
+function kick(random, i) {
+  const out = blank(0.3), cloth = new Filter(), long = 0.16;
+  add(out, thump(0.16, { floor: 92, drop: 230, sag: 40, hold: 0.006, tau: 0.024, push: 2.6, lean: 0.3 }), 0, 0.42);
+  add(out, slap(random, { low: 420, high: 6000, tau: 0.011 }), 0, 1.2);
   add(out, clunk(random, 210 + 14 * i, { tau: 0.012, bright: 0.3 }), 0, 0.5);
-  return add(out, snaps(random, { count: 7, spread: 0.08, low: 1800, high: 5200, dry: 0.002 }), 0.02, 0.3);
+  add(out, make(long, t => cloth.step(random.noise(), mix(700, 2100, t / long), 1.2).band * Math.sin(Math.PI * t / long) ** 1.5), 0.012, 1.3);
+  return add(out, snaps(random, { count: 10, spread: 0.16, low: 1200, high: 4200, dry: 0.0025 }), 0.04, 0.3);
 }
 
 /** Two feet come down hard, one just behind the other. */
@@ -284,7 +305,7 @@ function crunch(random, i) {
 const dull = true;
 
 export default [
-  ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
+  ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("cling", 3, cling, { dull }), ...takes("scrape", 4, scrape, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
   ...takes("dash", 3, dash, { dull }),
   ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
   ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, revive, { dull }),
