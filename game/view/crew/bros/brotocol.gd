@@ -547,13 +547,25 @@ func fall() -> void:
 
 # Off a wall in one piece, fist first, the way he'd go through a door.
 func kick() -> void:
-	var t := clampf(since / 0.22, 0, 1)
 	hips(0.02, _by_leg(0.610), 0.42, 0.45)
-	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
+	near_foot(-_off_the_rock(), lerpf(0.26, 0.12, minf(since / 0.2, 1.0)), 0.060, 1.35)
 	far_foot(0.24, 0.40, -0.050, 1.0)
 	torso(-0.05, 0.30)
 	head(-0.12 - aim.angle() * 0.40, 0.55)
 	arms(Vector3(-0.18, -0.22, 0.16), along(Vector3(-0.35, 1, 0.10), 0.35), Vector3(0.36, 0.10, -0.06), 0.0, Vector3(-0.7, -1, 0.3), Vector3(-0.4, -1, -0.5), 0.0)
+
+
+# As stiff as on the running board of a fire engine, with one arm as straight as the rail he's holding.
+func _holds(wall: float) -> void:
+	var lifts := maxf(0.0, _program([0.0, 1.0, 0.0, 0.0], clock, 0.30))
+	var other := maxf(0.0, _program([0.0, 0.0, 0.0, 1.0], clock, 0.30))
+	hips(-0.17, _by_leg(0.640), -0.10, 0.80)
+	near_foot(wall, 0.02 + 0.09 * lifts + _scrapes(0.0), 0.110, -1.40)
+	far_foot(wall, 0.13 + 0.09 * other + _scrapes(2.0), -0.090, -1.50)
+	torso(0.0, 0.55)
+	head(0.40 * aim.y, _program([2.5, 2.5, 1.9], clock, 0.9))
+	arms(Vector3(-0.10, -0.30, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.4, -0.7), 0.0)
+	grab(-1, Vector3(0.175, 1.40, -0.10), Vector3(0.5, -0.4, -0.7))
 
 
 # All in one piece, like something that has been knocked over.
@@ -666,6 +678,17 @@ func slash(t: float, by := 1.0) -> void:
 	_stowed *= 1.0 - by
 	_out *= 1.0 - by
 	super(t, by)
+
+
+# Drawn back like a ratchet, in four clicks. Each of them comes when he's halfway there, so nobody gets a wrong idea of how far he's
+# going to throw.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	if strain >= 1.0 or armed < 0.5:
+		super(by, strain, footing)
+		return
+	var at := strain * 4.0 + 0.5
+	var tooth := floorf(at)
+	super(by, clampf((tooth - 1.0 + _click(at - tooth, 0.0, 0.36)) / 4.0, 0.0, 1.0), footing)
 
 
 # A straight arm on a shoulder like that would get further than the rules let it.

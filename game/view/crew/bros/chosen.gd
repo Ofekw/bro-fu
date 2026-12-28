@@ -125,7 +125,7 @@ func _init() -> void:
 	clears = 0.04
 	waits = [Vector3(0.02, -0.15, 0.15), Vector3(0.06, -0.12, 0.15), Vector3(0.06, -0.06, 0.15)]
 	tucks = Vector3(-1, -0.35, 0.3)
-	nods = 0.50
+	nods = 0.36
 	fronts = 0.70
 	leans = -0.10
 	# Nothing of him is wide enough to cover his face.
@@ -633,15 +633,17 @@ func sober(by: float, footing: Footing) -> void:
 	_ease(OFF_X, Vector3(-0.20, -0.24, -0.08), Vector3(-0.8, -0.6, -0.6), by * _has)
 
 
-# He throws like a crane: one knee up, and for as long as he waits he stands on the other leg, not quite steady.
-func poise(footing: Footing) -> void:
-	super(footing)
+# He throws like a crane, not quite steady on his one leg. And with all he has he bends back so far that nobody else would get
+# up again.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
 	if footing == Footing.STANDING:
 		var sway := 0.03 * sin(clock * 5.0)
-		hips(-0.08 + sway, 0.860, -0.14 + sway, 0.45)
-		near_foot(-0.10, 0, 0.05)
-		far_foot(0.26, 0.46, -0.06, 0.6)
-		torso(-0.10 - sway, 0.0)
+		var under := _drawn(strain).y
+		dials[HIP_X] += sway + 0.08 * under
+		dials[LEAN] += sway - 0.26 * under
+		dials[BEND] -= sway + 0.22 * under
+		dials[NOD] -= 0.30 * under
 
 
 # He doesn't pull. He holds out a hand, as if somebody were bringing him his coat, and isn't even standing on the ground for it.
@@ -744,6 +746,18 @@ func leap() -> void:
 	head(-0.10 - aim.angle() * 0.40, 0.45)
 	arms(Vector3(-0.21, 0.17, 0.11), along(Vector3(-0.10, 1, 0.1), 0.35), Vector3(0.30, 0.18, -0.08), 1.0, Vector3(-0.5, -0.9, 0.5), Vector3(0.2, -1, -0.4), 0.0)
 	shown = 1.2
+
+
+# He leans out from it at arm's length, as if it was a lamp post, and his coat hangs clear of him.
+func _holds(wall: float) -> void:
+	var sway := 0.02 * sin(clock * 1.7)
+	hips(-0.20 + sway, 0.720, -0.12, 0.85)
+	near_foot(wall, -0.03 + _scrapes(0.0), 0.070, -1.20)
+	far_foot(wall, 0.12 + _scrapes(2.0), -0.060, -1.40)
+	torso(0.22, 0.45)
+	head(0.10 + 0.40 * aim.y, 2.45)
+	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
+	grab(-1, Vector3(0.170, 1.27, -0.08), Vector3(0.6, -0.5, -0.6))
 
 
 # He isn't falling. He leans back as if something were flying past him, the floor's coming to him, and his coat opens.
