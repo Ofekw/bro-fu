@@ -389,7 +389,7 @@ func _next_cut() -> void:
 		victim.sword.drop(victim.center())
 		marks.hear(&"disarm", 1, 0, victim.center())
 		marks.tick(1.0 / 60)
-		var fist := _painted(await _picture(), _beside(mark), Main.Ui.Look.CREW[0][0])
+		var fist := _painted(await _picture(), _beside(mark), Main.Ui.Look.PAPER)
 		if mark.holds != mark.Holds.FISTS or fist < 30:
 			_fail("The fist should be beside P1's stone on the tick they lose their sword (%s, %d pixels)" % [place, fist])
 		for i: int in 20:
@@ -1500,7 +1500,19 @@ func _blade_light() -> void:
 	var pool := await _shine_of(stage.beacons, other.sword.pos - Vector2(0, 20), Vector2(20, 10))
 	if other.sword.in_hand() or wasted.w or pool.w < 120 or pool.y < pool.x + 0.1:
 		_fail("A sword that sticks in the floor should lie in green light and nothing else (%d and %d pixels, %s)" % [pool.w, wasted.w, pool])
-	# The golden sword is solid gold in anybody's hand, and lights up nobody.
+	# Whoever holds their sword stands in its light. It's gone while the beam is out, and once they've lost it.
+	hunter.sword.home()
+	for story: String in ["with their sword", "while its beam is out", "without it"]:
+		if story == "while its beam is out":
+			hunter.sword.dark = true
+			hunter.sword.rest = 1.0
+		elif story == "without it":
+			hunter.sword.fly(hunter.center(), Vector2.LEFT)
+		stage.beacons.tick(0.0, stage.camera.position)
+		var lit := await _shine_of(stage.beacons, hunter.center() - Vector2(0, 12), Vector2(30, 30))
+		if lit.w > 0 if story != "with their sword" else lit.w < 600 or lit.z < lit.x + 0.1 or lit.z < lit.y + 0.05:
+			_fail("P3 %s shouldn't look like this: %d pixels of light, %s" % [story, lit.w, lit])
+	# The golden sword is solid gold in anybody's hand.
 	var metal: Array[int] = [0, 0]
 	for golden: int in 2:
 		hunter.sword = Main.Fighter.Sword.new(hunter.id, bout.arena)
@@ -1510,8 +1522,9 @@ func _blade_light() -> void:
 		var held := await _picture()
 		for tone: Color in Main.Blades.Blade.GILDED:
 			metal[golden] += _painted(held, _around(hunter.center(), Vector2(60, 60)), tone, 3)
-		if (await _shine_of(stage.beacons, hunter.center(), Vector2(60, 60))).w:
-			_fail("P3 should never stand in golden light")
+		var worn := await _shine_of(stage.beacons, hunter.center(), Vector2(60, 60))
+		if worn.z < worn.x + 0.1:
+			_fail("P3 should stand in blue light and never in golden: %s" % worn)
 	if metal[0] or metal[1] < 10:
 		_fail("P3 should only hold gold with the golden sword: %s pixels" % [metal])
 

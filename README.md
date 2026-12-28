@@ -51,7 +51,9 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 While a sword is out it can't cut anybody, stop anything or be thrown. It's back a second after you've last pressed **Slash**, so let go of the button. The whole table hears it: your sword goes out like a candle, two notes down, and lights up again with two notes up. Slash in between and it only clicks, like an empty lighter.
 
-**Read the stone over a head.** Its color, shape and number belong to one fighter for the whole match. A fist beside it means that their sword is gone. A big skull shows where somebody went down: the number on it says who, and the stone that points at it says who did it. If you're out, **Slash** or **Throw** makes the sword that your partner has lost flash and whisper, twice at the most.
+**Whoever holds their sword stands in its light.** It has their color, and you can see it from the other end of the canyon. If it's gone, so is their sword, or its beam is out for a moment. A lost sword lies in the same light, wherever it has ended up.
+
+**Read the stone over a head.** Its color, shape and number belong to one fighter for the whole match. A white fist beside it means that their sword is gone. A big skull shows where somebody went down: the number on it says who, and the stone that points at it says who did it. If you're out, **Slash** or **Throw** makes the sword that your partner has lost flash and whisper, twice at the most.
 
 Computer players are TRY-HARD unless you make them CHILLER, for a first go, or CRACKED, for whoever wants to suffer: three faces in the lobby do that.
 

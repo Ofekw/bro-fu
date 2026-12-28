@@ -53,7 +53,7 @@ var moves := {}
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
 var rest: Array[Transform3D] = []
-# Whether small facets that face nearly the same way are lit as one plane. Only the bros' shader can.
+# Whether small facets that face nearly the same way are lit as one plane. Only the bros' shader can, and it has no neon line.
 var whole := false
 # What build() has made its mesh of, for whoever needs the same thing again somewhere else.
 var arrays := []
@@ -360,6 +360,10 @@ func boulder(size: Vector3, rough := 0.1) -> void:
 	hull(points, 0.0)
 
 
+func _layers() -> int:
+	return LAYERS - int(whole)
+
+
 # Everything twice more, inside out. The shader swells these by a pixel or two and stands them
 # behind the body, which leaves a dark line around the silhouette and a neon one around that.
 func _edge() -> PackedVector3Array:
@@ -380,7 +384,7 @@ func _edge() -> PackedVector3Array:
 			sum[1] += (spots[j] - middle).normalized() * angle
 			sum[2] += angle
 	var ways := PackedVector3Array()
-	ways.resize(count * LAYERS)
+	ways.resize(count * _layers())
 	for i: int in count:
 		var sum: Array = outward[_corner(i)]
 		var normal: Vector3 = sum[0] / maxf(sum[2], 0.0001)
@@ -390,7 +394,7 @@ func _edge() -> PackedVector3Array:
 		if ride < rest.size():
 			way = rest[ride].basis.inverse() * way
 		ways[i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
-		for layer: int in range(1, LAYERS):
+		for layer: int in range(1, _layers()):
 			ways[count * layer + i] = ways[i]
 	return ways
 
@@ -499,9 +503,9 @@ func build() -> ArrayMesh:
 	var count := _at.size()
 	for list: Variant in [_at, _rides, _lit, _middle, _shade, planes]:
 		var once: Variant = list.duplicate()
-		for layer: int in range(1, LAYERS):
+		for layer: int in range(1, _layers()):
 			list.append_array(once)
-	for i: int in range(count, count * LAYERS, 3):
+	for i: int in range(count, count * _layers(), 3):
 		if _lineless[i % count / 3]:
 			# Nothing is left to draw once its corners are all in one place.
 			for j: int in [1, 2]:

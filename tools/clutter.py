@@ -1150,7 +1150,7 @@ def options():
     make.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     make.add_argument("--set", default="", help="variables to set on Main first")
     make.add_argument("--drive", action="append", default=[], metavar="FLAG",
-                      help="any other flag of tests\\clutter.gd or tests\\drive.gd, such as --drive=--band=never; repeatable")
+                      help="any other flag of tests\\clutter.gd or tests\\drive.gd, such as --drive=--bros=0,0,0,0; repeatable")
     make.add_argument("--seconds", type=int, default=80, help="how much of each match to look at")
     make.add_argument("--like", help="the very same moments as in this set, or these: 108:day:1260,204:night:900. It doesn't look for the busiest then")
     make.add_argument("--hide", default="", metavar="THINGS", help="leave these out of every picture, to try out something calmer")

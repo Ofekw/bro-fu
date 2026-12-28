@@ -2,8 +2,7 @@ extends "res://game/view/crew/physique.gd"
 
 # What all the bros share: a tall, athletic human body, a face that can act, hands that open and close, and the sword in
 # one of them. One bro is a short file on top of this, in bros/: his measurements, what he looks like, and whatever he
-# does his own way. His colours are his own. Only the sword, and the band round somebody who has lost it, belong to the
-# player.
+# does his own way. His colours are his own. Only the sword and its light belong to the player.
 
 # Bones on top of the ones everybody has: two brows, two eyelids, the mouths he can make, two open hands and the one he calls
 # his sword with. The ones behind that, and those between TRAIL and MITT, are for whatever each of them has that swings. FREE is

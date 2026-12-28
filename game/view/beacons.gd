@@ -1,6 +1,7 @@
-## Where the swords are that nobody holds. Each of them lies in a pool of its own light, wide and soft enough to find from the
-## corner of the eye, and it breathes, because nothing else in the canyon does. A tall shaft of light over it helped nobody,
-## and a much smaller pool finds only half as many. It lies along the blade, or that would look like a line through a ball.
+## The light of every sword, wide and soft enough to find from the corner of the eye. Whoever holds one stands in it, and that's how
+## to tell from across the room who's where and who can cut: it's gone as long as the beam is out, or somebody else has knocked it
+## away. Then the sword lies in a pool of that light, along the blade, or it would look like a line through a ball. It breathes,
+## because nothing else in the canyon does. A tall shaft of light over it helped nobody, and a much smaller pool finds only half as many.
 extends "res://game/view/air.gd"
 
 const Blades = preload("res://game/view/blades.gd")
@@ -21,6 +22,13 @@ const LIES := Vector3(1.8, 0.75, 1.0)
 const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
+# The same for whoever holds theirs: how far it reaches, how tall that is for how wide, how far over their middle it is, and how strong.
+const STANDS := 52.0
+const UPRIGHT := Vector3(0.86, 1.12, 1.0)
+const CHEST := 12.0
+const SOFT := 0.8
+# By day, rock and sky shine through all of that. So it's purer than the sword itself, or green would turn blue on violet rock.
+const BY_DAY: Array[Color] = [Color("1ff545"), Color("ff1426"), Color("0f66ff"), Color("ffcc00")]
 # The golden sword's light, and how far that reaches round whoever has it.
 const GOLDEN := Color("ffb01c")
 const GILDS := 64.0
@@ -28,7 +36,8 @@ const GILDS := 64.0
 const PALE := Color("fff0c4")
 
 var _front := Node3D.new()
-var _glows := Part.new(Forms.disc(), 32, Look.glow())
+var _glows := Part.new(Forms.disc(), 64, Look.glow())
+var _inks := BY_DAY
 var _clock := 0.0
 # How long each of them has been out of everyone's hands without being able to hurt anybody.
 var _lost: Dictionary[Sword, float] = {}
@@ -38,6 +47,10 @@ func _init() -> void:
 	add_child(_front)
 	_parts.append(_glows)
 	_front.add_child(_glows)
+
+
+func dress(night: bool) -> void:
+	_inks = Roster.INKS if night else BY_DAY
 
 
 ## Once a tick, when the camera has found its place.
@@ -54,10 +67,18 @@ func tick(dt: float, eye: Vector3) -> void:
 				_shine(sword, lost[sword])
 		_lost = lost
 		for body: Fighter in _series.fighters:
-			if Rays.gold == Rays.BEAM and body.hp > 0 and body.sword and body.sword.golden and body.sword.in_hand():
-				_gild(body)
+			if body.hp > 0 and body.sword and body.sword.in_hand() and body.sword.out <= 0.0:
+				if body.sword.golden and Rays.gold == Rays.BEAM:
+					_gild(body)
+				else:
+					_light_up(body)
 	for part: Part in _parts:
 		part.finish()
+
+
+func _light_up(body: Fighter) -> void:
+	for at: Vector2 in _flat.spots(body.center() - Vector2(0, CHEST * body.down) + Fall.shift(body), STANDS):
+		_glows.put(Hang.at(Basis.from_scale(UPRIGHT), STANDS, at), Color(_inks[body.id], SOFT))
 
 
 # Whoever has the golden sword stands in its light, because everybody is after them.
@@ -75,6 +96,6 @@ func _shine(sword: Sword, since: float) -> void:
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
 	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
 	var gold := PALE if Rays.solid() else GOLDEN
-	var ink := gold if sword.golden else Roster.INKS[sword.owner]
+	var ink := gold if sword.golden else _inks[sword.owner]
 	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
 		_glows.put(Hang.at(along, size, at), Color(ink, 1.0))

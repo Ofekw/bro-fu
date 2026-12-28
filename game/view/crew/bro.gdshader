@@ -3,7 +3,7 @@ render_mode unshaded, cull_back, fog_disabled;
 
 // facet.gdshader for the bros. The mesh and the settings are the same, so whatever can be done to a fighter can be done
 // to them. But a bro keeps its natural colours at every size: the player's colour is only in the light a sword throws on
-// whoever holds it, and in the band round somebody whose sword is gone.
+// whoever holds it.
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
 uniform vec4 bones[192];
@@ -44,19 +44,13 @@ uniform vec2 heat = vec2(-1.0, 0.0);
 uniform float fore = 0.0;
 uniform float grabs = 0.0;
 // The dark line round the body and between its parts: its colour, how wide it is on a 720-high screen and, for close-ups,
-// what share of a unit. It stands this far behind each part, and the band behind the whole body.
+// what share of a unit. It stands this far behind each part.
 uniform vec3 edge_ink = vec3(0.035, 0.02, 0.10);
 uniform float edge = 1.25;
 uniform float share = 0.0075;
 uniform float part = 0.07;
-uniform float behind = 0.55;
-// The player's colour. "halo" is how much of the band shows, "band" its width in those pixels and as a share of a unit.
+// The player's colour.
 uniform vec3 halo_ink = vec3(1.0);
-uniform float halo = 0.0;
-uniform vec2 band = vec2(2.8, 0.022);
-// The moon's line round somebody all in black: its colour, and how much of that band it takes while the player's own doesn't
-// show. It's only for play size. Up close anybody can see him.
-uniform vec4 moon = vec4(0.0);
 // The sword's light: where the beam starts and ends, how far its light reaches and how bright it is. At play size that light
 // is how to tell whose bro this is, so all of him has some of it: "aglow" is how much of the player's colour is on whatever
 // is far from the beam or faces away from it, and on what's right in front of it. Up close he keeps his own colours, and
@@ -90,7 +84,6 @@ varying vec3 plane;
 varying vec3 ray;
 varying float close;
 varying flat float edging;
-varying flat float outer;
 varying flat float coarse;
 varying flat float hot;
 varying float lofty;
@@ -116,13 +109,11 @@ void vertex() {
 	shade = CUSTOM1.rgb;
 	chance = CUSTOM1.a;
 	depth = VERTEX.z;
-	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away. Add 4 for the dark line
-	// and 16 for the band. The 8 and 32 of facet.gdshader mean nothing here. The joint is above those.
+	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away. Add 4 for the dark line. The 8
+	// and 32 of facet.gdshader mean nothing here. The joint is above those.
 	int joint = int(UV.y + 0.5) / 64;
 	float kind = UV.y - 64.0 * float(joint);
 	kind -= 32.0 * step(31.5, kind);
-	outer = step(15.5, kind);
-	kind -= 16.0 * outer;
 	float speck = step(7.5, kind);
 	kind -= 8.0 * speck;
 	edging = step(3.5, kind);
@@ -143,7 +134,7 @@ void vertex() {
 	// Whatever shines by itself keeps its own colour.
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
-	bool folded = (cut ? abs(kind - 1.0) < 0.1 : kind > 1.5) || outer > 0.5 && max(halo, moon.a) < 0.01;
+	bool folded = cut ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	// A part that has shrunk away leaves no line behind, not even a dot. It stays where it is all the same: skin runs
 	// across the joints, and the rest of a facet may still be there to see.
 	float left = step(0.00001, dot(bones[row].xyz, bones[row].xyz));
@@ -176,13 +167,13 @@ void vertex() {
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
 		aside /= max(length(aside), 0.0001);
 		float push = (1.0 - smoothstep(small, large, unit)) * swell * length(way.xy);
-		push += edging * max(edge, share * unit) + outer * max(halo, moon.a * (1.0 - big)) * max(band.x, band.y * unit);
+		push += edging * max(edge, share * unit);
 		push *= left;
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
 	float deep = seen.z;
 	if (edging > 0.5) {
-		deep = outer > 0.5 ? MODELVIEW_MATRIX[3].z - behind * tall : seen.z - part * tall;
+		deep = seen.z - part * tall;
 	}
 	deep += nearer;
 	if (deep != seen.z && !folded) {
@@ -226,7 +217,7 @@ void fragment() {
 		tone = mix(tone, blaze, hot);
 	}
 	tone = mix(tone, wash.rgb, wash.a);
-	tone = mix(tone, mix(edge_ink, halo < 0.01 ? moon.rgb : halo_ink, outer), edging);
+	tone = mix(tone, edge_ink, edging);
 	tone = mix(tone, cutout.rgb, cutout.a);
 	tone = clamp(tone, 0.0, 1.0);
 	// Mixed in screen colour, which is what the Compatibility renderer writes.

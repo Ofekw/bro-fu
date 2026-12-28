@@ -1,7 +1,7 @@
 extends "res://game/ui/spread.gd".Row
 ## A fighter's name tag, over their head for the whole match.
 ##
-## The stone says who: their color, their outline and their number. While their sword is gone there's a fist beside it, and the
+## The stone says who: their color, their outline and their number. While their sword is gone there's a white fist beside it, and the
 ## stone of whoever has just knocked it away points at theirs. Whoever has the golden sword wears a crown on it. In sudden death
 ## everybody has a small white skull there: one hit is the end. All that's left of whoever is out is a big skull with their number
 ## on it, and the stone of whoever did it points at that.
@@ -32,8 +32,10 @@ const LINE := 2.2
 const SNUG := 0.84
 const NUMBER := 1.2
 const LOUD := 1.45
-# The fist of somebody whose sword is gone.
-const FIST := 18.0
+# The fist of somebody whose sword is gone. It's white and stands a bit apart, because in the corner of the eye a small one in their
+# own color runs into the stone.
+const FIST := 28.0
+const OFF := 7.0
 # The skull beside everybody in sudden death. It's white and next to their stone, so nobody takes them for out.
 const DOOM := 18.0
 # The golden sword, for whoever has it. It's as tall as a skull, because everyone is after them.
@@ -142,10 +144,10 @@ func measure(dt := INF) -> void:
 	var left := (STONE * 1.2 + EDGE) * grow
 	if taken > 0.0:
 		left = _robber() + STONE * 1.2 + EDGE
-	_kit = STONE * Badge.ROOM[id] * grow + GAP
+	_kit = STONE * Badge.ROOM[id] * grow + (OFF if holds == Holds.FISTS else GAP)
 	var wide := _width()
 	var right := _kit + wide + EDGE if wide > 0.0 else left
-	var tall := TALL * grow
+	var tall := maxf(TALL * grow, FIST + BOLD * 2.0 if holds == Holds.FISTS else 0.0)
 	var crest := REGAL - SITS + BOLD if holds == Holds.SWORD and Rays.crowned() else 0.0
 	_crest = crest if _still else lerpf(_crest, crest, 1.0 - exp(-dt * 25.0))
 	var size := zoom / lerpf(1.0, SNUG, tight)
@@ -213,7 +215,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	match holds:
 		Holds.FISTS:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
-			Type.draw(on, Icon.FIST, Vector2(-side, -FIST * 0.5), FIST, Color(Look.CREW[id][0], light.a), Type.LEFT, BOLD, ink)
+			Type.draw(on, Icon.FIST, Vector2(-side, -FIST * 0.5), FIST, Color(Look.PAPER, light.a), Type.LEFT, BOLD, ink)
 		Holds.SWORD when Rays.crowned():
 			Type.draw(on, Icon.CROWN, Vector2(0, SITS - (STONE + EDGE) * grow - REGAL), REGAL, Color(Look.GOLD[1], light.a), Type.MID, BOLD, ink)
 		Holds.SWORD:

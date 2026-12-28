@@ -121,7 +121,7 @@ const DAY := {
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("5a34e4", 0.42), Color("5a34e4", 0.6), Color("5a34e4", 0.6), Color("5a34e4", 0.42)],
 	"hush_black": Color("fff4f0", 0.55),
-	"glow": Vector2(1.0, 0.6),
+	"glow": Vector2(1.0, 0.75),
 	# What the light of a blow does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
 	"lamps": Vector3(0.12, 0.22, 0.2),

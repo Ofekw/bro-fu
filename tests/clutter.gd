@@ -3,8 +3,7 @@ extends "drive.gd"
 ## out. tools\clutter.py runs it and compares the pictures: whatever goes when something is left out was its doing.
 ##
 ## --watch=6 prints where everyone and everything is, every so many ticks. That works without a screen too.
-## --bros=0,0,0,0 says which bro from roster.gd each player is, and --band=always, unarmed or never when they have a line
-## round them in their player's color.
+## --bros=0,0,0,0 says which bro from roster.gd each player is.
 ## --plan=FILE says what to draw. Besides what tools\capture.py puts in one it has "draws", a list of
 ## {"tick":900, "without":["spray", "tags"], "raw":FILE, "still":FILE}. "raw" gets the picture at half size as plain
 ## RGB bytes and "still" gets all of it as a PNG.
@@ -72,8 +71,6 @@ func _takes(arg: String) -> bool:
 			var cast: Array[int] = []
 			cast.assign(Array(value.split(",")).map(func(who: String) -> int: return who.to_int()))
 			model.set(&"cast", cast)
-		"--band" when value in ["always", "unarmed", "never"]:
-			model.set(&"band", model.get_script_constant_map().get("Band", {}).get(value.to_upper()))
 		_:
 			return false
 	return true

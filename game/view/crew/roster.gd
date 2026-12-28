@@ -2,11 +2,11 @@ extends RefCounted
 
 # Everybody there is to play as. Any player can be any of them, two can even be the same one, and they're all exactly as
 # big where it counts. To add one: a file in bros/ and a line here. His voice is one of MOUTHS in tools/audio/sfx/bros.mjs.
-# Somebody "dark" is all in black. He'd be lost in the night, so then the moon draws a line round him and lights the haze behind.
+# Somebody "dark" is all in black. He'd be lost in the night, so then the moon lights the haze behind him.
 
 const Hilts := preload("res://game/view/crew/hilts.gd")
 
-# Whose sword it is, and the line round somebody who has lost his. Nothing else in the game has these colours.
+# Whose sword it is, and whose light. Nothing else in the game has these colours.
 const INKS: Array[Color] = [Color("4dfaa2"), Color("ff2f58"), Color("2290ff"), Color("ffd61a")]
 
 const LIST := [

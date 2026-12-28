@@ -312,6 +312,7 @@ func _dress() -> void:
 	world.dress(night)
 	actors.dress(night)
 	gore.dress(night)
+	beacons.dress(night)
 	land.transform = Transform3D.IDENTITY
 	sky.tip(0.0)
 	sky.whip(0.0)

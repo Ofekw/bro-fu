@@ -1,6 +1,5 @@
 ## Stand-in swords until the stage has real beams of light: lines in their owner's color over either view. In the 3D one the
-## bros hold their own, and have an outline without it. Also what goes with swords: the prize that hangs on the map, and the
-## light of one that blows up.
+## bros hold their own. Also what goes with swords: the prize that hangs on the map, and the light of one that blows up.
 extends Node2D
 
 const Arena = preload("res://game/arena.gd")

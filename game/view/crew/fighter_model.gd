@@ -183,9 +183,6 @@ class Remains:
 	var front := 0.0
 
 
-# When a bro has a band round it in its player's colour. The rest of the time only the sword says whose it is.
-enum Band { ALWAYS, UNARMED, NEVER }
-static var band := Band.UNARMED
 # Which bro from roster.gd each player is, or -1 for one of the fighters with guns. For whoever isn't in here, the roster
 # has one in the game with swords.
 static var cast: Array[int] = []
@@ -437,9 +434,8 @@ var _blazing := false
 var _eerie := false
 var _leap := Vector2.UP
 var _haze: ShaderMaterial
-# Where its meshes are kept, how much of the band shows, and what else hangs on a bro's near and far foot.
+# Where its meshes are kept, and what else hangs on a bro's near and far foot.
 var _key := 0
-var _banded := 0.0
 var _shod: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 
 
@@ -629,7 +625,6 @@ func dress(night: bool) -> void:
 		paint(&"halo_ink", Vector3(own.r, own.g, own.b))
 		paint(&"rim", 0.55 if night else 0.25)
 		paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
-		paint(&"moon", Vector4(0.86, 0.80, 1.0, 0.55) if night and Roster.LIST[bro].get("dark", false) else Vector4.ZERO)
 		return
 	var inks: Array[Color] = figure.by_night if night else figure.by_day
 	var slots: Array[StringName] = [&"flag", &"flag_low", &"flag_far", &"halo_ink"]
@@ -1491,13 +1486,9 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_upload()
 
 
-# A bro's own colours say nothing about whose it is. The sword does, and its light on whoever holds it, or else the band.
+# A bro's own colours say nothing about whose it is. The sword does, and its light on whoever holds it.
 func _flag() -> void:
 	var lit := figure.armed > 0.5 and not _head
-	var goal := 0.0 if band == Band.NEVER or band == Band.UNARMED and lit else 1.0
-	if goal != _banded:
-		_banded = goal
-		paint(&"halo", goal)
 	var long := (1.0 - figure.doused) * _long
 	paint(&"beam_on", minf(1.0, long) * (DIMMED if _is_dull() else 1.0) if lit else 0.0)
 	var more := Rays.STRETCHED
@@ -2304,11 +2295,8 @@ func _carry_on(head: Head, dt: float) -> void:
 	if head.leaping != _blazing:
 		_blazing = head.leaping
 		dress(_night)
-		if bro >= 0:
-			paint(&"halo", 1.0 if _blazing else _banded)
-		elif _blazing:
-			paint(&"halo", 3.5)
 		if _blazing:
+			paint(&"halo", 3.5)
 			paint(&"halo_ink", Vector3(1.0, 0.96, 0.6))
 
 

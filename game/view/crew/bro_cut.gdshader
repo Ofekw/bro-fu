@@ -4,7 +4,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 // bro.gdshader for one half of a bro who was cut through. Each half is the whole mesh again, with the other half's limbs
 // put away. Its trunk ends at a plane, and whoever looks in there sees the inside of its far wall: that's where the cut
 // is painted, so it's filled and has no triangles of its own. The light is the one from bro.gdshader, and so are the
-// settings. What only somebody alive has is left out: the band, the light of a sword, a white-hot fist and the flash.
+// settings. What only somebody alive has is left out: the light of a sword, a white-hot fist and the flash.
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
 uniform vec4 bones[192];
@@ -86,18 +86,16 @@ void vertex() {
 	within = dot(cuts.y > 0.5 ? hem : slit, vec4(VERTEX, 1.0));
 	centre = (MODELVIEW_MATRIX * vec4(core, 1.0)).xyz;
 	eye_side = -dot(slit.xyz, inverse(mat3(MODELVIEW_MATRIX)) * centre);
-	// What folds away, and what is a line, a speck or a raw end: see bro.gdshader. The band always does.
+	// What folds away, and what is a line, a speck or a raw end: see bro.gdshader.
 	int joint = int(UV.y + 0.5) / 64;
 	float kind = UV.y - 64.0 * float(joint);
 	kind -= 32.0 * step(31.5, kind);
-	float outer = step(15.5, kind);
-	kind -= 16.0 * outer;
 	float speck = step(7.5, kind);
 	kind -= 8.0 * speck;
 	edging = step(3.5, kind);
 	kind -= 4.0 * edging;
 	bool loose = ((severed >> joint) & 1) == 1;
-	bool folded = (loose ? abs(kind - 1.0) < 0.1 : kind > 1.5) || outer > 0.5;
+	bool folded = loose ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	float left = step(0.00001, dot(bones[row].xyz, bones[row].xyz));
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
