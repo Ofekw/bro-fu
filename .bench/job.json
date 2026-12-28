@@ -1,0 +1,15 @@
+{
+ "on": "arm",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tools\\shieldone.py",
+   "OUT\\x",
+   "day",
+   "20",
+   "--rules=handicap:2,solo:true"
+  ]
+ ],
+ "revs": {}
+}
