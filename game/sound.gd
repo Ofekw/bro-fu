@@ -91,7 +91,7 @@ const MIX := {
 	&"up": [&"silly", -17.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
 	# only calls, and the one that's one too many rolls away.
-	&"perk": [&"prize", -8.0, 0.0],
+	&"perk": [&"prize", -4.0, 0.0],
 	# Wherever the golden sword goes is news: somebody has it, it lands, or it stands somewhere else.
 	&"take": [&"prize", -10.0, 0.0],
 	&"stick_gold": [&"prize", -15.0, 0.0],
