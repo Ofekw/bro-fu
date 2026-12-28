@@ -172,9 +172,9 @@ func _check_hop() -> void:
 func _check_boots() -> void:
 	for case: Array in [
 		["who's armed", -1, Vector2.UP, true], ["who's lost their sword", -1, Vector2.UP, true],
-		["who slashes too soon", 0, Vector2.LEFT, true], ["who slashes the other way", 15, Vector2.RIGHT, true],
+		["who slashes too soon", 0, Vector2.LEFT, true], ["who slashes the other way", 15, Vector2.DOWN, true],
 		["who slashes up", 15, Vector2.UP, false], ["who slashes at them", 15, Vector2.LEFT, false],
-		["who slashes across, with a stick", 15, Vector2.DOWN, false], ["who slashes across, with a mouse", 15, Vector2.DOWN, true],
+		["who slashes across, with a stick", 15, Vector2.RIGHT, false], ["who slashes across, with a mouse", 15, Vector2.RIGHT, true],
 	]:
 		_pair(Vector2(-40, 0), Vector2.ZERO)
 		var body := _game.fighters[0]
@@ -790,7 +790,7 @@ func _check_rim() -> void:
 		_game.controls.seats[1].assign(Controls.CPU)
 		var body := _game.fighters[0]
 		# From higher up it takes them further down the picture, from lower down further up.
-		body.height = 50.0 if way > 0 else 26.0
+		body.height = 50.0 if way > 0 else 30.0
 		body.rising = -300.0
 		body.ground = null
 		var track := _game._framing._down
@@ -804,7 +804,7 @@ func _check_rim() -> void:
 				_fail("Coming down on a head at the edge brings P1 up at %s" % _shown(body))
 				break
 		if &"stomp" not in _said:
-			_fail("P1 misses the head at the edge")
+			_fail("P1 misses the head at the %s edge" % ["lower" if way > 0 else "upper"])
 
 
 # With two at the controls the picture can go past one of them, who then leaves it at one end and turns up at the other. If
@@ -1090,9 +1090,10 @@ func _check_matches() -> void:
 				if stage.lies and not stage.turn and body.height < stage.relief.under(body.center()) - 0.01:
 					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])
 					return
-				down[body.id] = down[body.id] + 1 if body.hp > 0 and Slopes.sunk(body) else 0
+				# Whoever has won from down there stays until the next round.
+				down[body.id] = down[body.id] + 1 if body.hp > 0 and _game.phase == Series.Phase.PLAY and Slopes.sunk(body) else 0
 				if down[body.id] > 90:
-					_fail("Seed %d: P%d has been in a pit for 1.5 s" % [key, body.id + 1])
+					_fail("Seed %d: P%d has been in a pit for 1.5 s, %.1f s into the round" % [key, body.id + 1, _game.elapsed])
 					return
 				if _game.phase != Series.Phase.PLAY or body.hp <= 0 or spots[body.id].distance_to(body.center()) > 24:
 					spots[body.id] = body.center()

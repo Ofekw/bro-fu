@@ -409,8 +409,9 @@ func _check_camera() -> void:
 		rules.dynamic_camera = true
 		var game := _match(6, rules, 2)
 		var arena := game.arena
+		# Side by side, because whoever falls on somebody's head ends the round.
 		for i: int in 2:
-			game.fighters[i].center_on(Vector2(arena.width * where, Arena.TOP + 60 + i * 80))
+			game.fighters[i].center_on(Vector2(arena.width * where + i * 40, Arena.TOP + 60))
 		game._framing = Framing.new(arena, game.fighters)
 		arena.other_side(ROLL)
 		game.coming = ROLL
