@@ -1491,6 +1491,11 @@ func win() -> void:
 	pass
 
 
+# What he still does when he's in two halves that haven't heard: the upper one with his arms and his face, the other one with his legs.
+func encore() -> void:
+	win()
+
+
 # The moment a punch is out: the whole body behind one fist.
 func lunge() -> void:
 	pass

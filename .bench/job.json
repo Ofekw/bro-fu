@@ -1,0 +1,41 @@
+{
+ "on": "arm",
+ "minutes": 30,
+ "commands": [
+  [
+   "python",
+   "-m",
+   "pip",
+   "install",
+   "-q",
+   "imageio-ffmpeg"
+  ],
+  [
+   "python",
+   "tests/film_kill.py",
+   "OUT/a",
+   "--kos=6",
+   "--before=1.4",
+   "--after=3.2",
+   "--zoom=2",
+   "--seats=4",
+   "--seconds=40",
+   "--rules=swords:true,disarms:false",
+   "--seed=117"
+  ],
+  [
+   "python",
+   "tests/film_kill.py",
+   "OUT/b",
+   "--kos=3,5",
+   "--before=1.4",
+   "--after=3.2",
+   "--zoom=2",
+   "--seats=4",
+   "--seconds=40",
+   "--rules=swords:true,disarms:false",
+   "--seed=142"
+  ]
+ ],
+ "revs": {}
+}
