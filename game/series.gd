@@ -905,9 +905,10 @@ func turn_over(taker: Fighter, world: Rules.World) -> void:
 		arena.world_left = HEADS_UP
 		event.emit(&"omen", taker.id, -1, taker.center(), Rules.World.NORMAL)
 		return
+	# It goes the way its card has shown all along. It can only tip over the way that side has grown.
 	var side := arena.other_side(world)
-	if world != Rules.World.TILT:
-		arena.way = side.ground.tipped if side.ground.tipped else int(taker.facing)
+	if world != Rules.World.TILT and side.ground.tipped:
+		arena.way = side.ground.tipped
 	coming = world
 	coming_in = HEADS_UP
 	event.emit(&"omen", taker.id, -1, taker.center(), coming)

@@ -255,9 +255,9 @@ func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) 
 	var back := stage.world == prize.world
 	if back:
 		share = 1.0 - share
-	# It can only roll the way its other side has grown.
+	# It can only roll the way its other side has grown. The others go the way that's next, so they came the other way.
 	var grown := stage.ground.tipped if stage.ground.tipped or not stage.far else stage.far.ground.tipped
-	Card.paint(self, prize.world, middle, Card.HALF * size, share, grown if grown else stage.way, back)
+	Card.paint(self, prize.world, middle, Card.HALF * size, share, grown if grown else -stage.way if back else stage.way, back)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
