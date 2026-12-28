@@ -370,6 +370,8 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if rival and body.slashing():
 		_sees_through(stage, body, seat, rival)
 		return
+	if rival and armed and _keeps_off(game, body, seat, rival):
+		return
 	if not armed and _slips_in(stage, body, seat):
 		return
 	if _keen and _overhead(game, body):
@@ -570,6 +572,32 @@ func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 		_through = _rng.randf() < THROUGH * _habits.through
 		_vaults = not _through and _rng.randf() < VAULTS * _habits.dives
 	return _clock < _dare_at or rival.sword.rest > 0.0
+
+
+# Whoever slashes into nothing has no sword soon, so keep away from them until it goes out, and then go right in. Returns whether we
+# keep away.
+func _keeps_off(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
+	var stage := game.arena
+	var gap := stage.delta(body.center(), rival.center())
+	var far := gap.length()
+	if not _habits.keeps_off(rival, far) or not _sees(stage, body, rival):
+		if _habits.goes_in:
+			_reaction = 0.0
+		return false
+	if Habits.covets(game, body) or Habits.revives(game, body):
+		return false
+	var side := signf(gap.x) if gap.x else body.facing
+	var stuck := _roped(game, body, -side) or stage.ground.reach_x(_chest(body), -side * STRIDE) != -side * STRIDE
+	if body.recharge <= 0.0 and body.dash <= 0.0 and (far < Habits.PRESSED or stuck and far < Habits.CORNERED):
+		_leg = Vector2.INF
+		_dash_at(body, seat, Vector2(side if stuck else -side, 0))
+		return true
+	if stuck:
+		return false
+	_leg = Vector2.INF
+	_led = false
+	_steer(game, body, seat, Vector2(-side * 106.0, 0), true, false)
+	return true
 
 
 # Whether we can get to them before they can slash back.

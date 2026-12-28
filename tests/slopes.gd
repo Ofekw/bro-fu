@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_check_fall()
 	_check_computers()
 	_check_hunt()
+	_check_keeping_off()
 	_check_detour()
 	_check_bare()
 	_check_looking_up()
@@ -1060,6 +1061,31 @@ func _check_hunt() -> void:
 		caught += int(_game.fighters.any(func(body: Fighter) -> bool: return body.ko_how == &"walls"))
 	if caught > 1:
 		_fail("The walls get somebody in %d of 12 duels" % caught)
+
+
+# Somebody stands there and slashes into nothing until their sword goes out. That long a computer keeps off, and then it goes for them.
+func _check_keeping_off() -> void:
+	var waited := 0
+	var got := 0
+	for key: int in 24:
+		_pair(Vector2(-75, 0), Vector2(75, 0))
+		_game.elapsed = 5.0
+		var brain := Cpu.new(key, 1)
+		_game.controls.seats[1].assign(Controls.CPU)
+		var body := _game.fighters[0]
+		var nearest := INF
+		for tick: int in 105:
+			if tick % 19 == 0 and tick < 57:
+				_aim(0)
+				_press(0, Controls.ATTACK)
+			if _game.phase == Series.Phase.PLAY and _game.fighters[1].hp > 0:
+				brain.drive(STEP, _game, _game.fighters[1], _game.controls.seats[1])
+			_ticks(1)
+			if tick < 47:
+				nearest = minf(nearest, _game.arena.delta(body.center(), _game.fighters[1].center()).length())
+		waited += int(nearest > 80.0)
+		got += int(body.hp <= 0)
+	print("Computers keep off somebody who slashes into nothing %d times of 24, and get them %d times" % [waited, got])
 
 
 # On the way to its sword a computer goes round a pit or hops over it.

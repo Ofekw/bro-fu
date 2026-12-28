@@ -249,7 +249,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		elif _rival.sword.in_hand() or game.elapsed < _calm:
 			if _move == Move.HUNT or _move == Move.SHOVE:
 				_move = Move.NONE
-			_moves(dt, game, body, seat)
+			if not _keeps_off(game, body, seat):
+				_moves(dt, game, body, seat)
 		else:
 			_hunts(game, body, seat)
 		if _move == Move.NONE and _goal != Vector2.INF:
@@ -431,6 +432,21 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 			_dashes(body, seat, _way)
 	else:
 		_leaps(body, seat)
+
+
+# Away from somebody who slashes into nothing, until their sword goes out. Then it's at them right away.
+func _keeps_off(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var gap := game.arena.delta(body.center(), _rival.center())
+	if not _habits.keeps_off(_rival, gap.length()):
+		return false
+	_move = Move.NONE
+	_way = -gap.normalized()
+	if game.edge > 0.0 and _room(game, body.center() + _way * NEXT) < 0.0:
+		# Not into the walls.
+		_way = _best_way(game, body)
+	elif body.recharge <= 0.0 and gap.length() < Habits.PRESSED:
+		_dashes(body, seat, _way)
+	return true
 
 
 # Whether it gets to them before they have a beam again.

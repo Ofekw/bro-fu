@@ -140,6 +140,7 @@ func _initialize() -> void:
 	_check_eyes()
 	_check_mercy()
 	_check_timing()
+	_check_keeping_off()
 	_check_heads()
 	_check_company()
 	_check_walled_in()
@@ -2353,6 +2354,39 @@ func _check_timing() -> void:
 	if hits[1] < 24 or hits[0] > hits[1] * 0.75 or hits[0] < 6:
 		_fail("CHILLER hits %d of 60 people who run past, TRY-HARD %d" % hits)
 	_disarms = false
+
+
+# Somebody stands there and slashes into nothing until their sword goes out. CRACKED stays out of its way that long and then gets them
+# before it's back, and so does TRY-HARD mostly. CHILLER doesn't think of it, and nobody waits for a sword that never goes out.
+func _check_keeping_off() -> void:
+	for most: int in [3, 0]:
+		_battery = most
+		var waited: Array[int] = []
+		var got: Array[int] = []
+		for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+			waited.append(0)
+			got.append(0)
+			for key: int in 24:
+				_pair(150.0)
+				var brain := _cpu(1, key, skill)
+				brain._opens = 0.0
+				var body := _game.fighters[0]
+				var spot := body.center()
+				var nearest := INF
+				for tick: int in 105:
+					if tick % 19 == 0 and tick < 57:
+						_slash_at(0)
+					if not _dead():
+						brain.drive(STEP, _game, _game.fighters[1], _game.controls.seats[1])
+					_ticks(1)
+					if body.hp > 0:
+						body.center_on(spot)
+					if tick < 47:
+						nearest = minf(nearest, _game.arena.delta(spot, _game.fighters[1].center()).length())
+				waited[-1] += int(nearest > 80.0)
+				got[-1] += int(body.hp <= 0)
+		print("With a battery for %d, CHILLER, TRY-HARD and CRACKED keep off %s and get them %s times of 24" % [most, waited, got])
+	_battery = 3
 
 
 # A computer of this kind and somebody who runs at it and doesn't stop.

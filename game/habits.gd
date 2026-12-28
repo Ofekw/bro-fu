@@ -21,6 +21,12 @@ const AGAIN := 0.4
 const FOOLED := 0.2
 ## How often CRACKED taps Throw when a sword that can blow up only just misses.
 const DEFT := 0.6
+# How close somebody who slashes into nothing has to be for them to keep away until that sword goes out, and for how long at most.
+# Closer than the third of these they dash away, and with no room left behind them they dash past from this far.
+const KEEPS_OFF := 230.0
+const SITS_OUT := 1.5
+const PRESSED := 84.0
+const CORNERED := 170.0
 # How often anybody with a hook flies to their sword at least, because that's what they have it for. If somebody who can slash is
 # this close to where they'd go, only the most daring do, and only this often.
 const HOOKS := 0.7
@@ -49,6 +55,8 @@ const TABLE := {
 	&"pause": [Vector2(0.4, 0.9), Vector2(0.4, 0.9), Vector2.ZERO],
 	&"back_off": [0.5, 1.2, 1.0],
 	&"patience": [0.5, 0.8, 1.0],
+	# How often they keep away from somebody who slashes into nothing until that sword goes out.
+	&"waits": [0.0, 0.8, 1.0],
 	# How often they throw, and how far beside.
 	&"tosses": [0.7, 1.0, 1.0],
 	&"wild": [4.0, 2.6, 1.0],
@@ -91,6 +99,7 @@ var timing: float
 var pause: Vector2
 var back_off: float
 var patience: float
+var waits: float
 var tosses: float
 var wild: float
 var lurks: float
@@ -114,6 +123,8 @@ var recalls: float
 var puzzled := 0.0
 ## Whether they'd dash to get this sword back.
 var brisk := true
+## Whether the sword they've been waiting for has just gone out, so now's the time.
+var goes_in := false
 
 # Their own dice, so that having habits changes nothing about how CRACKED plays.
 var _dice := RandomNumberGenerator.new()
@@ -126,6 +137,9 @@ var _headlong := false
 # Until when they leave somebody alone, and from when they'd send a sword back again.
 var _until: Dictionary[int, float] = {}
 var _fresh_at := 0.0
+# Since when somebody has been slashing into nothing, and whether they mean to wait until that sword goes out.
+var _wastes_since := INF
+var _sits_out := false
 # Which way they wander and until when, and when they could hop again.
 var _way := 1.0
 var _turn_at := 0.0
@@ -186,6 +200,23 @@ func hears() -> bool:
 ## Whether they notice that somebody is about to land on their head.
 func looks() -> bool:
 	return _dice.randf() < looks_up
+
+
+## Whether to keep away from somebody this far away who slashes into nothing: soon that one has no sword, and then it's easy.
+func keeps_off(rival: Fighter, far: float) -> bool:
+	var sword := rival.sword
+	goes_in = false
+	if not rival.stage.rules.battery or not sword.in_hand() or sword.out > 0.0 or rival.daze > 0.0:
+		goes_in = _sits_out and _wastes_since < INF
+		_wastes_since = INF
+		return false
+	if not sword.spent and not (rival.slashing() and far > sword.reach + 2.0 * Fighter.HALF_WIDTH):
+		_wastes_since = INF
+		return false
+	if _wastes_since == INF:
+		_wastes_since = _clock
+		_sits_out = _dice.randf() < waits
+	return _sits_out and _clock <= _wastes_since + SITS_OUT and far <= KEEPS_OFF
 
 
 ## Whether it's long enough since they last sent a sword back.
