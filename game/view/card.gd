@@ -27,7 +27,7 @@ const SUN := Color("fff07a")
 const SUN_AT := Vector3(0.54, -0.46, 0.34)
 # The ground and a mesa stand out of both its sides. For each of them the left and right edge at the top and at the foot, how far it
 # stands out at the top and at the foot, how far down each of its layers starts, and their tones. As at night, only the top is lit.
-const EDGES: Array[Vector4] = [Vector4(-1.0, 1.0, -1.0, 1.0), Vector4(-0.68, 0.14, -0.96, 0.54)]
+const EDGES: Array[Vector4] = [Vector4(-1.0, 1.0, -1.0, 1.0), Vector4(-0.68, 0.14, -1.0, 0.54)]
 const DEPTHS: Array[Vector2] = [Vector2(0.22, 0.3), Vector2(0.24, 0.42)]
 const LAYERS: Array[Array] = [[0.66, 0.84], [-0.54, -0.36, -0.1, 0.5]]
 const TONES: Array[Array] = [[Look.PLUM, Look.INK], [Look.BUTTER, Look.ORANGE, Look.PLUM, Look.INK]]
@@ -93,8 +93,9 @@ static func _cut(turn: Rules.World, turned: float, way: int) -> ArrayMesh:
 			for i: int in 10:
 				var spot := Vector2.from_angle(TAU * i / 10.0) * SUN_AT.z
 				disc.append(Vector3(SUN_AT.x + spot.x, SUN_AT.y + spot.y, 0.0))
-			_fill(sheet, plate, SKY)
-			_fill(sheet, show.call(_across(HORIZON)), HAZE)
+			# A little smaller, or it would shine out from under its own foot.
+			_fill(sheet, plate, SKY, -SEAM)
+			_fill(sheet, show.call(_across(HORIZON)), HAZE, -SEAM)
 			_fill(sheet, show.call(disc), SUN)
 		for rock: int in EDGES.size():
 			var faces := _faces(rock, side)
