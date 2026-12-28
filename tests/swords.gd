@@ -963,18 +963,22 @@ func _check_crawl_lying() -> void:
 	_revive = 0
 
 
-# When the canyon turns the place comes along: it's on the ground there, clear of the rock, and their partner can still use it.
+# When the canyon turns the place comes along: it's on the ground there, clear of the rock, and their partner can still use it. In the
+# middle of the map there's often rock where they lay.
 func _check_revive_after_a_turn() -> void:
-	for world: Rules.World in [Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+	for world: Rules.World in [Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP, Rules.World.TILT]:
 		for key: int in range(330, 336):
 			_company(key, Rules.Skill.TRY_HARD)
 			while _game.phase != Series.Phase.PLAY:
 				_ticks(1)
-			_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
-			_ticks(10)
-			_game.turn_over(_game.fighters[0], world)
 			var stage := _game.arena
 			var out := _game.fighters[1]
+			if world != Rules.World.TILT:
+				out.center_on(stage.circuit[key % stage.circuit.size()].pos - Vector2(0, Fighter.HALF_HEIGHT))
+				out.ground = null
+			_game.cut(_game.fighters[0].sword, out, &"slash")
+			_ticks(10)
+			_game.turn_over(_game.fighters[0], world)
 			var waited := 0
 			while waited < 300 and (stage.world != world or stage.turn):
 				_ticks(1)
