@@ -1730,11 +1730,7 @@ func _check_aiming() -> void:
 	# Whoever hangs on a wall steers into it. They hit away from that, and only a throw can be aimed at it. To stay there, it's enough
 	# to lean into it a little.
 	for case: Array in [[right, rest, 180], [Vector2(0.7, -0.7), rest, -135], [Vector2(0.35, -0.94), rest, -90], [right, Vector2(0.7, -0.7), 180]]:
-		_pad_pair()
-		var body := _game.fighters[0]
-		Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 240), Vector2(432, Stage.FLOOR))
-		body.center_on(Vector2(393.5, Stage.FLOOR - 120))
-		body.ground = null
+		var body := _hangs()
 		_sticks(right, case[1], 6)
 		_sticks(case[0], case[1], 2)
 		if not body.gripping:
@@ -1749,6 +1745,23 @@ func _check_aiming() -> void:
 		_sticks(case[0], case[1], 3)
 		if body.aim.distance_to(case[1].normalized()) > 0.01:
 			_fail("On a wall the other stick aims a throw at %s" % body.aim)
+	# They jump off with the stick still pushed into the wall. Until they turn round in the air, they hit the way they fly.
+	for case: Array in [["right after", 1, right, 180], ["just before they turn round,", 8, right, 180], ["once they've turned round,", 11, right, 0],
+			["and steer up,", 4, Vector2.UP, -90]]:
+		_hangs()
+		_sticks(right, rest, 6)
+		_hold(0, Controls.JUMP)
+		_sticks(right, rest, case[1])
+		_press(0, Controls.ATTACK)
+		_sticks(case[2], rest, 5)
+		_goes("A slash %s a jump off the wall" % case[0], case[3])
+	# Whoever lets go of the wall still looks away from it.
+	_hangs()
+	_sticks(right, rest, 6)
+	_sticks(rest, rest, 12)
+	_press(0, Controls.ATTACK)
+	_sticks(rest, rest)
+	_goes("A slash after they've let go of the wall", 180)
 
 	# With eight ways to aim, a throw still gets to somebody in between. With the other stick it goes where they aim.
 	_pad_pair()
@@ -1767,6 +1780,16 @@ func _check_aiming() -> void:
 func _pad_pair() -> void:
 	_pair(600.0)
 	_game.controls.seats[0].assign(3)
+
+
+# Somebody at a gamepad in the air, with a wall just to their right.
+func _hangs() -> Fighter:
+	_pad_pair()
+	var body := _game.fighters[0]
+	Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 240), Vector2(432, Stage.FLOOR))
+	body.center_on(Vector2(393.5, Stage.FLOOR - 120))
+	body.ground = null
+	return body
 
 
 # For this many ticks both of their sticks are like that.

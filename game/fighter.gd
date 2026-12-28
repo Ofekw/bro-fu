@@ -197,6 +197,9 @@ var gripping := false
 var grip_time := 0.0
 var recharge := 0.0
 var wall := 0.0
+## Which way they look and aim from a wall: away from the one they hold on to. It lasts a moment longer than the hold, and after a
+## jump for as long as that takes no notice of the stick. 0 for everybody else.
+var outward := 0.0
 var hp := FULL_HP
 var return_in := 0.0
 ## How long they've been on this map without a break, in seconds.
@@ -426,6 +429,7 @@ func _drop_hold() -> void:
 	ground = null
 	gripping = false
 	wall = 0
+	outward = 0
 	_wall_grace = 0
 	_ledge_grace = 0
 	_jumping = false
@@ -1415,6 +1419,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	catching = maxf(0.0, catching - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
 	_wall_grace = maxf(0.0, _wall_grace - dt)
+	# A slash that has only just begun doesn't swing round to the wall by itself.
+	if _kick_lock <= 0.0 and _wall_grace <= 0.0 and not (slashing() and sword.age <= LATE_WAY):
+		outward = 0.0
 	_ledge_grace = maxf(0.0, _ledge_grace - dt)
 	_queued_jump = maxf(0.0, _queued_jump - dt)
 	_queued_dash = maxf(0.0, _queued_dash - dt)
@@ -1501,6 +1508,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_cast_step = Vector2.ZERO
 		grip_time = grip_time + dt if gripping else dt
 		gripping = true
+		outward = wall
+		facing = wall
 		_ledge_grace = 0.0
 	else:
 		gripping = false
@@ -1523,8 +1532,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				waits = _queued_jump > dt and rail_normal(arena, absf(velocity.x) * EARLY) * axis < 0
 
 	# Ignore pressure held into the wall at takeoff, not a deliberate new input.
-	if (axis and signf(axis) != _kick_axis) or seat.pressed & (Controls.LEFT | Controls.RIGHT):
+	if _kick_lock > 0.0 and ((axis and signf(axis) != _kick_axis) or seat.pressed & (Controls.LEFT | Controls.RIGHT)):
 		_kick_lock = 0.0
+		outward = wall if gripping else 0.0
 	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
 		coast = 0.0
 	# A zombie's leap goes where its hand pointed.
@@ -1532,7 +1542,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		thrown = false
 	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown and not _committed:
 		if axis != 0.0:
-			if not seat.sprung:
+			if not seat.sprung and not gripping:
 				facing = signf(axis)
 			if velocity.x * axis < 0:
 				velocity.x = 0
@@ -1623,6 +1633,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_kick_axis = signf(axis)
 			_wall_grace = 0.0
 			_wall_normal = kick
+			outward = kick
 			gripping = false
 			grip_time = 0.0
 			air_jump = true

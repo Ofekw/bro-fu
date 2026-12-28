@@ -1054,9 +1054,9 @@ func _steered_aim(body: Fighter, seat: Controls.Seat) -> Vector2:
 	if arena.lies:
 		return seat.aim if seat.aim else body.heading
 	var way := seat.aim if seat.aim else Vector2(body.facing, 0)
-	if body.gripping:
+	if body.outward:
 		# To hold on to a wall they steer into it, and nobody wants to hit that.
-		way.x = absf(way.x) * (body.wall if body.wall else -body.facing)
+		way.x = absf(way.x) * body.outward
 	return way
 
 
