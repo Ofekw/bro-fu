@@ -162,9 +162,9 @@ func _hold_on() -> void:
 				_fail("A wall should brake the fastest fall within 5 ticks, still %s" % body.velocity)
 			# Far enough to come out at the other end of the map.
 			for tick: int in 300:
-				var before := body.pos.y
+				var before := body.pos
 				_step(1)
-				var slid := wrapf((body.pos.y - before) * body.down, -300, 300)
+				var slid := arena.delta(before, body.pos).y * body.down
 				if not body.gripping or body.wall != away or absf(slid * 60 - Fighter.SLIDE) > 0.1:
 					_fail("They should slide for as long as they push: tick %d, %.2f px, wall %s, world %d" % [tick, slid, body.wall, world])
 					break
@@ -207,7 +207,7 @@ func _jump_off() -> void:
 						_step(1)
 						ticks += 1
 						out = maxf(out, (body.pos.x - from.x) * side)
-					var rise := wrapf((from.y - body.pos.y) * body.down, -300, 300)
+					var rise := arena.delta(body.pos, from).y * body.down
 					if not body.gripping or body.wall != (-side if across else side) or out < 45 or (rise < 100 and not across):
 						_fail("After jump %d they should hold on again: across %s, wall %s, %.0f px out, %.0f px up" % [time, across, body.wall, out, rise])
 						return

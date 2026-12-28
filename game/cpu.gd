@@ -297,7 +297,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_jump_time -= dt
 	_haven_left -= dt
 	_clock += dt
-	_watch(dt)
+	_watch(dt, body)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.bearing = Vector2.ZERO
@@ -520,7 +520,11 @@ func _slips_in(stage: Arena, body: Fighter, seat: Controls.Seat) -> bool:
 		return false
 	var off := stage.delta(middle, sword.ends()[0])
 	var below := off.y * stage.down
-	if below < -Sword.LEAP or below > 60.0 or absf(off.x) > DASH_IN or body.wall * off.x < 0.0 or not _straight(stage, body, _just_short(stage, middle, off)):
+	var spot := _just_short(stage, middle, off)
+	if below < -Sword.LEAP or below > 60.0 or absf(off.x) > DASH_IN or body.wall * off.x < 0.0 or not _straight(stage, body, spot):
+		return false
+	if below < 0 and stage.ground.sweep(middle, stage.delta(middle, spot), Vector2(6, 15)).x <= 1:
+		# On the way up our feet don't step over anything.
 		return false
 	if absf(off.x) - Sword.LEAP < Fighter.SPEED * (below + Sword.LEAP) / pace * 0.7:
 		# We'll come past close enough as it is.
@@ -766,15 +770,16 @@ func _alight(body: Fighter) -> void:
 		_reaction = 0.0
 
 
-# Notice when we've stopped getting anywhere, and break out of it.
-func _watch(dt: float) -> void:
+# Notice when we've stopped getting anywhere, and break out of it. But not on the way up: somebody who has slipped down a wall needs
+# a while to be as far as before.
+func _watch(dt: float, body: Fighter) -> void:
 	_shove_left -= dt
 	if not _led:
 		_mark = -1
 		_stalled = 0.0
 		return
 	_stalled += dt
-	if _stalled < PATIENCE:
+	if _stalled < PATIENCE or not body.ground and body.velocity.y * body.down < 0.0:
 		return
 	_mark = -1
 	_stalled = 0.0
@@ -857,16 +862,40 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 			break
 	if chosen != search.goal or not _straight(stage, body, goal):
 		_leg = paths.point(chosen)
-	if paths.holds[chosen] & Paths.WALL and paths.rise(here, chosen) > 2:
+	if paths.rise(here, chosen) > 2:
 		# Lean on the wall, to climb it or come out on top of it.
-		var line := chosen - chosen % paths.columns
-		_leg.x += 9 if paths.tough[line + posmod(chosen + 1, paths.columns)] else -9
+		var column := chosen % paths.columns
+		for i: int in range(nodes.find(chosen), -1, -1):
+			var line := nodes[i] - nodes[i] % paths.columns
+			if nodes[i] != line + column:
+				break
+			if paths.holds[nodes[i]] & Paths.WALL:
+				_leg.x += 9 if paths.tough[line + posmod(column + 1, paths.columns)] else -9
+				break
+		_catch_hold(paths, body, here)
 	_find_mouth(paths, here, nodes)
 	_leap = _takes_jump(paths, body, here, nodes)
 	if body.ground and body.ground.kind != Arena.Kind.ROCK:
 		for i: int in mini(2, nodes.size()):
 			_sink = _sink or paths.rise(here, nodes[i]) < 0
 	return stage.delta(body.center(), _leg)
+
+
+# With no jump left that gets us up there, make for the nearest wall that we can still catch hold of on the way down.
+func _catch_hold(paths: Paths, body: Fighter, here: int) -> void:
+	var stage := body.stage
+	if body.ground or body.air_jump or not stage.rules.climb:
+		return
+	var speed := minf(0.0, body.velocity.y * body.down)
+	if speed * speed > stage.delta(body.center(), _leg).y * body.down * -2.0 * Fighter.GRAVITY * stage.gravity:
+		return
+	for far: int in 4:
+		var row := posmod(here / paths.columns + far * 2 * paths.down, paths.rows) * paths.columns
+		for side: int in [-1, 1]:
+			var node := row + posmod(here % paths.columns + far * side, paths.columns)
+			if paths.holds[node] & Paths.WALL and paths.tough[row + posmod(node + side, paths.columns)] and _straight(stage, body, paths.point(node)):
+				_leg = paths.point(node) + Vector2(9 * side, 0)
+				return
 
 
 # The shorter way round the map, or straight across it once there are ropes on the outside.
@@ -883,13 +912,16 @@ func _straight(stage: Arena, body: Fighter, point: Vector2) -> bool:
 	return stage.ground.sweep(middle - Vector2(0, 7 * stage.down), stage.delta(middle, point), Vector2(6, 8)).x > 1
 
 
-# Find where the way next comes to a floor from the side, like a tunnel in the wall of a shaft.
+# Find where the way next comes to a floor from the side, like a tunnel in the wall of a shaft. It may come in a few steps above
+# that floor.
 func _find_mouth(paths: Paths, here: int, nodes: PackedInt32Array) -> void:
 	var from := here
 	for node: int in nodes:
-		if paths.holds[node] & Paths.FOOT and not paths.holds[from] & Paths.FOOT:
-			_mouth = paths.point(from)
-			_bend = wrapi(node % paths.columns - from % paths.columns, -paths.columns / 2, paths.columns / 2)
+		var side := wrapi(node % paths.columns - from % paths.columns, -paths.columns / 2, paths.columns / 2)
+		var over := paths.height[node]
+		if paths.holds[node] & Paths.FOOT and not paths.holds[from] & Paths.FOOT or side and over < 4 and paths.height[from] > over + 2:
+			_mouth = paths.point(from) + Vector2(0, maxi(0, over - 1) * Paths.STEP * paths.down)
+			_bend = side
 			return
 		from = node
 
@@ -960,14 +992,19 @@ func _lean(body: Fighter) -> float:
 	var stage := body.stage
 	var gap := stage.delta(_mouth, body.center())
 	var below := gap.y * stage.down
-	if absf(gap.x) > 12 or absf(below) > 48:
+	# How far below it we'll be once we've touched the wall and slowed down on it.
+	var pace := maxf(0.0, body.velocity.y * stage.down)
+	var soon := below + pace * sqrt(maxf(0.0, 8 - Fighter.HALF_WIDTH - gap.x * _bend) / 1825.0)
+	if stage.rules.climb:
+		soon += pace * pace / (2.0 * Fighter.BRAKE)
+	if absf(gap.x) > 12 or below > 48 or soon < -48:
 		return 0.0
 	if below > 16 and not _walled(stage, below):
-		# Under an overhang, there's nothing to climb back up.
+		# Under an overhang, there's nothing to hold on to.
 		return 0.0
-	# On the way down, don't touch the wall until our chest is past it, or we'll hang there.
-	var room := maxf(0.0, 8 - Fighter.HALF_WIDTH - gap.x * _bend)
-	var soon := below + maxf(0.0, body.velocity.y * stage.down) * sqrt(room / 1825.0)
+	# Any earlier, and we'd hang above it. Once we do, it's not worth letting go for a few pixels.
+	if body.gripping:
+		soon += 12
 	return 0.0 if soon < 0 and _walled(stage, soon) else _bend
 
 
