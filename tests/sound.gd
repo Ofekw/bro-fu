@@ -475,6 +475,9 @@ func _tilts() -> void:
 		var room := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")) - Music.LEVEL
 		if not is_equal_approx(room, Music.DIP_DB if there else 0.0):
 			_fail("The song makes %.1f dB of room when the canyon %s" % [room, "lands" if there else "stands"])
+		var tune: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
+		if not is_equal_approx(tune, 0.0 if there else db_to_linear(Music.HIT_DB)):
+			_fail("When the canyon %s, the tune hits its first note at %.2f" % ["lands" if there else "stands", tune])
 		var wait := roundi(Arena.FALL_TIME * (Arena.SLAM if there else Arena.STANDS) / STEP)
 		if ears.when(first).size() != 1 or ears.when(last) != [ears.now] or absi(ears.now - ears.when(first)[0] - wait) > 1:
 			_fail("The canyon %s with %s" % ["falls" if there else "gets up", ears.told])
@@ -642,7 +645,8 @@ func _tunes() -> void:
 				var heard: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
 				var more := Music.PUNCH - i * BEATS
 				var sings: bool = last or more > 0.0 or beat >= story[2] and beat < story[3] or beat >= story[4]
-				if heard != float(sings) and absf(more) > 0.1 and fmod(story[1] + beat, Music.PHRASE) < Music.PHRASE - 0.2:
+				var wrong := heard < 1.0 if more > 0.0 else heard != float(sings)
+				if wrong and absf(more) > 0.1 and fmod(story[1] + beat, Music.PHRASE) < Music.PHRASE - 0.2:
 					_fail("On beat %.2f of a fight on map %d that opens on beat %d%s, the tune is at %.2f" % [
 						beat - 0.5, story[0], story[1], " and could settle it" if last else "", heard])
 					break
@@ -2603,7 +2607,8 @@ func _song() -> void:
 
 
 # The song gets to half a phrase just as the fight starts, and then the band has it, without the filter. A match opens with the
-# first phrase, and after that it's whichever half is nearest. The tune hits its first note with them, whether it's its turn or not.
+# first phrase, and after that it's whichever half is nearest. The tune hits its first note with them, whether it's its turn or not,
+# and harder than any other.
 # A dip after a blow ends on a beat, and one start of the song never plays over another for long.
 func _soundtrack() -> void:
 	var sound := _sound()
@@ -2648,7 +2653,7 @@ func _soundtrack() -> void:
 			if absf(beat - roundf(beat / Music.HALF) * Music.HALF) > 0.05 or far > (Music.HALF / 2.0 if again else 0.0) + 0.05:
 				_fail("The song is on beat %.2f when the fight on map %d starts, and %.2f would have been next" % [beat, game.map, goes])
 			var tune: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
-			if game.job == null and game.arena.world == Rules.World.NORMAL and (tune != 1.0 or not _layers(music).is_equal_approx(Vector4(0, 1, 0, 0))):
+			if game.job == null and game.arena.world == Rules.World.NORMAL and (not is_equal_approx(tune, db_to_linear(Music.HIT_DB)) or not _layers(music).is_equal_approx(Vector4(0, 1, 0, 0))):
 				_fail("The fight on map %d starts with the tune at %.2f and the layers at %s" % [game.map, tune, _layers(music)])
 			for i: int in 10:
 				sound.tick(STEP, game)

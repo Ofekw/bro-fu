@@ -31,6 +31,8 @@ const NEAR := 0.5
 const PICKUP := 0.6
 # In beats. This is how much of it there is on "go" when it isn't its turn: enough for the first note, wherever a round opens.
 const PUNCH := 0.6
+# How much harder it hits that note than any other, because a great drum hits with it.
+const HIT_DB := 6.0
 # In beats. A canyon that has just fallen is left in peace for half a bar, and then the band starts to knock from below. Half a
 # bar later they're out.
 const KNOCK := 1.5
@@ -96,6 +98,8 @@ var _waiting := false
 var _speed := 1.0
 # The tune is there for two phrases out of four. This is how many beats of the four had gone by at that start.
 var _sung := 0.0
+# How many beats are left of a first note that's hit harder.
+var _hit := 0.0
 # Whether the song is on its way to a fight.
 var _leads := false
 # How loud the song was behind its filter before the band was let in.
@@ -251,6 +255,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var beats := passed * pace
 	_beat = fposmod(_beat + beats, _loop)
 	_played += beats
+	_hit = maxf(0.0, _hit - beats)
 	if series != _series:
 		_series = series
 		_map = 0
@@ -311,7 +316,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		else:
 			_start(roundi(_beat / PHRASE) * PHRASE, 0.0, speed)
 		_leads = false
-		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band), 0.0])
+		_hit = PUNCH
+		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band) * _hard(), 0.0])
 		_in = band
 		_tight = _tight or closing
 		_top = false
@@ -353,7 +359,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	# The tune's first note is a little early, and before "go" it only sounds if the band is about to play.
 	var early := _played < 0.0 and _played >= -PICKUP and not _stutters and (band or not menu and _ready_to_play())
 	var sings := closing or not over and (_sings() or _played >= 0.0 and _played < PUNCH)
-	_let_in(TUNE, sings and (early or open and (_played >= 0.0 or near)), early or near or there, dt)
+	_let_in(TUNE, sings and (early or open and (_played >= 0.0 or near)), early or near or there, dt, _hard())
 	var stuck_at := 0.0 if near or paused or not _stutters else db_to_linear(AFTER_DB) if _quiet else 1.0
 	_fade(_sets[_live][STUTTER], stuck_at, 1.0 if stuck_at == 1.0 else dt / JOIN)
 
@@ -428,6 +434,11 @@ func _next() -> int:
 # Whether it's the tune's turn. When the match could end it never stops.
 func _sings() -> bool:
 	return deciding(_series) or fposmod(_sung + _played + PICKUP, 4 * PHRASE) < 2 * PHRASE
+
+
+# How loud the tune is. Its first note fades to what's normal while it lasts.
+func _hard() -> float:
+	return db_to_linear(HIT_DB * smoothstep(0.0, PUNCH / 2.0, _hit))
 
 
 # Whether nobody has the golden sword.

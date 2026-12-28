@@ -1,5 +1,5 @@
 // How a round starts and ends. Wooden blocks close in on "go", the way they do before a kabuki play or a
-// sumo bout, and one great drum answers them.
+// sumo bout, and one great drum answers them, together with the band's trumpets.
 import { RATE, TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, shape, sum, swing, turning } from "../dsp.mjs";
 import { crack, outdoors, slap, takes } from "../parts.mjs";
 import { along, throat } from "../voices.mjs";
@@ -35,15 +35,14 @@ function count(random, roll) {
   return drive(out, 1.4);
 }
 
-/** A drum as wide as a cart. It's all skin and wood, so nobody could take it for somebody going splat. */
+/** A drum as wide as a cart, tuned to the song's low E. Everything above 400 Hz belongs to the trumpets, so all you hear of the stick is a knock. */
 function drum(random) {
-  const long = 0.85, skin = turning(), out = blank(long);
-  const body = make(long, t => Math.sin(skin(76 + 40 * fall(t, 0.035))) * rise(t, 0.0015) * fall(t, 0.2));
-  const rest = ring(0.6, [1.59, 2.14, 2.65, 2.92, 3.5, 4.06, 4.9].map((times, k) => [92 * times, 0.14 / (1 + 0.15 * k), 0.8, k]));
-  add(out, drive(sum(body, rest), 3.2, 0.4), 0, 0.8);
-  add(out, slap(random, { low: 300, high: 4600, tau: 0.017 }), 0, 1.8);
-  add(out, clack(random), 0, 1);
-  return shape(outdoors([out], random, { gain: 0.16, seconds: 0.7, near: 0.07 })[0], t => rise(long - t, 0.25));
+  const long = 0.7, low = 82.4, skin = turning(), out = blank(long);
+  const boom = make(long, t => Math.sin(skin(low + 45 * fall(t, 0.03))) * rise(t, 0.0015) * fall(t, 0.2));
+  const rest = ring(0.4, [1.5, 1.99, 2.44, 2.89].map((times, k) => [low * times, 0.09 / (1 + 0.15 * k), 1.2, k]));
+  add(out, drive(sum(boom, rest), 1.4, 0.15), 0, 0.8);
+  add(out, slap(random, { low: 180, high: 1300, tau: 0.009 }), 0, 1.2);
+  return shape(outdoors([out], random, { gain: 0.12, seconds: 0.6, near: 0.07 })[0], t => rise(long - t, 0.25));
 }
 
 // --- How it ended ---
