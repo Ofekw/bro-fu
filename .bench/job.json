@@ -1,0 +1,15 @@
+{
+ "on": "arm",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tools\\flipbook.py",
+   "OUT",
+   "--seed=620",
+   "--light=day",
+   "--seats=guest,cpu,guest,cpu"
+  ]
+ ],
+ "revs": {}
+}
