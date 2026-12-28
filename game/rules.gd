@@ -85,6 +85,7 @@ const OPTIONS := {
 	&"charges": TOGGLE,
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
+	&"to_win": [4, 7, 10],
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
@@ -148,6 +149,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 var swords: bool:
 	get: return true
 	set(_no): pass
+## How many rounds win a match of Last Man Standing.
+@export var to_win := 7
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Only the page's address asks for one of the two flips, and it's never saved.

@@ -2728,8 +2728,10 @@ func _break_page() -> void:
 	_play()
 	_ticks(110)
 	var inputs: Controls = game.controls
-	var score := Rect2i(game.hud._match.board.area())
-	var bright := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0])
+	# It's still drawing in after the start, so its colors count by how big it is.
+	var board: Node2D = game.hud._match.board
+	var score := Rect2i(board.area())
+	var bright := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0]) / board.scale.x ** 2
 	_pad(5, JOY_BUTTON_START)
 	var signs := func() -> Dictionary:
 		var found := {}
@@ -2747,8 +2749,8 @@ func _break_page() -> void:
 		_fail("P%d paused, so they come first, and every computer player has a button: chosen %d, %s" % [own + 1, inputs.cursor, signs.call()])
 	if told.size() != 1 or told[0].id != next:
 		_fail("Only the button of the computer player who's next, seat %d, may say what to press" % next)
-	var seen := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0])
-	if bright < 20 or absi(seen - bright) > bright * 0.1:
+	var seen := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0]) / board.scale.x ** 2
+	if bright < 20 or absf(seen - bright) > bright * 0.1:
 		_fail("The score must stay as bright during a break as it was: %d of its pixels, then %d" % [bright, seen])
 	var press := func(id: int) -> void:
 		for chip: Pause.Seats.Chip in Pause.chips(inputs):

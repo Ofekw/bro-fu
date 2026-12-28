@@ -1506,6 +1506,7 @@ func _words() -> void:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
 		var bodies := duel.game.fighters
+		duel.game.rules.to_win = 4
 		duel.game.pairs = true
 		duel.game.players.append(2)
 		bodies.append(Fighter.new(2, 0, bodies[0].pos + Vector2(100, 0), duel.game.arena))
@@ -2338,11 +2339,12 @@ func _songs() -> void:
 func _soundtrack() -> void:
 	var sound := _sound()
 	var music: Node = sound.get(&"_music")
+	var last := Rules.new().to_win - 1
 	for opening: Array in [
 		[Series.Mode.LAST, 1, 0, [0, 1]],
-		[Series.Mode.LAST, 2, Series.TO_WIN - 2, [0, 1]],
-		[Series.Mode.LAST, 5, Series.TO_WIN - 1, [0, 0]],
-		[Series.Mode.SLAYER, 5, Series.TO_WIN - 1, [0, 1]],
+		[Series.Mode.LAST, 2, last - 1, [0, 1]],
+		[Series.Mode.LAST, 5, last, [0, 0]],
+		[Series.Mode.SLAYER, 5, last, [0, 1]],
 		[Series.Mode.SLAYER, Series.MAPS, 0, [0, 1]],
 		[Series.Mode.PAY, 2, 0, [0, 0]],
 		[Series.Mode.PAY, 2, 1, [0, 0]],
