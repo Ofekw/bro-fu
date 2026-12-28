@@ -27,6 +27,8 @@ const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Serie
 # their head, they're squashed. Unless that was the end, they feel it again when they pop up.
 const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
 const LOSS := [[0.8, 0.9, 0.08], [0.0, 0.0, 0.04], [0.4, 0.6, 0.06], [0.0, 0.0, 0.04], [0.1, 0.4, 0.06]]
+# If only their beam goes out, that's two small ones. Having it back clicks the way the whole sword does.
+const OUT := [[0.3, 0.5, 0.05], [0.0, 0.0, 0.04], [0.1, 0.25, 0.05]]
 const SQUASH := [[0.5, 0.4, 0.12]]
 const POP := [[0.1, 0.6, 0.08]]
 # Whoever springs out of a pit has only just come down in it. It goes still, so that the snap can be felt on its own.
@@ -48,6 +50,8 @@ const FELT := {
 	&"parry": [KNOCK, TAP],
 	&"disarm": [KNOCK, LOSS],
 	&"fetch": [CLICK, NOTHING],
+	&"snuff": [OUT, NOTHING],
+	&"relight": [CLICK, NOTHING],
 	&"ping": [NOTHING, TAP],
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, SQUASH],
@@ -128,6 +132,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(actor, CLASH)
 			_feel(target, CLASH)
 		&"throw" when value: _feel(actor, TAP)
+		&"slash" when value == 2: _feel(actor, KNOCK) # The big one of three.
 		&"recall" when value: _feel(actor, PULL)
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)

@@ -46,6 +46,12 @@ const MIX := {
 	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up. Having it back is worth a little fanfare.
 	&"slash": [&"sword", -10.0, 0.008],
+	# If three make a row, the last one opens wide. Then their beam is blown out, and until it lights up again every press only
+	# strikes a flint.
+	&"third": [&"sword", -9.0, 0.03],
+	&"snuff": [&"sword", -9.0, 0.0],
+	&"flint": [&"sword", -16.0, 0.05],
+	&"relight": [&"sword", -10.0, 0.0],
 	&"draw": [&"sword", -18.0, 0.04],
 	&"sling": [&"sword", -14.0, 0.04],
 	# Winding up for one clicks from step to step, and rings when it won't go any further. The more of that there was, the more
@@ -216,6 +222,10 @@ const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
 const THUD_DB := -3.0
 const TURN_DB := -6.0
+# One, two, big: the second slash of a row is a third higher, and the last one a fifth lower than the first. If slashes use the beam
+# up instead, they get higher the less of it is left. Either way every sword stays in the key of the music.
+const ROW: Array[float] = [1.0, 1.189, 0.667]
+const SHORT: Array[float] = [1.0, 1.189, 1.335]
 # The steps a wind-up climbs, in semitones, and how much louder each one is. It ends two octaves up.
 const WINDS := [0, 5, 10, 12, 17, 22]
 const WIND_DB := 1.6
@@ -731,11 +741,25 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"slash":
 			# With one in each hand they take turns, and the second is a little higher.
 			_second[actor] = _both(actor) and not _second.get(actor, true)
-			_soon(_blade(kind, _fighter(actor).sword), at, 0.0, _size(actor) * (FOURTH if _second[actor] else 1.0))
+			var sword := _fighter(actor).sword
+			var turn := ROW[value] * SHORT[roundi(maxf(0.0, 1.0 - sword.beam) / Sword.COST)]
+			_soon(_blade(kind, sword), at, 0.0, turn * _size(actor) * (FOURTH if _second[actor] else 1.0))
+			if not _soft and value == ROW.size() - 1:
+				_soon(&"third", at, 0.0, _size(actor))
 			if not _soft and _has(actor, Perks.Perk.DOUBLE):
 				_soon(&"whirl", at)
 			if not _soft and _has(actor, Perks.Perk.GIANT):
 				_soon(&"heft", at)
+		# Their last slash stops ringing.
+		&"snuff":
+			var sword := _fighter(actor).sword
+			_break_off(_blade("slash", sword), &"sword")
+			_soon(_blade(kind, sword), at, 0.0, _size(actor))
+		# If they slash that very moment, or have just lost it, that says it all.
+		&"relight":
+			var sword := _fighter(actor).sword
+			if sword.state == Sword.State.HAND:
+				_soon(_blade(kind, sword), at, 0.0, _size(actor))
 		&"draw": _soon(kind, at)
 		&"throw":
 			var sword := _fighter(actor).sword
@@ -880,7 +904,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass
-		&"dig" when value == Sword.BITE and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
+		&"dig" when (value == Sword.BITE or value == Sword.BIG_BITE) and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
 		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way.
 		&"dig":
 			var sword := _sword_at(at)
@@ -898,8 +922,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 
 
 # Lets go of what a sword or a pit is just sounding like, because something else has come of it.
-func _break_off(cue: StringName) -> void:
-	for voice: AudioStreamPlayer2D in _groups[&"duel"]:
+func _break_off(cue: StringName, group := &"duel") -> void:
+	for voice: AudioStreamPlayer2D in _groups[group]:
 		if voice.playing and voice.stream.resource_path.get_file().begins_with(cue):
 			_held[voice] = func() -> bool: return false
 
@@ -1236,6 +1260,14 @@ func _wind() -> void:
 		_clicks[body.id] = clicks
 
 
+# Whoever has no beam to slash with hears that they've pressed all the same.
+func _strike() -> void:
+	for body: Fighter in _series.fighters:
+		var tries := body.dry and body.hp > 0 and body.sword and body.sword.out > 0.0
+		if tries and not _among_computers(body.id, -1, body.center()):
+			play(&"flint", _spot(body.center()), 0.0, _size(body.id))
+
+
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
 # round is over, but a sword that hums still blows up, and the winner can still call theirs.
 func _let_go() -> void:
@@ -1353,6 +1385,8 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_played = 0.0
 		_play_due(moved)
 		if series:
+			if series.elapsed > _elapsed:
+				_strike()
 			_count()
 			_wind_back()
 			_rush(dt)

@@ -49,7 +49,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 - [`?swing=beam`](https://ofekw.github.io/bro-fu/?swing=beam): every slash into nothing makes your sword shorter, until it goes out. Leave it alone and it grows back. A hit or a clash brings all of it back at once.
 - [`?swing=steady`](https://ofekw.github.io/bro-fu/?swing=steady): slash in a steady rhythm and nothing happens. Press again before you can see whether you've hit, and your sword goes out.
 
-While a sword is out it can't cut anybody, stop anything or be thrown. It's back a second after you've last pressed **Slash**, so let go of the button.
+While a sword is out it can't cut anybody, stop anything or be thrown. It's back a second after you've last pressed **Slash**, so let go of the button. The whole table hears it: your sword goes out like a candle, two notes down, and lights up again with two notes up. Slash in between and it only clicks, like an empty lighter.
 
 **Read the stone over a head.** Its color, shape and number belong to one fighter for the whole match. A fist beside it means that their sword is gone. A big skull shows where somebody went down: the number on it says who, and the stone that points at it says who did it. If you're out, **Slash** or **Throw** makes the sword that your partner has lost flash and whisper, twice at the most.
 
