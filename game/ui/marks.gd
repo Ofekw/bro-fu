@@ -895,7 +895,7 @@ func _place(dt: float) -> void:
 				least = BEHIND
 			_put_down(mark, hang + mark.aside)
 			if mark.sits:
-				var end := Beds.middle(body.pos, arena) - Vector2((Series.BESIDE.x if arena.lies else body.berth) + PAST, 0)
+				var end := Beds.middle(body, series) - Vector2((Series.BESIDE.x if arena.lies else body.berth) + PAST, 0)
 				mark.at = mark.at.lerp(pin(end), smoothstep(0.0, 1.0, mark.sits))
 			# Markers don't dim a skull, because they lie on top.
 			hides = hides or series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))

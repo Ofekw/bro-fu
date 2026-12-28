@@ -917,6 +917,16 @@ func _brought_back() -> void:
 	if bout.fighters[1].hp <= 0 or game.stage.beds._beds:
 		_fail("P2 should be back by now, with nothing left where they lay: %d hp, %.2f s to go, %d places" % [
 			bout.fighters[1].hp, bout.fighters[1].return_in, game.stage.beds._beds.size()])
+	# With one from each side in the same place, one bar is under the other.
+	for id: int in 2:
+		bout.fighters[id].entry = 0.0
+		bout.fighters[id].center_on(out.center())
+		bout.fighters[id].ground = null
+		bout.cut(bout.fighters[1 - id].sword, bout.fighters[id], &"slash")
+	_ticks(20)
+	var bars := [0, 1].map(func(id: int) -> Vector2: return game.stage.beds.middle(bout.fighters[id], bout))
+	if absf(bars[0].x - bars[1].x) > 1.0 or absf(bars[0].y - bars[1].y) < 24.0:
+		_fail("P1 and P2 lie in the same place, with their bars at %s" % [bars])
 
 
 # The part of the screen these signs take up right now.
