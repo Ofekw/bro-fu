@@ -259,8 +259,9 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
+		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko", "heft"]:
 			continue
+		var due: float = Sword.LANDS if cue == &"heft" else 0.005 # A giant's weight comes with the blade.
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
 			var voice := clip.instantiate_playback()
@@ -275,8 +276,8 @@ func _at_once() -> void:
 				pieces.append(power)
 			var most: float = pieces.max()
 			var late := pieces.find_custom(func(power: float) -> bool: return power > 0.1 * most) * PIECE
-			if most <= 0.0 or late > 0.005:
-				_fail("%s %d takes %.3f s to get within 10 dB of its loudest" % [cue, i + 1, late])
+			if most <= 0.0 or late > due:
+				_fail("%s %d takes %.3f s to get within 10 dB of its loudest, not %.3f" % [cue, i + 1, late, due])
 	sound.free()
 
 

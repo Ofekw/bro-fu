@@ -101,14 +101,14 @@ function giant(random) {
   return out;
 }
 
-const LANDS = 0.03 / 0.55; // Sword.LANDS at Perks.GIANT_PACE
+const LANDS = 0.03; // Sword.LANDS
 
-/** Something that size doesn't swish. It needs a run-up. */
+/** Something that size doesn't swish. It's there as soon as any other sword, and then it takes its time to go by. */
 function heft(random, i) {
   const out = blank(0.5), up = [1, 0.9][i];
-  add(out, air(random, { low: 230 * up, high: 1900 * up, q: 0.9, fast: LANDS + 0.004, after: 0.034 }), 0, 1.9);
-  add(out, brass(random, 0.32, [[40, 1], [47, 0.8], [52, 0.8]], { bite: 2300, lips: 34 }), 0.035, 0.6);
-  return add(out, thump(0.2, { floor: 92, drop: 260, sag: 50, hold: 0.008, tau: 0.032, push: 4, lean: 0.4 }), LANDS, 0.6);
+  add(out, air(random, { low: 230 * up, high: 1900 * up, q: 0.9, fast: LANDS + 0.004, after: 0.042 }), 0, 1.9);
+  add(out, brass(random, 0.34, [[40, 1], [47, 0.8], [52, 0.8]], { bite: 2300, lips: 34 }), 0.012, 0.6);
+  return add(out, thump(0.2, { floor: 92, drop: 260, sag: 50, hold: 0.008, tau: 0.032, push: 4, lean: 0.4 }), LANDS - 0.008, 0.6);
 }
 
 // --- Split: ice ---
