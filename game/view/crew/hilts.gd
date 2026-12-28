@@ -4,6 +4,7 @@ extends RefCounted
 # closes round the origin. The light leaves it at mouth(), along +X. For everybody it starts just as far from the fist and
 # is just as long, because nobody's sword may be better than another's.
 
+const Blade := preload("res://game/view/blade.gd")
 const Facet := preload("res://game/view/crew/facet.gd")
 const SHADER := preload("res://game/view/crew/bro.gdshader")
 const Rays := preload("res://game/view/crew/rays.gd")
@@ -38,6 +39,7 @@ const CHROME := [Color("ffffff"), Color("a8b4d4"), Color("56609c")]
 const BRASS := [Color("ffe08a"), Color("d99a36"), Color("8a5230")]
 const STEEL := [Color("5a6088"), Color("343a62"), Color("1c1f42")]
 
+static var _solid := {}
 static var _made := {}
 # What the plain one of each kind is made of.
 static var _plain := {}
@@ -225,6 +227,33 @@ static func _engine(kit: Facet) -> void:
 	_tube(kit, CHROME, [Vector2(0.126, 0.031), Vector2(0.144, 0.034), Vector2(0.150, 0.028)])
 
 
-# The light, for somebody with these power-ups. It starts at zero and goes along +X.
+# The light, for somebody with these power-ups. It starts at zero and goes along +X. Behind its three layers are the parts of the
+# golden sword that nobody sees before it's in their hand: the solid one, its glint, and the rays round one that's still light.
 static func beam(ink: Color, kit := []) -> Node3D:
-	return Rays.build(ink, kit, gap(kit))
+	var made := Rays.build(ink, kit, gap(kit))
+	var glint := Blade.Paint.new()
+	glint.fill(Blade.star(), Color.WHITE)
+	# Long and short in turn.
+	var rays := Blade.Paint.new()
+	for i: int in 8:
+		var way := Vector2.from_angle(TAU * i / 8.0)
+		rays.ray(way * (1.25 if i % 2 else 1.6), way.orthogonal() * 0.17, Color("ffd970"))
+	for look: Array in [[null, Rays.AFTER_FLAT + 2], [glint.solid(Rays.REACH), Rays.AFTER_FLAT + 3], [rays.solid(Rays.REACH), Rays.AFTER_CALM]]:
+		var part := MeshInstance3D.new()
+		var skin := Rays.paint(Color.WHITE, [Vector3.ZERO, Vector2.ZERO, 0.0], look[1])
+		skin.set_shader_parameter(&"painted", 1.0)
+		part.mesh = look[0]
+		part.material_override = skin
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.visible = false
+		made.add_child(part)
+	return made
+
+
+# The golden sword as metal, where a light would be: the hilt is part of it. The side with more y is in the light, or the other.
+static func solid(kit: Array, up: bool) -> ArrayMesh:
+	var which := Rays.key(kit) * 2 + int(up)
+	if which not in _solid:
+		var long := gap(kit) / Rays.REACH if Blade.Perk.DOUBLE in kit else Blade.HILT
+		_solid[which] = Blade.metal(kit, up, long).solid(Rays.REACH)
+	return _solid[which]

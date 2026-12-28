@@ -11,6 +11,7 @@ const Icon = preload("res://game/ui/icons.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Type = preload("res://game/ui/type.gd")
 
 enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS, SWORD, DOOM }
@@ -57,6 +58,9 @@ const BESIDE := 4.0
 const GOLD := 13.0
 # The golden sword, for whoever has it. It's as tall as a skull, because everyone is after them.
 const SWORD := 24.0
+# Or a crown on their stone instead: how tall, and how deep it sits on that.
+const REGAL := 22.0
+const SITS := 3.0
 const SKULL := 22.0
 # With swords there's only this one, so big that nobody can miss it from the couch, with their number on its forehead: how
 # tall that is, and how far below the top. On its left is the stone of whoever did it, this much bigger than usual, so it
@@ -242,7 +246,7 @@ func _width() -> float:
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.SWORD:
-			return SWORD
+			return 0.0 if Rays.gold == Rays.CROWNED else SWORD
 		Holds.JAWS:
 			return JAWS.x
 		Holds.DOOM:
@@ -266,9 +270,10 @@ func tells() -> bool:
 	return by >= 0 and told > 0.0
 
 
-# Whether it says what somebody has become: a zombie, a head that nobody can bring home, or somebody the next cut kills.
+# Whether it says what somebody has become: a zombie, a head that nobody can bring home, somebody the next cut kills, or the
+# one with the golden sword, who everybody is after.
 func lasts() -> bool:
-	return ended or holds == Holds.JAWS or holds == Holds.DOOM or (exposed and holds == Holds.FISTS)
+	return ended or holds == Holds.JAWS or holds == Holds.DOOM or holds == Holds.SWORD or (exposed and holds == Holds.FISTS)
 
 
 # Whether what's beside the stone is too important to go when the tag draws in.
@@ -352,6 +357,8 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			Type.draw(on, Icon.FIST, Vector2(-side, -fist * 0.5), fist, tint, Type.LEFT, BOLD if exposed else LINE, ink)
 			if gun_left:
 				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
+		Holds.SWORD when Rays.gold == Rays.CROWNED:
+			Type.draw(on, Icon.CROWN, Vector2(0, SITS - STONE - EDGE - REGAL), REGAL, Color(Look.GOLD[1], light.a), Type.MID, BOLD, ink)
 		Holds.GOLD, Holds.SWORD:
 			middle.y = 1.2 * sin(_time * 5.0)
 			on.draw_mesh(_bar() if holds == Holds.GOLD else _blade(), null, Transform2D(0, middle), light)

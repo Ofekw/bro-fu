@@ -40,7 +40,7 @@ The Compatibility renderer passes colours straight through, so shaders work in s
 
 ## Switches
 
-`Main` has two switches for its look. Set them before it enters the tree, in the page's address or on the command line. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
+`Main` has two switches for its look. Set them before it enters the tree, in the page's address or on the command line. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`. Two more only work in the address or on the command line, and only as long as somebody still has to choose. `gold=metal` is how the golden sword looks, `gold=beam` how it did as a beam and `gold=crown` how it would as a beam with a sign over it. `p4=violet` gives the fourth player another colour everywhere, which has to happen before anything is drawn.
 
 A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
@@ -85,7 +85,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `boulders.gd`: rock that has come loose, with its cracks, the pulsing line round it and the striped strip where it will land.
 - `props.gd` and `props/`: doors, launch pads, spikes, the lift and glass bridges.
-- `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower.
+- `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower. `metal()` forges the golden sword out of the same lines, so it can carry every power-up as well.
 - `blades.gd`: stand-in swords drawn flat over the picture, with the prize on the map and the ring and flash of one that blows up. A prize for a sword is a round disc. One that turns the canyon is a square card.
 - `card.gd`: the sign on that card. A toy canyon in a square frame swings, rolls or falls onto its back the way the real one will, and an arrow round it points that way. For the way back the arrow turns round as well. It's flat faces seen in 3D that can be drawn on any `CanvasItem`, so the menus can show it too. Each step of a turn is one mesh, cut when it's first needed and then kept.
 - `verdict.gd`: who did it, from far away. For a blink after a throw knocks somebody out, the whole way it came burns in the colour of whoever threw it, off every wall. Nothing else may leave that light. Over the fight, `ui/marker.gd` leaves a big skull in the colour of whoever is out, beside the stone of whoever did it.

@@ -35,6 +35,8 @@ const CLIMBS := 75.0
 const SINKS := 30.0
 # When a fighter with a sword slashes, in seconds after turning round.
 const SLASHES := [0.25, 0.65]
+# How often whoever has the golden sword tries it out.
+const SHOWS_OFF := 2.8
 
 # What to show. The interface sets these before every refresh.
 var view := View.NONE
@@ -246,7 +248,11 @@ func _act_mode(spot: Vector3, dt: float) -> void:
 		Rules.Mode.RUN:
 			cast.ask(0, _place, spot, STAR, Act.RUN)
 		Rules.Mode.PAY when Bindings.swords:
-			cast.ask(0, _place, spot, STAR, Act.WIN)
+			# Smaller, and not with it over his head, or the golden sword would be out of the picture.
+			var star := cast.ask(0, _place, spot, STAR * 0.76)
+			var beat := fposmod(_since, SHOWS_OFF) - SHOWS_OFF * 0.5
+			if beat >= 0.0:
+				star.model.swing(beat)
 		Rules.Mode.PAY:
 			# A little smaller, or a hop would take the gold out of the picture.
 			cast.ask(0, _place, spot, STAR * 0.84, Act.WIN)

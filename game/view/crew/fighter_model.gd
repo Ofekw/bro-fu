@@ -12,6 +12,7 @@ const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Slopes := preload("res://game/slopes.gd")
 const Sword := preload("res://game/sword.gd")
+const Blade := preload("res://game/view/blade.gd")
 const Ghost := preload("res://game/view/crew/ghost.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const Suits := preload("res://game/view/crew/suits.gd")
@@ -51,8 +52,9 @@ const SPENT := 0.12
 const LOCKS := 0.33
 # How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
 const LOCKS_TWO := 0.17
-# How long an ordinary beam takes to go out or to come back.
+# How long an ordinary beam takes to go out or to come back, and how small solid gold is while it's out.
 const DOUSED := 0.1
+const STUB := 0.45
 # How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of
 # everything else while the game stands still for it.
 const SLIPS := 0.05
@@ -327,8 +329,9 @@ var _long := 1.0
 var _kit: Array = []
 var _look := -1
 var _two := false
-# Whether the one in his hand is the golden one.
+# Whether the one in his hand is the golden one, and for how long.
 var _gilt := false
+var _shone := 0.0
 # How far he has wound up for a throw in an arc, and how much is left of the flash once he can't any further.
 var _charge := 0.0
 var _flash := 0.0
@@ -1257,8 +1260,26 @@ func seize(since: float, from: Vector2) -> void:
 func gild(golden: bool) -> void:
 	if golden != _gilt:
 		_gilt = golden
+		_shone = 0.0
 		for light: Node3D in _lights:
 			Rays.gild(light, golden, Roster.INKS[player])
+		_show_gold()
+
+
+# Whether he holds metal instead of light.
+func _solid() -> bool:
+	return _gilt and Rays.gold == Rays.METAL
+
+
+# The golden sword takes the place of his light and of the hilt that it comes out of.
+func _show_gold() -> void:
+	_parts[2].visible = not _solid()
+	var all := _lights.slice(0, 2)
+	for copy: Node3D in _echoes:
+		all.append_array([copy.get_child(_parts.size()), copy.get_child(_parts.size() + 1)])
+	for light: Node3D in all:
+		for i: int in light.get_child_count():
+			light.get_child(i).visible = not _solid() if i < 3 else _solid() if i < 5 else _gilt and Rays.gold == Rays.CROWNED
 
 
 # Plays an act without a simulation behind it. Menus use this directly.
@@ -1267,6 +1288,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if _parts:
 		_unearth(undead)
 	_face(act, dt)
+	_shone += dt
 	figure.clock += dt
 	figure.fresh = maxf(0.0, figure.fresh - dt)
 	var fresh := act != _act
@@ -1407,17 +1429,44 @@ func _flag() -> void:
 		paint(&"halo", goal)
 	var long := (1.0 - figure.doused) * _long
 	paint(&"beam_on", minf(1.0, long) if lit else 0.0)
+	var more := Rays.STRETCHED
+	if _solid():
+		# Metal has nowhere to go. All of it gets smaller or bigger.
+		long = maxf(STUB, _long)
+		more = Rays.HEAVIER
 	_lights[0].visible = lit and long > 0.0
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
 		# It goes back into the hilt.
-		var left := Transform3D(Basis.from_scale(Vector3(long * (1.0 + Rays.STRETCHED * pow(_charge, Rays.EARLY)), 1, 1)), Vector3.ZERO)
+		var left := Transform3D(Basis.from_scale(Vector3(long * (1.0 + more * pow(_charge, Rays.EARLY)), 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
 		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * left * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
 		paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
 		paint(&"beam_to", grip * _beam_end())
+		if _gilt and Rays.gold != Rays.BEAM:
+			_polish(transform.basis * _inner.transform.basis * grip.basis)
+
+
+# However he's turned, the golden sword has its flat side to whoever's watching, and the side of its blade that's up is bright. A
+# glint runs along it, or waits at its point while he winds up for a throw. The rays round one that's still a beam turn slowly.
+func _polish(held: Basis) -> void:
+	var flat := _straight(Transform3D(held, Vector3.ZERO)).basis
+	var turn := Transform3D(held.inverse() * flat * held.x.length(), Vector3.ZERO)
+	var metal := Hilts.solid(_kit, flat.y.dot(Vector3(-0.35, 0.65, 0)) > 0.0)
+	var gleam := Blade.gleam(_kit, Blade.RUNS if _charge > 0.0 else _shone)
+	if _charge > 0.0:
+		gleam.z = lerpf(Rays.GLINTS.x, Rays.GLINTS.y, _charge) + Rays.GLINTS.z * _flash
+	var glint := Transform3D(Basis.from_scale(Vector3.ONE * maxf(gleam.z, 0.001)), Vector3(gleam.x, -gleam.y, 0.03) * Rays.REACH)
+	var rays := Transform3D(Basis(Vector3.BACK, _shone * 0.7), _beam_end() * 0.5)
+	for copy: Node3D in [_inner] + _echoes:
+		var light := copy.get_child(_parts.size())
+		(light.get_child(3) as MeshInstance3D).mesh = metal
+		(light.get_child(3) as MeshInstance3D).transform = turn
+		((light.get_child(3) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"blank", _flash)
+		(light.get_child(4) as MeshInstance3D).transform = turn * glint
+		(light.get_child(5) as MeshInstance3D).transform = turn * rays
 
 
 # Where the light ends, from where it starts. A double sword has a lower one as well.

@@ -19,6 +19,9 @@ uniform float fore = 0.0;
 // How far in front of the fight it's drawn, wherever whoever it belongs to stands, or less than nothing for right where it is. It
 // stays where it is in the picture as well.
 uniform float level = -1.0;
+// Solid gold has its own colours and needs no ink. And how much of it turns white for a moment.
+uniform float painted = 0.0;
+uniform float blank = 0.0;
 
 void vertex() {
 	vec4 middle = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
@@ -35,6 +38,6 @@ void vertex() {
 
 void fragment() {
 	// Red is how much ink there is in it, from white to all of it, and green how bright it is.
-	ALBEDO = mix(vec3(1.0), ink.rgb, COLOR.r) * COLOR.g;
+	ALBEDO = mix(mix(vec3(1.0), ink.rgb, COLOR.r) * COLOR.g, mix(COLOR.rgb, vec3(1.0), blank), painted);
 	ALPHA = ink.a * COLOR.a * pow(abs(dot(normalize(NORMAL), VIEW)), fades);
 }

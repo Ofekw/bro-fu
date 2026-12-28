@@ -43,7 +43,7 @@ const BANDS := [
 # or they'd wash it out, and the light in somebody's hand after that and after everything that's still flat.
 const AFTER_CALM := 2
 const AFTER_FLAT := 3
-# The golden sword, whoever has it: what glows, the colour and the white. It's much paler than the yellow player's.
+# The golden sword as a beam, whoever has it: what glows, the colour and the white. It's much paler than the yellow player's.
 const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
 # Whoever winds up for a throw has a light that's fatter by up to this much, for what glows, the colour and the white, and longer by
 # up to this share. Most of that comes early, because hardly anybody winds up all the way. Once they have, it flashes: it's this
@@ -52,6 +52,16 @@ const CHARGED: Array[float] = [0.13, 0.058, 0.04]
 const STRETCHED := 0.65
 const EARLY := 0.7
 const FLASHES: Array[float] = [0.05, 0.03, 0.075]
+# What the golden sword is: a beam like everybody's, solid gold, or a beam whose holder wears a crown. It's the solid one, and the
+# others are only still there for the address. What a slash with that leaves in the air.
+enum { BEAM, METAL, CROWNED }
+const LOOKS: Array[String] = ["beam", "metal", "crown"]
+const SHEEN := Color("fff2c8")
+static var gold := METAL
+# Metal can't get fatter for a throw. All of it gets bigger, by up to this share, which is about as big as it flies. A glint waits at
+# its point, first this big and then that, and once they've wound up all the way it flares up by this much more.
+const HEAVIER := 0.3
+const GLINTS := Vector3(0.6, 1.4, 1.2)
 
 static var _made := {}
 static var _tips := {}
@@ -116,8 +126,10 @@ static func _inks(ink: Color) -> Array:
 static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 	var inks: Array = GILT if golden else _inks(ink)
 	if light is MeshInstance3D:
-		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[1])
-	for i: int in light.get_child_count():
+		var trail: Color = SHEEN if golden and gold == METAL else inks[1]
+		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", trail)
+		return
+	for i: int in LAYERS.size():
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
 
 
@@ -202,8 +214,8 @@ static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:
 
 # Gives a light that build() has made the shape of other power-ups.
 static func dress(light: Node3D, kit: Array, gap: float) -> void:
-	for part: Node in light.get_children():
-		(part as MeshInstance3D).mesh = mesh(kit, gap)
+	for i: int in LAYERS.size():
+		(light.get_child(i) as MeshInstance3D).mesh = mesh(kit, gap)
 
 
 static func _round(lines: Array[PackedVector3Array]) -> ArrayMesh:

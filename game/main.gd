@@ -8,6 +8,7 @@ const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
@@ -160,6 +161,12 @@ func _ready() -> void:
 		for i: int in Look.HILLS.size():
 			if _asked_for("hills=" + Look.HILLS[i]):
 				Look.hills = i
+		for i: int in Rays.LOOKS.size():
+			if _asked_for("gold=" + Rays.LOOKS[i]):
+				Rays.gold = i
+		if _asked_for("p4=violet"):
+			Look.turn_violet()
+			Roster.INKS[3] = Roster.VIOLET
 		stage = Stage.new()
 		stage.night_choice = stage_night
 		for i: int in 4:

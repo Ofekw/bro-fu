@@ -11,6 +11,7 @@ const Icon = preload("res://game/ui/icons.gd")
 const Lean = preload("res://game/view/lean.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -37,6 +38,8 @@ const GOLD := 4
 const GOLDEN := Color("ffe996")
 const SHINE := Color("ffb01c")
 const GRAND := 1.25
+# As metal it needs no light of its own, only rays in this tone.
+const PALE := Color("fff6dc")
 # One that its owner calls shakes this fast and this far before it sets out. At the end of its way it comes up this much to
 # their hand, which is higher than their middle, or than their feet while the canyon lies, over this many pixels.
 const SHAKES := 90.0
@@ -66,6 +69,7 @@ var _blasts: Array[Array] = []
 var _pings: Dictionary[Sword, float] = {}
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is.
 var _swords: Dictionary[int, ArrayMesh] = {}
+var _metal: Dictionary[int, ArrayMesh] = {}
 # What flies beside one that splits, by whose it is and whether it's giant.
 var _beams: Dictionary[int, ArrayMesh] = {}
 var _clock := 0.0
@@ -233,8 +237,31 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
 	if sword.golden:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
-	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
+		if Rays.gold == Rays.METAL:
+			_solid(kit, Transform2D(way.angle(), Vector2.ONE * size, 0, _spot(stage, sword) - way * from * size))
+			return
+	var dim := not sword.hot and sleeps(series, sword)
+	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, not dim and (sword.hot or sword.state != Sword.State.FLYING), dim), null,
 		Transform2D(way.angle(), Vector2.ONE * size, 0, _spot(stage, sword) - way * from * size))
+
+
+## Whether it's no use to anybody, because its owner has the golden sword. So it's turned down, and can't be taken for that one.
+static func sleeps(from: Series, sword: Sword) -> bool:
+	return sword.owner >= 0 and not sword.golden and from.fighters[from.players.find(sword.owner)].sword != sword
+
+
+# The golden sword as metal, from the upper end of its hilt. The light comes from up left, so whichever side faces that is bright.
+func _solid(kit: Array, place: Transform2D) -> void:
+	var up := place.x.orthogonal().dot(Vector2(-0.35, -0.65)) > 0.0
+	var key := int(up)
+	for perk: int in kit:
+		key = key << 4 | perk + 1
+	if key not in _metal:
+		_metal[key] = Blade.metal(kit, up).done()
+	draw_mesh(_metal[key], null, place)
+	var gleam := Blade.gleam(kit, _clock)
+	if gleam.z > 0.01:
+		draw_colored_polygon(place * Transform2D(0, Vector2.ONE * gleam.z, 0, Vector2(gleam.x, gleam.y)) * Blade.star(), Color.WHITE)
 
 
 # Where one that's out of their hand shows, if its owner is calling it.
@@ -256,7 +283,7 @@ func _show_way(stage: Arena, body: Fighter) -> void:
 	var high := body.height - stage.relief.at(body.center()) + Slopes.HAND if stage.lies else 0.0
 	var steps := int(pace * body.sword.lasts(wound, high) * DOT_SHARE / DOT_GAP)
 	var way := body.sword.path(body.center(), how, DOT_GAP / pace, steps, high, body.hand_level())
-	var tint := (GOLDEN if body.sword.golden else _color(body.id)).lerp(Color.WHITE, 0.25)
+	var tint := (GOLDEN if body.sword.golden and Rays.gold == Rays.BEAM else _color(body.id)).lerp(Color.WHITE, 0.25)
 	for i: int in range(DOT_FIRST, way.size()):
 		var at := Vector2(way[i].x, way[i].y)
 		var spot := _show(stage, at, stage.relief.at(at) + way[i].z if stage.lies else 0.0)
@@ -319,14 +346,16 @@ func _point_out(stage: Arena, sword: Sword, since: float) -> void:
 # Everybody has to see where the golden one is: it glows, and rays turn slowly round it.
 func _shine(middle: Vector2, zoom: float) -> void:
 	var swell := 1.0 + 0.12 * sin(_clock * 5.0)
-	for far: float in [34.0, 25.0, 17.0]:
+	var solid := Rays.gold == Rays.METAL
+	for far: float in [] if solid else [34.0, 25.0, 17.0]:
 		draw_circle(middle, far * swell * zoom, Color(SHINE, 0.2))
+	var tone := PALE if solid else GOLDEN
 	for i: int in 8:
 		var way := Vector2.from_angle(_clock * 0.7 + TAU * i / 8.0)
 		var far := (44.0 if i % 2 else 34.0) * swell * zoom
 		var side := way.orthogonal() * 4.0 * zoom
 		draw_primitive(PackedVector2Array([middle + side, middle + way * far, middle - side]),
-			[Color(GOLDEN, 0.7), Color(GOLDEN, 0.0), Color(GOLDEN, 0.7)], [])
+			[Color(tone, 0.7), Color(tone, 0.0), Color(tone, 0.7)], [])
 
 
 static func _length(kit: Array) -> float:
@@ -334,13 +363,13 @@ static func _length(kit: Array) -> float:
 
 
 # One that isn't hot only falls, and hurts nobody.
-func _sword(kit: Array, id: int, hot := true) -> ArrayMesh:
+func _sword(kit: Array, id: int, hot := true, dim := false) -> ArrayMesh:
 	# Never 0, or the first player's would be the same as somebody else's with one power-up less.
-	var key := (id + 1) << 1 | int(hot)
+	var key := (id + 1) << 2 | int(dim) << 1 | int(hot)
 	for perk: int in kit:
 		key = key << 4 | perk + 1
 	if key not in _swords:
-		_swords[key] = Blade.flat(kit, _color(id), hot)
+		_swords[key] = Blade.flat(kit, _color(id), hot, dim)
 	return _swords[key]
 
 

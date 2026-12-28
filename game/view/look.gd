@@ -48,18 +48,20 @@ const PAPER := Color("fffbe8")
 const WARNING := Color("ff2e4d")
 const GOOD := Color("7bf23c")
 
-# Each player's colour: the one their body wears, then two steps into the shade.
-const CREW := [
+# Each player's colour: the one their body wears, then two steps into the shade. This and the next are only variables as long as a
+# violet fourth player is on trial, with p4=violet in the address.
+static var CREW := [
 	[Color("4dfa9c"), Color("1ccb7c"), Color("017887")],
 	[Color("ff2c62"), Color("cf0e58"), Color("760598")],
 	[Color("2fa2ff"), Color("1068f8"), Color("0214d6")],
 	[Color("ffcc18"), Color("f5960a"), Color("d05805")],
 ]
 # The two sides of a 2v2, MOON then SUN, each between the colours of its own pair.
-const TEAM := [
+static var TEAM := [
 	[Color("8ef7ff"), Color("16c3ee"), Color("0a5fc4")],
 	[Color("ffc24a"), Color("ff7a1a"), Color("b0208a")],
 ]
+static var violet := false
 # Light, main and shade of the lump everyone chases in Gold Rush.
 const GOLD := [Color("fff6b0"), Color("ffc21c"), Color("e8720c")]
 # One per power family, in the order of Powers.Family.
@@ -594,6 +596,18 @@ static func weather(to: Dictionary, share: float) -> void:
 	far_rock().set_shader_parameter(&"far_shade", sides[1])
 	for name: String in ["cloud", "cloud_mid", "cloud_shade"]:
 		cloud().set_shader_parameter(name, blend(name, to, share))
+
+
+## From here on the fourth player is violet and not yellow. That has to happen before anything has been drawn.
+static func turn_violet() -> void:
+	violet = true
+	CREW[3] = [Color("f25cff"), Color("b824e6"), Color("5c12b4")]
+	TEAM[1] = [Color("ff6ac8"), Color("e8329a"), Color("8a1c8a")]
+
+
+## What's laid over the scenery behind this player. Violet wants the same as blue.
+static func hush(id: int) -> Color:
+	return hour.hush[2 if violet and id == 3 else id]
 
 
 # One of the hour's values, so far on its way to what a weather makes of it.

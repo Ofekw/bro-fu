@@ -1014,8 +1014,8 @@ func _check_colours() -> void:
 	var seen := {}
 	for kit: Array in _kits():
 		for id: int in 4 if kit.size() < 2 else 0:
-			for hot: bool in [true, false]:
-				var drawn := blades._sword(kit, id, hot)
+			for how: Array in [[true, false], [false, false], [false, true]]:
+				var drawn := blades._sword(kit, id, how[0], how[1])
 				if seen.has(drawn):
 					_fail("P%d's sword with %s is drawn as %s" % [id + 1, _names(kit), seen[drawn]])
 				seen[drawn] = "P%d's with %s" % [id + 1, _names(kit)]

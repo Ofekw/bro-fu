@@ -141,17 +141,24 @@ func tick(flat: Overlay, dt: float) -> void:
 
 
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
-# they find themselves at once. Seen from above, whoever is further down the screen is in front.
+# they find themselves at once, and whoever has the golden sword is, so that it's never in anybody else's hand. Seen from
+# above, whoever is further down the screen is in front.
 static func ahead(body: Fighter, everyone: Array[Fighter], above := false) -> float:
 	var behind := Look.CREW.size()
 	if body.hp > 0:
 		behind = 0
 		for other: Fighter in everyone:
 			var newer := int(body.entry > 0) - int(other.entry > 0)
+			if not newer:
+				newer = int(_gilded(body)) - int(_gilded(other))
 			if above and not newer:
 				newer = int(signf(body.stage.nearest(body.center()).y - other.stage.nearest(other.center()).y))
 			behind += int(newer > 0 or newer == 0 and body.id > other.id)
 	return AHEAD + behind * APART
+
+
+static func _gilded(body: Fighter) -> bool:
+	return body.sword and body.sword.golden and body.sword.in_hand()
 
 
 # Moves everyone nearer the eye, each more than the last, and shrinks them to match, which leaves
