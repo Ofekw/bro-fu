@@ -587,8 +587,8 @@ func _stuck() -> void:
 
 
 # The tune sings for a phrase, has a rest for two, is back for two and so on. Its first note comes half a beat before the phrase
-# does. A round can open in the middle of one, and in every other round there's no tune until the next. In a map that could settle
-# the match it never stops.
+# does. A round can open in the middle of one, and in every other round there's only one note of it until the next. In a map that
+# could settle the match it never stops.
 func _tunes() -> void:
 	# The map, where in a phrase it opens, and on which beats the tune comes, goes and comes again. Nobody counts down to the first.
 	for story: Array in [[1, 0, 0, 16, 48], [3, 0, 0, 16, 48], [3, 8, 0, 24, 56], [2, 0, 16, 48, 80], [2, 8, 8, 40, 72]]:
@@ -607,8 +607,9 @@ func _tunes() -> void:
 				duel.ears.tick(STEP, duel.game)
 				var beat := i * BEATS + 0.5
 				var heard: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
-				var sings: bool = last or beat >= story[2] and beat < story[3] or beat >= story[4]
-				if heard != float(sings) and fmod(story[1] + beat, Music.PHRASE) < Music.PHRASE - 0.2:
+				var more := Music.PUNCH - i * BEATS
+				var sings: bool = last or more > 0.0 or beat >= story[2] and beat < story[3] or beat >= story[4]
+				if heard != float(sings) and absf(more) > 0.1 and fmod(story[1] + beat, Music.PHRASE) < Music.PHRASE - 0.2:
 					_fail("On beat %.2f of a fight on map %d that opens on beat %d%s, the tune is at %.2f" % [
 						beat - 0.5, story[0], story[1], " and could settle it" if last else "", heard])
 					break
@@ -2486,8 +2487,8 @@ func _songs() -> void:
 
 
 # The song gets to half a phrase just as the fight starts, and then the band has it, without the filter. A match opens with the
-# first phrase, and after that it's whichever half is nearest. The tune is there from the start in every other round and in any that
-# could settle the match. A dip after a blow ends on a beat, and one start of the song never plays over another for long.
+# first phrase, and after that it's whichever half is nearest. The tune hits its first note with them, whether it's its turn or not.
+# A dip after a blow ends on a beat, and one start of the song never plays over another for long.
 func _soundtrack() -> void:
 	var sound := _sound()
 	var music: Node = sound.get(&"_music")
@@ -2530,8 +2531,7 @@ func _soundtrack() -> void:
 			if absf(beat - roundf(beat / Music.HALF) * Music.HALF) > 0.05 or far > (Music.HALF / 2.0 if again else 0.0) + 0.05:
 				_fail("The song is on beat %.2f when the fight on map %d starts, and %.2f would have been next" % [beat, game.map, goes])
 			var tune: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear
-			var sings := Music.deciding(game) or game.map % 2 == 1
-			if game.job == null and game.arena.world == Rules.World.NORMAL and (tune != float(sings) or not _layers(music).is_equal_approx(Vector4(0, 1, 0, 0))):
+			if game.job == null and game.arena.world == Rules.World.NORMAL and (tune != 1.0 or not _layers(music).is_equal_approx(Vector4(0, 1, 0, 0))):
 				_fail("The fight on map %d starts with the tune at %.2f and the layers at %s" % [game.map, tune, _layers(music)])
 			for i: int in 10:
 				sound.tick(STEP, game)

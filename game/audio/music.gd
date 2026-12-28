@@ -2,9 +2,10 @@ extends Node
 # Plays the soundtrack: one song, in layers that loop in step. In menus and between fights all of it plays behind a filter,
 # which opens up just before a fight, and on "go" the band drops in without one.
 # Most rounds are over within a few bars, so the song doesn't start over for each of them. With the last blow it goes on from
-# about where it is, but so that the next "go" falls on half a phrase. Every other round starts without the tune, which comes and
-# goes by the phrase. When it's nearly over everybody plays. For anything big they go back to the top of a phrase: for the last
-# seconds, for the last two if the tune isn't there yet, for a golden sword that's pulled out, for a canyon that hits the ground.
+# about where it is, but so that the next "go" falls on half a phrase. The tune comes and goes by the phrase, so in every other
+# round it only hits its first note at the start. When it's nearly over everybody plays. For anything big they go back to the top of
+# a phrase: for the last seconds, for the last two if the tune isn't there yet, for a golden sword that's pulled out, for a canyon
+# that hits the ground.
 # With a kill the picture stands still, and the song gets stuck on the beat it was on. It stutters until the blow comes, more
 # quietly after it, and then it's back on a beat.
 # A canyon that falls onto its back buries the band, and they knock from under the rock until they've dug themselves out. The
@@ -31,6 +32,8 @@ const HALF := 8
 const NEAR := 0.5
 # In beats. The tune's first note comes half a beat before its phrase, and by then its layer has to be open.
 const PICKUP := 0.6
+# In beats. This is how much of it there is on "go" when it isn't its turn: enough for the first note, wherever a round opens.
+const PUNCH := 0.6
 # In beats. A canyon that has just fallen is left in peace for half a bar, and then the band starts to knock from below. Half a
 # bar later they're out.
 const KNOCK := 1.5
@@ -311,7 +314,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		else:
 			_start(roundi(_beat / PHRASE) * PHRASE, 0.0, speed)
 		_leads = false
-		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band and (closing or _sings())), 0.0])
+		_play([0.0 if band else calm, float(band), full if closing else 0.0, below if knocks else 0.0, float(band), 0.0])
 		_in = band
 		_tight = _tight or closing
 		_top = false
@@ -352,7 +355,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	_let_in(UNDER, knocks and not _stutters, near or stuck, dt, below)
 	# The tune's first note is a little early, and before "go" it only sounds if the band is about to play.
 	var early := _played < 0.0 and _played >= -PICKUP and not _stutters and (band or not menu and _ready_to_play())
-	var sings := closing or not over and _sings()
+	var sings := closing or not over and (_sings() or _played >= 0.0 and _played < PUNCH)
 	_let_in(TUNE, sings and (early or open and (_played >= 0.0 or near)), early or near or there, dt)
 	var stuck_at := 0.0 if near or paused or not _stutters else db_to_linear(AFTER_DB) if _quiet else 1.0
 	_fade(_sets[_live][STUTTER], stuck_at, 1.0 if stuck_at == 1.0 else dt / JOIN)
