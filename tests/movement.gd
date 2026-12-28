@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_jump_off()
 	_nearly()
 	_lost_hold()
+	_bulges()
 	_walled()
 	_beside()
 	_held_wall()
@@ -72,8 +73,11 @@ func _walled(top := 208.0, bottom := 608.0) -> void:
 
 # On that roof with a shoulder against a wall, whichever way is down.
 func _face(away: int) -> Vector2:
-	var wall := LEFT_WALL if away > 0 else RIGHT_WALL
-	return arena.face(Vector2(wall + away * Fighter.HALF_WIDTH, HALFWAY))
+	return arena.face(Vector2(_wall_at(away) + away * Fighter.HALF_WIDTH, HALFWAY))
+
+
+func _wall_at(away: int) -> float:
+	return LEFT_WALL if away > 0 else RIGHT_WALL
 
 
 func _glide() -> void:
@@ -117,8 +121,7 @@ func _shaft(world := Arena.Rules.World.NORMAL) -> void:
 
 # Somebody in the air this far from one of those walls, with the stick into it.
 func _lean(away: int, speed := Vector2.ZERO, gap := 0.0) -> void:
-	var wall := LEFT_WALL if away > 0 else RIGHT_WALL
-	body = Fighter.new(0, 0, Vector2(wall + away * (Fighter.HALF_WIDTH + gap), 400), arena)
+	body = Fighter.new(0, 0, Vector2(_wall_at(away) + away * (Fighter.HALF_WIDTH + gap), 400), arena)
 	body.velocity = speed * Vector2(-away, arena.down)
 	seat = Controls.Seat.new(0)
 	seat.motion(Vector2(-away, 0), false)
@@ -274,6 +277,31 @@ func _lost_hold() -> void:
 	if body.gripping or body.velocity.y < 600 or _jump() != Fighter.Move.KICK:
 		_fail("Without WALL GRIP they fall past a wall, but can still jump off it")
 	arena.rules.climb = true
+
+
+# Rock is never quite straight. One cell in or out, and they slide on without losing it. Only a real ledge stops them.
+func _bulges() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for away: int in [1, -1]:
+			_shaft(world)
+			for lump: Vector4 in [Vector4(0, 48, 8, 56), Vector4(0, 120, 8, 200), Vector4(-8, 240, 0, 296), Vector4(-8, 280, 8, 288)]:
+				var from := Vector2(_wall_at(away) + lump.x * away, 400 + lump.y * arena.down)
+				var to := Vector2(_wall_at(away) + lump.z * away, 400 + lump.w * arena.down)
+				Stage.rock(arena, from.min(to), from.max(to), Arena.Ground.BEDROCK if lump.z else Arena.Ground.AIR)
+			_lean(away)
+			var fastest := 0.0
+			var lost := 0
+			var ticks := 0
+			while not body.ground and ticks < 300:
+				var before := body.pos.y
+				_step(1)
+				ticks += 1
+				fastest = maxf(fastest, (body.pos.y - before) * body.down)
+				if ticks > 3 and not body.gripping and not body.ground:
+					lost += 1
+			if lost or fastest > 1.2 or absf((body.pos.y - 400) * body.down - 280) > 0.01:
+				_fail("Down a bumpy wall facing %d they should slide to its ledge: lost it for %d ticks, up to %.1f px a tick, ended %.0f px down" % [
+						away, lost, fastest, (body.pos.y - 400) * body.down])
 
 
 # Beside a wall they don't hold on to, Jump is the ordinary second jump, straight up.

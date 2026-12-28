@@ -53,6 +53,8 @@ const LEAN := 0.15
 # How long after letting go they can still jump off, how long before they touch it they can press Jump already, and how long
 # the jump carries them away from it whatever the stick says.
 const GRIP_GRACE := 0.1
+## A ledge this far above the next floor or more is only a bulge in the wall to whoever slides down it.
+const BULGE := 24.0
 const EARLY := 0.07
 const KICK_LOCK := 0.14
 const ENTRY_TIME := 0.7
@@ -1483,7 +1485,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		ground = null
 		flung = true
 		return motion
-	wall = rail_normal(arena) if not ground else 0.0
+	# Rock is never quite straight, so a hand that has hold of it follows it one cell in or out.
+	wall = rail_normal(arena, arena.ground.CELL if gripping else 0.0) if not ground else 0.0
 	# Once they're no longer rising, a wall they push against holds them for as long as they do, and they can jump off it.
 	var falls := not ground and dash <= 0.0 and not _committed and velocity.y * down >= 0.0
 	var leans := falls and -wall * axis > (LEAN if gripping else PUSH)
@@ -1774,8 +1777,11 @@ func _move(dt: float, arena: Arena) -> bool:
 		# Look just past the move, so skimming along the rock counts as landing on it.
 		var room := arena.ground.reach_y(box(), fall + TOUCH * down)
 		if absf(room) <= absf(fall):
-			ground = _perch
-			next_y = pos.y + room
+			if gripping and _lean_out(arena.ground, dt):
+				next_y = pos.y + arena.ground.reach_y(box(), fall)
+			else:
+				ground = _perch
+				next_y = pos.y + room
 	pos.y = wrapf(next_y - HALF_HEIGHT * down, Arena.TOP, arena.bottom) + HALF_HEIGHT * down
 	if ground == null:
 		return false
@@ -1792,7 +1798,7 @@ func _move(dt: float, arena: Arena) -> bool:
 # Move sideways through the rock, stepping onto anything low enough. Returns the distance made.
 func _walk(rock: Arena.Ground, travel: float) -> float:
 	var made := 0.0
-	var climb := STEP if ground else LIP
+	var climb := STEP if ground else 0.0 if gripping else LIP
 	while true:
 		made += rock.reach_x(box(Vector2(made, 0)), travel - made)
 		if absf(travel - made) < 0.001:
@@ -1851,6 +1857,17 @@ func _step_down(arena: Arena) -> bool:
 	pos.y += drop
 	settle -= drop
 	_perch.pos = pos
+	return true
+
+
+# Around a ledge no deeper than a cell, instead of landing on it. Returns whether they get past it like that.
+func _lean_out(rock: Arena.Ground, dt: float) -> bool:
+	var side := (pos.x - rock.origin.x) * wall - HALF_WIDTH
+	var out := (ceilf((side + rock.SKIN) / rock.CELL) * rock.CELL - side) * wall
+	if rock.reach_x(box(), out) != out or rock.reach_y(box(Vector2(out, 0)), BULGE * down) != BULGE * down:
+		return false
+	velocity.x = 0
+	pos.x = wrapf(pos.x + move_toward(0.0, out, SPEED * dt), 0, stage.width)
 	return true
 
 
