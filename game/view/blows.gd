@@ -196,8 +196,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			var back := -_body(actor).swing
 			for i: int in 5:
 				_ray(at + back * 8, back.angle() + (i - 2) * 0.42, 0.56 - 0.1 * absi(i - 2), 0.8, 240.0, _crew(actor, 0.3), 0.2)
-		&"clash":
-			_clash(at, _body(actor).swing, actor, target)
+		&"clash" when value != 1:
+			meet(actor, target, at)
 		&"disarm":
 			_loosen(_body(target))
 		&"boom":
@@ -250,9 +250,11 @@ func _burst(victim: Fighter, at: Vector2) -> void:
 			_ray(at + way * 12, way.angle(), 0.95 - 0.3 * off, 1.0, 380.0, inks, 0.17)
 
 
-# Two fists meet, or two blades, and each side of the star has the colour of who it flies back to.
-# "swing" is the way the first of the two came.
-func _clash(at: Vector2, swing: Vector2, one: int, other: int) -> void:
+## Two fists meet, or two blades, and each side of the star has the colour of who it flies back to. Where two swords in two hands
+## cross is for whoever shows them to say: see Actors.met.
+func meet(one: int, other: int, at: Vector2) -> void:
+	# The way the first of the two came.
+	var swing := _body(one).swing
 	for i: int in RAYS:
 		var way := Vector2.from_angle(TAU * (i + 0.5) / RAYS)
 		var near := one if way.dot(swing) < 0 else other

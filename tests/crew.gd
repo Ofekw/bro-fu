@@ -24,6 +24,7 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
 const Actors = preload("res://game/view/actors.gd")
+const Overlay = preload("res://game/view/overlay.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
@@ -105,6 +106,7 @@ func _initialize() -> void:
 		_fence(which, problems)
 		_strike(which, problems)
 		_cross(which, problems)
+		_meet(which, problems)
 		_show_at_once(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
@@ -818,6 +820,82 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 				problems.append("%s with %s: his slash goes on at %.2f after their blades were locked" % [name, kit, model.swipe])
 	rival.free()
 	model.free()
+
+
+# Where two blades cross there's a star, and that isn't halfway between two hitboxes: the light is up in their hands. So the stage takes
+# the place from the beams themselves, whatever swords they are and on either side of a seam. It says so once, in the same picture.
+func _meet(which: int, problems: PackedStringArray) -> void:
+	var rival := (which + 1) % Roster.LIST.size()
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Rules.new()
+	rules.swords = true
+	rules.worlds = 0
+	rules.tilt = Rules.Tilt.NEVER
+	rules.perks = 0
+	var game := Series.new(inputs, 110, Series.Mode.LAST, rules)
+	var arena := Stage.room(game.arena)
+	var flat := Overlay.new()
+	flat.series = game
+	flat.arena = arena
+	var crew := Actors.new()
+	var said: Array[Vector2] = []
+	crew.met.connect(func(_one: int, _other: int, at: Vector2) -> void: said.append(at))
+	var most := 0.0
+	for kit: Array in [[], [Perk.TWIN], [Perk.DOUBLE], [Perk.GIANT]]:
+		for middle: Vector2 in [Stage.MIDDLE, Vector2(0, Stage.FLOOR)]:
+			var title := "%s with %s and %s at %.0v" % [Roster.LIST[which].name, kit, Roster.LIST[rival].name, middle]
+			for id: int in 2:
+				var way := Vector2(1 - 2 * id, 0)
+				var body := Fighter.new(id, game.side_of(id), arena.wrap_point(middle - way * 22.0), arena)
+				body.entry = 0.0
+				body.facing = way.x
+				body.aim = way
+				body.swing = way
+				if id == 0:
+					body.kit = kit
+					Perks._fit(body.sword, kit)
+					if Perk.TWIN in kit:
+						body.other = Sword.new(id, arena)
+						Perks._fit(body.other, kit)
+				game.fighters[id] = body
+			Model.cast.assign([which, rival, -1, -1])
+			crew.show_match(flat)
+			Model.cast.assign([-1, -1, -1, -1])
+			for tick: int in 12:
+				crew.tick(flat, STEP)
+			for body: Fighter in game.fighters:
+				body.sword.slash()
+			for tick: int in 2:
+				for body: Fighter in game.fighters:
+					body.sword.age = tick * STEP
+				crew.tick(flat, STEP)
+			said.clear()
+			game._lock(game.fighters[0], game.fighters[1])
+			crew.tick(flat, STEP)
+			if said.is_empty():
+				problems.append("%s: their blades have met, and the stage doesn't say so in that picture" % title)
+				continue
+			for id: int in 2:
+				var model: Node3D = crew._models[id]
+				var tip: Vector3 = Model.Rays.tip(game.fighters[id].kit)
+				var off := INF
+				for hilt: Transform3D in model.hilts():
+					var from: Vector3 = model.transform * (hilt * (-tip if Perk.DOUBLE in game.fighters[id].kit else Vector3.ZERO)) * Model.UNIT
+					var to: Vector3 = model.transform * (hilt * tip) * Model.UNIT
+					var near := Vector2(from.x, -from.y) + arena.delta(Vector2(from.x, -from.y), said[0])
+					off = minf(off, near.distance_to(Geometry2D.get_closest_point_to_segment(near, Vector2(from.x, -from.y), Vector2(to.x, -to.y))))
+				most = maxf(most, off)
+				if off > 10.0:
+					problems.append("%s: the stage says their blades have met at %.0v, and that's %.0f px from the blade of %d" % [title, said[0], off, id])
+			game.event.emit(&"clash", 0, 1, middle, 2) # Two thrown ones have met. That's none of theirs.
+			crew.tick(flat, STEP)
+			if said.size() != 1:
+				problems.append("%s: their blades have met once, and the stage says so %d times" % [title, said.size()])
+	print("%s and %s: where their blades meet is up to %.1f px off them" % [Roster.LIST[which].name, Roster.LIST[rival].name, most])
+	crew.free()
+	flat.free()
 
 
 # Whatever he does with his sword is all there in the very first picture after the button, no matter what he was doing a moment ago.

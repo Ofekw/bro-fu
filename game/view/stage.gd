@@ -113,6 +113,8 @@ func _ready() -> void:
 	add_child(verdict)
 	add_child(beacons)
 	add_child(actors)
+	actors.met.connect(traces.meet)
+	actors.met.connect(blows.meet)
 	add_child(beds)
 	add_child(bubbles)
 	gore.rock = world.side

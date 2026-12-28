@@ -71,8 +71,8 @@ var series: Series
 var fist: Callable
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
-var _sparks: Array[Vector3] = []
-# The same for a blade that has knocked another out of a hand, and how high up that was.
+var _sparks: Array[Vector4] = []
+# The same for a blade that has knocked another out of a hand. The third number is how high up it was, for both.
 var _rings: Array[Vector4] = []
 # Where something has just blown up: its middle and how far it reaches, whose it was, and how long ago.
 var _blasts: Array[Array] = []
@@ -111,8 +111,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 	match kind:
 		&"whistle":
 			_flash[actor] = 0.5
-		&"clash", &"parry":
-			_sparks.append(Vector3(at.x, at.y, SPARK))
+		&"clash", &"parry" when kind == &"parry" or value != 1:
+			_sparks.append(Vector4(at.x, at.y, series.arena.relief.under(at) + Slopes.HAND if series.arena.tilt > 0.0 else 0.0, SPARK))
 		&"disarm":
 			var lost := series.fighters[series.players.find(target)].sword
 			_rings.append(Vector4(lost.pos.x, lost.pos.y, lost.height, SPARK))
@@ -135,6 +135,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_leaves.clear()
 
 
+## Two swords in two hands cross here, and that's for whoever shows them to say. See Actors.met.
+func meet(_one: int, _other: int, at: Vector2) -> void:
+	_sparks.append(Vector4(at.x, at.y, 0, SPARK))
+
+
 func _process(dt: float) -> void:
 	if not series:
 		return
@@ -142,8 +147,8 @@ func _process(dt: float) -> void:
 	for i: int in _flash.size():
 		_flash[i] = maxf(0.0, _flash[i] - dt)
 	for i: int in range(_sparks.size() - 1, -1, -1):
-		_sparks[i].z -= dt
-		if _sparks[i].z <= 0.0:
+		_sparks[i].w -= dt
+		if _sparks[i].w <= 0.0:
 			_sparks.remove_at(i)
 	for i: int in range(_rings.size() - 1, -1, -1):
 		_rings[i].w -= dt
@@ -210,10 +215,8 @@ func _draw() -> void:
 		draw_circle(middle, size * 0.55, Color(1, 1, 1, pow(fade, 6.0)))
 		draw_arc(middle, size, 0, TAU, 48, Color(_color(blast[1]), fade), (2.0 + 10.0 * fade) * zoom, true)
 		draw_arc(middle, size, 0, TAU, 48, Color(1, 1, 1, fade), (0.8 + 5.0 * fade) * zoom, true)
-	for spark: Vector3 in _sparks:
-		var at := Vector2(spark.x, spark.y)
-		var place := _show(stage, at, stage.relief.under(at) + Slopes.HAND if stage.tilt > 0.0 else 0.0)
-		draw_circle(place, (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
+	for spark: Vector4 in _sparks:
+		draw_circle(_show(stage, Vector2(spark.x, spark.y), spark.z), (6.0 + (SPARK - spark.w) * 160.0) * zoom, Color(1, 1, 1, spark.w / SPARK))
 	for ring: Vector4 in _rings:
 		# Hollow and small, because nobody is hurt.
 		draw_arc(_show(stage, Vector2(ring.x, ring.y), ring.z), (8.0 + (SPARK - ring.w) * 90.0) * zoom, 0, TAU, 32,
