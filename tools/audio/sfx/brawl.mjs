@@ -1,17 +1,16 @@
 // Whoever has lost their sword still has fists and boots. All of it is slapstick, and none of it is wet.
-import { TAU, add, blank, clamp, fall, filter, Filter, make, ring, rise, turning } from "../dsp.mjs";
+import { TAU, add, blank, fall, filter, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
 import { crack, slap, snaps, takes, thump } from "../parts.mjs";
 
 // --- Fists ---
 
-/** It lets go. The sleeve cracks at the end of the arm, the way they do in old kung-fu films. */
+/** An arm goes past. Unless it gets to somebody, all it does is stir the air. */
 function punch(random, i) {
-  const out = blank(0.26), arm = 0.065, air = new Filter(), band = turning(), hz = 620 + 60 * i;
-  add(out, make(0.12, t => Math.sin(band(95 + 420 * fall(t, 0.02))) * rise(t, 0.001) * fall(t, 0.028)), 0, 0.7);
-  add(out, make(0.24, t => air.step(random.noise(), hz * 4.5 ** clamp(t / arm, 0, 1), 1.5).band
-    * (t < arm ? (t / arm) ** 1.4 : fall(t - arm, 0.032)) * rise(0.24 - t, 0.05)), 0, 1.3);
-  for (const [late, gain] of [[0, 1], [0.0045, 0.6]]) add(out, crack(random, { low: 1500, high: 8000, tau: 0.0024, click: 0.15 }), arm + late, gain);
-  return add(out, slap(random, { low: 600, high: 5200, tau: 0.007 }), arm, 0.8);
+  const over = 0.17, air = new Filter();
+  return make(over, t => {
+    const near = t < 0.03 ? mix(0.7, 1, rise(t, 0.03)) : fall(t - 0.03, 0.038);
+    return air.step(random.noise(), mix(480, [1700, 1950, 1500][i], near), 1.1).band * near ** 1.2 * rise(t, 0.002) * rise(over - t, 0.05);
+  });
 }
 
 /** Fist meets fist and neither gives. It comes back off one wall, and then the other. */

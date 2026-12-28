@@ -76,9 +76,10 @@ function lump(random, hz) {
 }
 
 // The bigger the hole, the deeper it goes off and the more comes down after it. That can be counted by ear. The big one's
-// thump is pushed until it growls, or a laptop would play it quieter than the small one.
+// thump is pushed until it growls, or a laptop would play it quieter than the usual one. The small one is only a scratch: somebody
+// has missed, and a few crumbs trickle down.
 const HOLES = {
-  small: { long: 0.05, floor: 120, deep: 0.25, push: 2.6, crumbs: 900, hz: [520, 900], falls: [0.085, 0.15] },
+  small: { long: 0.024, floor: 120, deep: 0, push: 1, crumbs: 900, hz: [900, 1700], falls: [0.045, 0.085, 0.12] },
   usual: { long: 0.075, floor: 88, deep: 0.35, push: 2.6, crumbs: 900, hz: [420, 760], falls: [0.1, 0.16, 0.225, 0.3] },
   big: { long: 0.13, floor: 74, deep: 0.22, push: 9, crumbs: 420, hz: [300, 560], falls: [0.14, 0.195, 0.255, 0.32, 0.39, 0.47] },
 };

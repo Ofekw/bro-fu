@@ -42,16 +42,16 @@ const MIX := {
 	&"dodge": [&"guard", -5.5, 0.08],
 	&"dig": [&"rock", -7.5, 0.06],
 	&"dig_big": [&"rock", -6.5, 0.06],
-	&"punch": [&"fist", -7.0, 0.03],
+	# Whoever misses hardly makes a noise: a blade or a fist goes past, or it scratches the rock. What they hit can be heard.
+	&"dig_small": [&"rock", -19.0, 0.06],
+	&"punch": [&"fist", -20.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
 	# Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up. Having it back is worth a little fanfare.
-	&"slash": [&"sword", -10.0, 0.008],
-	# If three make a row, the last one opens wide. Then their beam is blown out, and until it lights up again every press only
-	# strikes a flint.
-	&"third": [&"sword", -9.0, 0.03],
+	&"slash": [&"sword", -20.0, 0.008],
+	# If three slashes in a row or too many of them blow their beam out, every press only strikes a flint until it lights up again.
 	&"snuff": [&"sword", -9.0, 0.0],
-	&"flint": [&"sword", -16.0, 0.05],
+	&"flint": [&"sword", -23.0, 0.05],
 	&"relight": [&"sword", -10.0, 0.0],
 	&"draw": [&"sword", -18.0, 0.04],
 	&"sling": [&"sword", -14.0, 0.04],
@@ -93,7 +93,6 @@ const MIX := {
 	&"gleam": [&"prize", -11.0, 0.0],
 	&"shed": [&"prize", -12.0, 0.03],
 	&"whirl": [&"sword", -14.0, 0.03],
-	&"heft": [&"sword", -9.5, 0.03],
 	&"fan": [&"sword", -12.0, 0.0],
 	&"ricochet": [&"sword", -9.0, 0.0],
 	# When sudden death starts, every sword that's lying about flies home at once.
@@ -222,10 +221,8 @@ const UNSEEN: Array[StringName] = [&"draw", &"jump", &"flip", &"kick", &"land", 
 const BLOW_TIME := 0.09
 # While somebody has been cut or jumped on and hasn't burst yet, only these can be heard.
 const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
-# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, two that meet in the air, somebody
-# who dives, how they come down, and a canyon that turns without falling over.
-const DIRT_DB := -4.0
-const AIR_DB := -2.0
+# A sword that only fell down, two that meet in the air, somebody who dives, how they come down, and a canyon that turns
+# without falling over.
 const FELL_DB := -8.0
 const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
@@ -771,12 +768,6 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var sword := _fighter(actor).sword
 			var turn := ROW[value] * SHORT[roundi(maxf(0.0, 1.0 - sword.beam) / Sword.COST)]
 			_soon(_blade(kind, sword), at, 0.0, turn * _size(actor) * (FOURTH if _second[actor] else 1.0))
-			if not _soft and value == ROW.size() - 1:
-				_soon(&"third", at, 0.0, _size(actor))
-			if not _soft and _has(actor, Perks.Perk.DOUBLE):
-				_soon(&"whirl", at)
-			if not _soft and _has(actor, Perks.Perk.GIANT):
-				_soon(&"heft", at)
 		# Their last slash stops ringing.
 		&"snuff":
 			var sword := _fighter(actor).sword
@@ -903,7 +894,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var complains := (_sulk <= 0.0 or _itches(target)) and _silent_for(QUIET_FOR)
 			if complains and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
 				_sulk = SULKS
-		&"punch": _soon(kind, at, AIR_DB)
+		&"punch": _soon(kind, at)
 		&"dive":
 			if _looms(_fighter(actor)):
 				_hold(kind, at, func() -> bool: return _fighter(actor).diving, DIVE_DB)
@@ -937,7 +928,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass
-		&"dig" when (value == Sword.BITE or value == Sword.BIG_BITE) and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
+		&"dig" when (value == Sword.BITE or value == Sword.BIG_BITE) and _fighter(actor).slashing(): _dig(at, value)
 		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way, and whoever flies
 		# to their hook crashes through it.
 		&"dig":
@@ -1257,9 +1248,9 @@ func _drop(kind: String) -> void:
 
 
 # A hole in soft rock. The wider it is, the louder, and the more comes down after it.
-func _dig(at: Vector2, wide: int, lift := 0.0) -> void:
+func _dig(at: Vector2, wide: int) -> void:
 	var cue := &"dig_small" if wide < 31 else &"dig_big" if wide > 45 else &"dig_usual"
-	_soon(cue, at, lift + log(wide / 28.0) / log(2), minf(58.0 / wide, 1.0))
+	_soon(cue, at, log(wide / 28.0) / log(2), minf(58.0 / wide, 1.0))
 
 
 # The last word on whoever just died. There may be a new way to do that before it has a sound.

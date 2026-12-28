@@ -103,26 +103,23 @@ function bite(random, { hz = 410, deep: heavy = 0.6, spit = 0.4 } = {}) {
 // --- What each of them says ---
 
 const FAST = 0.045; // How long the air in front of a blade takes to get sharp.
-const SNAP = 0.008; // And in a slash. If it gets to somebody, the cut comes right after it and has to be the sharper of the two: Sword.LANDS.
+const PASSES = 0.03; // And a beam that only goes past. That's when it can get to somebody: see Sword.LANDS.
 
-/** A blade going past. It's there the moment you ask for it, sharpest after SNAP, and from then on it only falls. */
-function sweep(random, { low, high, after }) {
-  const near = new Filter(), again = new Filter(), edge = new Filter(), over = 0.24;
-  return make(over, t => {
-    const open = t < SNAP ? mix(0.62, 1, (t / SNAP) ** 1.4) : fall(t - SNAP, after), hz = low * (high / low) ** open, x = random.noise();
-    const band = again.step(near.step(x, hz, 1.6).band, hz, 1.6).band;
-    return (1.6 * band + 0.35 * edge.step(x, Math.min(15000, hz * 2.2), 1.2).band * open ** 2) * open ** 0.75 * rise(t, 0.0006) * rise(over - t, 0.05);
+/** A beam goes past, and that's all: it hums, a little higher and brighter as it comes by, with a breath of air around it. It's there
+ *  the moment you ask for it, but it has no weight, because nothing has happened yet. Whatever it hits makes the noise. */
+const slash = (root, { also = 1.005 } = {}) => (random, i) => {
+  // It starts on the crest of its wave, or the first one would come up to a hundredth of a second late.
+  const over = 0.3, wind = new Filter(), waves = [root, root * also].map(hz => [hz * [1, 1.05, 0.95][i], turning(-0.0025 * hz * TAU)]);
+  const beam = make(over, t => {
+    const near = t < PASSES ? mix(0.7, 1, rise(t, PASSES)) : fall(t - PASSES, [0.075, 0.066, 0.086][i]);
+    let hum = 0;
+    for (const [hz, wave] of waves) {
+      const turn = wave(hz * mix(0.84, 1.12, near));
+      for (let k = 1; k < 20; k++) hum += Math.sin(k * turn) * k ** mix(-1.8, -0.7, near);
+    }
+    return (0.42 * hum + 1.2 * wind.step(random.noise(), mix(520, 2100, near), 1.1).band) * near ** 1.2 * rise(t, 0.002) * rise(over - t, 0.06);
   });
-}
-
-/** It snaps out of the hand, goes past, and rings as it stops. It weighs nothing: whatever is heavy has hit somebody, or it's
- *  the third in a row. */
-const slash = (blade, { low, high, wind = 1, loud = 1, long = 0.5 }) => (random, i) => {
-  const out = blank(0.42);
-  add(out, filter(crack(random, { low: 1600, high: 8000, tau: 0.0024, click: 0 }), "high", 1200), 0, 1.5);
-  add(out, shape(blade(random, 0.06, { long: 0.12 }), t => fall(t, 0.012)), 0, 0.45);
-  add(out, sweep(random, { low: low * [1, 1.25, 0.8][i], high: high * [1, 1.12, 0.9][i], after: [0.055, 0.046, 0.066][i] }), 0, 3.4 * wind);
-  return add(out, shape(blade(random, 0.39, { long }), t => rise(t, 0.012) * rise(0.39 - t, 0.05)), SNAP - 0.004, 0.45 * loud);
+  return filter(filter(beam, "high", 300), "high", 300);
 };
 
 /** In up to the handle, and it's still trembling. `shiver` is how many times a second. */
@@ -312,18 +309,6 @@ const relight = (blade, steps, { long = 1 } = {}) => random => {
   return add(out, thump(0.16, { floor: 92, drop: 130, sag: 30, hold: 0.006, tau: 0.028, push: 2, lean: 0.4 }), top, 0.35);
 };
 
-/** One, two, and this. It goes on top of the third slash: the air of a door slammed shut, and a floor under it. */
-function third(random, i) {
-  const out = blank(0.5), door = new Filter();
-  add(out, air(random, { low: 420, high: [3400, 3000][i], q: 0.8, fast: 0.03, after: 0.042 }), 0, 4.2);
-  add(out, thump(0.3, { floor: 62, drop: 260, sag: 60, hold: 0.012, tau: 0.055, push: 3.4, lean: 0.5 }), 0.002, 0.75);
-  return add(out, make(0.42, t => door.step(random.noise(), mix(520, 3000, fall(t, 0.09)), 1).band * rise(t, 0.022) * fall(t, 0.085)), 0.015, 2.4);
-}
-
-/** Four notes in one stroke, and every slash goes over them another way: up, down, and from the inside out. */
-const slash_gold = (random, i) => slash((random, seconds, how) => gold(random, seconds, { ...how, up: 2, order: [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]][i], gap: 0.03 }),
-  { low: 720, high: 4000, loud: 1.2, long: 0.8 })(random, i);
-
 /** Up the four notes, over and over. */
 const fly_gold = random => add(strokes(random, 11, n => tine(random, 0.3, FOUR[n % 4] * (n % 8 < 4 ? 1 : 2), 0.4)), past(random, 1500, 4200), 0, 0.2);
 
@@ -353,10 +338,8 @@ function take_gold(random) {
 const dull = true;
 
 export default [
-  ...takes("slash_deep", 3, slash(deep, { low: 265, high: 2560, loud: 1.1 }), { dull }),
-  ...takes("slash_glass", 3, slash(glass, { low: 1040, high: 6080, wind: 0.8, loud: 0.9 })),
-  ...takes("slash_steel", 3, slash(steel, { low: 480, high: 3840, long: 0.4 })),
-  ...takes("slash_hot", 3, slash(hot, { low: 415, high: 3520, loud: 1.2, long: 0.8 })),
+  ...takes("slash_deep", 3, slash(hertz(40)), { dull }), ...takes("slash_glass", 3, slash(hertz(52)), { dull }),
+  ...takes("slash_steel", 3, slash(hertz(47)), { dull }), ...takes("slash_hot", 3, slash(hertz(43)), { dull }),
   ...takes("draw", 4, draw, { dull }), ...takes("sling", 4, sling, { dull }), ...takes("whoosh", 2, whoosh, { dull }),
   ...takes("wind_deep", 1, wind(deep, 1), { dull }), ...takes("wind_glass", 1, wind(glass, 0.5), { dull }),
   ...takes("wind_steel", 1, wind(steel, 0.5), { dull }), ...takes("wind_hot", 1, wind(hot, 0.5), { dull }), ...takes("wind_gold", 1, wind_gold, { dull }),
@@ -375,8 +358,8 @@ export default [
   ...takes("snuff_steel", 1, snuff(steel, [1, 0.6674, 0.5]), { dull }), ...takes("snuff_hot", 1, snuff(hot, [2, 1.4983, 1]), { dull }), ...takes("snuff_gold", 1, snuff(gold, [2, 1, 0.5]), { dull }),
   ...takes("relight_deep", 1, relight(deep, [1, 2, 3], { long: 1.5 }), { dull }), ...takes("relight_glass", 1, relight(glass, [0.5, 0.6674, 1])),
   ...takes("relight_steel", 1, relight(steel, [0.5, 0.6674, 1])), ...takes("relight_hot", 1, relight(hot, [1, 1.4983, 2], { long: 1.4 })), ...takes("relight_gold", 1, relight(gold, [0.5, 1, 2])),
-  ...takes("flint", 3, flint), ...takes("third", 2, third, { dull }),
-  ...takes("slash_gold", 3, slash_gold), ...takes("fly_gold", 1, fly_gold),
+  ...takes("flint", 3, flint),
+  ...takes("slash_gold", 3, slash(hertz(45), { also: 1.5 }), { dull }), ...takes("fly_gold", 1, fly_gold),
   ...takes("stick_gold", 1, stick(gold, { rock: 470, shiver: 11, long: 1.2 })), ...takes("here_gold", 1, here(gold)),
   ...takes("lost_gold", 1, lost_gold), ...takes("take_gold", 1, take_gold),
 ];

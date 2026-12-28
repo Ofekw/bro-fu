@@ -45,6 +45,7 @@ class Ears extends "res://game/sound.gd":
 	var told := {}
 	var pitches := {}
 	var lifts := {}
+	var levels := {}
 	var places := {}
 
 	func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStreamPlayer2D:
@@ -53,7 +54,10 @@ class Ears extends "res://game/sound.gd":
 			pitches.get_or_add(cue, []).append(pitch)
 			lifts.get_or_add(cue, []).append(lift)
 			places.get_or_add(cue, []).append(at)
-		return super(cue, at, lift, pitch)
+		var voice := super(cue, at, lift, pitch)
+		if voice:
+			levels.get_or_add(cue, []).append(voice.volume_db)
+		return voice
 
 	func when(cue: StringName) -> Array:
 		return told.get(cue, [])
@@ -161,6 +165,7 @@ func _run() -> void:
 	_dashes()
 	_clash()
 	_blade()
+	_misses()
 	_winds()
 	_beams()
 	_walls()
@@ -263,9 +268,8 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko", "heft"]:
+		if cue.get_slice("_", 0) not in ["slash", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko"]:
 			continue
-		var due: float = Sword.LANDS if cue == &"heft" else 0.005 # A giant's weight comes with the blade.
 		for i: int in takes[cue]:
 			var clip: AudioStream = sound.call(&"_clip", StringName("%s_%d" % [cue, i + 1]))
 			var voice := clip.instantiate_playback()
@@ -280,8 +284,8 @@ func _at_once() -> void:
 				pieces.append(power)
 			var most: float = pieces.max()
 			var late := pieces.find_custom(func(power: float) -> bool: return power > 0.1 * most) * PIECE
-			if most <= 0.0 or late > due:
-				_fail("%s %d takes %.3f s to get within 10 dB of its loudest, not %.3f" % [cue, i + 1, late, due])
+			if most <= 0.0 or late > 0.005:
+				_fail("%s %d takes %.3f s to get within 10 dB of its loudest" % [cue, i + 1, late])
 	sound.free()
 
 
@@ -1073,11 +1077,10 @@ func _beams() -> void:
 				ears.free()
 				continue
 			var pitches: Array = ears.pitches[&"slash_deep"].slice(0, 3)
-			if pitches != Array(Sound.ROW if row else Sound.SHORT) or ears.when(&"third") != ([slashes[2]] if row and human else []):
-				_fail("%s slashes at these pitches, and wide on %s: %s" % [who, ears.when(&"third"), pitches])
-			var digs: Array = ears.lifts.get(&"dig_small", [])
-			if row and human and (digs.size() != 3 or digs.max() > Sound.DIRT_DB + 1.0):
-				_fail("%s digs this much louder than usual: %s" % [who, digs])
+			if pitches != Array(Sound.ROW if row else Sound.SHORT):
+				_fail("%s slashes at these pitches: %s" % [who, pitches])
+			if row and human and ears.when(&"dig_small").size() != 3:
+				_fail("%s only scratches the rock, and that sounds like %s" % [who, ears.told])
 			if ears.when(&"snuff_deep") != out or rings:
 				_fail("%s has none from tick %d on: %s, and the slash %s" % [who, out[0], ears.when(&"snuff_deep"), "rings on" if rings else "stops"])
 			if ears.when(&"flint") != (struck if human else []):
@@ -1087,6 +1090,32 @@ func _beams() -> void:
 			if human and (not felt.has(out[0]) or not felt.has(back[0]) or row != (felt[slashes[2]] > felt[slashes[0]])):
 				_fail("%s slashes on %s and feels %s" % [who, slashes, felt])
 			ears.free()
+
+
+# Whoever misses hardly makes a noise, whatever they do it with and even if it scratches the rock. What they hit can be heard.
+func _misses() -> void:
+	var kits := {"a double sword": [Perks.Perk.DOUBLE], "one in each hand": [Perks.Perk.TWIN], "a giant's sword": [Perks.Perk.GIANT]}
+	for way: String in ["a sword", "three in a row", "a fist"] + kits.keys():
+		for rock: bool in [false, true]:
+			var duel := Duel.new(root, 600, kits.get(way, []))
+			if rock:
+				Stage.rock(duel.game.arena, Vector2(368, Stage.FLOOR - 64), Vector2(432, Stage.FLOOR), Stage.Ground.DIRT)
+			if way == "three in a row":
+				duel.game.rules.swing = Rules.Swing.COMBO
+			if way == "a fist":
+				duel.game.swords[0].drop(Vector2(900, Stage.FLOOR - 40))
+			duel.run(60)
+			duel.ears.levels.clear()
+			for i: int in 3:
+				duel.press(0, Controls.ATTACK)
+				duel.run(40 if way == "a fist" else 20)
+			var heard := duel.ears.levels
+			heard.erase(&"snuff_deep")
+			var goes := &"punch" if way == "a fist" else &"slash_deep"
+			var loudest: float = heard.values().map(func(levels: Array) -> float: return levels.max()).max()
+			if heard.get(goes, []).size() != 3 or heard.has(&"dig_small") != rock or loudest > Sound.MIX[&"cut"][1] - 10.0:
+				_fail("Missing three times with %s%s sounds like this: %s" % [way, " and scratching the rock" if rock else "", heard])
+			duel.ears.free()
 
 
 # Whoever catches hold of a wall smacks a hand onto it, harder out of a fast fall, and feels it. It scrapes for as long as they slide,
@@ -1433,7 +1462,7 @@ func _under_a_bang() -> void:
 func _calm() -> void:
 	# What starts how many ticks after something else, and whether that has to step back for it. It doesn't if they belong
 	# together, for something quiet or for rock. A sword that's on its way never does.
-	for start: Array in [[&"slash_glass", 10, true], [&"slash_glass", 3, false], [&"sling", 10, false], [&"dig_big", 10, false]]:
+	for start: Array in [[&"stick_glass", 10, true], [&"stick_glass", 3, false], [&"slash_glass", 10, false], [&"dig_big", 10, false]]:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
 		var old := ears.play(&"fetch_deep")
@@ -1513,7 +1542,7 @@ func _calm() -> void:
 			ears.tick(STEP, duel.game)
 		var due := [&"slash_deep", &"sling", &"fly_deep", &"disarm", &"sock", &"clash_bang"]
 		if near:
-			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"heft", &"fan", &"whoosh", &"lost_deep"]
+			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"fan", &"whoosh", &"lost_deep"]
 		if held != near or not ears.told.has_all(due) or not near and ears.told.size() != due.size():
 			_fail("What a computer does %s somebody holds things up: %s. It sounds like %s" % ["next to" if near else "far from", held, ears.told])
 		# They hear all about every kill and whoever they knock down themselves, and everybody drops after the canyon.
@@ -1863,12 +1892,12 @@ func _noon() -> void:
 			for i: int in ceili(Sound.CLEAR / STEP) + 1:
 				ears.tick(STEP, duel.game)
 		# A tap is only there to keep time.
-		var slash := ears.play(&"slash_deep")
-		var loud := slash.volume_db
+		var tug := ears.play(&"tug")
+		var loud := tug.volume_db
 		ears.play(strike, Sound.CENTRE, Sound.TAP_DB)
-		var next := ears.play(&"slash_deep")
-		if slash.volume_db != loud or next.volume_db != loud:
-			_fail("A tap of %s takes a slash from %.1f to %.1f dB, and the next one is at %.1f" % [strike, loud, slash.volume_db, next.volume_db])
+		var next := ears.play(&"tug")
+		if tug.volume_db != loud or next.volume_db != loud:
+			_fail("A tap of %s takes a tug from %.1f to %.1f dB, and the next one is at %.1f" % [strike, loud, tug.volume_db, next.volume_db])
 		ears.free()
 
 	# As long after that as between two ticks everybody is back at once, on the first beat of a phrase and on top of the rock.
@@ -2018,13 +2047,8 @@ func _perks() -> void:
 			duel.run(40)
 		var low := 1.0 / Sound.FOURTH if Perks.Perk.GIANT in kit else 1.0
 		var due := {&"slash_deep": [low, low * (Sound.FOURTH if Perks.Perk.TWIN in kit else 1.0)]}
-		if Perks.Perk.DOUBLE in kit:
-			due[&"whirl"] = [1.0, 1.0]
-		if Perks.Perk.GIANT in kit:
-			due[&"heft"] = [1.0, 1.0]
-		for cue: StringName in [&"slash_deep", &"whirl", &"heft"]:
-			if duel.ears.pitches.get(cue, []) != due.get(cue, []):
-				_fail("Two slashes with %s: %s" % [kit, duel.ears.pitches])
+		if duel.ears.pitches != due:
+			_fail("Two slashes with %s: %s" % [kit, duel.ears.pitches])
 		duel.ears.free()
 
 	# The second one they fetch makes the pair complete.
