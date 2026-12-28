@@ -1,0 +1,8 @@
+# Films, frames and sound stay here. Only the scripts that make them go along to GitHub's computers.
+*
+!.gitignore
+!.gdignore
+!work/
+!work/rig/
+!work/rig/**
+**/__pycache__/

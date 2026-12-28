@@ -1,0 +1,2226 @@
+{
+ "takes": [
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 120,
+   "from": 86,
+   "frames": 128,
+   "pace": [
+    [
+     0,
+     0.2
+    ],
+    [
+     28,
+     0.2
+    ],
+    [
+     29,
+     0.12
+    ],
+    [
+     42,
+     0.12
+    ],
+    [
+     43,
+     1.32
+    ]
+   ],
+   "sync": [
+    "ko",
+    92,
+    29
+   ],
+   "puts": [
+    [
+     72,
+     3,
+     1050,
+     272,
+     1
+    ],
+    [
+     72,
+     4,
+     1110,
+     272,
+     1
+    ],
+    [
+     72,
+     1,
+     520,
+     340,
+     1
+    ],
+    [
+     72,
+     2,
+     612,
+     340,
+     1
+    ]
+   ],
+   "moves": "82:1:B,86:1:",
+   "eye": [
+    {
+     "f": 0,
+     "x": 604,
+     "y": 321,
+     "zoom": 6.0,
+     "yaw": -8,
+     "pitch": -2,
+     "ease": "out"
+    },
+    {
+     "f": 43,
+     "x": 604,
+     "y": 317,
+     "zoom": 6.4,
+     "yaw": 1,
+     "pitch": 0
+    },
+    {
+     "f": 63,
+     "on": "W",
+     "x": 2,
+     "y": 10,
+     "zoom": 6.4,
+     "yaw": 4,
+     "pitch": 0
+    },
+    {
+     "f": 89,
+     "on": "W",
+     "x": 2,
+     "y": 8,
+     "zoom": 7.0,
+     "yaw": 7,
+     "pitch": 0
+    },
+    {
+     "f": 91,
+     "on": "hold",
+     "zoom": 7.0,
+     "yaw": 7,
+     "pitch": 0
+    },
+    {
+     "f": 126,
+     "on": "hold",
+     "zoom": 7.2,
+     "yaw": 8,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 0,
+     "text": "THE CHOSEN BRO",
+     "x": 599.5291194461684,
+     "y": 253.9596514870399,
+     "tall": 23.07883334330842,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "none",
+     "cut": 0.48333333333333334,
+     "angle": -9,
+     "tint": "4dfa9c"
+    }
+   ],
+   "shake": [
+    [
+     29,
+     16
+    ]
+   ],
+   "stills": [
+    0,
+    20,
+    33,
+    43,
+    69,
+    91
+   ],
+   "name": "chosen"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1190,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 116,
+   "frames": 185,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 505,
+     "y": 345,
+     "zoom": 1.55,
+     "yaw": -8
+    },
+    {
+     "f": 51,
+     "x": 495,
+     "y": 312,
+     "zoom": 2.2,
+     "yaw": -3
+    },
+    {
+     "f": 103,
+     "x": 500,
+     "y": 290,
+     "zoom": 2.35,
+     "yaw": 1
+    },
+    {
+     "f": 134,
+     "x": 548,
+     "y": 226,
+     "zoom": 2.7,
+     "yaw": 3
+    },
+    {
+     "f": 171,
+     "x": 556,
+     "y": 226,
+     "zoom": 3.0,
+     "yaw": 5
+    }
+   ],
+   "words": [
+    {
+     "f": 2,
+     "text": "4 PLAYERS",
+     "x": 328.8812616915143,
+     "y": 160.6350970114684,
+     "tall": 48.69646213073379,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "until": 57
+    },
+    {
+     "f": 14,
+     "text": "1 SCREEN",
+     "x": 675.5536944793572,
+     "y": 160.6350970114684,
+     "tall": 48.69646213073379,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "until": 57
+    },
+    {
+     "f": 57,
+     "text": "1 CUT",
+     "x": 329.1281357873713,
+     "y": 153.14303351940487,
+     "tall": 52.605480530362435,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "until": 129
+    },
+    {
+     "f": 86,
+     "text": "2 HALVES",
+     "x": 614.0744886601678,
+     "y": 153.14303351940487,
+     "tall": 52.605480530362435,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.2,
+     "angle": -8,
+     "tint": "4dfa9c"
+    }
+   ],
+   "stills": [
+    23,
+    51,
+    71,
+    100,
+    151
+   ],
+   "name": "chain"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1190,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 288,
+   "frames": 71,
+   "speed": 1.0,
+   "lag": 0.12,
+   "hold": true,
+   "eye": [
+    {
+     "f": 0,
+     "x": 556,
+     "y": 424,
+     "zoom": 4.6,
+     "yaw": -8,
+     "pitch": -4
+    },
+    {
+     "f": 71,
+     "x": 556,
+     "y": 430,
+     "zoom": 5.6,
+     "yaw": 4,
+     "pitch": -7
+    }
+   ],
+   "stills": [
+    29,
+    51
+   ],
+   "name": "flat"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 112,
+   "frames": 128,
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     51,
+     1.0
+    ],
+    [
+     55,
+     1.5
+    ],
+    [
+     79,
+     1.5
+    ],
+    [
+     85,
+     1.0
+    ]
+   ],
+   "eye": [
+    {
+     "f": 0,
+     "x": 555.0,
+     "y": 327,
+     "zoom": 5.5,
+     "yaw": 12,
+     "pitch": 2
+    },
+    {
+     "f": 35,
+     "x": 557.0,
+     "y": 328,
+     "zoom": 5.6,
+     "yaw": 4.800000000000001,
+     "pitch": 0
+    },
+    {
+     "f": 47,
+     "x": 567.0,
+     "y": 326,
+     "zoom": 5.4,
+     "yaw": 2.4000000000000004,
+     "pitch": 0
+    },
+    {
+     "f": 65,
+     "on": "W",
+     "x": 12,
+     "y": 34,
+     "zoom": 4.4,
+     "yaw": -1.2000000000000002,
+     "pitch": 0
+    },
+    {
+     "f": 87,
+     "on": "W",
+     "x": 8,
+     "y": -13,
+     "zoom": 6.4,
+     "yaw": -3.5999999999999996,
+     "pitch": 0
+    },
+    {
+     "f": 128,
+     "on": "W",
+     "x": 5,
+     "y": -10,
+     "zoom": 8.2,
+     "yaw": -7.199999999999999,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 6,
+     "text": "MAJOR BROBLEM",
+     "x": 569.027055169416,
+     "y": 262.1793980276001,
+     "tall": 28.370949126034443,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.6166666666666667,
+     "angle": 9,
+     "tint": "2fa2ff"
+    }
+   ],
+   "shake": [
+    [
+     6,
+     8
+    ],
+    [
+     43,
+     12
+    ]
+   ],
+   "stills": [
+    24,
+    46,
+    66,
+    103
+   ],
+   "from": 148,
+   "sync": [
+    "ko",
+    192,
+    43
+   ],
+   "puts": [
+    [
+     72,
+     2,
+     940,
+     192,
+     1
+    ],
+    [
+     72,
+     4,
+     990,
+     192,
+     1
+    ],
+    [
+     72,
+     1,
+     520,
+     348,
+     1
+    ],
+    [
+     72,
+     3,
+     682,
+     348,
+     -1
+    ]
+   ],
+   "moves": "176:1:R,192:1:,179:3:L,187:3:LF,190:3:L,195:3:",
+   "name": "broblem"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 114,
+   "frames": 128,
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     51,
+     1.0
+    ],
+    [
+     55,
+     1.5
+    ],
+    [
+     79,
+     1.5
+    ],
+    [
+     85,
+     1.0
+    ]
+   ],
+   "eye": [
+    {
+     "f": 0,
+     "x": 587.0,
+     "y": 335,
+     "zoom": 5.5,
+     "yaw": -12,
+     "pitch": 2
+    },
+    {
+     "f": 35,
+     "x": 589.0,
+     "y": 336,
+     "zoom": 5.6,
+     "yaw": -4.800000000000001,
+     "pitch": 0
+    },
+    {
+     "f": 47,
+     "x": 599.0,
+     "y": 334,
+     "zoom": 5.4,
+     "yaw": -2.4000000000000004,
+     "pitch": 0
+    },
+    {
+     "f": 65,
+     "on": "W",
+     "x": 12,
+     "y": 34,
+     "zoom": 4.4,
+     "yaw": 1.2000000000000002,
+     "pitch": 0
+    },
+    {
+     "f": 87,
+     "on": "W",
+     "x": 8,
+     "y": -13,
+     "zoom": 6.4,
+     "yaw": 3.5999999999999996,
+     "pitch": 0
+    },
+    {
+     "f": 128,
+     "on": "W",
+     "x": 5,
+     "y": -10,
+     "zoom": 8.2,
+     "yaw": 7.199999999999999,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 6,
+     "text": "OFFICER BROTOCOL",
+     "x": 572.972944830584,
+     "y": 270.1793980276001,
+     "tall": 23.831597265868933,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.6166666666666667,
+     "angle": 7,
+     "tint": "ffcc18"
+    }
+   ],
+   "shake": [
+    [
+     6,
+     8
+    ],
+    [
+     43,
+     12
+    ]
+   ],
+   "stills": [
+    24,
+    46,
+    66,
+    103
+   ],
+   "from": 148,
+   "sync": [
+    "ko",
+    192,
+    43
+   ],
+   "puts": [
+    [
+     72,
+     1,
+     1060,
+     288,
+     1
+    ],
+    [
+     72,
+     2,
+     1110,
+     288,
+     1
+    ],
+    [
+     72,
+     3,
+     552,
+     356,
+     1
+    ],
+    [
+     72,
+     4,
+     684,
+     356,
+     -1
+    ]
+   ],
+   "moves": "176:3:R,192:3:,178:4:L,187:4:LF,190:4:",
+   "name": "brotocol"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 128,
+   "frames": 128,
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     51,
+     1.0
+    ],
+    [
+     55,
+     1.5
+    ],
+    [
+     79,
+     1.5
+    ],
+    [
+     85,
+     1.0
+    ]
+   ],
+   "eye": [
+    {
+     "f": 0,
+     "x": 607.5,
+     "y": 351,
+     "zoom": 5.5,
+     "yaw": 12,
+     "pitch": 2
+    },
+    {
+     "f": 35,
+     "x": 605.5,
+     "y": 352,
+     "zoom": 5.6,
+     "yaw": 4.800000000000001,
+     "pitch": 0
+    },
+    {
+     "f": 47,
+     "x": 595.5,
+     "y": 350,
+     "zoom": 5.4,
+     "yaw": 2.4000000000000004,
+     "pitch": 0
+    },
+    {
+     "f": 65,
+     "on": "W",
+     "x": -12,
+     "y": 34,
+     "zoom": 4.4,
+     "yaw": -1.2000000000000002,
+     "pitch": 0
+    },
+    {
+     "f": 87,
+     "on": "W",
+     "x": -8,
+     "y": -13,
+     "zoom": 6.4,
+     "yaw": -3.5999999999999996,
+     "pitch": 0
+    },
+    {
+     "f": 128,
+     "on": "W",
+     "x": -5,
+     "y": -10,
+     "zoom": 8.2,
+     "yaw": -7.199999999999999,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 6,
+     "text": "THE BRO-800",
+     "x": 621.527055169416,
+     "y": 286.1793980276001,
+     "tall": 31.775463021158576,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.6166666666666667,
+     "angle": -9,
+     "tint": "ff2c62"
+    }
+   ],
+   "shake": [
+    [
+     6,
+     8
+    ],
+    [
+     43,
+     12
+    ]
+   ],
+   "stills": [
+    24,
+    46,
+    66,
+    103
+   ],
+   "from": 144,
+   "sync": [
+    "ko",
+    188,
+    43
+   ],
+   "puts": [
+    [
+     72,
+     1,
+     870,
+     280,
+     1
+    ],
+    [
+     72,
+     3,
+     960,
+     280,
+     1
+    ],
+    [
+     72,
+     4,
+     640,
+     372,
+     -1
+    ],
+    [
+     72,
+     2,
+     472,
+     372,
+     1
+    ]
+   ],
+   "moves": "176:4:L,192:4:,180:2:B,184:2:",
+   "name": "bro800"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 116,
+   "from": 77,
+   "frames": 185,
+   "sync": [
+    "ko",
+    105,
+    29
+   ],
+   "puts": [
+    [
+     72,
+     3,
+     860,
+     208,
+     1
+    ],
+    [
+     74,
+     2,
+     482,
+     372,
+     1
+    ],
+    [
+     74,
+     1,
+     604,
+     372,
+     1
+    ],
+    [
+     74,
+     4,
+     930,
+     208,
+     1
+    ],
+    [
+     130,
+     4,
+     568,
+     140,
+     -1
+    ]
+   ],
+   "moves": "94:2:B,100:2:,177:2:B,215:2:",
+   "eye": [
+    {
+     "f": 0,
+     "x": 552,
+     "y": 352,
+     "zoom": 4.6,
+     "yaw": 10,
+     "pitch": 0
+    },
+    {
+     "f": 57,
+     "x": 568,
+     "y": 350,
+     "zoom": 4.4,
+     "yaw": 2,
+     "pitch": 0
+    },
+    {
+     "f": 114,
+     "x": 545,
+     "y": 350,
+     "zoom": 5.0,
+     "yaw": -4,
+     "pitch": 0
+    },
+    {
+     "f": 185,
+     "x": 526,
+     "y": 352,
+     "zoom": 5.8,
+     "yaw": -10,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 4,
+     "text": "THROW IT.",
+     "x": 562.0,
+     "y": 271.5166258742177,
+     "tall": 37.78717786307683,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.4166666666666667,
+     "angle": -6,
+     "tint": "ff2c62",
+     "until": 77
+    },
+    {
+     "f": 80,
+     "text": "CALL IT BACK.",
+     "x": 552.0,
+     "y": 272.6580641854526,
+     "tall": 32.43371501900375,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "cut": 0.5666666666666667,
+     "angle": 5,
+     "tint": "ff2c62"
+    }
+   ],
+   "shake": [
+    [
+     29,
+     10
+    ],
+    [
+     114,
+     12
+    ]
+   ],
+   "stills": [
+    32,
+    71,
+    100,
+    117,
+    143
+   ],
+   "name": "recall"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1024,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 158,
+   "frames": 100,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 552,
+     "y": 415,
+     "zoom": 2.7,
+     "yaw": 7
+    },
+    {
+     "f": 29,
+     "x": 550,
+     "y": 438,
+     "zoom": 3.5,
+     "yaw": 2
+    },
+    {
+     "f": 86,
+     "x": 545,
+     "y": 420,
+     "zoom": 4.0,
+     "yaw": -5
+    }
+   ],
+   "stills": [
+    35,
+    63
+   ],
+   "name": "stomps"
+  },
+  {
+   "every": 9,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1013,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 168,
+   "frames": 257,
+   "speed": 1.0,
+   "lag": 0.12,
+   "lanes": false,
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     131,
+     1.0
+    ],
+    [
+     132,
+     0.61
+    ],
+    [
+     180,
+     0.413
+    ],
+    [
+     199,
+     0.413
+    ],
+    [
+     200,
+     1.0
+    ]
+   ],
+   "eye": [
+    {
+     "f": 0,
+     "on": "game",
+     "times": 1.25
+    },
+    {
+     "f": 129,
+     "on": "game",
+     "times": 1.1
+    },
+    {
+     "f": 200,
+     "on": "game",
+     "times": 1.0
+    },
+    {
+     "f": 243,
+     "on": "game",
+     "times": 1.12
+    }
+   ],
+   "words": [
+    {
+     "f": 14,
+     "text": "SOMETIMES",
+     "x": 775,
+     "y": 176,
+     "tall": 62,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "until": 77,
+     "in": "canyon"
+    },
+    {
+     "f": 77,
+     "text": "THE CANYON",
+     "x": 812,
+     "y": 172,
+     "tall": 62,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam",
+     "until": 216,
+     "in": "canyon"
+    },
+    {
+     "f": 200,
+     "text": "FALLS OVER.",
+     "x": 800,
+     "y": 250,
+     "tall": 62,
+     "z": 0.6,
+     "style": "rock",
+     "enters": "slam"
+    }
+   ],
+   "shake": [
+    [
+     200,
+     26
+    ]
+   ],
+   "stills": [
+    43,
+    103,
+    157,
+    180,
+    204,
+    229
+   ],
+   "name": "fall"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1013,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 453,
+   "frames": 90,
+   "speed": 1.33,
+   "lag": 0.12,
+   "lanes": false,
+   "eye": [
+    {
+     "f": 0,
+     "x": 520,
+     "y": 95,
+     "zoom": 2.4
+    },
+    {
+     "f": 77,
+     "x": 530,
+     "y": 85,
+     "zoom": 3.0
+    }
+   ],
+   "stills": [
+    24,
+    44,
+    62
+   ],
+   "name": "fallen"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1077,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 160,
+   "frames": 80,
+   "speed": 1.155,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 530,
+     "y": 304,
+     "zoom": 2.9,
+     "yaw": -8
+    },
+    {
+     "f": 69,
+     "x": 526,
+     "y": 294,
+     "zoom": 3.6,
+     "yaw": 4
+    }
+   ],
+   "stills": [
+    24,
+    54
+   ],
+   "name": "night1"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1093,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 697,
+   "frames": 78,
+   "speed": 1.12,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 496,
+     "y": 268,
+     "zoom": 2.9,
+     "yaw": 8
+    },
+    {
+     "f": 69,
+     "x": 484,
+     "y": 256,
+     "zoom": 3.6,
+     "yaw": -4
+    }
+   ],
+   "stills": [
+    24,
+    54
+   ],
+   "name": "night2"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 128,
+   "rules": "",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 163,
+   "frames": 35,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 585,
+     "y": 226,
+     "zoom": 3.0,
+     "yaw": -6
+    },
+    {
+     "f": 29,
+     "x": 583,
+     "y": 222,
+     "zoom": 3.5,
+     "yaw": 0
+    }
+   ],
+   "stills": [
+    20
+   ],
+   "name": "night3"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1138,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 175,
+   "frames": 28,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 572,
+     "y": 380,
+     "zoom": 3.2,
+     "yaw": 5
+    },
+    {
+     "f": 23,
+     "x": 580,
+     "y": 382,
+     "zoom": 3.6,
+     "yaw": 0
+    }
+   ],
+   "stills": [
+    12
+   ],
+   "name": "night4"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1040,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 2733,
+   "frames": 28,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 496,
+     "y": 358,
+     "zoom": 3.0,
+     "yaw": -5
+    },
+    {
+     "f": 23,
+     "x": 506,
+     "y": 356,
+     "zoom": 3.4,
+     "yaw": 0
+    }
+   ],
+   "stills": [
+    12
+   ],
+   "name": "day1"
+  },
+  {
+   "every": 8,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seed": 1238,
+   "rules": "solo:true",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "from": 3771,
+   "frames": 35,
+   "speed": 1.0,
+   "lag": 0.12,
+   "eye": [
+    {
+     "f": 0,
+     "x": 90,
+     "y": 236,
+     "zoom": 3.0,
+     "yaw": 5
+    },
+    {
+     "f": 29,
+     "x": 96,
+     "y": 232,
+     "zoom": 3.5,
+     "yaw": -2
+    }
+   ],
+   "stills": [
+    12,
+    20
+   ],
+   "name": "day2"
+  },
+  {
+   "every": 13,
+   "columns": 5,
+   "rows": 6,
+   "cell": 384,
+   "lead": 40,
+   "seats": "tape,tape,tape,tape",
+   "rules": "solo:true,restless:false,tilt:0,perks:0,doors:false,pods:false,lifts:false,glass:false",
+   "hide": [
+    "hud",
+    "way"
+   ],
+   "lag": 0.1,
+   "seed": 119,
+   "from": 92,
+   "frames": 371,
+   "hold": true,
+   "without": [
+    [
+     696,
+     304
+    ]
+   ],
+   "sync": [
+    "ko",
+    142,
+    57
+   ],
+   "pace": [
+    [
+     0,
+     1.0
+    ],
+    [
+     45,
+     1.0
+    ],
+    [
+     53,
+     0.28
+    ],
+    [
+     118,
+     0.28
+    ],
+    [
+     126,
+     1.0
+    ]
+   ],
+   "puts": [
+    [
+     74,
+     4,
+     450,
+     452,
+     1
+    ],
+    [
+     74,
+     3,
+     560,
+     452,
+     -1
+    ],
+    [
+     74,
+     2,
+     608,
+     452,
+     -1
+    ],
+    [
+     74,
+     1,
+     654,
+     452,
+     -1
+    ]
+   ],
+   "moves": "104:4:B,144:4:,136:3:L,136:2:L,136:1:L,170:3:,170:2:,170:1:",
+   "aim": "104:4:1:0.3",
+   "eye": [
+    {
+     "f": 0,
+     "x": 556,
+     "y": 430,
+     "zoom": 4.9,
+     "yaw": -9,
+     "pitch": 2
+    },
+    {
+     "f": 53,
+     "x": 562,
+     "y": 412,
+     "zoom": 4.0,
+     "yaw": -4,
+     "pitch": 0
+    },
+    {
+     "f": 120,
+     "x": 566,
+     "y": 412,
+     "zoom": 3.95,
+     "yaw": 0,
+     "pitch": 0,
+     "ease": "snap"
+    },
+    {
+     "f": 154,
+     "x": 566,
+     "y": 412,
+     "zoom": 3.5,
+     "yaw": 1,
+     "pitch": 0
+    },
+    {
+     "f": 371,
+     "x": 564,
+     "y": 415,
+     "zoom": 3.75,
+     "yaw": 3,
+     "pitch": 0
+    }
+   ],
+   "words": [
+    {
+     "f": 57,
+     "text": "BRO",
+     "x": 480.92856825045453,
+     "y": 339.3288147202586,
+     "tall": 71.87069234013323,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam"
+    },
+    {
+     "f": 114,
+     "text": "FU",
+     "x": 687.7401523312461,
+     "y": 339.3288147202586,
+     "tall": 71.87069234013323,
+     "z": -3.2,
+     "style": "rock",
+     "enters": "slam"
+    }
+   ],
+   "swords": [
+    {
+     "f": 78,
+     "ink": "ff2f58",
+     "hilt": 0,
+     "dx": -330,
+     "dy": -60,
+     "takes": 0.13333333333333333,
+     "turns": 0,
+     "x": 600.0329950789686,
+     "y": 347.0721534022101,
+     "z": -2.6,
+     "long": 90.29161959726363
+    }
+   ],
+   "shake": [
+    [
+     57,
+     12
+    ],
+    [
+     86,
+     12
+    ],
+    [
+     114,
+     12
+    ]
+   ],
+   "stills": [
+    29,
+    63,
+    92,
+    120,
+    157,
+    200,
+    257,
+    343
+   ],
+   "name": "finale"
+  }
+ ],
+ "shots": [
+  {
+   "take": "chosen",
+   "beat": 0,
+   "frames": 114,
+   "hits": [
+    {
+     "f": 29,
+     "zoom": 0.06,
+     "flash": 0.5
+    }
+   ],
+   "slow": 0.5
+  },
+  {
+   "take": "chain",
+   "beat": 4,
+   "frames": 172,
+   "hits": [
+    {
+     "f": 57,
+     "zoom": 0.035,
+     "flash": 0.0
+    },
+    {
+     "f": 86,
+     "zoom": 0.035,
+     "flash": 0.0
+    },
+    {
+     "f": 143,
+     "zoom": 0.035,
+     "flash": 0.0
+    }
+   ],
+   "mute": [
+    "omen"
+   ]
+  },
+  {
+   "take": "flat",
+   "beat": 10,
+   "frames": 57,
+   "hits": []
+  },
+  {
+   "take": "broblem",
+   "beat": 12,
+   "frames": 114,
+   "hits": [
+    {
+     "f": 43,
+     "zoom": 0.05,
+     "flash": 0.35
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P1",
+    "angle": -14,
+    "frames": 12
+   },
+   "slow": 0.5
+  },
+  {
+   "take": "brotocol",
+   "beat": 16,
+   "frames": 114,
+   "hits": [
+    {
+     "f": 43,
+     "zoom": 0.05,
+     "flash": 0.35
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P3",
+    "angle": 12,
+    "frames": 12
+   },
+   "slow": 0.5
+  },
+  {
+   "take": "bro800",
+   "beat": 20,
+   "frames": 115,
+   "hits": [
+    {
+     "f": 43,
+     "zoom": 0.05,
+     "flash": 0.35
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P4",
+    "angle": -10,
+    "frames": 12
+   },
+   "slow": 0.5
+  },
+  {
+   "take": "recall",
+   "beat": 24,
+   "frames": 171,
+   "hits": [
+    {
+     "f": 29,
+     "zoom": 0.05,
+     "flash": 0.25
+    },
+    {
+     "f": 114,
+     "zoom": 0.05,
+     "flash": 0.25
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P2",
+    "angle": 16,
+    "frames": 12
+   }
+  },
+  {
+   "take": "stomps",
+   "beat": 30,
+   "frames": 86,
+   "hits": [
+    {
+     "f": 29,
+     "zoom": 0.06,
+     "flash": 0.0
+    },
+    {
+     "f": 57,
+     "zoom": 0.06,
+     "flash": 0.0
+    }
+   ],
+   "mute": [
+    "omen"
+   ]
+  },
+  {
+   "take": "fall",
+   "beat": 33,
+   "frames": 243,
+   "hits": [
+    {
+     "f": 200,
+     "zoom": 0.08,
+     "flash": 0.4
+    }
+   ]
+  },
+  {
+   "take": "fallen",
+   "beat": 41.5,
+   "frames": 57,
+   "hits": [
+    {
+     "f": 14,
+     "zoom": 0.035,
+     "flash": 0.0
+    },
+    {
+     "f": 29,
+     "zoom": 0.035,
+     "flash": 0.0
+    },
+    {
+     "f": 43,
+     "zoom": 0.035,
+     "flash": 0.0
+    }
+   ],
+   "speed": 1.33
+  },
+  {
+   "take": "night1",
+   "beat": 43.5,
+   "frames": 57,
+   "hits": [
+    {
+     "f": 14,
+     "zoom": 0.05,
+     "flash": 0.0
+    },
+    {
+     "f": 18,
+     "zoom": 0.05,
+     "flash": 0.0
+    },
+    {
+     "f": 43,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ],
+   "speed": 1.155
+  },
+  {
+   "take": "night2",
+   "beat": 45.5,
+   "frames": 57,
+   "hits": [
+    {
+     "f": 14,
+     "zoom": 0.05,
+     "flash": 0.0
+    },
+    {
+     "f": 43,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ],
+   "speed": 1.12
+  },
+  {
+   "take": "night3",
+   "beat": 47.5,
+   "frames": 22,
+   "hits": [
+    {
+     "f": 14,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ]
+  },
+  {
+   "take": "night4",
+   "beat": 48.25,
+   "frames": 14,
+   "hits": [
+    {
+     "f": 7,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ]
+  },
+  {
+   "take": "day1",
+   "beat": 48.75,
+   "frames": 14,
+   "hits": [
+    {
+     "f": 7,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ]
+  },
+  {
+   "take": "day2",
+   "beat": 49.25,
+   "frames": 22,
+   "hits": [
+    {
+     "f": 7,
+     "zoom": 0.05,
+     "flash": 0.0
+    },
+    {
+     "f": 15,
+     "zoom": 0.05,
+     "flash": 0.0
+    }
+   ]
+  },
+  {
+   "take": "finale",
+   "beat": 50,
+   "frames": 371,
+   "hits": [
+    {
+     "f": 57,
+     "zoom": 0.045,
+     "flash": 0.3
+    },
+    {
+     "f": 86,
+     "zoom": 0.045,
+     "flash": 0.3
+    },
+    {
+     "f": 114,
+     "zoom": 0.045,
+     "flash": 0.3
+    }
+   ],
+   "change": {
+    "kind": "blade",
+    "tint": "P4",
+    "angle": -12,
+    "frames": 12
+   },
+   "slow": 0.5,
+   "ends": {
+    "f": 342,
+    "tint": "P2",
+    "angle": -11,
+    "frames": 14,
+    "ease": 1.7
+   }
+  }
+ ],
+ "poster": 27.857142857142854,
+ "every": 10,
+ "sound": {
+  "beats": 63,
+  "music": [
+   {
+    "from": 0,
+    "to": 1,
+    "song": 60,
+    "short": 28,
+    "layers": {
+     "band": 2,
+     "tune": 2
+    },
+    "filter": [
+     700,
+     4000
+    ]
+   },
+   {
+    "from": 1,
+    "to": 1.5,
+    "song": 61,
+    "short": 29,
+    "layers": {
+     "stutter": 0
+    }
+   },
+   {
+    "from": 4,
+    "to": 13.5,
+    "song": 0,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": false,
+    "goes": true
+   },
+   {
+    "from": 13.5,
+    "to": 14.0,
+    "song": 9.5,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 14.0,
+    "to": 17.5,
+    "song": 10.0,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 17.5,
+    "to": 18.0,
+    "song": 13.5,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 18.0,
+    "to": 21.5,
+    "song": 14.0,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 21.5,
+    "to": 22.0,
+    "song": 17.5,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 22.0,
+    "to": 25,
+    "song": 18.0,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 25,
+    "to": 25.5,
+    "song": 21,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 25.5,
+    "to": 28,
+    "song": 21.5,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 28,
+    "to": 28.5,
+    "song": 24,
+    "layers": {
+     "stutter": 0
+    },
+    "joins": true,
+    "goes": true
+   },
+   {
+    "from": 28.5,
+    "to": 33,
+    "song": 24.5,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": true,
+    "goes": false
+   },
+   {
+    "from": 33,
+    "to": 37.5,
+    "song": 29,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "joins": false,
+    "goes": false
+   },
+   {
+    "from": 37.5,
+    "to": 39.5,
+    "song": 33.5,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    },
+    "tape": 0.08,
+    "filter": [
+     9000,
+     220
+    ]
+   },
+   {
+    "from": 40.5,
+    "to": 43.5,
+    "song": 48.5,
+    "layers": {
+     "under": 0
+    }
+   },
+   {
+    "from": 43.5,
+    "to": 50,
+    "song": 51.5,
+    "layers": {
+     "band": 0,
+     "tune": 0,
+     "close": -4
+    },
+    "joins": false,
+    "goes": false
+   },
+   {
+    "from": 50,
+    "to": 52,
+    "song": 58,
+    "short": 26,
+    "layers": {
+     "under": -2
+    },
+    "filter": [
+     320,
+     900
+    ]
+   },
+   {
+    "from": 52,
+    "to": 56,
+    "song": 60,
+    "short": 28,
+    "layers": {
+     "band": 0,
+     "tune": 0
+    }
+   },
+   {
+    "from": 56,
+    "to": 62,
+    "song": 4.042,
+    "layers": {
+     "fanfare": 0
+    }
+   }
+  ],
+  "extra": [
+   {
+    "at": 0.8095,
+    "clip": "riser",
+    "db": -17,
+    "long": 1.0952380952380951
+   },
+   {
+    "at": 1.9048,
+    "clip": "boom",
+    "db": -20
+   },
+   {
+    "at": 1.4048,
+    "clip": "says_chosen_ko_2",
+    "db": -4
+   },
+   {
+    "at": 6.0,
+    "clip": "says_broblem_two_1",
+    "db": -9,
+    "long": 0.7,
+    "fade": 0.1
+   },
+   {
+    "at": 7.9048,
+    "clip": "says_brotocol_ko_1",
+    "db": -8
+   },
+   {
+    "at": 9.8095,
+    "clip": "says_bro800_ko_1",
+    "db": -8
+   },
+   {
+    "at": 18.5714,
+    "clip": "riser",
+    "db": -19,
+    "long": 0.47619047619047616,
+    "low": 120,
+    "high": 2500
+   },
+   {
+    "at": 19.0476,
+    "clip": "boom",
+    "db": -14,
+    "long": 2.2
+   },
+   {
+    "at": 23.9048,
+    "clip": "riser",
+    "db": -18,
+    "long": 0.8571428571428571
+   },
+   {
+    "at": 24.7619,
+    "clip": "boom",
+    "db": -19,
+    "long": 1.1
+   },
+   {
+    "at": 25.2381,
+    "clip": "boom",
+    "db": -19,
+    "long": 1.1
+   },
+   {
+    "at": 25.7143,
+    "clip": "boom",
+    "db": -19,
+    "long": 1.1
+   },
+   {
+    "at": 27.381,
+    "clip": "says_bro800_win_1",
+    "db": -5
+   },
+   {
+    "at": 29.4738,
+    "clip": "slash_glass_2",
+    "db": -13
+   },
+   {
+    "at": 29.5238,
+    "clip": "cut_5",
+    "db": -8
+   },
+   {
+    "at": 29.7857,
+    "clip": "plop_2",
+    "db": -13
+   },
+   {
+    "at": 5.6643,
+    "clip": "slash_deep_1",
+    "db": -14
+   },
+   {
+    "at": 5.6943,
+    "clip": "whoosh_1",
+    "db": -15
+   },
+   {
+    "at": 7.569,
+    "clip": "slash_steel_1",
+    "db": -14
+   },
+   {
+    "at": 7.599,
+    "clip": "whoosh_1",
+    "db": -15
+   },
+   {
+    "at": 9.4738,
+    "clip": "slash_hot_1",
+    "db": -14
+   },
+   {
+    "at": 9.5038,
+    "clip": "whoosh_1",
+    "db": -15
+   },
+   {
+    "at": 11.3786,
+    "clip": "slash_glass_1",
+    "db": -14
+   },
+   {
+    "at": 11.4086,
+    "clip": "whoosh_1",
+    "db": -15
+   },
+   {
+    "at": 23.7595,
+    "clip": "slash_hot_1",
+    "db": -14
+   },
+   {
+    "at": 23.7895,
+    "clip": "whoosh_1",
+    "db": -15
+   }
+  ],
+  "dips": [],
+  "loud": 3.0,
+  "effects": -1.0,
+  "lufs": -14,
+  "fade": 0.04
+ }
+}
