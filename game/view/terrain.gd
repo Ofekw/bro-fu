@@ -250,15 +250,26 @@ func cut(left: float, right: float, corner := 0, short := 0.0) -> void:
 
 ## The same for while the canyon tips over, when no row past the top or bottom shows either. The
 ## square in the middle belongs to both sides: they share its rock, so one of them is "hollow" there,
-## but its ledges are their own, and these are "grown" to this much of their size.
-func cut_loose(left: float, right: float, square: Vector2, hollow: bool, grown: float) -> void:
+## but its ledges are their own, and these are "grown" to this much of their size. If it's "footed",
+## the foot of the map above shows as well.
+func cut_loose(left: float, right: float, square: Vector2, hollow: bool, grown: float, footed := false) -> void:
 	cut(left, right)
-	var limits := Vector4(_ground.origin.y, _ground.origin.y + _size.y, 0, 0)
+	var limits := _rows(footed)
 	if hollow:
 		limits.z = square.x
 		limits.w = square.y
 	paint.set_shader_parameter(&"bounds", limits)
 	paint.set_shader_parameter(&"fold", Vector3(square.x, square.y, grown))
+
+
+## Whether it stops right at its foot, and at that of the map above, instead of a few rows further on.
+func trim(short: bool) -> void:
+	paint.set_shader_parameter(&"bounds", _rows(true) if short else WHOLE)
+
+
+# From where to where its rows go, in pixels.
+func _rows(footed: bool) -> Vector4:
+	return Vector4(_ground.origin.y - Ground.CELL * float(footed), _ground.origin.y + _size.y, 0, 0)
 
 
 ## How far this side and the block behind it come out into plain light, with the layers in broad bands.

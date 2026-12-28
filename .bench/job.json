@@ -1,0 +1,16 @@
+{
+ "on": "arm",
+ "minutes": 15,
+ "commands": [
+  [
+   "godot",
+   "--path",
+   ".",
+   "--audio-driver",
+   "Dummy",
+   "--script",
+   "tests/hud.gd"
+  ]
+ ],
+ "revs": {}
+}

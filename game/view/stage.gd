@@ -261,7 +261,8 @@ func _lay_land(dt: float) -> void:
 	over.y = lerpf(middle.y, over.y, exp(-dt * DRIFT))
 	land.basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3(-world.whip.x, 0, 1)) * Basis(Vector3.BACK, world.tilt)
 	land.position = middle - land.basis * over
-	backdrop.swing(absf(sin(world.tilt)), over.x - backdrop.position.x)
+	# On its head it's level again, give or take a rounding error.
+	backdrop.swing(snappedf(absf(sin(world.tilt)), 0.0001), over.x - backdrop.position.x, world.passes)
 	_tip_sky()
 	sky.whip(world.whip.x)
 	RenderingServer.global_shader_parameter_set(&"look_whip", world.whip.y)

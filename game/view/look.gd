@@ -216,6 +216,9 @@ const DAY := {
 	# Bedrock never breaks. Pale blue marks where it starts.
 	"bed": [Color("111c82"), Color("161f85"), Color("192390"), Color("1d30a0")],
 	"bed_edge": Color("3a61c4"),
+	# The layers under it, from there on out. They only show while the canyon turns onto its head.
+	"keel": [Color("5a2596"), Color("a8329c"), Color("f7ab64"), Color("7a2ca4"), Color("e06a8c"), Color("5a2596")],
+	"keel_behind": [Color("4a2a9c"), Color("6a3ab0"), Color("a04ab0"), Color("5a34a8"), Color("4a2a9c")],
 	"cave": [Color("372892"), Color("3c238b"), Color("442387"), Color("352d9b"), Color("4b2483")],
 	"lip": Color("63287a"),
 	"shade": Color(PLUM, 0.45),
@@ -295,8 +298,9 @@ const DAY := {
 		"lip": Color("f6a28e", 0.0),
 		"bands": [Color("ea8266", 11.0), Color("e77678", 19.0), Color("ef8a84", 27.0), Color("f6a28e", 99.0), Color("e2407a", 99.0)],
 	}],
-	# The dust that rolls up as it lands and gets up, from its top down to where it comes out of the ground.
-	"slam": [Color("ffebc8"), Color("fcc797"), Color("f3ac7e")],
+	# The dust that rolls up as it lands and gets up, from its top down to where it comes out of the ground, and the earth in it as it
+	# hits the ground.
+	"slam": [Color("ffebc8"), Color("fcc797"), Color("f3ac7e"), Color("e0702e")],
 }
 const NIGHT := {
 	"sky": NIGHT_SKY,
@@ -393,6 +397,8 @@ const NIGHT := {
 	"rings": [Color("c04a58", 1.2), Color("8a3a90", 1.1), Color("6a2a9c"), Color("8a3a80"), Color("a03a80")],
 	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
 	"bed_edge": Color("2a6ad8", 1.4),
+	"keel": [Color("2a1078"), Color("7a2496"), Color("d8487c"), Color("4a1c98"), Color("9a3aa8"), Color("30107c")],
+	"keel_behind": [Color("1a0c68"), Color("2e1484"), Color("4a1c98"), Color("240f74"), Color("1a0c68")],
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
 	"shade": Color("ff5c34", 0.6),
@@ -456,7 +462,7 @@ const NIGHT := {
 		"lip": Color("7e36c0", 0.0),
 		"bands": [Color("3016a0", 12.0), Color("4620b4", 20.0), Color("622cbc", 28.0), Color("7e36c0", 99.0), Color("8c1478", 99.0)],
 	}],
-	"slam": [Color("b483dc"), Color("9560c8"), Color("7443b2")],
+	"slam": [Color("b483dc"), Color("9560c8"), Color("7443b2"), Color("3c1488")],
 }
 
 # The bands of a rainbow, from the outside in.
@@ -571,8 +577,8 @@ static func apply(next: Dictionary) -> void:
 		ink.set_shader_parameter(&"hot", HOT)
 		ink.set_shader_parameter(&"ink", INK)
 		ink.set_shader_parameter(&"neon", hour.neon)
-	for i: int in 3:
-		puffs().set_shader_parameter([&"pale", &"plain", &"deep"][i], hour.slam[i])
+	for i: int in 4:
+		puffs().set_shader_parameter([&"pale", &"plain", &"deep", &"earth"][i], hour.slam[i])
 	glow().set_shader_parameter(&"halo", HALO)
 	glow().set_shader_parameter(&"glow", hour.glow)
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)
