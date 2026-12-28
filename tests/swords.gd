@@ -109,6 +109,7 @@ func _initialize() -> void:
 	_check_freeze()
 	_check_last_moment()
 	_check_revive()
+	_check_revive_on_ledges()
 	_check_revive_after_a_turn()
 	_check_revived_by_computers()
 	_check_shield()
@@ -855,6 +856,26 @@ func _check_revive() -> void:
 		var back := _game.fighters[1]
 		if (back.hp > 0) == roped or absf(back.pos.x - Stage.MIDDLE.x - 90.0) > Series.ASIDE + 1.0 or absf(back.pos.y - Stage.FLOOR) > 1.0:
 			_fail("Somebody is cut in the air%s, and they're %s at %s" % [", and then the ropes pass them" if roped else "", "up" if back.hp > 0 else "down", back.pos])
+	_revive = 0
+
+
+# All of the place has level ground under it, and that's also as far as it counts. Near the end of a ledge or a wall it's further in, and
+# on a narrow ledge it's narrower. Each case is where the ledge begins and ends, where a wall on it begins, where somebody is cut, and
+# where the middle of the place is then and how far it goes from there.
+func _check_revive_on_ledges() -> void:
+	_revive = 1
+	var high := Stage.FLOOR - 160
+	for case: Array in [[480, 680, 0, 676, 640, 40], [480, 680, 0, 580, 580, 40], [480, 680, 600, 590, 558, 40], [600, 656, 0, 652, 628, 28], [632, 640, 0, 636, 636, 12]]:
+		_teams()
+		Stage.rock(_game.arena, Vector2(case[0], high), Vector2(case[1], high + 16))
+		if case[2]:
+			Stage.rock(_game.arena, Vector2(case[2], high - 64), Vector2(case[1], high))
+		var out := _game.fighters[1]
+		out.center_on(Vector2(case[3], high - Fighter.HALF_HEIGHT))
+		_game.cut(_game.fighters[0].sword, out, &"slash")
+		_ticks(12)
+		if absf(out.pos.x - case[4]) > 3.0 or absf(out.berth - case[5]) > 3.0 or absf(out.pos.y - high) > 0.1:
+			_fail("Somebody is cut at %d on a ledge from %d to %d, and the place is at %s and goes %.0f px from there" % [case[3], case[0], case[1], out.pos, out.berth])
 	_revive = 0
 
 

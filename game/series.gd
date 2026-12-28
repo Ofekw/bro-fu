@@ -72,12 +72,17 @@ const DISARM_FREEZE := 0.05
 const LAST_MOMENT := 0.05
 ## This long before somebody gets up again, all that's left of them goes to where they're going to stand.
 const GATHERS := 0.7
-## How close to where somebody lies their partner has to be to stand on them, to the side and up or down.
+## How close to where somebody lies their partner has to be to stand on them, to the side and up or down. On a narrow ledge it's only as
+## wide as that, but never less than this.
 const BESIDE := Vector2(40, 26)
+const NARROW := 12.0
 # And how far to the other side they get up, clear of each other.
 const ASIDE := 44.0
 # A lift can go this far in a tick and still take along whoever lies on it.
 const HOLDS_ON := 8.0
+# How often the ground they lie on is measured, in seconds, because somebody may dig there, and how finely, in pixels.
+const LOOKS := 0.25
+const FINE := 4.0
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
@@ -642,7 +647,8 @@ func _uproot() -> void:
 		if turn.kind == Rules.World.TILT:
 			Slopes.let_go(body)
 		turn.hung.append(body.center())
-		turn.aside.append(arena.let_out(body.box()) if not falls and body.hp > 0 else Vector2.ZERO)
+		turn.aside.append(arena.let_out(body.box()) if not falls and (body.hp > 0 or waits(body)) else Vector2.ZERO)
+		body.berth = 0.0
 	for sword: Sword in swords:
 		if not sword.in_hand():
 			sword.drop()
@@ -723,7 +729,7 @@ func _revive(i: int, dt: float) -> void:
 		out.return_in = 0.0
 		out.lifted = false
 		return
-	_find_place(out)
+	_find_place(out, dt)
 	var stands := _stands_on(mate, out)
 	if stands and (not out.lifted or arena.delta(mate.pos, out.pos + out.rises).length() < ASIDE * 0.6):
 		# Their partner may walk over to that side meanwhile.
@@ -739,7 +745,7 @@ func _stands_on(body: Fighter, out: Fighter) -> bool:
 	var gap := arena.delta(out.pos, body.pos).abs()
 	if body.dash > 0.0:
 		return false
-	return body.rising <= 0.0 and gap.length() <= BESIDE.x if arena.lies else body.ground != null and gap.x <= BESIDE.x and gap.y <= BESIDE.y
+	return body.rising <= 0.0 and gap.length() <= BESIDE.x if arena.lies else body.ground != null and gap.x <= out.berth + Fighter.HALF_WIDTH and gap.y <= BESIDE.y
 
 
 # How far from where somebody lies there's room for them to get up: on the other side of there than their partner is, or else on that
@@ -776,19 +782,64 @@ func fallen(body: Fighter) -> Fighter:
 	return null
 
 
-# They get up on the ground under where they were cut, because that's where they've fallen, and never in a pit.
-func _find_place(out: Fighter) -> void:
+# It's on the ground under where they were cut, because that's where they've fallen, and never in a pit.
+func _find_place(out: Fighter, dt: float) -> void:
+	if arena.lies:
+		out.center_on(arena.relief.beside(out.center(), Slopes.LIP))
+		out.height = arena.relief.at(out.center())
+		return
+	if not _rides(out):
+		var spot := out.floor_below(out.center())
+		if spot.is_finite() and spot != out.center():
+			out.center_on(spot)
+			out.berth = 0.0
+	if not out.berth or fposmod(elapsed, LOOKS) < dt:
+		_make_room(out)
+
+
+# Whether they lie on something that moves. Then it takes them along.
+func _rides(out: Fighter) -> bool:
 	for panel: Arena.Platform in arena.platforms:
 		var gap := arena.delta(out.pos, Vector2(out.pos.x, panel.surface(out.down))).y
-		if panel.solid and absf(gap) <= HOLDS_ON and out.overlaps_x(panel) and not arena.lies:
-			# A lift takes them along.
+		if panel.solid and absf(gap) <= HOLDS_ON and out.overlaps_x(panel):
 			out.pos = arena.wrap_point(out.pos + Vector2(0, gap))
-			return
-	var spot := arena.relief.beside(out.center(), Slopes.LIP) if arena.lies else out.floor_below(out.center())
-	if spot.is_finite() and spot != out.center():
-		out.center_on(spot)
-	if arena.lies:
-		out.height = arena.relief.at(out.center())
+			return true
+	return false
+
+
+# All of the place has ground under it where somebody can stand: near the end of a ledge or a wall it's further in, and on a narrow
+# ledge it's narrower.
+func _make_room(out: Fighter) -> void:
+	var from := 0.0
+	for off: float in [0.0, FINE, -FINE, FINE * 2.0, -FINE * 2.0]:
+		# Whoever stands at the very edge has their middle over nothing.
+		if _carries(out, off):
+			from = off
+			break
+	var ends := [from, from]
+	for i: int in 2:
+		var step := FINE if i else -FINE
+		while absf(ends[i] - from) < BESIDE.x * 2.0 and _carries(out, ends[i] + step):
+			ends[i] += step
+	out.berth = clampf((ends[1] - ends[0]) * 0.5, NARROW, BESIDE.x)
+	var off := clampf(0.0, minf(ends[0] + out.berth, 0.5 * (ends[0] + ends[1])), maxf(ends[1] - out.berth, 0.5 * (ends[0] + ends[1])))
+	if off:
+		out.pos = arena.wrap_point(out.pos + Vector2(off, -Fighter.LIP * out.down))
+		out.pos.y += out.room_below(Fighter.LIP * 2.0) * out.down
+
+
+# Whether there's level ground this far beside them, and nothing in the way over it.
+func _carries(out: Fighter, off: float) -> bool:
+	var feet := out.pos + Vector2(off, 0)
+	var over := Rect2(feet - Vector2(1, 0), Vector2(2, -24.0 * out.down)).abs()
+	over = over.grow_side(SIDE_BOTTOM if out.down > 0.0 else SIDE_TOP, -Fighter.LIP)
+	if arena.ground.hits(over):
+		return false
+	if absf(arena.ground.reach_y(over, Fighter.LIP * 2.0 * out.down + out.down)) <= Fighter.LIP * 2.0:
+		return true
+	return arena.platforms.any(func(panel: Arena.Platform) -> bool:
+		var gap := arena.delta(feet, Vector2(panel.pos.x, panel.surface(out.down)))
+		return panel.solid and absf(gap.x) <= panel.width * 0.5 and absf(gap.y) <= Fighter.LIP)
 
 
 func _up_again(out: Fighter) -> Fighter:

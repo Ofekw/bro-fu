@@ -197,6 +197,8 @@ var return_in := 0.0
 ## Whether their partner stands on them right now to bring them back, and how far from where they lie they'll get up.
 var lifted := false
 var rises := Vector2.ZERO
+## How far to both sides of there somebody can stand on them.
+var berth := 0.0
 ## How long they've been on this map without a break, in seconds.
 var here := 0.0
 var entry := 0.0

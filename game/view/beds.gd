@@ -28,6 +28,7 @@ const AHEAD := 1.2
 # What's shown of one of them.
 class Bed extends RefCounted:
 	var at: Vector2
+	var wide := 1.0
 	var there := 0.0
 	var lit := 0.0
 	var full := 0.0
@@ -76,6 +77,7 @@ func _lay(body: Fighter, dt: float) -> void:
 	bed.lit = move_toward(bed.lit, float(waits and body.lifted), dt / LIGHTS)
 	if waits:
 		bed.at = body.pos
+		bed.wide = 1.0 if _series.arena.lies else body.berth / Series.BESIDE.x
 		bed.full = 1.0 - body.return_in / _series.rules.revive
 	elif bed.there <= 0.0:
 		_beds.erase(body.id)
@@ -88,7 +90,7 @@ func _lay(body: Fighter, dt: float) -> void:
 	for at: Vector2 in _flat.spots(middle, wide):
 		if lies:
 			at.y -= Relief.RISE * _series.arena.relief.under(middle)
-		_part.put(Hang.at(Basis.IDENTITY, wide, at), Color(Look.CREW[body.id][0], bed.there), Color(bed.full, float(lies), bed.lit, 0.5 + 0.5 * sin(_time * BREATHES)))
+		_part.put(Hang.at(Basis.from_scale(Vector3(bed.wide, 1, 1)), wide, at), Color(Look.CREW[body.id][0], bed.there), Color(bed.full, float(lies), bed.lit, 0.5 + 0.5 * sin(_time * BREATHES)))
 
 
 static func _square() -> ArrayMesh:
