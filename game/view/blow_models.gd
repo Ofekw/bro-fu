@@ -105,7 +105,7 @@ static func heap() -> ArrayMesh:
 				continue
 			var face := (corners[0] + corners[1] + corners[2]) / 3.0
 			var side := (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
-			tool.set_color(Color(clampf(face.y, 0.0, 1.0), 0, 0))
+			tool.set_color(Color(clampf(face.y, 0.0, 1.0), 1, 0))
 			tool.set_normal(side.lerp(Vector3(face.x, face.y / 0.9, face.z / 0.4).normalized(), 0.2).normalized())
 			for corner: Vector3 in corners:
 				tool.add_vertex(corner)

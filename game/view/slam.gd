@@ -12,20 +12,27 @@ const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
 # The heaps of dust as it lands and as it gets up, one row behind the other: how many there are, how far each goes to either side,
 # how high they are at least and at most, and how much further back they stand. All of these but the first are shares of how
-# tall the map is. Then how high they are at the ends of a row for every one in its middle, and how much paler they are.
-const LANDS := [[6, 0.46, 0.38, 0.52, 0.2, 1.28, 0.0], [8, 0.34, 0.18, 0.27, 0.0, 1.28, 0.0]]
-const RISES := [[11, 0.22, 0.175, 0.25, 0.08, 0.56, 0.0], [15, 0.15, 0.075, 0.125, 0.0, 0.56, 0.1]]
+# tall the map is. Then how high they are at the ends of a row for every one in its middle, how much paler they are, and how much of
+# them is there at once.
+const LANDS := [[6, 0.46, 0.38, 0.52, 0.2, 1.28, 0.0, 0.5], [8, 0.34, 0.18, 0.27, 0.0, 1.28, 0.0, 0.3]]
+const RISES := [[11, 0.22, 0.175, 0.25, 0.08, 0.56, 0.0, 0.0], [15, 0.15, 0.075, 0.125, 0.0, 0.56, 0.1, 0.0]]
 # How far a row goes to either side, as the same kind of share, and how much larger it gets for every map it's further away, so
 # that it stays as large on the screen.
 const BROAD := 1.5
 const GROWS := 0.22
 # As it lands: how many seconds the dust takes to come up, when it starts to go, how much later that is at the ends of a row,
-# and how long it takes. Meanwhile it rolls outwards by so much of how far it is from the middle.
-const COMES := 0.1
+# and how long it takes.
+const COMES := 0.05
 const HOLDS := 0.07
 const PARTS := 0.12
 const GOES := 0.2
-const ROLLS := 0.35
+# How far out it starts and how far out it ends up, for every pixel it's from the middle, and how fast it gets there.
+const ROLLS := Vector3(0.7, 1.35, 18.0)
+# The first hit throws up a ridge that is pressed wide, leans outwards and is still dark with earth: how fast that passes, how much
+# wider the heaps are at first, and how far they lean over for every pixel of height.
+const HIT := 20.0
+const PRESSED := 0.9
+const LEANS := 0.9
 # How much faster sand runs after a second, in pixels.
 const SLIDE := 900.0
 # How long running sand is for every pixel it goes in a second, and at least and at most.
@@ -87,21 +94,22 @@ func creak(arena: Arena, soon: float, dt: float) -> void:
 		_trickle(arena, _map(arena))
 
 
-## Once a tick after it has landed so many seconds ago. Dust stands along the line where the ground ends at once, so many maps
-## from the near edge, and parts in the middle. "frame" is how the ground lies there.
+## Once a tick after it has landed so many seconds ago. A ridge stands along the line where the ground ends at once, so many maps
+## from the near edge. It turns into dust that rolls outwards and parts in the middle. "frame" is how the ground lies there.
 func wave(arena: Arena, frame: Transform3D, laps: float, since: float) -> void:
-	_bank(arena, frame, laps, LANDS, func(side: float, own: float) -> Vector3:
-		var age := maxf(since - 0.02 * own - 0.03 * absf(side), 0.0)
-		return Vector3(clampf(age / COMES, 0.0, 1.0), smoothstep(0.0, GOES, age - HOLDS - PARTS * absf(side)), 1.0 + ROLLS * (1.0 - exp(-7.0 * age))))
+	_bank(arena, frame, laps, LANDS, func(side: float, own: float) -> Vector4:
+		var age := maxf(since - 0.008 * own - 0.012 * absf(side), 0.0)
+		return Vector4(clampf(age / COMES, 0.0, 1.0), smoothstep(0.0, GOES, age - HOLDS - PARTS * absf(side)),
+				lerpf(ROLLS.y, ROLLS.x, exp(-ROLLS.z * age)), exp(-HIT * age)))
 
 
 ## Once a tick while it gets up. "up" is how much of the dust along that line has come up, and "gone" how much of it has settled.
 func bank(arena: Arena, frame: Transform3D, laps: float, up: float, gone: float) -> void:
-	_bank(arena, frame, laps, RISES, func(_side: float, own: float) -> Vector3: return Vector3(clampf(up * 1.4 - own * 0.4, 0.0, 1.0), gone, 1.0))
+	_bank(arena, frame, laps, RISES, func(_side: float, own: float) -> Vector4: return Vector4(clampf(up * 1.4 - own * 0.4, 0.0, 1.0), gone, 1.0, 0.0))
 
 
 # Puts rows of heaps there. "state" gets how far to the side a heap is, from -1 to 1, and how it differs from the others, and says
-# how much of it has come up, how much of it has settled and how much further out it is by now.
+# how much of it has come up, how much of it has settled, how much further out it is by now and how much of the first hit is left.
 func _bank(arena: Arena, frame: Transform3D, laps: float, rows: Array, state: Callable) -> void:
 	var box := _map(arena)
 	var grown := box.size.y * (1.0 + GROWS * (laps - 1.0))
@@ -115,12 +123,15 @@ func _bank(arena: Arena, frame: Transform3D, laps: float, rows: Array, state: Ca
 			var wide: float = row[1] * dice.randf_range(0.85, 1.2) * grown
 			var high: float = dice.randf_range(row[2], row[3]) * lerpf(1.0, row[5], absf(side)) * grown
 			var own := dice.randf()
-			var now: Vector3 = state.call(side, own)
+			var now: Vector4 = state.call(side, own)
+			wide *= 1.0 + PRESSED * pow(now.w, 3.0)
+			var slant := LEANS * clampf(side * 3.0, -1.0, 1.0) * pow(now.w, 0.3) * high
 			# They stand upright right behind the edge, whichever way the ground leans.
 			var foot := frame * (Vector3(box.get_center().x + side * now.z * BROAD * grown, box.size.y * laps - box.end.y, 0) / UNIT)
 			foot -= Vector3(0, 0.08 * high, 0.4 * wide + row[4] * grown) / UNIT
-			_dust.put(Transform3D(Basis.from_scale(Vector3(wide, high, wide * 0.5) / UNIT), foot), Color.WHITE,
-					Color(now.y, 1.0 - pow(1.0 - now.x, 3.0), row[6], own + laps * 0.35))
+			var form := Basis(Vector3(wide, 0, 0) / UNIT, Vector3(slant, high, 0) / UNIT, Vector3(0, 0, wide * 0.5) / UNIT)
+			_dust.put(Transform3D(form, foot), Color(1.0, 1.0 - smoothstep(0.2, 0.9, now.w), 1.0),
+					Color(now.y, lerpf(row[7], 1.0, 1.0 - pow(1.0 - now.x, 3.0)), row[6], own + laps * 0.35))
 
 
 ## It starts to get up, and everything loose slides off.
