@@ -1727,14 +1727,16 @@ func _check_aiming() -> void:
 	_sticks(Vector2.UP, left)
 	_goes("A slash with swapped sticks", 180)
 
-	# Whoever hangs on a wall steers into it. They hit away from that, and only a throw can be aimed at it.
-	for case: Array in [[right, rest, 180], [Vector2(0.7, -0.7), rest, -135], [Vector2(0.3, -0.95), rest, -90], [right, Vector2(0.7, -0.7), 180]]:
+	# Whoever hangs on a wall steers into it. They hit away from that, and only a throw can be aimed at it. To stay there, it's enough
+	# to lean into it a little.
+	for case: Array in [[right, rest, 180], [Vector2(0.7, -0.7), rest, -135], [Vector2(0.35, -0.94), rest, -90], [right, Vector2(0.7, -0.7), 180]]:
 		_pad_pair()
 		var body := _game.fighters[0]
 		Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 240), Vector2(432, Stage.FLOOR))
 		body.center_on(Vector2(393.5, Stage.FLOOR - 120))
 		body.ground = null
-		_sticks(case[0], case[1], 6)
+		_sticks(right, case[1], 6)
+		_sticks(case[0], case[1], 2)
 		if not body.gripping:
 			_fail("They should hang on the wall by now")
 		_press(0, Controls.ATTACK)

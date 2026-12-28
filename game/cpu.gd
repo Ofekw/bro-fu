@@ -15,8 +15,12 @@ const Sword = preload("res://game/sword.gd")
 const DOUBLE_JUMP_RISE := 265.0
 # How many steps ahead to look for somewhere to head straight for, furthest first.
 const LOOK: Array[int] = [16, 12, 9, 6, 4, 3, 2, 1]
+# How far past the middle of a step to steer to push against the wall beside it, which may be set back by half a step.
+const PRESSES := 14.0
 # How long to go without getting any closer before trying something else.
 const PATIENCE := 1.2
+# And how much longer for every point that it costs to make up for a slip, which is about as long as that takes to climb.
+const REGAIN := 1.0 / 200
 # From how high up at most to dive at somebody, how far to the side of them, only while they're no faster than this, and once it
 # would come down this close to the middle of them.
 const DIVE_FROM := 260.0
@@ -158,10 +162,11 @@ var _pad := -1
 var _rock := Vector2.INF
 # The launch pad that's throwing us somewhere we want to go.
 var _ride := -1
-# Whether we're on our way somewhere, the step where we last got closer, and how long ago.
+# Whether we're on our way somewhere, the step where we last got closer, how long ago, and how far we've slipped back since.
 var _led := false
 var _mark := -1
 var _stalled := 0.0
+var _slipped := 0.0
 # Which way to shove our way out if that was too long ago, and for how long.
 var _shove := 0.0
 var _shove_left := 0.0
@@ -297,7 +302,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_jump_time -= dt
 	_haven_left -= dt
 	_clock += dt
-	_watch(dt, body)
+	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.bearing = Vector2.ZERO
@@ -770,16 +775,15 @@ func _alight(body: Fighter) -> void:
 		_reaction = 0.0
 
 
-# Notice when we've stopped getting anywhere, and break out of it. But not on the way up: somebody who has slipped down a wall needs
-# a while to be as far as before.
-func _watch(dt: float, body: Fighter) -> void:
+# Notice when we've stopped getting anywhere, and break out of it.
+func _watch(dt: float) -> void:
 	_shove_left -= dt
 	if not _led:
 		_mark = -1
 		_stalled = 0.0
 		return
 	_stalled += dt
-	if _stalled < PATIENCE or not body.ground and body.velocity.y * body.down < 0.0:
+	if _stalled < PATIENCE + _slipped * REGAIN:
 		return
 	_mark = -1
 	_stalled = 0.0
@@ -833,7 +837,10 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	if _mark < 0 or search.cost[here] < 30 or (search.knows(_mark) and search.cost[here] + 12 <= search.cost[_mark]):
 		_mark = here
 		_stalled = 0.0
-	elif not search.knows(_mark):
+		_slipped = 0.0
+	elif search.knows(_mark):
+		_slipped = maxf(_slipped, search.cost[here] - search.cost[_mark])
+	else:
 		search.wanted = _mark
 	var nodes := PackedInt32Array()
 	var node := here
@@ -870,7 +877,7 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 			if nodes[i] != line + column:
 				break
 			if paths.holds[nodes[i]] & Paths.WALL:
-				_leg.x += 9 if paths.tough[line + posmod(column + 1, paths.columns)] else -9
+				_leg.x += PRESSES if paths.tough[line + posmod(column + 1, paths.columns)] else -PRESSES
 				break
 		_catch_hold(paths, body, here)
 	_find_mouth(paths, here, nodes)
@@ -894,7 +901,7 @@ func _catch_hold(paths: Paths, body: Fighter, here: int) -> void:
 		for side: int in [-1, 1]:
 			var node := row + posmod(here % paths.columns + far * side, paths.columns)
 			if paths.holds[node] & Paths.WALL and paths.tough[row + posmod(node + side, paths.columns)] and _straight(stage, body, paths.point(node)):
-				_leg = paths.point(node) + Vector2(9 * side, 0)
+				_leg = paths.point(node) + Vector2(PRESSES * side, 0)
 				return
 
 
@@ -1011,7 +1018,7 @@ func _lean(body: Fighter) -> float:
 # Whether someone this far below the mouth would have rock beside their chest.
 func _walled(stage: Arena, below: float) -> bool:
 	var top := below - 12 if stage.down > 0 else -below - 8
-	return stage.ground.hits(Rect2(_mouth + Vector2(8 if _bend > 0 else -11, top), Vector2(3, 20)))
+	return stage.ground.hits(Rect2(_mouth + Vector2(8 if _bend > 0 else -19, top), Vector2(11, 20)))
 
 
 # Between decisions, keep steering for the same spot and ease off in time to stop on it. A step
