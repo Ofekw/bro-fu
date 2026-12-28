@@ -53,6 +53,8 @@ const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL, Rules.Wo
 # they have all of their weight again.
 const WEIGHTLESS := 0.25
 const GATHER := 0.35
+## How long the canyon takes to turn onto its head, in seconds.
+const UPEND_TIME := 1.05
 # How many seconds into a round it warns of one. The first prize has just rung by then, and most rounds are over in about
 # six seconds, so any later and a lot of them would never see a turn.
 const FIRST_STIR := Vector2(1.5, 2.5)
@@ -389,6 +391,8 @@ class Turn:
 	## 1 when the face nearest the camera goes off to the right, or the rock tips over that way. -1
 	## for the left.
 	var way: int
+	## How many quarter turns it makes.
+	var quarters := 1
 	## How long it takes, in seconds, and how much of it is over: from 0 to 1 at a steady rate.
 	var length := TURN_TIME
 	var progress := 0.0
@@ -490,7 +494,7 @@ var world := Rules.World.NORMAL
 ## How long that lasts. INF if it stays until the round is over.
 var world_left := 0.0
 var down: float:
-	get: return -1.0 if world == Rules.World.FLIP else 1.0
+	get: return -1.0 if world == Rules.World.FLIP and not Rules.UPENDS else 1.0
 var gravity: float:
 	get: return 0.60 if world == Rules.World.FLOAT else 1.38 if world == Rules.World.HEAVY else 1.0
 ## How long ago up and down last changed places, and how much of their weight everybody has got back since then.
@@ -521,7 +525,7 @@ var _restless := RandomNumberGenerator.new()
 var _spares_starts := true
 # Tipped over it's still the same rock, so what goes from one side goes from the other as well. These
 # are the holes, and the cells of whole pieces, that either of the two has yet to lose, oldest first.
-var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
+var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [], Rules.World.FLIP: [] }
 # Whoever dug the last hole, or -1.
 var _digger := -1
 # Copies of the round stones that lie about, sent off to either side to see where they'd go, by their middle and which
@@ -684,11 +688,27 @@ func _plan(effect: Rules.World) -> Survey:
 		# It starts out with every hole there's been so far.
 		_owed[effect].clear()
 		return survey
+	if effect == Rules.World.FLIP:
+		dice.seed = map_seed ^ 0x5D1F
+		var survey := Survey.new(dice.randi(), shape, rock.origin, size, _players, _canyon)
+		survey.tip(rock, 2, _on_its_head(home.platforms))
+		_owed[effect].clear()
+		return survey
 	dice.seed = map_seed ^ 0x2D0F
 	var choices := FAR_SIDES[shape]
 	var other := choices[dice.randi_range(0, choices.size() - 1)] as Canyon.Shape
 	var row := roundi((home.heart.y - rock.origin.y) / Ground.CELL)
 	return Survey.new(dice.randi(), other, rock.origin, size, _players, _canyon, row)
+
+
+# These ledges as they'll hang once the canyon stands on its head.
+func _on_its_head(ledges: Array[Platform]) -> Array[Survey.Slab]:
+	var turned: Array[Survey.Slab] = []
+	for panel: Platform in ledges:
+		if panel.kind == Kind.ROOF:
+			var at := Vector2(width - panel.pos.x, TOP * 2.0 + height - Ground.CELL - panel.pos.y - UNDERSIDE)
+			turned.append(Survey.Slab.new(wrap_point(at).snapped(Vector2(Ground.CELL, Ground.CELL)), panel.width))
+	return turned
 
 
 ## The side of the rock an effect turns to, finished on the spot if it's still growing. It's the one
@@ -855,10 +875,11 @@ func _let_fall(side: Variant) -> void:
 
 # The other side of the same rock has to lose this too.
 func _owe(change: Variant) -> void:
-	if ground.tipped:
+	if ground.tipped or ground.upended:
 		_owed[Rules.World.NORMAL].append(change)
 	elif ground == _sides[Rules.World.NORMAL].ground:
 		_owed[Rules.World.ROLL].append(change)
+		_owed[Rules.World.FLIP].append(change)
 
 
 func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float]) -> int:
@@ -892,7 +913,8 @@ func _carry(effect: Rules.World) -> bool:
 		return false
 	var change: Variant = _owed[effect].pop_front()
 	var side := _sides[effect]
-	var quarter := side.ground.tipped if side.ground.tipped else -_sides[Rules.World.ROLL].ground.tipped
+	var quarter := side.ground.tipped if side.ground.tipped else 2 if side.ground.upended or ground.upended \
+			else -_sides[Rules.World.ROLL].ground.tipped
 	if change is PackedInt32Array:
 		_take(side, side.ground.tip_cells(change, quarter))
 		return true
@@ -1164,6 +1186,11 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 		turn.pivot.y = TOP + height * 0.5
 		# It can only tip over the way that side grew, and back.
 		way = ground.tipped if ground.tipped else -far.ground.tipped
+	elif kind == Rules.World.FLIP:
+		# Round here its base rock comes to lie right where it was.
+		turn.pivot.y = TOP + (height - Ground.CELL) * 0.5
+		turn.quarters = 2
+		turn.length = UPEND_TIME
 	turn.way = way
 	way = -way
 

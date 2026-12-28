@@ -101,6 +101,8 @@ var holes: Array[Hole] = []
 var edits := 0
 ## Which way the canyon has been tipped onto its side: 1 for right, -1 for left, 0 while it's level.
 var tipped := 0
+## Whether it stands on its head.
+var upended := false
 ## How far in from either side the square in the middle starts. It's as wide as the map is tall.
 var wing: int:
 	get: return (columns - rows) / 2
@@ -148,6 +150,8 @@ func cell_at(point: Vector2) -> Vector2i:
 
 ## How far down the layers a cell is, in rows. They stand on end in a canyon that's been tipped.
 func layer(column: int, row: int) -> int:
+	if upended:
+		return posmod(-2 - row, rows)
 	if not tipped:
 		return row
 	return posmod(rows - 1 - column + wing if tipped > 0 else column - wing, rows)
@@ -155,6 +159,8 @@ func layer(column: int, row: int) -> int:
 
 ## Where a point was while the canyon was level, counting on past the edges instead of wrapping.
 func level(point: Vector2) -> Vector2:
+	if upended:
+		return origin * 2.0 + Vector2(columns, rows - 1) * CELL - point
 	if not tipped:
 		return point
 	var middle := origin + Vector2(columns, rows) * CELL * 0.5
@@ -353,6 +359,10 @@ func around(piece: PackedInt32Array) -> Rect2i:
 ## for the ones outside the square in the middle.
 func tip_cells(piece: PackedInt32Array, quarter: int) -> PackedInt32Array:
 	var there := PackedInt32Array()
+	if absi(quarter) == 2:
+		for index: int in piece:
+			there.append(posmod(-2 - index / columns, rows) * columns + columns - 1 - index % columns)
+		return there
 	for index: int in piece:
 		var across := index % columns - wing
 		var deep := index / columns
@@ -369,6 +379,10 @@ func tipped_over(hole: Hole, quarter: int) -> Array[Hole]:
 	var tall := rows * CELL
 	var middle := origin + Vector2(columns, rows) * CELL * 0.5
 	var found: Array[Hole] = []
+	if absi(quarter) == 2:
+		var turned := Vector2(columns, rows - 1) * CELL - (hole.at - origin)
+		found.append(Hole.new(origin + Vector2(fposmod(turned.x, columns * CELL), fposmod(turned.y, tall)), hole.radius, hole.shares))
+		return found
 	for lap: int in [-1, 0, 1]:
 		var off := hole.at - middle + Vector2(0, lap * tall)
 		if maxf(absf(off.x), absf(off.y)) < tall * 0.5 + hole.radius:

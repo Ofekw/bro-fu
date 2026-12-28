@@ -187,12 +187,14 @@ func _rest() -> void:
 
 # Whether the canyon is tipping over right now.
 func _tips() -> bool:
-	return _turn != null and _turn.kind == Rules.World.ROLL
+	return _turn != null and _turn.kind in [Rules.World.ROLL, Rules.World.FLIP]
 
 
 func _tilt_now() -> float:
-	var over := float(_arena.ground.tipped)
-	if _tips():
+	var over := float(_arena.ground.tipped) + 2.0 * float(_arena.ground.upended)
+	if _tips() and _turn.quarters == 2:
+		over = 2.0 * (float(_turn.from.ground.upended) + _turn.way * _ease(_turn.progress))
+	elif _tips():
 		over = lerpf(_turn.from.ground.tipped, _turn.to.ground.tipped, _ease(_turn.progress))
 	return -PI * 0.5 * over
 
@@ -250,17 +252,20 @@ func _tip() -> void:
 	var axis := Transform3D(Basis.IDENTITY, Vector3(pivot.x, -pivot.y, 0) / UNIT)
 	for side: Terrain in [_far, _near]:
 		var fresh := side == _near
-		var angle := _turn.way * PI * 0.5 * (float(fresh) - share)
+		var angle := _turn.way * PI * 0.5 * _turn.quarters * (float(fresh) - share)
+		var hollow := fresh == (share < 0.5)
 		side.visible = true
 		side.transform = axis * Transform3D(Basis(Vector3.BACK, angle), Vector3.ZERO) * axis.affine_inverse()
-		side.cut_loose(left, left + _arena.width, _square(), fresh == (share < 0.5), _grown(fresh))
+		# Half a turn takes the ledges along, so they change hands with the rock.
+		side.cut_loose(left, left + _arena.width, _square(), hollow, float(not hollow) if _turn.quarters == 2 else _grown(fresh))
 	hush = 1.0
 
 
 # The middle of the canyon, from left to right, where both sides have ledges and props of their own.
 func _square() -> Vector2:
 	var middle := _arena.nearest(_turn.pivot).x
-	return Vector2(middle - _arena.height * 0.5, middle + _arena.height * 0.5)
+	var half := (_arena.width if _turn.quarters == 2 else _arena.height) * 0.5
+	return Vector2(middle - half, middle + half)
 
 
 # How much of their size those are by now: the old side's fold away before the new one's come out.

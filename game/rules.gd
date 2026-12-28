@@ -38,6 +38,8 @@ const ALL_WORLDS := (1 << World.ROLL) - 1
 const SWORD_PERKS := (1 << 8) - 1
 const CARDS := {World.TILT: 1 << 8, World.ROLL: 1 << 9, World.SWING: 1 << 10}
 const ALL_PERKS := (1 << 11) - 1
+## Whether a flip turns the whole canyon onto its head. If not, the rock stays where it is and everybody on it falls up.
+const UPENDS := false
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
@@ -205,7 +207,7 @@ func starting_power(seed_key: int, early := false, other := false) -> int:
 
 ## Whether an effect turns the whole map. The fight waits while it does, and there's always a warning.
 static func turns(effect: int) -> bool:
-	return effect >= World.SWING
+	return effect >= World.SWING or (UPENDS and effect == World.FLIP)
 
 
 ## What an effect is called on screen.

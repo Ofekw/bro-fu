@@ -854,10 +854,15 @@ func _middle_in() -> float:
 # How long until the rock tips over, either way. INF if it isn't about to.
 func _tips_in() -> float:
 	if arena.turn:
-		return 0.0 if arena.turn.kind == Rules.World.ROLL else INF
-	if coming == Rules.World.ROLL:
+		return 0.0 if _wheels(arena.turn.kind) else INF
+	if _wheels(coming):
 		return coming_in
-	return arena.world_left if arena.world == Rules.World.ROLL and arena.world_left <= HEADS_UP else INF
+	return arena.world_left if _wheels(arena.world) and arena.world_left <= HEADS_UP else INF
+
+
+# Whether the rock goes round like a wheel for this, about the middle of the map.
+static func _wheels(world: Rules.World) -> bool:
+	return world == Rules.World.ROLL or (Rules.UPENDS and world == Rules.World.FLIP)
 
 
 # CPUs work out their next move while everybody waits.

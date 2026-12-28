@@ -242,7 +242,7 @@ func _lay_land(dt: float) -> void:
 	over.y = lerpf(middle.y, over.y, exp(-dt * DRIFT))
 	land.basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3(-world.whip.x, 0, 1)) * Basis(Vector3.BACK, world.tilt)
 	land.position = middle - land.basis * over
-	backdrop.swing(minf(absf(world.tilt) / (PI * 0.5), 1.0), over.x - backdrop.position.x)
+	backdrop.swing(absf(sin(world.tilt)), over.x - backdrop.position.x)
 	sky.tip(world.tilt)
 	sky.whip(world.whip.x)
 	RenderingServer.global_shader_parameter_set(&"look_whip", world.whip.y)

@@ -1450,7 +1450,7 @@ func _change_sides() -> void:
 	_side = side
 	_stains = _marks[side]
 	var turn := surfaces.arena.turn
-	_tipping = turn if turn and turn.kind == Rules.World.ROLL else null
+	_tipping = turn if turn and turn.kind in [Rules.World.ROLL, Rules.World.FLIP] else null
 	for stain: Stain in _stains.values():
 		if stain.ledge:
 			# It may have moved since.
@@ -1476,7 +1476,7 @@ func _fold(side: int, grown: float) -> void:
 
 # Whether a spot is in the middle of a canyon that's tipping over, in the square both sides share.
 func _shared(at: Vector2, turn: Arena.Turn) -> bool:
-	return absf(surfaces.arena.delta(turn.pivot, at).x) < surfaces.arena.height * 0.5
+	return turn.quarters == 2 or absf(surfaces.arena.delta(turn.pivot, at).x) < surfaces.arena.height * 0.5
 
 
 # Blood on the rock both sides share goes along when the canyon tips over. What's still wet runs again
@@ -1489,8 +1489,12 @@ func _carry_over() -> void:
 			continue
 		_wipe(stain)
 		var off := surfaces.arena.delta(turn.pivot, stain.at)
-		stain.facing = Vector2(-stain.facing.y, stain.facing.x) * turn.way
-		stain.at = turn.pivot + Vector2(-off.y, off.x) * turn.way
+		if turn.quarters == 2:
+			stain.facing = -stain.facing
+			stain.at = turn.pivot - off
+		else:
+			stain.facing = Vector2(-stain.facing.y, stain.facing.x) * turn.way
+			stain.at = turn.pivot + Vector2(-off.y, off.x) * turn.way
 		_settle(stain)
 		var wet := smoothstep(9.0, 3.0, stain.older)
 		var held := _find_surface(stain)

@@ -51,6 +51,7 @@ uniform float bare; // how far the rock has come out into plain light, while the
 uniform vec4 shady; // what bare rock leans towards by its alpha where it's turned away from the light
 uniform vec4 sunny; // and where it's lit
 uniform vec2 upright; // how layers that stand on end change across the map, and what they start from: 0 if they lie flat
+uniform float upended; // 1 if the canyon stands on its head, and its layers with it
 uniform float lies; // how far the rock has taken on the colours of the canyon on its back, which are the ones in upland.gdshader
 uniform vec3 lying_low : source_color;
 uniform vec3 lying_top : source_color;
@@ -168,6 +169,10 @@ void vertex() {
 		vec2 at = spot.xy - origin;
 		high += upright.y - at.y + sag(0.5 + upright.x * (extent.y * 0.5 - at.y) / extent.x) - sag(at.x / extent.x);
 		across = upright.x;
+	}
+	if (upended > 0.5 && kind.z > 0.5 && kind.z < 2.5) {
+		vec2 at = spot.xy - origin;
+		high += extent.y - 8.0 - 2.0 * at.y + sag(1.0 - at.x / extent.x) - sag(at.x / extent.x);
 	}
 	vec3 up = transpose(turn) * vec3(0.0, down, 0.0);
 	above = vec2(up.x, -up.y) * SHADE;

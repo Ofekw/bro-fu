@@ -69,6 +69,7 @@ var _known := Vector3i.ZERO
 func _init(ground: Ground, piece: PackedInt32Array, by: int) -> void:
 	rock = Ground.new(ground.origin, ground.columns, ground.rows)
 	rock.tipped = ground.tipped
+	rock.upended = ground.upended
 	rock.holes = ground.holes.duplicate()
 	for index: int in piece:
 		rock.cells[index] = ground.cells[index]

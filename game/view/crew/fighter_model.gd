@@ -627,7 +627,7 @@ func whirl(turn: Object) -> void:
 	if not turn:
 		return
 	var pull: float = turn.way * sin(PI * turn.progress)
-	if turn.kind == Rules.World.ROLL:
+	if turn.kind in [Rules.World.ROLL, Rules.World.FLIP]:
 		var wide: float = turn.from.ground.columns * 8.0
 		var off: Vector2 = Vector2(position.x, -position.y - MIDDLE * _down) * UNIT - turn.pivot
 		off.x = wrapf(off.x, -wide * 0.5, wide * 0.5)

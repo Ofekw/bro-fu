@@ -121,6 +121,8 @@ var _row: int
 # The rock to tip onto its side, and which way: 1 for right, -1 for left.
 var _upright: Ground
 var _way := 0
+# The ledges that go along when it's put on its head, as they'll hang there.
+var _ledges: Array[Slab] = []
 # The share of the places to stand that may be out of reach.
 var _spare := 0.04
 # How much shorter distances may be. A tipped side has to fit whatever rock it gets, so there every
@@ -151,7 +153,8 @@ func _init(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, player
 
 
 ## Grow the near side itself, tipped onto its side as it is now. It goes the other way if it has to.
-func tip(rock: Ground, way: int) -> void:
+func tip(rock: Ground, way: int, ledges: Array[Slab] = []) -> void:
+	_ledges = ledges
 	_upright = Ground.new(rock.origin, rock.columns, rock.rows)
 	_upright.cells = rock.cells.duplicate()
 	# A round stone isn't part of the rock, so it doesn't come along.
@@ -160,6 +163,7 @@ func tip(rock: Ground, way: int) -> void:
 		_upright.cells[index] = Ground.AIR
 		index = _upright.cells.find(Ground.STONE, index)
 	_upright.back = rock.back.duplicate()
+	_upright.scars = rock.scars.duplicate()
 	_upright.holes = rock.holes.duplicate()
 	_way = way
 
@@ -185,7 +189,8 @@ func _search() -> void:
 	for attempt: int in 60:
 		if _way:
 			_spare = 0.05 + attempt * 0.04
-			_tight = maxf(0, 1 - attempt * 0.15)
+			# On its head it's the same rock however often it tries.
+			_tight = maxf(0, 1 - attempt * 0.15) if absi(_way) == 1 else 0.0
 			_extra = attempt
 		# A shape that keeps failing gives way to the next one, and its middle can be further from level.
 		var retry := attempt / 6
@@ -235,12 +240,17 @@ func _plan(key: int, kind: Canyon.Shape, slack: int) -> void:
 	await _measure()
 	if _way:
 		await _find_open()
+		for slab: Slab in _ledges:
+			await _put_up(slab)
 		# If level rock was no good twice, something hung in the open will be.
 		if _extra < 2:
-			heart = _central(8 + _extra * 4)
-		if not heart:
+			heart = _central(8 + _extra * 4 if absi(_way) == 1 else ground.columns)
+		if not heart and slabs:
+			heart = _on(slabs[0])
+		elif not heart:
 			heart = await _hang_heart()
-	await _hang_slabs()
+	if absi(_way) < 2:
+		await _hang_slabs()
 	var middle := paths.node_at(heart.pos - Vector2(0, 16))
 	var way: PackedInt32Array = await _field(middle)
 	var out: PackedInt32Array = await _field(middle, true)
@@ -566,9 +576,13 @@ func _too_few() -> bool:
 # Hang a slab here, as wide as there's room for.
 func _hang(node: int) -> void:
 	var steps := _steps(_space[node])
-	var slab := Slab.new((paths.point(node) + Vector2(0, 16)).snapped(Vector2(CELL, CELL)), 16.0 * steps)
+	await _put_up(Slab.new((paths.point(node) + Vector2(0, 16)).snapped(Vector2(CELL, CELL)), 16.0 * steps))
+
+
+func _put_up(slab: Slab) -> void:
 	slabs.append(slab)
 	paths.add(slab)
+	var steps := roundi(slab.width / 16.0)
 	var edge := PackedInt32Array()
 	for step: int in range(-steps / 2, steps / 2 + 1):
 		edge.append(paths.node_at(slab.pos + Vector2(step * 16, -16)))

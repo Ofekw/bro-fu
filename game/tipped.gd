@@ -13,7 +13,10 @@ var _done := 0
 ## until grow() has done all its work.
 func _init(key: int, board: Ground, twin: RefCounted, level: Ground, way: int) -> void:
 	_level = level
-	board.tipped = way
+	if absi(way) == 2:
+		board.upended = true
+	else:
+		board.tipped = way
 	super(key, twin.shape, board, twin)
 	# Its cliffs run along the layers, not across them, so none are cut back.
 	_cut = PackedInt32Array()
@@ -26,6 +29,9 @@ func _build() -> void:
 
 ## Do the next bit of work. Returns whether there's any left.
 func grow() -> bool:
+	if ground.upended:
+		_upend()
+		return false
 	_done += 1
 	match _done:
 		1:
@@ -39,6 +45,23 @@ func grow() -> bool:
 		6:
 			_harden()
 	return _done < 6
+
+
+# Put it on its head. Half a turn leaves the base rock where it is, so all of it fits and nothing has to grow.
+func _upend() -> void:
+	ground.cells = _upended(_level.cells)
+	ground.back = _upended(_level.back)
+	ground.scars = _upended(_level.scars)
+	for hole: Ground.Hole in _level.holes:
+		ground.holes.append_array(ground.tipped_over(hole, 2))
+
+
+func _upended(grid: PackedByteArray) -> PackedByteArray:
+	var turned := grid.duplicate()
+	turned.reverse()
+	var whole := turned.slice(ground.columns)
+	whole.append_array(turned.slice(0, ground.columns))
+	return whole
 
 
 # Turn the square. Its base rock was only ever for the bottom edge, and the lip that left along the

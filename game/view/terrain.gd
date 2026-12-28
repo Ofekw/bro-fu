@@ -215,6 +215,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 		&"grain": Look.hour.grain, &"hot": Look.hour.glare,
 		&"shady": Look.hour.sides[0], &"sunny": Look.hour.sides[1],
 		&"upright": Vector2(-ground.tipped, (_size.y + ground.tipped * _size.x) * 0.5),
+		&"upended": float(ground.upended),
 	}
 	for key: StringName in values:
 		paint.set_shader_parameter(key, values[key])
