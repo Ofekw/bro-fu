@@ -70,7 +70,7 @@ The white sign on a dark disc is a prize, and it shows what that does to a sword
 - **HOOK** takes you along: hold **Throw**, and instead of coming to you it pulls you to where it is, straight through the rock. Only blue rock holds you up. Whoever you run into on the way is out, but a slash at you gets you. Let go, jump or dash, and you fly on without it. After a tap it comes to you like any other.
 - **BOUNCE** bounces three times, off rock and off people. It turns towards somebody it can see, or back to you.
 - **PIERCE** reaches a little further and flies through walls, people and other swords in the air. Only blue rock stops it, or a slash.
-- **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Tap **Throw** again to set it off in mid-air. Get to it in time or call it back, and it goes out. Your own only throws you through the air.
+- **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Tap **Throw** again to set it off in mid-air. Get to it in time or call it back, and it goes out. Whoever carries it blows up too, half a second after you've cut them, so run. Your own only throws you through the air.
 
 With **First Cut Disarms** on, a sword that's knocked out of a hand just drops and hurts nobody, whatever is on it. Only one with BLAST still blows up a little later, and gives you just enough time to run.
 

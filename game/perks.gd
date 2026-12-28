@@ -23,7 +23,7 @@ const HINTS: Array[String] = [
 	"HOLD THROW TO FLY TO YOUR SWORD, RIGHT THROUGH PEOPLE.",
 	"BOUNCES THREE TIMES, TOWARDS SOMEBODY.",
 	"NO WALL STOPS IT BUT BLUE ROCK.",
-	"BLOWS UP WHERE IT STICKS. TAP THROW TO SET IT OFF.",
+	"BLOWS UP WHERE IT STICKS. SO DO YOU WHEN YOU'RE CUT.",
 ]
 ## The button that shows what each of them does, as its row in Bindings.ACTIONS: 4 is for slashing and 6 for throwing. Two
 ## swords speak for themselves.
@@ -82,9 +82,10 @@ const ROOF := 28.0
 # Once it hasn't met any rock for this far it's through, and one that also bounces turns to somebody it can see from there.
 const THROUGH := 40.0
 ## How long it hums before it blows up, and how far that reaches. One that somebody has lost hums for longer, so that whoever
-## knocked it away can get out of there.
+## knocked it away can get out of there, and so does somebody who has been cut.
 const FUSE := 0.35
 const FUSE_LOST := 0.8
+const FUSE_LAST := 0.5
 const BLAST := 80.0
 const GIANT_BLAST := 1.3
 # The two on the sides of one that splits make a small one each.
@@ -478,6 +479,17 @@ func disarm(body: Fighter, sword: Sword, _by: Fighter) -> void:
 	_trip(sword).lost = true
 
 
+## Somebody has been cut down. Careful whom you cut: with BLAST they go off a moment later, right where that was.
+func fell(body: Fighter) -> void:
+	if not body.has(Perk.BLAST):
+		return
+	# Their own may still be on its way to somebody, or have been sent back by now.
+	var bomb := Sword.new(body.id, _bout().arena)
+	bomb.pos = body.center()
+	bomb.over = Slopes.HAND
+	_light(bomb, bomb.pos, FUSE_LAST)
+
+
 ## Which of two swords that meet goes right through the other one, or null if they stop each other.
 func stronger(one: Sword, other: Sword) -> Sword:
 	var first := Perk.PIERCE in kits[one.owner]
@@ -745,7 +757,8 @@ func _burn_down(dt: float) -> void:
 			_blow_up(fuse)
 
 
-# It gets every rival of whoever threw it who's near enough, with no rock in between. Everybody else only flies.
+# It gets every rival of whoever threw it who's near enough, with no rock in between. Everybody else only flies, and once the round is
+# decided so do they.
 func _blow_up(fuse: Fuse) -> void:
 	var bout := _bout()
 	var stage := bout.arena
@@ -756,9 +769,9 @@ func _blow_up(fuse: Fuse) -> void:
 			continue
 		var gap := stage.delta(fuse.at, body.center())
 		var way := gap.normalized() if gap else Vector2(0, -stage.down)
-		if body.side == bout.side_of(sword.by):
+		if body.side == bout.side_of(sword.by) or bout.phase != Series.Phase.PLAY:
 			body.fling(way * FLING)
-		elif bout.phase == Series.Phase.PLAY and stage.shot_cover(fuse.at, gap).fraction > 1:
+		elif stage.shot_cover(fuse.at, gap).fraction > 1:
 			bout.cut(sword, body, &"blast", way)
 	var hole := fuse.reach * CRATER
 	if stage.dig(fuse.at, hole, Arena.Ground.YIELD, sword.by):

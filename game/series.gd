@@ -1836,6 +1836,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 				if pairs:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
+			if perks:
+				perks.fell(target)
 			if target.sword and target.sword.golden:
 				_lose_sword(target, attacker, target.impact)
 				_let_go(target)

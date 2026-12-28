@@ -198,11 +198,12 @@ func _draw() -> void:
 	if series.perks:
 		_offer(stage, series.perks.prize)
 		for fuse: Perks.Fuse in series.perks.fuses:
-			# A ring for how far it'll reach, closing in on the moment it goes off.
+			# A ring for how far it'll reach, and one that runs out to meet it as it goes off. Nothing in between: people are in there.
 			var tint := _color(fuse.sword.by)
 			var middle := _show(stage, fuse.at, fuse.sword.height)
-			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, Color(tint, 0.9), 2.0 * zoom, true)
-			draw_circle(middle, fuse.reach * zoom * (1.0 - fuse.left / fuse.whole), Color(tint, 0.35))
+			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, Look.INK, 5.0 * zoom, true)
+			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, tint, 2.5 * zoom, true)
+			draw_arc(middle, fuse.reach * zoom * (1.0 - fuse.left / fuse.whole), 0, TAU, 48, Color.WHITE, 4.0 * zoom, true)
 	for body: Fighter in series.fighters:
 		if body.hp > 0 and body.daze > 0.0:
 			for i: int in 3:

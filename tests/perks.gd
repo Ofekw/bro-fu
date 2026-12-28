@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_check_bounce()
 	_check_pierce()
 	_check_blast()
+	_check_last_blast()
 	_check_armed()
 	_check_rebound()
 	_check_pairs()
@@ -434,6 +435,33 @@ func _check_blast() -> void:
 	_ticks(60)
 	if "fetch 0" not in _said or "boom 0" in _said:
 		_fail("A sword that's fetched before it blows up: %s" % [_said])
+
+
+# Careful whom you cut: with BLAST they go off a moment later. Whoever is still there goes with them, but a person who needs a moment to
+# understand that and then runs gets away. The round is over with the last cut, so after that it only throws people about.
+func _check_last_blast() -> void:
+	for case: String in ["stays", "runs", "duel"]:
+		if case == "duel":
+			_pair(60, [])
+		else:
+			_match(57, 4)
+			while _game.phase != Series.Phase.PLAY:
+				_ticks(1)
+			_said.clear()
+		_game.perks.give(1, Perk.BLAST)
+		var spot := _game.fighters[1].center()
+		_put(0, spot + Vector2(36, 0))
+		_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
+		var flew := false
+		# The last cut of a round takes its time.
+		for tick: int in 120 if case == "duel" else roundi((Series.CUT_FREEZE + Perks.FUSE_LAST) / STEP) + 6:
+			var ran := maxf(0.0, tick - 18) * Fighter.SPEED * STEP if case == "runs" else 0.0
+			if case != "duel":
+				_hold_up(0, spot + Vector2(36 + ran, 0))
+			_ticks(1)
+			flew = flew or _game.fighters[0].flung
+		if _said.count("boom 1") != 1 or ("ko 1>0 blast" in _said) != (case == "stays") or (case == "duel" and not flew):
+			_fail("Somebody with BLAST is cut, and whoever did it %s: %s" % [case, _said])
 
 
 # A sword in the hand stops a blast as well, and somebody with two of them can lose one after the other.
