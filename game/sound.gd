@@ -3,7 +3,6 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
-const Consolation = preload("res://game/ui/consolation.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
@@ -159,8 +158,6 @@ const MIX := {
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
 	&"columns": [&"round", -7.5, 0.0],
-	# Whoever has lost gets something for the next round. It's a small comfort, so it stays below what the winner has to say.
-	&"gift": [&"round", -18.0, 0.0],
 	# The ropes around the last ring throw people back.
 	&"rope": [&"rope", -6.0, 0.02],
 	# People hear these while they're reading. A page is a dozen stones, one after the other.
@@ -354,8 +351,6 @@ const CLAP_WAIT := 0.34
 const COUNT_IN := 0.5
 # Whoever has won speaks up as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
-# The gifts for everybody else go up in steps that fit every chord of the song.
-const GIFTS := [1.0, 1.122, 1.498, 2.0]
 # The fanfare lands on its third beat, and that's when the word on the results page drops into place: see STANDS and DROPS in
 # game/ui/podium.gd.
 const LANDING := (Music.PAUSE + 2) * 60.0 / Music.TEMPO
@@ -837,9 +832,10 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(_blade("here", body.own), at, 0.0, _size(actor), Fighter.CALL_TIME + TICK if value else 0.0)
 		&"ping": _soon(_blade(kind, _fighter(target).own), at, 0.0, _size(target)) # Whoever is out can only whisper.
 		&"prize": _soon(&"gleam", at)
-		# In the countdown there's nothing yet that has to make room for it, and there are several, one after the other.
-		&"perk" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)
-		&"perk": _warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))
+		&"perk":
+			# Partners share it, but it's still only one.
+			if target < 0:
+				_warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))
 		&"unperk": _soon(&"shed", at, 0.0, 1.0, SHED_WAIT)
 		&"ricochet":
 			var sword := _sword_at(at)
@@ -1529,8 +1525,7 @@ func _play_due(dt: float) -> void:
 
 
 # Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
-# before sudden death. If the band doesn't stop for it, it only taps along until the very last one. Once a round is over, a tab folds
-# out on the board for everybody who gets something for the next one.
+# before sudden death. If the band doesn't stop for it, it only taps along until the very last one.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -1538,7 +1533,7 @@ func _count() -> void:
 			if _clock < start and _series.clock >= start:
 				var blocks := play(&"count_last" if Music.deciding(_series) else &"count")
 				if blocks:
-					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
+					_safe[blocks] = INF # Everyone goes by them.
 		Series.Phase.PLAY:
 			var left := _seconds_left(_series.elapsed)
 			var waits := _series.timed or _music.waits()
@@ -1549,21 +1544,8 @@ func _count() -> void:
 					_safe[second] = INF
 				if not waits and left == 1:
 					_music.dip(1.0 + NOON)
-		Series.Phase.RESULT:
-			if _series.perks:
-				var folds := Series.RESULT_GUARD if _series.rules.still else WIN_WAIT + Consolation.WAITS
-				var presents := _series.perks.presents
-				for i: int in presents.size():
-					if _clock < folds + Consolation.NEXT * i and _series.clock >= folds + Consolation.NEXT * i:
-						play(&"gift", _plate(presents[i].x), 0.0, GIFTS[i])
 	_clock = _series.clock
 	_elapsed = _series.elapsed
-
-
-# Where somebody's plate is while the score stands in the middle of the screen: see CENTER and BROAD in game/ui/board.gd.
-func _plate(id: int) -> Vector2:
-	var sides := _series.sides
-	return Vector2(640 + 1160 * ((sides.find(_series.side_of(id)) + 0.5) / sides.size() - 0.5), 268)
 
 
 # As the board shows it: until the map is over, or until sudden death.

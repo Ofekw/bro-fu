@@ -7,7 +7,6 @@ extends Node2D
 ## someone fights behind it. Between maps it comes down, takes the new point and goes back.
 
 const Badge = preload("res://game/ui/badge.gd")
-const Consolation = preload("res://game/ui/consolation.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
@@ -63,8 +62,6 @@ var time := 0.0
 var _shown: Array[int] = [0, 0, 0, 0]
 var _before: Array[int] = [0, 0, 0, 0]
 var _pop: Array[float] = [0.0, 0.0, 0.0, 0.0]
-# Who gets which power-up for having lost the round, for as long as the board is in the middle.
-var _presents: Array[Vector2i] = []
 var _clear := 1.0
 var _size := SPEAKING
 var _drawn := []
@@ -178,10 +175,6 @@ func tick(dt: float) -> void:
 	var result := series.phase == Series.Phase.RESULT and series.clock >= Series.RESULT_GUARD
 	var goal := 1.0 if result else 0.0
 	focus = goal if still else move_toward(focus, goal, dt / 0.2)
-	if result and series.perks:
-		_presents.assign(series.perks.presents)
-	elif focus == 0.0:
-		_presents.clear()
 	var turning := float(series.arena.turn != null and focus == 0.0)
 	away = turning if still else move_toward(away, turning, dt / LEAVES)
 	var landed := not result or series.clock >= Series.RESULT_GUARD + (0.0 if still else LAND)
@@ -310,9 +303,6 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	var tones: Array = Look.TEAM[side] if series.pairs else Look.CREW[side]
 	var way := -1.0 if flip else 1.0
 	var won := series.phase == Series.Phase.RESULT and series.round_winner == side and focus > 0.0
-	if _presents:
-		var since := series.clock - Series.RESULT_GUARD - LAND if series.phase == Series.Phase.RESULT and not still else INF
-		Consolation.draw(sheet, _presents, _crew(side), Vector2(x, TALL * 0.5), way, since, focus)
 	_plate(sheet, Vector2(x, 0), wide, Look.NAVY)
 	var close := _words == DECIDER and _shown[side] == series.to_win - 1
 	var framed := maxf(focus if won else 0.0, _said if close else 0.0)

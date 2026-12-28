@@ -87,9 +87,6 @@ class Spy extends "res://game/perks.gd":
 		calls.append(StringName("struck by " + how))
 		return saves
 
-	func console(_won: int) -> void:
-		pass
-
 
 func _initialize() -> void:
 	Bindings.swords = true
@@ -114,6 +111,8 @@ func _initialize() -> void:
 	_check_freeze()
 	_check_last_moment()
 	_check_getting_up()
+	_check_shield()
+	_check_comeback()
 	_check_sent_back()
 	_check_throws_meet()
 	_check_fists()
@@ -894,6 +893,79 @@ func _check_getting_up() -> void:
 		if (_game.fighters[1].hp > 0) == late:
 			_fail("Cut %s the countdown to sudden death, somebody %s" % ["during" if late else "before", "gets up again" if late else "stays down"])
 	_gets_up = 0
+
+
+# A shield takes one hit, whatever it is, and that's the end of it. Whoever did it comes away from them, and for half a second nobody
+# can do anything to them. The next hit kills.
+func _check_shield() -> void:
+	for how: String in ["slash", "sword", "stomp", "slash when the first cut only disarms"]:
+		_disarms = "disarms" in how
+		var means := how.get_slice(" ", 0)
+		if means == "stomp":
+			_above()
+		else:
+			_pair(240 if means == "sword" else 50)
+		_disarms = false
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		rival.shielded = true
+		match means:
+			"slash": _slash_at(0)
+			"sword": _throw_at(0)
+		for tick: int in 40:
+			_ticks(1)
+			if _said and _said[-1].begins_with("burst"):
+				break
+		if "burst 0>1 " + means not in _said or rival.hp <= 0 or rival.shielded or not rival.sword.in_hand() or body.sword.hot:
+			_fail("A shield, and a %s: %s" % [how, _said])
+		var from := body.center()
+		var highest := 0.0
+		var safe := 0
+		while safe < 90 and rival.strike(0, Vector2.RIGHT) == Fighter.Hit.NONE:
+			_ticks(1)
+			safe += 1
+			highest = maxf(highest, from.y - body.center().y)
+		if rival.hp > 0 or safe < 30 or safe > 40:
+			_fail("After a %s has burst their shield, nobody can do anything to them for %d ticks" % [how, safe])
+		if means == "slash" and _apart() < 110.0 or means == "stomp" and highest < 80.0:
+			_fail("A %s on a shield leaves them %d px apart, and whoever did it goes up %d px" % [how, _apart(), highest])
+
+
+# Whoever is as many rounds behind the leader as the settings say starts the next one with a shield, and so does their partner. Once
+# they've caught up they don't any more, and in the other games nobody ever does.
+func _check_comeback() -> void:
+	for case: Array in [
+		[3, [2, 0], []], [3, [3, 0], [1]], [3, [3, 1], []], [3, [6, 3], [1]], [2, [1, 3], [0]], [4, [3, 0], []], [4, [0, 4], [0]], [0, [6, 0], []],
+	]:
+		for people: int in [2, 4]:
+			if people == 2:
+				_pair(200)
+			else:
+				_teams()
+			_next_round(case[0], case[1])
+			var sides := _game.fighters.map(func(body: Fighter) -> int: return body.side if body.shielded else -1)
+			var wanted := _game.fighters.map(func(body: Fighter) -> int: return body.side if body.side in case[2] else -1)
+			if sides != wanted:
+				_fail("With a shield from %d behind and %s won, these have one: %s" % [case[0], case[1], sides])
+	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.PAY]:
+		_pair(200, mode)
+		_next_round(2, [6, 0])
+		if _game.fighters.any(func(body: Fighter) -> bool: return body.shielded):
+			_fail("Somebody has a shield in game %d" % mode)
+
+
+# The round is over, with this many won by each side, and the next one begins.
+func _next_round(handicap: int, won: Array) -> void:
+	_game.rules.handicap = handicap
+	for side: int in 2:
+		_game.scores[side] = won[side]
+	var map := _game.map
+	_game._end_map(0 if won[0] > won[1] else 1)
+	for tick: int in 400:
+		_ticks(1)
+		if _game.map > map and _game.phase == Series.Phase.PLAY:
+			return
+	_fail("The next round never begins")
 
 
 # There's a comfortable moment for it, and it goes back to whoever threw it, every time.
@@ -2284,8 +2356,8 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 			_said.append("boing %d>%d" % [actor, target])
 		&"stick", &"dig", &"whistle":
 			_said.append("%s %d =%d" % [kind, actor, value])
-		&"ko":
-			_said.append("ko %d>%d %s" % [actor, target, _game.how])
+		&"ko", &"burst":
+			_said.append("%s %d>%d %s" % [kind, actor, target, _game.how])
 
 
 func _ticks(count: int) -> void:

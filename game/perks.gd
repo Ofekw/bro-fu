@@ -97,9 +97,6 @@ const FLING := 820.0
 const PRIZES := 2
 const NEXT := 5.0
 const FIRST := 1.0
-# Whoever has lost a round gets one for free while everybody waits for the next GO. How long after the map has opened each of them
-# does: with the wooden blocks that count down, see game/sound.gd.
-const GIFTS: Array[float] = [0.15, 0.36, 0.51, 0.69]
 ## How far above the floor a prize hangs, how close somebody has to come, and how long everybody can see it first.
 const HOVER := 24.0
 const TAKE := 20.0
@@ -204,8 +201,6 @@ class Walk:
 ## What everyone carries, the oldest first, by player. It lasts until the match is over.
 var kits: Dictionary[int, Array] = {}
 var prize: Prize
-## Who gets which one for the next round because they've lost this one, as player and power-up, until they have it.
-var presents: Array[Vector2i] = []
 var fuses: Array[Fuse] = []
 var _rides: Array[Ride] = []
 # The match holds on to this, so this can't hold on to the match.
@@ -215,8 +210,6 @@ var _dice := RandomNumberGenerator.new()
 var _deck: Array[int] = []
 var _trips: Dictionary[Sword, Trip] = {}
 var _to_come := 0
-# How many of those have theirs already.
-var _given := 0
 var _next_in := 0.0
 # The search for the next prize's place: whether it has begun, everybody's ways from where they are, the steps of the map that
 # haven't been weighed yet, what stands about there, and the best so far.
@@ -270,7 +263,6 @@ func open() -> void:
 	_rides.clear()
 	_put_back()
 	_to_come = PRIZES
-	_given = 0
 	_world = bout.arena.world
 	_steady = STEADY
 	_plan_next(FIRST)
@@ -280,19 +272,9 @@ func open() -> void:
 		outfit(body)
 
 
-## This side has won the round, or nobody has if it's -1, and the match goes on. Everybody else gets a power-up for the next one, until
-## they carry all they can. A round is over so soon that there's hardly time to race for them.
-func console(won: int) -> void:
-	presents.clear()
-	if not _match:
-		return
-	for body: Fighter in _bout().fighters:
-		if body.side != won and kits[body.id].size() < MOST and _lacks(body):
-			presents.append(Vector2i(body.id, _deal(body)))
-
-
-## Give somebody a power-up. One they have already counts as new again.
-func give(id: int, perk: Perk) -> void:
+## Give somebody a power-up, or share it with them if [param from] is their partner. One they have already counts as new again. Whoever is
+## out has it as soon as they're back.
+func give(id: int, perk: Perk, from := -1) -> void:
 	var bout := _bout()
 	var kit := kits[id]
 	kit.erase(perk)
@@ -303,8 +285,10 @@ func give(id: int, perk: Perk) -> void:
 		lost = kit.pop_front()
 		_deck.push_front(lost)
 	var body := _body(id)
+	if body.hp <= 0:
+		return
 	outfit(body)
-	bout.event.emit(&"perk", id, -1, body.center(), perk)
+	bout.event.emit(&"perk", id, from, body.center(), perk)
 	if lost >= 0:
 		bout.event.emit(&"unperk", id, -1, body.center(), lost)
 
@@ -873,10 +857,6 @@ func _offer(dt: float) -> void:
 	var only_turns: bool = bout.rules.only_turns()
 	if not (bout.rules.perks or only_turns) or stage.turn:
 		return
-	if presents and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
-		var present: Vector2i = presents.pop_front()
-		_given += 1
-		give(present.x, present.y as Perk)
 	if not prize and not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
 		# Whoever is out must not miss anything new. What's up already stays, or many a prize would only flash.
 		_put_back()
@@ -955,6 +935,10 @@ func _hold_out(dt: float) -> void:
 		bout.turn_over(taker, found.world)
 	else:
 		give(taker.id, found.perk)
+		# Partners share it. A round is over so soon that with one for each of them hardly anybody would ever have any.
+		for body: Fighter in bout.fighters:
+			if body.side == taker.side and body != taker:
+				give(body.id, found.perk, taker.id)
 	_plan_next(NEXT)
 
 
@@ -988,7 +972,7 @@ func _lacks(body: Fighter) -> bool:
 
 
 # Whoever carries least, and of those whoever has won least, so that nobody goes a whole match with an ordinary sword. Someone
-# with a full kit has nothing to gain, so they only count if everybody's is. Nobody if two are level.
+# with a full kit has nothing to gain, so they only count if everybody's is. Nobody if two sides are level.
 func _neediest() -> Fighter:
 	var bout := _bout()
 	var least: Fighter
@@ -1003,7 +987,7 @@ func _neediest() -> Fighter:
 		if not least or gap < 0:
 			least = body
 			level = false
-		elif not gap:
+		elif not gap and body.side != least.side:
 			level = true
 	return null if level else least
 
@@ -1090,19 +1074,22 @@ func _lead_of(needy: Fighter) -> float:
 	return LEAD + SHARE * (most - kits[needy.id].size())
 
 
-# The best place is where whoever is behind gets there just a little before anyone else. If nobody is behind, everyone
-# should be there at about the same time.
+# The best place is where whoever is behind, or their partner, gets there just a little before anyone else. If nobody is behind,
+# every side should be there at about the same time.
 func _weigh(place: Vector2, costs: Dictionary[int, float], needy: Fighter) -> void:
 	var bout := _bout()
 	if bout.edge > 0 and absf(place.x - bout.arena.width * 0.5) > bout.arena.width * 0.5 - bout.edge - 60.0:
 		return
-	var mine := INF
-	var others: Array[float] = []
+	var soonest: Dictionary[int, float] = {}
 	for id: int in costs:
-		if needy and id == needy.id:
-			mine = costs[id]
-		else:
-			others.append(costs[id])
+		var side := bout.side_of(id)
+		soonest[side] = minf(costs[id], soonest.get(side, INF))
+	var mine := INF
+	if needy:
+		mine = soonest[needy.side]
+		soonest.erase(needy.side)
+	var others: Array[float] = []
+	others.assign(soonest.values())
 	others.sort()
 	if others.is_empty():
 		return

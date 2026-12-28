@@ -50,7 +50,7 @@ func _initialize() -> void:
 	_check_heeds()
 	_check_carrying()
 	_check_prizes()
-	_check_presents()
+	_check_partners()
 	_check_behind()
 	_check_turns()
 	_check_share()
@@ -196,7 +196,7 @@ func _check_split() -> void:
 # out, unless they slash at them or dash. If they let go, jump or dash on the way they fly on without it, and as long as they still
 # hold the button they're soon off again. Blue rock holds them up, and then it comes to them, as it does after a tap.
 func _check_hook() -> void:
-	for case: String in ["open", "air", "returned", "somebody", "slash", "dash", "rock", "blue rock", "lets go", "jumps", "dashes", "tap", "sent back"]:
+	for case: String in ["open", "air", "returned", "somebody", "shield", "slash", "dash", "rock", "blue rock", "lets go", "jumps", "dashes", "tap", "sent back"]:
 		_pair(500, [Perk.HOOK])
 		_wall(776)
 		var one := _game.fighters[0]
@@ -214,9 +214,10 @@ func _check_hook() -> void:
 			"returned": one.sword.by = 1 # A rival has sent it here.
 			"rock": Stage.rock(_game.arena, Vector2(496, Stage.FLOOR - 160), Vector2(592, Stage.FLOOR), Arena.Ground.ROCK)
 			"blue rock": Stage.rock(_game.arena, Vector2(496, Stage.FLOOR - 240), Vector2(512, Stage.FLOOR))
-		if case in ["somebody", "slash", "dash"]:
+		if case in ["somebody", "shield", "slash", "dash"]:
 			_put(1, there)
 			_aim(1, Vector2.LEFT if case == "slash" else Vector2.UP)
+			other.shielded = case == "shield"
 		_hold(0, Controls.THROW)
 		if case == "tap":
 			_ticks(3)
@@ -226,7 +227,7 @@ func _check_hook() -> void:
 		var off := -1
 		var from := 0.0
 		for tick: int in 70:
-			if case not in ["somebody", "slash", "dash"]:
+			if case not in ["somebody", "shield", "slash", "dash"]:
 				_hold_up(1, aside)
 			var gap := there.x - one.pos.x
 			if one.tow and off < 0 and gap < (110.0 if case == "slash" else 40.0 if case == "dash" else 160.0):
@@ -250,12 +251,13 @@ func _check_hook() -> void:
 		var wanted: Array[String] = ["hook 0>-1", "fetch 0", "unhook 0>-1"]
 		match case:
 			"somebody": wanted = ["hook 0>-1", "ko 0>1 ram"]
+			"shield": wanted = ["hook 0>-1", "burst 0>1 ram", "fetch 0", "unhook 0>-1"]
 			"slash": wanted = ["hook 0>-1", "ko 1>0 slash", "unhook 0>-1"]
 			"blue rock": wanted = ["hook 0>-1", "recall 0", "unhook 0>-1", "fetch 0"]
 			"lets go", "sent back": wanted = ["hook 0>-1", "unhook 0>-1"]
 			"jumps", "dashes": wanted = ["hook 0>-1", "unhook 0>-1", "hook 0>-1", "fetch 0", "unhook 0>-1"]
 			"tap": wanted = ["recall 0", "fetch 0"]
-		_said.assign(_said.filter(func(what: String) -> bool: return what.get_slice(" ", 0) in ["hook", "unhook", "recall", "fetch", "ko", "stomp"]))
+		_said.assign(_said.filter(func(what: String) -> bool: return what.get_slice(" ", 0) in ["hook", "unhook", "recall", "fetch", "ko", "burst", "stomp"]))
 		if case == "somebody":
 			# With them the round is over, and what's left of the way is part of the break.
 			_said.resize(2)
@@ -263,7 +265,7 @@ func _check_hook() -> void:
 			_said.resize(2)
 		if _said != wanted:
 			_fail("A hook, %s: %s, not %s" % [case, _said, wanted])
-		if case in ["open", "air", "returned", "dash", "rock"] and (one.tow or not one.sword.in_hand() or absf(one.pos.x - 740.0) > 60.0 or fastest < 900.0 or one.velocity.length() > Fighter.SPEED + 60.0):
+		if case in ["open", "air", "returned", "shield", "dash", "rock"] and (one.tow or not one.sword.in_hand() or absf(one.pos.x - 740.0) > 60.0 or fastest < 900.0 or one.velocity.length() > Fighter.SPEED + 60.0):
 			_fail("A hook, %s: they end up at %d with %.0f px/s, after %.0f" % [case, one.pos.x, one.velocity.length(), fastest])
 		if case == "rock" and _game.arena.ground.hits(Rect2(536, one.pos.y - 24, 16, 16)):
 			_fail("A hook doesn't leave a hole in the rock it takes them through")
@@ -300,6 +302,7 @@ func _check_hook() -> void:
 	_ticks(90)
 	if _said.count("boom 0") != 1 or not _game.fighters[0].sword.in_hand() or _game.fighters[0].hp <= 0:
 		_fail("A hook that blows up: %s" % [_said])
+
 
 func _check_bounce() -> void:
 	# In a shaft with bedrock on both sides. If it sees nobody it comes back to whoever threw it.
@@ -375,9 +378,10 @@ func _check_pierce() -> void:
 
 # Everyone near where it sticks, but not whoever threw it and nobody behind rock.
 func _check_blast() -> void:
-	for case: String in ["near", "far", "behind", "own"]:
+	for case: String in ["near", "shield", "far", "behind", "own"]:
 		_pair(700, [Perk.BLAST])
 		_wall(560)
+		_game.fighters[1].shielded = case == "shield"
 		var spot := Vector2(560 - 40, Stage.FLOOR - 16)
 		_throw(0, Vector2.RIGHT, 270.0)
 		for tick: int in 40:
@@ -386,7 +390,7 @@ func _check_blast() -> void:
 		if case == "behind":
 			_put(1, Vector2(560 + 34, Stage.FLOOR - 16))
 		elif case != "own":
-			_put(1, spot - Vector2(0 if case == "near" else 90, 40))
+			_put(1, spot - Vector2(90 if case == "far" else 0, 40))
 		var flew := false
 		for tick: int in 40:
 			if case == "own":
@@ -394,7 +398,7 @@ func _check_blast() -> void:
 				_hold_up(0, spot - Vector2(20, 64))
 			_ticks(1)
 			flew = flew or _game.fighters[0].flung
-		if ("ko 0>1 blast" in _said) != (case == "near"):
+		if ("ko 0>1 blast" in _said) != (case == "near") or ("burst 0>1 blast" in _said) != (case == "shield"):
 			_fail("A blast with somebody %s: %s" % [case, _said])
 		if case == "own" and (_game.fighters[0].hp <= 0 or not flew):
 			_fail("Their own blast only throws them through the air: %s" % [_said])
@@ -678,8 +682,8 @@ func _check_carrying() -> void:
 			break
 	if _game.map != 2 or _game.fighters[0].kit != [Perk.HOOK, Perk.BOUNCE, Perk.PIERCE]:
 		_fail("Power-ups last into the next round: %s" % _names(_game.fighters[0].kit))
-	if _game.fighters[1].kit.size() != 2 or _game.fighters[1].kit[0] != Perk.GIANT:
-		_fail("Whoever has lost the round has one more now: %s" % _names(_game.fighters[1].kit))
+	if _game.fighters[1].kit != [Perk.GIANT]:
+		_fail("Through a knockout as well, and nobody gets one for it: %s" % _names(_game.fighters[1].kit))
 
 
 # There's one from the start, and the next comes five seconds after it's taken. Once somebody is out, nothing new comes, but what's up
@@ -739,56 +743,41 @@ func _check_prizes() -> void:
 	_game.perks._deal(null)
 
 
-# Whoever hasn't won the round gets one more before the next, until they have three, and it's one they don't have yet. What that is
-# is settled at once, for the score to show. Each case is how many everybody carries, who won, how many they carry then, and which
-# power-ups there are.
-func _check_presents() -> void:
-	const HOOKS := 1 << Perk.HOOK
-	const FEW := HOOKS | 1 << Perk.BLAST
-	for case: Array in [
-		[[0, 0, 0, 0], 0, [0, 1, 1, 1], Rules.SWORD_PERKS],
-		[[0, 1, 0, 2], 3, [1, 2, 1, 2], Rules.SWORD_PERKS],
-		[[2, 1, 2, 3], 1, [3, 1, 3, 3], Rules.SWORD_PERKS],
-		[[2, 1, 2, 0], -1, [3, 2, 3, 1], Rules.SWORD_PERKS],
-		[[3, 3, 3, 3], 2, [3, 3, 3, 3], Rules.SWORD_PERKS],
-		[[0, 0, 0, 0], 0, [0, 1, 1, 1], HOOKS],
-		[[1, 1, 0, 0], 3, [1, 1, 1, 0], HOOKS],
-		[[1, 1, 1, 0], 3, [2, 2, 2, 0], FEW],
-		[[0, 0, 0, 0], 0, [0, 0, 0, 0], Rules.ALL_PERKS & ~Rules.SWORD_PERKS],
-	]:
-		_match(57, 4)
+# Partners share whatever one of them gets to. Whoever is out by then has it once they're back.
+func _check_partners() -> void:
+	for out: bool in [false, true]:
+		_match(57, 4, false)
 		var perks := _game.perks
-		var pool := range(Perk.size()).filter(func(perk: int) -> bool: return case[3] & (1 << perk))
-		_game.rules.perks = case[3]
-		perks._deck.clear()
-		_ticks(68)
-		for id: int in 4:
-			for i: int in case[0][id]:
-				perks.give(id, pool[(i * 3 + id) % pool.size()] as Perk)
-		_game._end_map(case[1])
-		var due := perks.presents.duplicate()
-		var new := due.all(func(present: Vector2i) -> bool: return present.y not in perks.kits[present.x])
-		for tick: int in 300:
-			_ticks(1)
-			if _game.map == 2 and _game.phase == Series.Phase.PLAY:
-				break
-		var have := [0, 1, 2, 3].map(func(id: int) -> int: return perks.kits[id].size())
-		var came := due.all(func(present: Vector2i) -> bool: return perks.kits[present.x][-1] == present.y)
-		if have != case[2] or not new or not came or perks.presents:
-			_fail("With %s each and round one won by %d, %s was due, and round two starts with %s" % [case[0], case[1], due, perks.kits])
+		if not _await_prize(200):
+			_fail("No prize for two teams")
+			return
+		var perk := perks.prize.perk
+		var partner := _game.fighters[2]
+		if out:
+			partner.hp = 0
+		_said.clear()
+		_put(0, perks.prize.center())
+		_ticks(2)
+		var said: Array[String] = ["perk 0 =%d" % perk]
+		if not out:
+			said.append("perk 2 =%d" % perk)
+		_expect("Somebody whose partner is %s gets a power-up" % ("out" if out else "up"), said)
+		if range(4).map(func(id: int) -> Array: return perks.kits[id]) != [[perk], [], [perk], []]:
+			_fail("Partners don't share what one of them gets: %s" % perks.kits)
 
 
-# It comes up where whoever has the fewest gets to it first, and of those whoever has won least.
+# It comes up where whoever has the fewest gets to it first, and of those whoever has won least. In teams that's one of the two.
 func _check_behind() -> void:
 	for poor: bool in [false, true]:
 		_check_first(poor)
+	_check_first(false, false)
 
 
-func _check_first(poor: bool) -> void:
+func _check_first(poor: bool, solo := true) -> void:
 	var sooner := 0
 	var tries := 0
 	for key: int in range(100, 112):
-		_match(key, 4)
+		_match(key, 4, solo)
 		_game.scores[1] = 2
 		_game.scores[2] = 2
 		_game.scores[3] = 3
@@ -808,11 +797,10 @@ func _check_first(poor: bool) -> void:
 			continue
 		var ways := _game.arena.paths()
 		var costs := ways.field(ways.node_at(perks.prize.pos - Vector2(0, 16)))
-		var mine := costs[ways.node_at(_game.fighters[0].center())]
-		var others: Array = _game.fighters.slice(1).map(func(body: Fighter) -> int: return costs[ways.node_at(body.center())])
+		var first := _game.fighters.map(func(body: Fighter) -> Array: return [costs[ways.node_at(body.center())], body.side]).min() as Array
 		tries += 1
-		sooner += int(mine < others.min())
-	var who := "has the fewest" if poor else "is behind"
+		sooner += int(first[1] == 0)
+	var who := ("has the fewest" if poor else "is behind") + ("" if solo else " in teams")
 	if sooner < tries * 0.75:
 		_fail("Whoever %s gets there first on only %d of %d maps" % [who, sooner, tries])
 	print("Whoever %s gets to the prize first on %d of %d maps" % [who, sooner, tries])
@@ -1186,7 +1174,7 @@ func _pair(apart: float, kit: Array) -> void:
 	_said.clear()
 
 
-func _match(key: int, people: int) -> void:
+func _match(key: int, people: int, solo := true) -> void:
 	var inputs := Controls.new()
 	for id: int in people:
 		inputs.seats[id].assign(id)
@@ -1196,7 +1184,7 @@ func _match(key: int, people: int) -> void:
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER
 	rules.perks = Rules.SWORD_PERKS
-	rules.solo = true
+	rules.solo = solo
 	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
 	_said.clear()
 	_game.event.connect(_note)
@@ -1210,8 +1198,8 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 			_said.append("%s %d>%d" % [kind, actor, target])
 		&"perk", &"unperk", &"omen":
 			_said.append("%s %d =%d" % [kind, actor, value])
-		&"ko":
-			_said.append("ko %d>%d %s" % [actor, target, _game.how])
+		&"ko", &"burst":
+			_said.append("%s %d>%d %s" % [kind, actor, target, _game.how])
 
 
 # Bedrock from the floor up.

@@ -52,7 +52,7 @@ def came_of_it(events, i):
     for other in events[max(0, i - 3):]:
         if other["frame"] > until:
             return False
-        if other["frame"] >= row["frame"] and other["event"] in ("disarm", "ko", "clash", "parry") and who in (
+        if other["frame"] >= row["frame"] and other["event"] in ("disarm", "ko", "burst", "clash", "parry") and who in (
                 other.get("player"), other.get("target")):
             return True
     return False
@@ -75,8 +75,7 @@ def tell(events):
         elif row.get("how") == "sword" and who in called:
             means = "with the sword they've called back"
         text = ""
-        # Between two rounds only gifts are news: they're for the next one.
-        if over and kind not in ("done", "perk"):
+        if over and kind != "done":
             continue
         if kind == "go":
             text = "GO" + (", and the canyon lies on its back" if row.get("lies") else "")
@@ -113,6 +112,8 @@ def tell(events):
                 text = f"{name(who)} knocks themselves out {means}"
             else:
                 text = f"{name(who)} knocks {name(whom)} out {means}"
+        elif kind == "burst":
+            text = f"{name(who)} bursts the shield of {name(whom)} {means}" if who else f"the shield of {name(whom)} bursts {means}"
         elif kind == "return":
             text = f"{name(who)} gets up again"
         elif kind == "prize" and row["perk"] in WORLDS:
@@ -122,7 +123,7 @@ def tell(events):
         elif kind == "omen" and who:
             text = f"{name(who)} gets the card that turns the canyon"
         elif kind == "perk":
-            text = f"{name(who)} gets the power-up {row['perk']}" + (" for the next round" if over else "")
+            text = f"{name(who)} gets the power-up {row['perk']}" + (f" as well, because {name(whom)} is their partner" if whom else "")
         elif kind == "recall":
             text = f"{name(who)} calls their sword back" if row.get("called") else \
                 f"{name(who)}'s sword " + ("flies home to them" if sudden else "turns round in the air")

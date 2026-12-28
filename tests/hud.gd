@@ -84,7 +84,6 @@ func _run() -> void:
 	_comes_in_front()
 	_turn_signs()
 	_brought_along()
-	await _consolation()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -885,48 +884,6 @@ func _brought_along() -> void:
 		_ticks(60)
 		if bout.phase != Series.Phase.PLAY or herald.gifts:
 			_fail("Once the fight is on, nothing of that should be left")
-
-
-# Right after the winners' new point has landed on the score, tabs under the other plates say which power-up everybody gets who has
-# lost the round. Each is in the color of whoever gets it, they're in the order of the plates, and nothing hangs under the winners.
-func _consolation() -> void:
-	const Consolation := Main.Ui.MatchHud.Board.Consolation
-	for people: Array in [[2, false], [4, false], [4, true]]:
-		_fresh_3d()
-		game.rules.solo = people[1]
-		game.rules.tilt = Rules.Tilt.NEVER
-		game.next_seed = 108
-		_key(KEY_ENTER)
-		_key(KEY_ENTER)
-		for id: int in people[0]:
-			_pad(id, JOY_BUTTON_A)
-		_play()
-		_ticks(90)
-		var bout := game.series
-		var board: Main.Ui.MatchHud.Board = game.hud._match.board
-		var won := bout.fighters[1].side
-		for body: Main.Fighter in bout.fighters:
-			if body.side != won:
-				body.hp = 0
-		for i: int in 120:
-			_ticks(1)
-			if bout.phase == Series.Phase.RESULT and bout.clock > bout.RESULT_GUARD + board.LAND + 0.5:
-				break
-		var image := await _picture()
-		var under := Rect2i(0, roundi(board.position.y + (board.TALL * 0.5 + 2.0) * board.scale.y), 1280, roundi((Consolation.TALL - 4.0) * board.scale.y))
-		var lined_up: Array[float] = []
-		for body: Main.Fighter in bout.fighters:
-			var tone: Color = Main.Ui.Look.CREW[body.id][0]
-			var lit := _painted(image, under, tone, 8)
-			if (lit > 400) != (body.side != won):
-				_fail("With %d people%s P%d %s, and there are %d pixels of their color under the score" % [bout.fighters.size(), " who fight alone" if people[1] else "",
-						body.id + 1, "has won" if body.side == won else "gets something", lit])
-			elif body.side != won:
-				lined_up.append(_middle_of(image, under, tone).x)
-		var sorted := lined_up.duplicate()
-		sorted.sort()
-		if bout.perks.presents.size() != lined_up.size() or sorted != lined_up:
-			_fail("Everybody's tab should be under their own plate: %s get something, at %s" % [bout.perks.presents, lined_up])
 
 
 # The part of the screen these signs take up right now.
