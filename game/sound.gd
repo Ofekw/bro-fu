@@ -141,7 +141,9 @@ const MIX := {
 	&"launch": [&"pad", -20.0, 0.02],
 	&"warp": [&"pad", -14.0, 0.03],
 	&"return": [&"pad", -18.0, 0.04],
-	# In teams whoever has been cut gets up again, once all of them is back together. The picture takes just as long for that.
+	# In teams whoever has been cut gets up again, once their partner has stood by them for long enough. First their heart beats,
+	# then all of them comes back together. The picture takes just as long for that.
+	&"heart": [&"pad", -18.0, 0.03],
 	&"mend": [&"pad", -16.0, 0.0],
 	# What can hurt them. A roof of rock cracks with the first hit. Whatever comes loose shakes until it drops, and breaks
 	# up where it lands.
@@ -242,6 +244,8 @@ const HARD := 0.2
 const SKID := 500.0
 const SMACK := 0.1
 const RUBS := 0.22
+# How long a heart that starts again takes from one beat to the next.
+const PULSE := 0.8
 # Whatever goes on and on gets on people's nerves. Once a slide has lasted this long it sinks back to a trickle: this much
 # quieter, and half as often.
 const WEARS := Vector2(0.5, 1.5)
@@ -423,8 +427,8 @@ var _dashes: Array[int] = []
 var _clicks: Dictionary[int, int] = {}
 # How long until it scrapes again under everyone who has hold of a wall.
 var _grips: Dictionary[int, float] = {}
-# Whoever is about to get up again.
-var _mending: Array[int] = []
+# How long everybody whose partner stands by them still has to go when there's more to be heard of them.
+var _pulses: Dictionary[int, float] = {}
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -1214,7 +1218,7 @@ func _forget() -> void:
 	_dashes.clear()
 	_clicks.clear()
 	_grips.clear()
-	_mending.clear()
+	_pulses.clear()
 	_tries.clear()
 	_awe = 0.0
 	_quiet = false
@@ -1335,15 +1339,26 @@ func _walls(dt: float) -> void:
 				_grips[body.id] = RUBS * (1.0 + worn) * _rng.randf_range(0.8, 1.2)
 
 
-# All that's left of somebody goes back to where it was on them for as long as their partner stands there, and falls apart again after that.
+# Somebody's partner has come to bring them back. Their heart beats at once, so it's plain that this works, and goes on until all
+# that's left of them starts to go back to where it was. That falls apart again if their partner leaves. But they needn't do
+# any of it twice, and nobody hears it twice.
 func _mend() -> void:
 	for body: Fighter in _series.fighters:
-		if not _series.waits(body) or not body.lifted or body.return_in > Series.GATHERS:
-			_mending.erase(body.id)
-		elif body.id not in _mending:
-			_mending.append(body.id)
-			var lift := AMONG_DB if _among_computers(body.id, -1, body.center()) else 0.0
-			_hold(&"mend", body.center(), func() -> bool: return body.lifted and body.return_in > 0.0, lift)
+		if not _series.waits(body) or not body.lifted:
+			_pulses.erase(body.id)
+			continue
+		if body.return_in > _pulses.get(body.id, INF):
+			continue
+		var lift := AMONG_DB if _among_computers(body.id, -1, body.center()) else 0.0
+		if body.return_in > Series.GATHERS:
+			play(&"heart", _spot(body.center()), lift)
+			_pulses[body.id] = maxf(body.return_in - PULSE, Series.GATHERS)
+			continue
+		_pulses[body.id] = -INF
+		var voice := _hold(&"mend", body.center(), func() -> bool: return body.lifted and body.return_in > 0.0, lift)
+		if voice:
+			voice.stop()
+			voice.play(Series.GATHERS - body.return_in)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a

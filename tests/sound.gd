@@ -194,7 +194,7 @@ func _run() -> void:
 	_winds()
 	_beams()
 	_walls()
-	_mends()
+	await _mends()
 	_calls()
 	_cuts()
 	_shields()
@@ -1206,8 +1206,9 @@ func _walls() -> void:
 	long.ears.free()
 
 
-# In teams somebody's partner can bring them back by standing on them, and before they're up there's all of them to be heard coming back
-# together. If their partner goes down, too, or leaves, that breaks off at once.
+# In teams somebody's partner can bring them back by standing on them. Their heart beats at once, for the partner to hear and to feel,
+# and before they're up there's all of them to be heard coming back together. If their partner goes down, too, or leaves, that breaks
+# off at once. Coming back, they hear only what's still to be done.
 func _mends() -> void:
 	for how: String in ["stays", "falls, too", "leaves"]:
 		var duel := Duel.new(root, 50, [], Series.Mode.LAST, 4)
@@ -1217,11 +1218,21 @@ func _mends() -> void:
 			duel.run(1)
 		# Not into the same slash.
 		duel.run(20)
+		var felt := duel.pads()
+		var body := duel.game.fighters[0]
 		var partner := duel.game.fighters[2]
-		partner.center_on(duel.game.fighters[0].center())
+		partner.center_on(body.center())
+		while not body.lifted and duel.ears.now < 400:
+			duel.run(1)
+		var came := duel.ears.now
 		while not duel.ears.when(&"mend") and duel.ears.now < 400:
 			duel.run(1)
 		var from := duel.ears.now
+		var beats: Array = duel.ears.when(&"heart").duplicate()
+		var late := [came, came + Sound.PULSE / STEP, came + (2.0 - Series.GATHERS) / STEP]
+		if beats.size() != 2 or beats[0] != came or absf(beats[1] - late[1]) > 1.5 or absf(from - late[2]) > 1.5 or not felt[2].has(came):
+			_fail("Their partner stands by them from %d on, their heart beats on %s and they come back together on %d, not on %s; the partner feels %s" % [
+				came, beats, from, late, felt[2]])
 		duel.run(20)
 		if how != "stays":
 			if how == "leaves":
@@ -1237,6 +1248,21 @@ func _mends() -> void:
 		if duel.ears.when(&"mend") != [from] or ups.size() != int(how == "stays") or ups.any(func(tick: int) -> bool: return absi(tick - due) > 1):
 			_fail("Somebody is cut, their partner %s, they come back together on %s and get up on %s, not on %d" % [
 				how, duel.ears.when(&"mend"), ups, due])
+		if how == "leaves":
+			var left := body.return_in
+			partner.center_on(body.center())
+			while not body.lifted and duel.ears.now < 800:
+				duel.run(1)
+			var again := duel.ears.now
+			# It takes a moment of real time for a voice to know where it is.
+			for i: int in 3:
+				await physics_frame
+			var voices: Array = duel.ears.get(&"_groups")[&"pad"].filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, "mend"))
+			var at: float = voices[0].get_playback_position() if voices else 0.0
+			duel.run(roundi(left / STEP) + 2)
+			if duel.ears.when(&"mend") != [from, again] or duel.ears.when(&"heart") != beats or at < Series.GATHERS - left or duel.ears.when(&"return").size() != 1:
+				_fail("Their partner is back on %d with %.2f s to go, and they hear %s, from %.2f s on, and get up on %s" % [
+					again, left, duel.ears.told, at, duel.ears.when(&"return")])
 		duel.ears.free()
 
 

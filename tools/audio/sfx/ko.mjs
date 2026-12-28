@@ -119,6 +119,21 @@ function head(random, i) {
 const GATHERS = 0.7, WHOLE = 0.92 * GATHERS, SLOWLY = 1.6, BITS = 8;
 
 /**
+ * Somebody's partner has just stepped next to what's left of them, and the first thing to come back is their heart: da-dum, two
+ * soft knocks inside a chest, the second one a little higher and shorter. The chest is what's left of it on a small speaker.
+ */
+function heart(random, i) {
+  const out = blank(0.3), size = [1, 0.95, 1.06][i];
+  for (const [at, high, loud] of [[0, 1, 1], [0.15, 1.18, 0.8]]) {
+    const hz = size * high;
+    add(out, thump(0.13, { floor: 62 * hz, drop: 60, sag: 24, hold: 0.012, tau: 0.024 / high, push: 1.7, lean: 0.3 }), at, 0.35 * loud);
+    add(out, ring(0.14, [[232 * hz, 0.03 / high, 0.6], [368 * hz, 0.026 / high, 0.9, 1], [551 * hz, 0.018 / high, 0.6, 2]]), at, loud);
+    add(out, slap(random, { low: 220, high: 1800, tau: 0.006 }), at, 0.6 * loud);
+  }
+  return out;
+}
+
+/**
  * And back again, where people get up once more: the same burst, back to front. Everything that came out is sucked in, and each
  * bit of him smacks into its place, faster and faster and a little higher every time. With the last one he's whole.
  */
@@ -143,5 +158,6 @@ export default [
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true, light: true })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true, light: true })),
   ...[0, 1, 2].map(i => ({ name: `ko_head_${i + 1}`, make: random => head(random, i), dull: true })),
+  ...takes("heart", 3, heart, { dull: true }),
   ...takes("mend", 3, mend),
 ];
