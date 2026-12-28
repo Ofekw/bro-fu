@@ -84,6 +84,7 @@ var _wide := 0.0
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
 var _sudden := false
+var _final := false
 
 
 func show_match(game: Series) -> void:
@@ -109,6 +110,7 @@ func show_match(game: Series) -> void:
 func open_map() -> void:
 	_before.assign(series.scores)
 	_sudden = false
+	_final = false
 	_hold = 0.0
 	_wide = maxf(_wide, _room(false))
 	var ready := series.queue_opens_at()
@@ -210,6 +212,11 @@ func tick(dt: float) -> void:
 
 # Moves the middle plate towards what it should say.
 func _talk(dt: float) -> void:
+	if not _final and series.rules.gets_up and series.pairs and not series.timed and series.phase == Series.Phase.PLAY \
+			and series.elapsed >= series.countdown:
+		# From here on nobody gets up again.
+		_final = true
+		say("LAST LIFE", 1.2)
 	if not _sudden and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= series.sudden:
 		_sudden = true
 		if series.rules.disarms:

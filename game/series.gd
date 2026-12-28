@@ -289,6 +289,9 @@ func _open_map() -> void:
 	edge = 0.0
 	closing = false
 	walls_from = DUEL_ENDS if rules.swords and players.size() == 2 else SHRINK
+	if rules.gets_up and pairs and not timed:
+		# Nobody has to watch for long, but at some point a cut has to be the end. It's always the same one, so everybody can learn it.
+		walls_from = TOO_SOON
 	_next_surge = walls_from
 	_spiked = 0
 	coming = Rules.World.NORMAL
@@ -708,15 +711,17 @@ func _returns(dt: float) -> void:
 			continue
 		var before := out.return_in
 		out.return_in = maxf(0.0, before - dt)
-		if not timed and before > GATHERS and out.return_in <= GATHERS:
+		if not timed and (before >= rules.gets_up or (before > GATHERS and out.return_in <= GATHERS)):
+			# Right away, so that everything can point there, and again in case somebody has dug there since.
 			_find_place(out)
 		if out.return_in <= 0.00001:
 			_bring_back(i, _return_spot(out) if timed else _up_again(out))
 
 
-# Whether somebody who has just been cut gets up again: in teams, as long as the other one stands and it's not sudden death yet.
+# Whether somebody who has just been cut gets up again: in teams, as long as the other one stands and nothing counts down to sudden
+# death yet.
 func _gets_up(out: Fighter) -> bool:
-	return rules.gets_up > 0 and pairs and not timed and elapsed < walls_from and teammate(out) != null
+	return rules.gets_up > 0 and pairs and not timed and elapsed < countdown and teammate(out) != null
 
 
 ## Whether all that somebody has to do is stay alive until their partner is up again, with more than one rival after them.

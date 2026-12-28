@@ -44,6 +44,8 @@ const BIG := 1.6
 # How long a marker stays where its fighter went down, how far it may move from there so it hides nobody who is still
 # fighting, to the side and away from the ground, and the gap it leaves beside them.
 const DOWN := 1.1
+# How long it says who did it if they get up again, because then it isn't the end.
+const NAMED := 0.6
 const ASIDE := 110.0
 const HIGH := 190.0
 const CLEAR := 6.0
@@ -432,7 +434,7 @@ func _taken(id: int) -> Array[Rect2]:
 		var theirs := _marks[other.id]
 		if _in_play(other):
 			spaces.append(_space(other))
-		if theirs.placed and (_in_play(other) or theirs.gone < DOWN):
+		if theirs.placed and (_in_play(other) or _is_there(theirs)):
 			spaces.append(theirs.box())
 	return spaces
 
@@ -672,12 +674,32 @@ func tick(dt: float) -> void:
 		mark.exposed = body.hp > 0 and body.sword != null and not body.sword.in_hand()
 		if body.hp > 0:
 			_follow(body, mark, dt)
-		elif not waits:
-			mark.gone += dt
+		else:
+			_wait_for(body, mark, dt)
+			if not waits:
+				mark.gone += dt
 	_place(dt)
 	if series.job:
 		_make_way(dt)
 	queue_redraw()
+
+
+# The skull of whoever is out goes after a moment. But if they get up again it stays until then, over where that will be, and shows how
+# long it takes.
+func _wait_for(body: Fighter, mark: Mark, dt: float) -> void:
+	var comes := body.return_in > 0.0 and not series.timed and series.phase == Series.Phase.PLAY
+	mark.wait = body.return_in / series.rules.gets_up if comes else 0.0
+	if not comes:
+		return
+	mark.feet += arena.delta(mark.feet, _feet(body)) * (1.0 - exp(-dt * 6.0))
+	if mark.gone > NAMED and mark.by >= 0:
+		# That's long enough to read who did it. The skull stays where it is.
+		mark.by = -1
+		mark.aside.x += Marker.APART.y * mark.zoom
+
+
+func _is_there(mark: Mark) -> bool:
+	return mark.gone < DOWN or mark.wait > 0.0
 
 
 # Before the controls open. It's the time to find yourself.
@@ -854,7 +876,7 @@ func _place(dt: float) -> void:
 			var tip := Rect2(mark.dart, Vector2.ZERO).grow(8.0)
 			var clear := 0.0 if _in_way(tip, ways) else minf(GHOST if crowded else 1.0, _room_for(body, tip, blows))
 			mark.dart_seen = move_toward(mark.dart_seen, clear, dt / (0.05 if clear < mark.dart_seen else 0.12))
-		elif mark.gone < DOWN:
+		elif _is_there(mark):
 			_size(mark, dt)
 			var hang := _hang(mark)
 			mark.out = 1 if hang.y > 1.0 else -1
@@ -1089,8 +1111,8 @@ func _draw() -> void:
 		_float(puff)
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
-		if not _in_play(body) and mark.gone < DOWN:
-			mark.draw(self, _shown(mark) * (1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
+		if not _in_play(body) and _is_there(mark):
+			mark.draw(self, _shown(mark) * (1.0 if mark.wait else 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
 	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
 		if _in_play(body):
@@ -1130,21 +1152,18 @@ func _dart(body: Fighter, mark: Mark) -> void:
 # Your own shape closes in on your fighter and lands as the controls open.
 func _arrival(body: Fighter) -> void:
 	var share := -1.0
-	var from := 190.0
 	if series.phase == Series.Phase.READY:
 		share = series.clock / series.queue_opens_at()
-	elif body.entry > 0.0:
+	elif body.entry > 0.0 and series.timed:
+		# Where they get up again, a skull has shown until now where that would be.
 		share = 1.0 - body.entry / Fighter.ENTRY_TIME
-		if not series.timed:
-			# They're getting up where everybody has seen them fall.
-			from = 90.0
 	elif series.phase == Series.Phase.PLAY and series.elapsed < 0.25:
 		share = 1.0 + series.elapsed
 	if share < 0.0 or share > 1.25 or still:
 		return
 	var at := pin(_middle(body))
 	var closing := minf(share, 1.0)
-	var size := lerpf(from, 34.0, 1.0 - pow(1.0 - closing, 2.2))
+	var size := lerpf(190.0, 34.0, 1.0 - pow(1.0 - closing, 2.2))
 	var seen := smoothstep(0.0, 0.25, share) * (1.0 - smoothstep(1.0, 1.25, share))
 	if share > 1.0:
 		size += 60.0 * (share - 1.0)

@@ -840,12 +840,14 @@ func _check_getting_up() -> void:
 	if _game.fighters[1].hp <= 0 or _game.fighters[1].pos.distance_to(Stage.MIDDLE + Vector2(90, 0)) > 1.0:
 		_fail("Whoever is cut in the air should get up on the ground below, not at %s" % _game.fighters[1].pos)
 
-	_teams()
-	_game.elapsed = _game.walls_from
-	_slash_at(0)
-	_ticks(180)
-	if _game.fighters[1].hp > 0:
-		_fail("Whoever is cut in sudden death gets up again")
+	# Whoever is down by then still does.
+	for late: bool in [false, true]:
+		_teams()
+		_game.elapsed = _game.countdown - (0.0 if late else 0.5)
+		_slash_at(0)
+		_ticks(160)
+		if (_game.fighters[1].hp > 0) == late:
+			_fail("Cut %s the countdown to sudden death, somebody %s" % ["during" if late else "before", "gets up again" if late else "stays down"])
 	_gets_up = 0
 
 
