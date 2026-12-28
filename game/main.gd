@@ -25,6 +25,7 @@ const ASKED := {
 	"tilt=0": [&"tilt", Rules.Tilt.NEVER], "tilt=1": [&"tilt", Rules.Tilt.ALWAYS], "fall=1": [&"tilt", Rules.Tilt.FALLS],
 	"onecut=1": [&"disarms", false], "onecut=0": [&"disarms", true], "turns=1": [&"all_turns", true],
 	"throw=arc": [&"arc", true], "throw=flat": [&"arc", false],
+	"swing=combo": [&"swing", Rules.Swing.COMBO], "swing=beam": [&"swing", Rules.Swing.BEAM],
 	"skill=0": [&"skill", Rules.Skill.CHILLER], "skill=1": [&"skill", Rules.Skill.TRY_HARD], "skill=2": [&"skill", Rules.Skill.CRACKED],
 }
 

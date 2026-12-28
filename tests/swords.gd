@@ -25,6 +25,8 @@ var _said: Array[String] = []
 var _failed := false
 # Whether a sword in the hand takes the first hit.
 var _disarms := false
+# What comes of hammering on Slash.
+var _swing := Rules.Swing.FREE
 
 
 # Writes down what the match asks it, and answers however the check wants.
@@ -90,6 +92,8 @@ func _initialize() -> void:
 	_check_slashes_meet()
 	_check_slash()
 	_check_slash_help()
+	_check_combo()
+	_check_beam()
 	_check_throw()
 	_check_draw()
 	_check_leap()
@@ -237,6 +241,90 @@ func _check_slash_help() -> void:
 	_ticks(12)
 	if body.hp <= 0 or "clash 0>1" not in _said:
 		_fail("With somebody beside them a slash doesn't meet the sword that's flying at them: %s" % [_said])
+
+
+# One, two, big: the third in a row gets to somebody who's too far away for the others. After that there's no beam for a moment, not
+# to slash with, not to throw and not to stop anybody. Whoever waits in between starts again.
+func _check_combo() -> void:
+	_swing = Rules.Swing.COMBO
+	_pair(74)
+	_hammer(60)
+	_expect("Hammering at somebody a little too far away", ["slash 0", "slash 0 again", "slash 0 big", "ko 0>1 slash"])
+
+	_pair(300)
+	var begun := _hammer(100)
+	_expect("Hammering", ["slash 0", "slash 0 again", "slash 0 big", "snuff 0", "slash 0", "relight 0", "slash 0 again"])
+	if begun[2] > 30 or (begun[3] - begun[2]) * STEP < 0.8:
+		_fail("Hammering slashes in ticks %s" % [begun])
+
+	_pair(120)
+	_hammer(40)
+	_game.fighters[1].center_on(_game.fighters[0].center() + Vector2(50, 0))
+	_said.clear()
+	for tick: int in 12:
+		_press(0, Controls.ATTACK)
+		if tick == 0:
+			_slash_at(1)
+		_ticks(1)
+	_expect("A slash at somebody whose beam is out", ["slash 1", "ko 1>0 slash"])
+
+	_pair(300)
+	_hammer(40)
+	_said.clear()
+	_throw_at(0)
+	_ticks(8)
+	_hold(0, Controls.THROW)
+	_ticks(45)
+	_expect("Throw while their beam is out", ["relight 0"])
+	_release(0, Controls.THROW)
+	_ticks(1)
+	_expect("Throw, held until their beam is back", ["relight 0", "throw 0"])
+
+	for wait: int in [25, 36]:
+		_pair(300)
+		for slash: int in 3:
+			_slash_at(0)
+			_ticks(wait)
+		var said: Array[String] = ["slash 0", "slash 0", "slash 0"]
+		if wait < Sword.ROW * 60:
+			said = ["slash 0", "slash 0 again", "slash 0 big", "snuff 0"]
+		_expect("Three slashes, %d ticks apart" % wait, said)
+	_swing = Rules.Swing.FREE
+
+
+# Every slash into nothing leaves less of it, until there's none for a while. It grows back by itself, and a clash brings back all
+# of it at once.
+func _check_beam() -> void:
+	_swing = Rules.Swing.BEAM
+	_pair(300)
+	var begun := _hammer(115)
+	_expect("Hammering", ["slash 0", "slash 0", "slash 0", "snuff 0", "slash 0", "relight 0"])
+	if (begun[3] - begun[2]) * STEP < 1.1:
+		_fail("Hammering slashes in ticks %s" % [begun])
+
+	for wait: int in [20, 50]:
+		_pair(50)
+		for slash: int in 2:
+			_game.controls.seats[0].aim = Vector2.LEFT
+			_press(0, Controls.ATTACK)
+			_ticks(wait)
+		_said.clear()
+		_hammer(10)
+		var said: Array[String] = ["slash 0", "snuff 0" if wait == 20 else "ko 0>1 slash"]
+		_expect("A slash after two that met nobody, %d ticks apart" % wait, said)
+
+	_pair(50)
+	_game.controls.seats[0].aim = Vector2.LEFT
+	_press(0, Controls.ATTACK)
+	_ticks(20)
+	var sword := _game.fighters[0].sword
+	var before := sword.reach
+	_slash_at(0)
+	_slash_at(1)
+	_ticks(12)
+	if "clash 0>1" not in _said or before >= 52.0 or sword.reach < 52.0:
+		_fail("A clash with part of a beam: %s, it gets %d px far before that and %d px after" % [_said, before, sword.reach])
+	_swing = Rules.Swing.FREE
 
 
 # It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
@@ -1689,6 +1777,7 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	var rules := Arena.Rules.new()
 	rules.swords = true
 	rules.disarms = _disarms
+	rules.swing = _swing
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0
@@ -1709,7 +1798,9 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 
 func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
 	match kind:
-		&"slash", &"throw", &"recall":
+		&"slash":
+			_said.append("slash %d%s" % [actor, ["", " again", " big"][value]])
+		&"throw", &"recall", &"snuff", &"relight":
 			_said.append("%s %d" % [kind, actor])
 		&"fetch":
 			_said.append("fetch %d%s" % [actor, " home" if value == 2 else ""])
@@ -1746,6 +1837,21 @@ func _release(id: int, bit: int) -> void:
 func _slash_at(id: int) -> void:
 	_aim(id)
 	_press(id, Controls.ATTACK)
+
+
+# Press Slash in each of this many ticks, with nobody getting any closer. Returns in which of them a slash began.
+func _hammer(count: int) -> Array[int]:
+	var begun: Array[int] = []
+	var spots := [_game.fighters[0].center(), _game.fighters[1].center()]
+	for tick: int in count:
+		var before := _said.size()
+		_slash_at(0)
+		_ticks(1)
+		for id: int in 2:
+			_game.fighters[id].center_on(spots[id])
+		if _said.slice(before).any(func(said: String) -> bool: return said.begins_with("slash 0")):
+			begun.append(tick)
+	return begun
 
 
 # This far past them, in radians.

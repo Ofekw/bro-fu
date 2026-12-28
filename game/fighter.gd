@@ -437,7 +437,7 @@ func calm() -> void:
 	diving = false
 	hang = 0.0
 	if sword and sword.in_hand():
-		sword.go(Sword.State.HAND)
+		sword.finish()
 
 
 # Whether there's an arm to put up for The Bro-Fu.
@@ -707,11 +707,12 @@ func disarm(way: Vector2) -> Hit:
 
 ## Hang on to someone else's sword for a moment, and then fly off this way.
 func lock_blades(way: Vector2) -> void:
+	sword.meet()
 	stagger(way, 0.0, LOCK_TIME)
 	velocity = Vector2.ZERO
 	lock = LOCK_TIME
 	_recoil = way
-	sword.rest = LOCK_TIME + CLASH_TIME
+	sword.rest = maxf(sword.rest if sword.dark else 0.0, LOCK_TIME + CLASH_TIME)
 
 
 ## Blown off their feet by a blast that hasn't hurt them, at this speed. In the air they can still do everything they
@@ -802,9 +803,15 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 	if sword.state == Sword.State.SLASH:
 		if sword.age < Sword.SLASH_TIME and dash <= 0.0:
 			return Blade.NONE
-		sword.go(Sword.State.HAND)
+		sword.finish()
 	if dash > 0.0 or busy:
 		drawn = 0.0
+		return Blade.NONE
+	if sword.out > 0.0:
+		drawn = 0.0
+		# Whoever holds the button draws as soon as there's a beam again.
+		if _throw_buffer > 0.0 and seat.held & Controls.THROW:
+			_throw_buffer = 2.0 * dt
 		return Blade.NONE
 	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
 	var full := WIND_TIME if stage.rules.arc else DRAW_TIME

@@ -3,6 +3,7 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Slopes = preload("res://game/slopes.gd")
+const Swing = Arena.Rules.Swing
 
 ## In its owner's hand, slashing, in the air, or stuck in something.
 enum State { HAND, SLASH, FLYING, STUCK }
@@ -13,12 +14,28 @@ const SLASH_TIME := 0.15
 const LANDS := 0.045
 ## From the start of one slash to the next.
 const REST := 0.3
+# With COMBO: how soon after the start of a slash the next one still belongs to the same row, how soon it can come, how long the
+# beam is for each of the three, how much wider the third one goes, and how long there's no beam after that.
+const ROW := 0.55
+const QUICK := 0.21
+const GROWN: Array[float] = [1.0, 1.15, 1.41]
+const WIDER := 1.3
+const BURNT := 0.7
+# With BEAM: how much of it a slash into nothing costs, how much grows back in a second and how long after the start of the last
+# slash, and how long it takes to light up again once it's all gone.
+const COST := 0.4
+const GROWS := 1.1
+const GROWS_AFTER := 0.35
+const USED_UP := 1.0
+# How much of the reach is arm and hilt.
+const HILT := 0.15
 ## How far to either side of a slash it still blocks another one or a flying sword, in radians. Right up close it blocks
 ## everything.
 const GUARD := 1.75
 const CLOSE := 16.0
-# How big a bite a slash takes out of the rock.
+# How big a bite a slash takes out of the rock, and how big the third in a row.
 const BITE := 20.0
+const BIG_BITE := 30.0
 # In an arc: how fast one sets out after a tap and fully wound up, how far above the way they aim, in radians, and how hard it's
 # pulled down. It comes back down to the height of the hand after about 230 and 700 px, and gets 20 and 100 px high on the way. So a
 # tap never goes over the head of anybody it gets to. Whoever aims steeply gets less of the angle, and straight up or down none.
@@ -76,6 +93,20 @@ var age := 0.0
 var away := 0.0
 ## How long until they can slash again.
 var rest := 0.0
+## How much of a beam there is. It gets exactly as far as it looks.
+var beam := 1.0
+## Which slash of a row the last one was, from 0. The one with 2 is the big one.
+var turn := 0
+## The beam goes out as soon as this slash is over, or it's out already and comes back once they can slash again.
+var dark := false
+## Whether this slash has met anything.
+var met := false
+## How long until there's a beam again, or 0 while there is one.
+var out: float:
+	get: return rest if dark and state != State.SLASH else 0.0
+## How big a bite this slash takes out of the rock.
+var bite: float:
+	get: return BIG_BITE if _is_big() else BITE
 ## Its middle while it's out of their hand, where that was a tick ago, and which way it points.
 var pos: Vector2
 var last: Vector2
@@ -113,8 +144,10 @@ var normal := Vector2.ZERO
 var hung: Vector2
 var aside := Vector2.ZERO
 ## How far a slash gets from the middle of the body, and how far to either side in radians.
-var reach := 52.0
-var arc := 1.2
+var reach := 52.0:
+	get: return reach if beam == 1.0 else reach * lerpf(HILT, 1.0, beam)
+var arc := 1.2:
+	get: return arc * WIDER if _is_big() else arc
 ## How quickly a slash goes by: at half of it the blade takes twice as long to come round.
 var pace := 1.0
 ## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
@@ -131,6 +164,8 @@ var airtime := 0.0
 # Everyone this slash or throw has already hit, one bit each.
 var _cut := 0
 var _fresh := false
+# How long ago the last slash began.
+var _since := INF
 # The roof or lift it's stuck in, and where that was a tick ago.
 var _seat: Arena.Platform
 var _seat_at: Vector2
@@ -147,6 +182,11 @@ func in_hand() -> bool:
 
 
 func go(next: State) -> void:
+	# Whatever leaves a hand is lit.
+	if next > State.SLASH and in_hand():
+		if dark:
+			rest = minf(rest, REST)
+		light()
 	state = next
 	age = 0.0
 	called = false
@@ -156,12 +196,70 @@ func tick(dt: float) -> void:
 	age += dt * (pace if state == State.SLASH else 1.0)
 	rest = maxf(0.0, rest - dt)
 	away = 0.0 if in_hand() else away + dt
+	_since += dt
+	if state == State.SLASH:
+		return
+	if dark:
+		if rest <= 0.0:
+			light()
+	elif _swing() == Swing.COMBO:
+		if _since >= ROW:
+			light()
+	elif _swing() == Swing.BEAM and _since > GROWS_AFTER:
+		beam = minf(1.0, beam + GROWS * dt)
 
 
 func slash() -> void:
+	var follows := _since < ROW and turn < 2
 	go(State.SLASH)
 	rest = REST
 	_cut = 0
+	_since = 0.0
+	met = false
+	if _swing() == Swing.COMBO:
+		turn = turn + 1 if follows else 0
+		beam = GROWN[turn]
+		dark = turn == 2
+		rest = SLASH_TIME / pace + BURNT if dark else QUICK
+
+
+## A slash is over, or something has put an end to it.
+func finish() -> void:
+	if state == State.SLASH:
+		if _swing() == Swing.COMBO and not dark:
+			# So everyone can see what the next one is going to be.
+			beam = GROWN[turn + 1]
+		elif _swing() == Swing.BEAM and not met:
+			beam -= COST
+			if beam < 0.05:
+				dark = true
+				rest = USED_UP
+		if dark:
+			beam = 1.0
+	go(State.HAND)
+
+
+## A slash has got to somebody, or to another sword.
+func meet() -> void:
+	met = true
+	if _swing() == Swing.BEAM:
+		beam = 1.0
+
+
+## The whole beam is there, and the next slash is the first of a row.
+func light() -> void:
+	dark = false
+	beam = 1.0
+	turn = 0
+	_since = INF
+
+
+func _swing() -> Swing:
+	return stage.rules.swing if stage else Swing.FREE
+
+
+func _is_big() -> bool:
+	return turn == 2 and state == State.SLASH
 
 
 ## Fly off this way, from the middle of whoever throws it. In an arc it goes further the more they've wound it up, from 0 to 1.

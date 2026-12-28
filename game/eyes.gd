@@ -104,6 +104,9 @@ class SwordLook extends Look:
 	var rising: float
 	var level: float
 	var whirl: float
+	var beam: float
+	var turn: int
+	var dark: bool
 
 	func take(what: RefCounted) -> void:
 		var sword: Sword = what
@@ -120,6 +123,9 @@ class SwordLook extends Look:
 		rising = sword.rising
 		level = sword.level
 		whirl = sword.whirl
+		beam = sword.beam
+		turn = sword.turn
+		dark = sword.dark
 
 	func give(what: RefCounted) -> void:
 		var sword: Sword = what
@@ -136,6 +142,9 @@ class SwordLook extends Look:
 		sword.rising = rising
 		sword.level = level
 		sword.whirl = whirl
+		sword.beam = beam
+		sword.turn = turn
+		sword.dark = dark
 
 
 ## [param late] is in ticks, and [param guess] is the share of that they can make up for.

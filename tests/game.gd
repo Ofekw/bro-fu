@@ -973,9 +973,11 @@ func _swords_for_all() -> void:
 			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}], [["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER}],
 			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
 			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
+			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
 			[["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
-		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD}
+		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD,
+				&"swing": Main.Rules.Swing.FREE}
 		expected.merge(case[1], true)
 		for rule: StringName in expected:
 			if game.rules.get(rule) != expected[rule]:

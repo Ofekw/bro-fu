@@ -130,6 +130,8 @@ var perks: Perks
 var freeze := 0.0
 # The slashes that have just got to somebody: whose sword, whom, and whether it's going to kill them.
 var _touches: Array[Array] = []
+# Whose beam is out, one bit each.
+var _doused := 0
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), shot, throw, rally (a shot that was sent back),
@@ -353,6 +355,7 @@ func _open_map() -> void:
 	pulses.clear()
 	swords.clear()
 	_touches.clear()
+	_doused = 0
 	freeze = 0.0
 	map_kos.fill(0)
 	for i: int in players.size():
@@ -584,6 +587,7 @@ func step(dt: float) -> void:
 	_empty_hands(dt)
 	if rules.swords:
 		_fence(dt)
+		_beams()
 	# Before the shots, so one that's already on its way still counts.
 	if rules.fists or rules.boots:
 		_blows()
@@ -1675,7 +1679,7 @@ func _handle(body: Fighter, dt: float) -> void:
 				body.step_in()
 			if perks:
 				perks.slash(body)
-			event.emit(&"slash", body.id, -1, body.center(), 0)
+			event.emit(&"slash", body.id, -1, body.center(), body.sword.turn)
 		Fighter.Blade.DRAW:
 			event.emit(&"draw", body.id, -1, body.center(), 0)
 		Fighter.Blade.THROW:
@@ -1793,8 +1797,9 @@ func _fence(dt: float) -> void:
 			if rival.hp > 0 and rival.side != body.side and not body.sword.has_cut(rival.id) and body.cuts(rival.center()):
 				hits.append([body.sword, rival])
 		var rock := body.carve()
-		if rock.is_finite() and arena.dig(rock, Sword.BITE, Arena.Ground.YIELD, body.id):
-			event.emit(&"dig", body.id, -1, rock, roundi(Sword.BITE))
+		if rock.is_finite() and arena.dig(rock, body.sword.bite, Arena.Ground.YIELD, body.id):
+			body.sword.met = true
+			event.emit(&"dig", body.id, -1, rock, roundi(body.sword.bite))
 	for hit: Array in hits:
 		var sword: Sword = hit[0]
 		var rival: Fighter = hit[1]
@@ -1828,13 +1833,14 @@ func _settle() -> void:
 		# Something else may also have got them on that very tick. Nobody who still had their sword then dies of this one.
 		if rival.hp <= 0 or (not hit[2] and not rival.sword.in_hand()):
 			continue
+		sword.meet()
 		if not _slashes_back(rival, by):
 			cut(sword, rival, &"slash")
 			continue
 		controls.seats[rival.id].queued &= ~Controls.ATTACK
 		rival.turn_to(Slopes.towards(rival, by).normalized())
 		rival.sword.slash()
-		event.emit(&"slash", rival.id, -1, rival.center(), 0)
+		event.emit(&"slash", rival.id, -1, rival.center(), rival.sword.turn)
 		if by.id < rival.id:
 			_lock(by, rival)
 		else:
@@ -1892,6 +1898,7 @@ func _lock(one: Fighter, other: Fighter) -> void:
 
 
 func _parry(body: Fighter, sword: Sword) -> void:
+	body.sword.meet()
 	var sender := fighters[players.find(sword.by)]
 	var way := Slopes.towards(body, sender).normalized()
 	var gap := arena.delta(body.center(), sender.center())
@@ -1908,6 +1915,17 @@ func _parry(body: Fighter, sword: Sword) -> void:
 		back = Vector2.ZERO
 	sword.send_back(way, body.id, back)
 	event.emit(&"parry", body.id, sword.owner, sword.pos, sword.returns)
+
+
+# Says whose beam goes out, and whose is back.
+func _beams() -> void:
+	for body: Fighter in fighters:
+		var out := body.hp > 0 and body.sword.out > 0.0
+		if out == bool(_doused & 1 << body.id):
+			continue
+		_doused ^= 1 << body.id
+		if body.hp > 0:
+			event.emit(&"snuff" if out else &"relight", body.id, -1, body.center(), 0)
 
 
 # Whether a cut takes the sword out of a hand that holds one, and no more than that.
@@ -2706,6 +2724,7 @@ func _end_map(side: int) -> void:
 		body.drawn = 0.0
 		if body.sword and body.sword.in_hand():
 			body.sword.go(Sword.State.HAND)
+			body.sword.light()
 		if controls.seats[body.id].source == Controls.CPU:
 			controls.seats[body.id].release()
 	# A beam that's burning burns out.

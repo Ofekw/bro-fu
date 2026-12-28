@@ -306,28 +306,28 @@ func outfit(body: Fighter) -> void:
 
 # All as factors of an ordinary sword's own values.
 static func _fit(sword: Sword, kit: Array) -> void:
-	var plain := Sword.new(sword.owner, sword.stage)
-	for value: StringName in [&"reach", &"arc", &"speed", &"straight", &"length", &"edge", &"hole", &"pace"]:
-		sword.set(value, plain.get(value))
+	var fresh := Sword.new(sword.owner, sword.stage)
 	if Perk.DOUBLE in kit:
-		sword.arc = TAU
-		sword.edge *= SPIN_EDGE
-		sword.speed *= SPIN_SPEED
+		fresh.arc = TAU
+		fresh.edge *= SPIN_EDGE
+		fresh.speed *= SPIN_SPEED
 	if Perk.SPLIT in kit:
-		sword.arc *= FORK_ARC
-		sword.reach *= FORK_REACH
+		fresh.arc *= FORK_ARC
+		fresh.reach *= FORK_REACH
 	if Perk.GIANT in kit:
-		sword.reach *= GIANT_REACH
-		sword.length *= GIANT_SIZE
-		sword.edge *= GIANT_SIZE
-		sword.hole *= GIANT_SIZE
-		sword.speed *= GIANT_SPEED
-		sword.pace *= GIANT_PACE
+		fresh.reach *= GIANT_REACH
+		fresh.length *= GIANT_SIZE
+		fresh.edge *= GIANT_SIZE
+		fresh.hole *= GIANT_SIZE
+		fresh.speed *= GIANT_SPEED
+		fresh.pace *= GIANT_PACE
 	if Perk.PIERCE in kit:
-		sword.hole *= BORE
-		sword.speed *= NEEDLE_SPEED
-		sword.straight *= NEEDLE_DROPS
-		sword.reach *= NEEDLE_REACH
+		fresh.hole *= BORE
+		fresh.speed *= NEEDLE_SPEED
+		fresh.straight *= NEEDLE_DROPS
+		fresh.reach *= NEEDLE_REACH
+	for value: StringName in [&"reach", &"arc", &"speed", &"straight", &"length", &"edge", &"hole", &"pace"]:
+		sword.set(value, fresh.get(value))
 
 
 func _swap(body: Fighter) -> void:
@@ -341,7 +341,7 @@ func _swap(body: Fighter) -> void:
 
 ## Someone has started to slash. Their sword's [code]reach[/code] and [code]arc[/code] count from here on.
 func slash(body: Fighter) -> void:
-	if body.has(Perk.GIANT):
+	if body.has(Perk.GIANT) and not body.sword.dark:
 		body.sword.rest *= GIANT_REST
 
 

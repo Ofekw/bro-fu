@@ -51,6 +51,8 @@ const SPENT := 0.12
 const LOCKS := 0.33
 # How far into a slash a double one is by then, which has to lie flatter to get across the other blade.
 const LOCKS_TWO := 0.2
+# How long an ordinary beam takes to go out or to come back.
+const DOUSED := 0.1
 # How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of
 # everything else while the game stands still for it.
 const SLIPS := 0.05
@@ -315,6 +317,8 @@ var _booped := false
 var _rising := 0.0
 # The light in his sword hand, the one in his other hand, and the way of his slash.
 var _lights: Array[Node3D] = []
+# How long the beam is, next to an ordinary one.
+var _long := 1.0
 # What his power-ups have made of his sword: the list, what can be seen of it as one number, and whether he has one in either
 # hand right now.
 var _kit: Array = []
@@ -792,6 +796,7 @@ func pose(body: Fighter, dt: float) -> void:
 		equip(body.kit, not bare and body.other != null and body.other.in_hand())
 		if body.sword:
 			gild(body.sword.golden)
+			_long = move_toward(_long, 0.0 if body.sword.out > 0.0 else body.sword.beam, dt / DOUSED)
 	_robbed += dt
 	_seized += dt
 	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
@@ -1390,12 +1395,13 @@ func _flag() -> void:
 	if goal != _banded:
 		_banded = goal
 		paint(&"halo", goal)
-	paint(&"beam_on", 1.0 - figure.doused if lit else 0.0)
-	_lights[0].visible = lit and figure.doused < 1.0
+	var long := (1.0 - figure.doused) * _long
+	paint(&"beam_on", minf(1.0, long) if lit else 0.0)
+	_lights[0].visible = lit and long > 0.0
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
 		# It goes back into the hilt.
-		var left := Transform3D(Basis.from_scale(Vector3((1.0 - figure.doused) * (1.0 + Rays.STRETCHED * _charge), 1, 1)), Vector3.ZERO)
+		var left := Transform3D(Basis.from_scale(Vector3(long * (1.0 + Rays.STRETCHED * _charge), 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
