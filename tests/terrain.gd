@@ -131,12 +131,14 @@ func _check_walls(down: float) -> void:
 	for i: int in 60:
 		_run(body, seat, arena, 1)
 		gripped += int(body.gripping)
+		if gripped == 20:
+			break
 	if gripped < 20:
 		_fail("Holding toward a rock wall in the air should grip it, gripped %d ticks" % gripped)
 	seat.button(Controls.JUMP, true)
 	_run(body, seat, arena, 1)
 	if body.velocity.x >= -300 or body.velocity.y * down >= 0:
-		_fail("Jump beside a rock wall should kick off it, got %s" % body.velocity)
+		_fail("Jump from a rock wall should kick off it, got %s" % body.velocity)
 
 
 func _check_low_tunnel(down: float) -> void:

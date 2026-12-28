@@ -23,9 +23,12 @@ func _initialize() -> void:
 	_dash_jump()
 	_wrap()
 	_wrap_landings()
+	_hold_on()
+	_jump_off()
+	_nearly()
+	_lost_hold()
 	_walled()
-	_grip()
-	_inverted_grip()
+	_beside()
 	_held_wall()
 	_chord()
 	_fresh_direction()
@@ -103,57 +106,193 @@ func _glide() -> void:
 			_fail("Neutral glide should stop within one short slide, moved %.1f" % distance)
 
 
-func _grip() -> void:
-	for side: int in [1, -1]:
-		var face := _face(side)
-		var into := Controls.LEFT if side == 1 else Controls.RIGHT
-		for y: int in [0, -16]:
-			body = Fighter.new(0, 0, face + Vector2(side * 30, y), arena)
-			seat = Controls.Seat.new()
-			seat.button(into, true)
-			_step(30)
-			if not body.ground or body.pos.y != face.y:
-				_fail("Walking or landing against a wall must not start a climb")
-			seat.button(into, false)
+# A shaft with a wall on either side, all the way round the map.
+func _shaft(world := Arena.Rules.World.NORMAL) -> void:
+	Stage.clear(arena)
+	Stage.rock(arena, Vector2(LEFT_WALL - 48, 88), Vector2(LEFT_WALL, 696))
+	Stage.rock(arena, Vector2(RIGHT_WALL, 88), Vector2(RIGHT_WALL + 48, 696))
+	arena.set_world(world)
+	arena.flipped = INF
+
+
+# Somebody in the air this far from one of those walls, with the stick into it.
+func _lean(away: int, speed := Vector2.ZERO, gap := 0.0) -> void:
+	var wall := LEFT_WALL if away > 0 else RIGHT_WALL
+	body = Fighter.new(0, 0, Vector2(wall + away * (Fighter.HALF_WIDTH + gap), 400), arena)
+	body.velocity = speed * Vector2(-away, arena.down)
+	seat = Controls.Seat.new(0)
+	seat.motion(Vector2(-away, 0), false)
+
+
+func _jump() -> Fighter.Move:
+	seat.button(Controls.JUMP, false)
+	seat.button(Controls.JUMP, true)
+	return _step(1)
+
+
+# From the floor a wall is only a wall. In the air they hold on to it once they're no longer rising, as long as they push
+# against it, and slide down slowly.
+func _hold_on() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for away: int in [1, -1]:
+			_walled()
+			arena.set_world(world)
+			arena.flipped = INF
+			var foot := _face(away)
+			body = Fighter.new(0, 0, foot + Vector2(away * 30, 0), arena)
+			seat = Controls.Seat.new(0)
+			seat.motion(Vector2(-away, 0), false)
+			for tick: int in 60:
+				_step(1)
+				if not body.ground or body.gripping or body.pos.y != foot.y:
+					_fail("On the floor nobody holds on to a wall, tick %d, world %d" % [tick, world])
+					return
+			seat.button(Controls.JUMP, true)
+			for tick: int in 40:
+				var rises := body.ground != null or body.velocity.y * body.down < 0
+				_step(1)
+				if body.gripping == rises:
+					_fail("They should hold on just when they stop rising, tick %d, world %d" % [tick, world])
+					break
+
+			_shaft(world)
+			_lean(away, Vector2(0, 920))
+			_step(5)
+			if not body.gripping or body.velocity.y * body.down > Fighter.SLIDE:
+				_fail("A wall should brake the fastest fall within 5 ticks, still %s" % body.velocity)
+			# Far enough to come out at the other end of the map.
+			for tick: int in 300:
+				var before := body.pos.y
+				_step(1)
+				var slid := wrapf((body.pos.y - before) * body.down, -300, 300)
+				if not body.gripping or body.wall != away or absf(slid * 60 - Fighter.SLIDE) > 0.1:
+					_fail("They should slide for as long as they push: tick %d, %.2f px, wall %s, world %d" % [tick, slid, body.wall, world])
+					break
+			var fall := body.velocity.y * body.down
+			seat.motion(Vector2.ZERO, false)
 			_step(1)
-			seat.button(into, true)
-			_step(16)
-			if face.y - body.pos.y < 35:
-				_fail("A fresh steer into a wall should deliberately climb")
-		body = Fighter.new(0, 0, face, arena)
-		seat = Controls.Seat.new()
-		seat.button(into, true)
+			if body.gripping or body.velocity.y * body.down < fall + 30:
+				_fail("Letting go of the stick should let go of the wall at once")
+			for stick: Vector2 in [Vector2(-0.35, 0.93), Vector2(-0.35, -0.93), Vector2(1, 0)]:
+				_lean(away)
+				seat.motion(stick * Vector2(away, 1), false)
+				for tick: int in 10:
+					_step(1)
+					if body.gripping:
+						_fail("Pointing %s must not hold on to a wall" % stick)
+						break
+
+
+# Jump takes them up and away, even with the stick still into the wall. Then they can hold on again: higher up on the same
+# wall, or to the one across.
+func _jump_off() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		_shaft(world)
+		for away: int in [1, -1]:
+			for across: bool in [false, true]:
+				_lean(away)
+				_step(10)
+				for time: int in 3:
+					var from := body.pos
+					var side := body.wall
+					var move := _jump()
+					if move != Fighter.Move.KICK or body.velocity.x * side < 400 or body.velocity.y * body.down > -700 or not body.air_jump:
+						_fail("Jump from a wall should go up and away: move %d, %s" % [move, body.velocity])
+						return
+					if across:
+						seat.motion(Vector2(side, 0), false)
+					var out := 0.0
+					var ticks := 0
+					while not body.gripping and ticks < 90:
+						_step(1)
+						ticks += 1
+						out = maxf(out, (body.pos.x - from.x) * side)
+					var rise := wrapf((from.y - body.pos.y) * body.down, -300, 300)
+					if not body.gripping or body.wall != (-side if across else side) or out < 45 or (rise < 100 and not across):
+						_fail("After jump %d they should hold on again: across %s, wall %s, %.0f px out, %.0f px up" % [time, across, body.wall, out, rise])
+						return
+
+
+# People let go and press Jump at nearly the same moment, or press it just before they touch the wall.
+func _nearly() -> void:
+	_shaft()
+	for away: int in [1, -1]:
+		for late: int in [1, 4, 8]:
+			_lean(away)
+			_step(6)
+			seat.motion(Vector2(away, 0), false)
+			_step(late)
+			if _jump() != (Fighter.Move.KICK if late < 6 else Fighter.Move.FLIP):
+				_fail("Wrong jump %d ticks after letting go of the wall" % late)
+		for early: int in [1, 3, 4]:
+			_lean(away, Vector2(Fighter.SPEED, 200), early * Fighter.SPEED / 60)
+			var move := _jump()
+			var ticks := 1
+			while move == Fighter.Move.NONE and ticks < 8:
+				move = _step(1)
+				ticks += 1
+			if move != Fighter.Move.KICK or ticks > early + 2 or not body.air_jump:
+				_fail("Jump %d ticks before the wall should be a jump off it: move %d after %d" % [early, move, ticks])
+	# They fall past its lower end before they touch it, so it's the second jump after all.
+	Stage.rock(arena, Vector2(LEFT_WALL - 48, 384), Vector2(LEFT_WALL, 696), Arena.Ground.AIR)
+	_lean(1, Vector2(Fighter.SPEED, 700), 4 * Fighter.SPEED / 60)
+	var moves: Array[Fighter.Move] = [_jump()]
+	for tick: int in 12:
+		moves.append(_step(1))
+	if moves.count(Fighter.Move.FLIP) != 1 or moves.find(Fighter.Move.FLIP) > 4 or moves.has(Fighter.Move.KICK):
+		_fail("A jump at a wall that isn't there any more should be the second jump: %s" % [moves])
+
+
+# The rock under their hands can go, and it goes on across the edge of the map. Without WALL GRIP they only jump off.
+func _lost_hold() -> void:
+	_shaft()
+	_lean(1)
+	_step(20)
+	body.swing = Vector2.LEFT
+	body.step_in()
+	var start := body.pos.x
+	_step(5)
+	if not body.gripping or body.pos.x != start:
+		_fail("A slash must not take anybody off their wall")
+	Stage.rock(arena, Vector2(LEFT_WALL - 48, 88), Vector2(LEFT_WALL, 696), Arena.Ground.AIR)
+	_step(2)
+	if body.gripping or body.wall or body.velocity.y < 130:
+		_fail("Whoever loses the rock they hold on to should fall")
+	for away: int in [1, -1]:
+		Stage.clear(arena)
+		Stage.rock(arena, Vector2(arena.width - 48 if away > 0 else 0.0, 88), Vector2(arena.width if away > 0 else 48.0, 696))
+		body = Fighter.new(0, 0, Vector2(20 if away > 0 else arena.width - 20, 300), arena)
+		seat = Controls.Seat.new(0)
+		seat.motion(Vector2(-away, 0), false)
 		_step(20)
-		if body.ground or face.y - body.pos.y < 40:
-			_fail("Hold into a wall to climb it")
-		var height := body.pos.y
-		_step(24)
-		if body.pos.y <= height or body.pos.y >= face.y or body.velocity.y > 70:
-			_fail("A wall hold must turn into a slow downward slide")
-		_step(120)
-		if not body.ground or body.pos.y != face.y:
-			_fail("Holding into a wall can't restart the climb indefinitely")
-		body = Fighter.new(0, 0, face, arena)
-		_step(24)
-		seat.button(Controls.JUMP, true)
-		if _step(1) != Fighter.Move.KICK or body.velocity.x * side < 400:
-			_fail("A climbing pilot can kick away at once")
+		if not body.gripping or body.wall != away or _jump() != Fighter.Move.KICK or body.velocity.x * away < 400:
+			_fail("They should hold on to a wall across the edge of the map, facing %d" % away)
+	arena.rules.climb = false
+	_shaft()
+	_lean(1)
+	_step(20)
+	if body.gripping or body.velocity.y < 600 or _jump() != Fighter.Move.KICK:
+		_fail("Without WALL GRIP they fall past a wall, but can still jump off it")
+	arena.rules.climb = true
 
 
-func _inverted_grip() -> void:
-	arena.set_world(Arena.Rules.World.FLIP)
-	for side: int in [-1, 1]:
-		var foot := _face(side)
-		body = Fighter.new(0, 0, foot, arena)
-		seat = Controls.Seat.new()
-		seat.motion(Vector2(-side, 0), false)
-		_step(16)
-		if not body.gripping or body.pos.y < foot.y + 40:
-			_fail("Upside down, stick input must climb down the wall from the underside")
-		seat.button(Controls.JUMP, true)
-		if _step(1) != Fighter.Move.KICK or body.velocity.y < 600 or body.velocity.x * side < 400:
-			_fail("Inverted wall kick must launch down and away")
-	arena.set_world(Arena.Rules.World.NORMAL)
+# Beside a wall they don't hold on to, Jump is the ordinary second jump, straight up.
+func _beside() -> void:
+	for away: int in [1, -1]:
+		for gap: int in [0, 3, 6]:
+			var start := _face(away) + Vector2(away * gap, -40)
+			body = Fighter.new(0, 0, start, arena)
+			seat = Controls.Seat.new(0)
+			var move := _jump()
+			_step(9)
+			if move != Fighter.Move.FLIP or body.air_jump or body.pos.x != start.x or body.pos.y > start.y - 80:
+				_fail("Jump %d px from a wall took them %s, move %d" % [gap, body.pos - start, move])
+		body = Fighter.new(0, 0, _face(away) - Vector2(0, 40), arena)
+		body.velocity.y = -300
+		seat = Controls.Seat.new(0)
+		seat.motion(Vector2(-away, 0), false)
+		if _jump() != Fighter.Move.FLIP or body.velocity.x * away > 0:
+			_fail("On the way up past a wall nobody jumps off it")
 
 
 # One cell of rock is enough to stop a dash, hold a grip and stop a jump from below.
@@ -275,16 +414,12 @@ func _wrap_landings() -> void:
 
 
 func _held_wall() -> void:
-	body = Fighter.new(0, 0, _face(1) + Vector2(18, 0), arena)
+	body = Fighter.new(0, 0, _face(1) - Vector2(0, 60), arena)
 	seat = Controls.Seat.new()
 	seat.button(Controls.LEFT, true)
-	seat.button(Controls.JUMP, true)
-	_step(2)
-	seat.button(Controls.JUMP, false)
-	_step(5)
-	seat.button(Controls.JUMP, true)
-	if _step(1) != Fighter.Move.KICK or body.velocity.x <= 0 or body.velocity.y >= 0:
-		_fail("Jumping at the wall should kick away and up")
+	_step(3)
+	if _jump() != Fighter.Move.KICK:
+		_fail("Jump should take them off the wall they hold on to")
 	seat.button(Controls.DODGE, true)
 	var start := body.pos
 	if _step(1) != Fighter.Move.DASH:
@@ -435,8 +570,11 @@ func _jump_on_flip_expiry() -> void:
 func _fresh_direction() -> void:
 	body = Fighter.new(0, 0, _face(1) - Vector2(0, 26), arena)
 	seat = Controls.Seat.new()
-	seat.button(Controls.JUMP, true)
-	_step(2)
+	seat.button(Controls.LEFT, true)
+	_step(1)
+	_jump()
+	_step(1)
+	seat.button(Controls.LEFT, false)
 	seat.button(Controls.LEFT, true)
 	seat.button(Controls.DODGE, true)
 	var before := body.pos.x
@@ -448,16 +586,15 @@ func _wall_reach() -> void:
 	for away: int in [1, -1]:
 		var wall := _face(away)
 		for gap: int in [3, 6]:
-			for dash: bool in [false, true]:
-				var start := wall + Vector2(away * gap, -40)
-				body = Fighter.new(0, 0, start, arena)
-				seat = Controls.Seat.new()
-				seat.button(Controls.JUMP, true)
-				seat.button(Controls.DODGE, dash)
-				var action := _step(1)
-				_step(9)
-				if action != (Fighter.Move.DASH if dash else Fighter.Move.KICK) or body.pos.y > start.y - 50 or (body.pos.x - start.x) * away < 55:
-					_fail("Missing near-wall recovery from %s, chord %s" % [start, dash])
+			var start := wall + Vector2(away * gap, -40)
+			body = Fighter.new(0, 0, start, arena)
+			seat = Controls.Seat.new()
+			seat.button(Controls.JUMP, true)
+			seat.button(Controls.DODGE, true)
+			var action := _step(1)
+			_step(9)
+			if action != Fighter.Move.DASH or body.pos.y > start.y - 50 or (body.pos.x - start.x) * away < 55:
+				_fail("Jump and Dash together should go up and away from a wall this close: %s" % start)
 		for gap: int in [3, 7]:
 			body = Fighter.new(0, 0, wall + Vector2(away * gap, -40), arena)
 			seat = Controls.Seat.new()
