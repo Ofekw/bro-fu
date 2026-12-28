@@ -24,9 +24,8 @@ const SONGS := {&"ac": &"anthem", &"a": &"hero", &"b": &"filter", &"c": &"grind"
 const LAYERS := ["calm", "band", "close", "under", "tune", "stutter"]
 # In beats a minute.
 const TEMPO := 126.0
-# In beats. Two phrases make the loop, and a round opens on either half of one.
+# In beats. A song loops after a whole number of phrases, and a round opens on either half of one.
 const PHRASE := 16
-const PHRASES := 2
 const HALF := 8
 # In beats. If "go" comes this much sooner or later than the song expects it, it can stay as it is until then.
 const NEAR := 0.5
@@ -91,6 +90,8 @@ var _live := 0
 var _fanfare: AudioStreamPlayer
 var _clips := {}
 var _cold: Array[String] = []
+# How many beats the song has before it loops. The clips know.
+var _loop := 2 * PHRASE
 # Where the song has got to, and how many beats ago it last started from the top of a phrase or with a fight. Until it does, that's
 # below zero. A new start keeps count but stays silent until the old song is gone.
 var _beat := 0.0
@@ -252,7 +253,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 			_start(0)
 	var pace := TEMPO / 60.0 * _speed
 	var beats := passed * pace
-	_beat = fposmod(_beat + beats, PHRASE * PHRASES)
+	_beat = fposmod(_beat + beats, _loop)
 	_played += beats
 	if series != _series:
 		_series = series
@@ -422,9 +423,10 @@ func _from_the_top() -> void:
 	_play()
 
 
-# The beat the phrase after this one starts on.
+# The beat the next phrase starts on. In its first beat it still counts as the next one: if a kill gets in the way of the top,
+# that one comes a little later, and the song doesn't skip it.
 func _next() -> int:
-	return (int(_beat / PHRASE) + 1) % PHRASES * PHRASE
+	return (floori((_beat - 1.0) / PHRASE) + 1) * PHRASE % _loop
 
 
 # Whether it's the tune's turn. When the match could end it never stops.
@@ -515,7 +517,9 @@ func _clip(layer: String) -> AudioStreamOggVorbis:
 		if OS.has_feature("web"):
 			AudioServer.register_stream_as_sample(clip)
 		_clips[layer] = clip
-		if not clip.loop:
+		if clip.loop:
+			_loop = roundi((clip.get_length() - RUN_IN) * TEMPO / 60.0)
+		else:
 			_fanfare.stream = clip
 	return _clips[layer]
 
@@ -523,7 +527,7 @@ func _clip(layer: String) -> AudioStreamOggVorbis:
 # The song gets to this beat in so many beats from now. The tune is there from then on, for one phrase.
 func _start(beat: int, beats := 0.0, speed := 1.0) -> void:
 	_live = 1 - _live
-	_beat = fposmod(beat - beats, PHRASE * PHRASES)
+	_beat = fposmod(beat - beats, _loop)
 	_played = -beats
 	_sung = PHRASE
 	_speed = speed

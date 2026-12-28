@@ -30,6 +30,25 @@ export const CHORDS = [
   chord("B2", "B3 E4 G4"), chord("C3", "C4 E4 G4"), chord("D3", "D4 F#4 A4"), chord("E3", "E4 G#4 B4"),
 ];
 
+/**
+ * The second half of a song that's twice as long. The bass takes the stairs back down, and the tune holds on to long notes. Then it
+ * chants once more, but this time it goes on up, higher than it has ever been. It starts half a beat early as well, and ends with the
+ * run-up into the first bar.
+ */
+export const ANSWER = line(`B4*2 |
+  E5*6 D5*2 E5*4 G5*4 | D5*10 -*2 A4*2 B4*2 | C5*6 B4*2 C5*4 E5*4 | B4*10 -*2 F#4*2 G4*2 |
+  D5*2 -*1 D5*1 -*2 D5*2 C5*2 D5*2 F#5*2 -*2 | E5*6 F#5*2 G5*8 | A5*6 G5*2 E5*4 C5*4 | B4*2 -*2 F#4*2 -*2 D#4*2 -*4 E4*2`, { at: ROUND - 0.5, fills: 32.5, ...sixteenths });
+export const ANSWER_BELOW = line(`G4*2 |
+  C5*6 B4*2 C5*4 E5*4 | B4*10 -*2 F#4*2 G4*2 | A4*6 G4*2 A4*4 C5*4 | G4*10 -*2 D4*2 E4*2 |
+  A4*2 -*1 A4*1 -*2 A4*2 A4*2 A4*2 D5*2 -*2 | B4*6 D5*2 E5*8 | E5*6 E5*2 C5*4 A4*4 | F#4*2 -*2 D#4*2 -*2 B3*2 -*4 C4*2`, { at: ROUND - 0.5, fills: 32.5, ...sixteenths });
+export const ANSWER_CHORDS = [
+  chord("C3", "C4 E4 G4"), chord("B2", "B3 D4 G4"), chord("A2", "C4 E4 A4"), chord("G2", "B3 D4 G4"),
+  chord("F#2", "A3 D4 F#4"), chord("E2", "B3 E4 G4"), chord("A2", "C4 E4 A4"), chord("B2", "B3 D#4 F#4"),
+];
+
+/** Both halves in a row. */
+export const whole = (tune, answer) => [...tune.filter(note => note.at < ROUND - 1), ...answer];
+
 /** The winner's version: two bars and one last chord. */
 export const FANFARE = line("B4*6 A4*2 B4*2 D5*4 D5*2 | B4*3 G#4*3 B4*2 E5*8 | E5*8", sixteenths);
 export const FANFARE_BELOW = line("G4*6 F#4*2 G4*2 A4*4 A4*2 | G#4*3 E4*3 G#4*2 B4*8 | B4*8", sixteenths);

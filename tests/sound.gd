@@ -100,7 +100,8 @@ class Duel:
 		game.phase = Series.Phase.READY
 		game.clock = 0.0
 		var before := beat - game.fights_in() * Music.TEMPO / 60.0
-		ears.get(&"_music").set(&"_beat", fposmod(before, Music.PHRASE * Music.PHRASES))
+		var music: Node = ears.get(&"_music")
+		music.set(&"_beat", fposmod(before, music.get(&"_loop")))
 		while game.phase == Series.Phase.READY:
 			run(1)
 
@@ -588,10 +589,10 @@ func _stuck() -> void:
 
 # The tune sings for a phrase, has a rest for two, is back for two and so on. Its first note comes half a beat before the phrase
 # does. A round can open in the middle of one, and in every other round there's only one note of it until the next. In a map that
-# could settle the match it never stops.
+# could settle the match it never stops. However far on in the song it opens, all of it plays before it comes round again.
 func _tunes() -> void:
-	# The map, where in a phrase it opens, and on which beats the tune comes, goes and comes again. Nobody counts down to the first.
-	for story: Array in [[1, 0, 0, 16, 48], [3, 0, 0, 16, 48], [3, 8, 0, 24, 56], [2, 0, 16, 48, 80], [2, 8, 8, 40, 72]]:
+	# The map, where in the song it opens, and on which beats the tune comes, goes and comes again. Nobody counts down to the first.
+	for story: Array in [[1, 0, 0, 16, 48], [3, 0, 0, 16, 48], [3, 8, 0, 24, 56], [2, 0, 16, 48, 80], [2, 40, 8, 40, 72]]:
 		for last: bool in [false, true]:
 			var duel := Duel.new(root, 600)
 			var music: Node = duel.ears.get(&"_music")
@@ -613,18 +614,22 @@ func _tunes() -> void:
 					_fail("On beat %.2f of a fight on map %d that opens on beat %d%s, the tune is at %.2f" % [
 						beat - 0.5, story[0], story[1], " and could settle it" if last else "", heard])
 					break
+			var gone := floori(60 / BEATS) * BEATS
+			var ends := fposmod(story[1] + gone, music.get(&"_loop"))
+			if absf(music.get(&"_beat") - ends) > 0.1:
+				_fail("A fight that opens on beat %d is on beat %.2f after %.2f more, and not on %.2f" % [story[1], music.get(&"_beat"), gone, ends])
 			duel.ears.free()
 
 
 # When a clock brings on the end there's no kill to hold the song up. If the tune is still missing, or they've played for a phrase,
-# it gets stuck all the same, until everybody plays from the top, and that's only once. If somebody is cut right before that, the
-# top waits for the beat that's theirs.
+# it gets stuck all the same, until everybody plays from the top of the next one, and that's only once. If somebody is cut right
+# before that, the top waits for the beat that's theirs.
 func _closes() -> void:
 	const FROZEN := 6
 	const LONG := 530
 	var top := 0
-	# The map, where in a phrase it opens, after how many ticks the end begins, and whether there's a cut right before the top.
-	for story: Array in [[2, 0, 101, false], [2, 0, 101, true], [3, 8, 480, false]]:
+	# The map, where in the song it opens, after how many ticks the end begins, and whether there's a cut right before the top.
+	for story: Array in [[2, 0, 101, false], [2, 0, 101, true], [3, 8, 480, false], [2, 40, 101, false]]:
 		var tight: int = story[2]
 		var cut: bool = story[3]
 		var duel := Duel.new(root, 600, [], Series.Mode.SLAYER)
@@ -649,9 +654,10 @@ func _closes() -> void:
 				stuck.append(i)
 			elif stuck and voices[Music.BAND].volume_linear == 1.0:
 				if back.is_empty() or i > back[-1] + 1:
-					beat = wrapf(music.get(&"_beat"), -0.5 * Music.PHRASE, 0.5 * Music.PHRASE)
+					var next := ceilf((story[1] + tight * BEATS) / Music.PHRASE) * Music.PHRASE
+					beat = wrapf(music.get(&"_beat") - next, music.get(&"_loop") / -2.0, music.get(&"_loop") / 2.0)
 					if absf(beat) > 0.15 or voices[Music.CLOSE].volume_linear < 0.7 or voices[Music.TUNE].volume_linear != 1.0:
-						_fail("The end begins on beat %.2f with the layers at %s" % [beat, _layers(music)])
+						_fail("The end begins %.2f beats after the top with the layers at %s" % [beat, _layers(music)])
 				back.append(i)
 		var least := top - 4 + FROZEN + Music.DIP_TIME / STEP if cut else tight + (Music.PICKUP - BEATS) / BEATS
 		if stuck.is_empty() or back.is_empty() or stuck[0] != tight or back[-1] != tight + LONG - 1 or stuck.size() + back.size() < LONG - 3 or stuck[-1] > back[0]:
@@ -728,13 +734,14 @@ func _flows() -> void:
 			live = music.get(&"_live")
 			var voices: Array = music.get(&"_sets")[live]
 			heard.append(Vector4(voices[Music.CALM].volume_linear, voices[Music.BAND].volume_linear, voices[Music.TUNE].volume_linear, voices[Music.STUTTER].volume_linear))
+		var loop: int = music.get(&"_loop")
 		var place := roundi(beat / Music.HALF) * Music.HALF
-		places[place % (Music.PHRASE * Music.PHRASES)] = true
+		places[place % loop] = true
 		var steps := skips or "very" in story
 		var off := absf(beat - place)
 		if off > (Music.NEAR if "late" in story and not steps else 0.05) or starts != (3 if steps else 2):
 			_fail("With %s the song is %.2f beats off when the fight starts, and takes %d steps" % [story, off, starts])
-		var far := absf(wrapf(place - goes, -Music.PHRASE, Music.PHRASE))
+		var far := absf(wrapf(place - goes, -loop / 2.0, loop / 2.0))
 		if not skips and far > Music.HALF / 2.0 + Music.NEAR:
 			_fail("With %s the song goes on %.1f beats from where it was" % [story, far])
 		for i: int in range(3, heard.size() - 1):
@@ -2465,10 +2472,9 @@ func _fanfares() -> void:
 		duel.ears.free()
 
 
-# Every version can be picked by the name it has in the page's address, and has all of its clips. Every layer is cut to the tempo,
-# or they'd slip out of step as they loop.
+# Every version can be picked by the name it has in the page's address, and has all of its clips. Every layer is cut to the tempo
+# and has as many phrases as the others, or they'd slip out of step as they loop.
 func _songs() -> void:
-	var long := Music.RUN_IN + Music.PHRASE * Music.PHRASES * 60.0 / Music.TEMPO
 	for version: StringName in Music.SONGS:
 		var sound := Sound.new()
 		sound.soundtrack(version)
@@ -2476,6 +2482,10 @@ func _songs() -> void:
 		for i: int in Music.LAYERS.size() + 1:
 			sound.tick(STEP, null)
 		var clips: Dictionary = sound.get(&"_music").get(&"_clips")
+		var loop: int = sound.get(&"_music").get(&"_loop")
+		var long := Music.RUN_IN + loop * 60.0 / Music.TEMPO
+		if loop < 2 * Music.PHRASE or loop % Music.PHRASE:
+			_fail("Version %s loops after %d beats" % [version, loop])
 		for layer: String in Music.LAYERS + ["fanfare"]:
 			var clip: AudioStreamOggVorbis = clips[layer]
 			var loops := layer != "fanfare"
@@ -2527,7 +2537,8 @@ func _soundtrack() -> void:
 				if both > 6:
 					_fail("Two starts of the song play at once for %d ticks" % both)
 			var beat := before + BEATS
-			var far := absf(wrapf(beat - goes, -Music.PHRASE, Music.PHRASE))
+			var loop: int = music.get(&"_loop")
+			var far := absf(wrapf(beat - goes, -loop / 2.0, loop / 2.0))
 			if absf(beat - roundf(beat / Music.HALF) * Music.HALF) > 0.05 or far > (Music.HALF / 2.0 if again else 0.0) + 0.05:
 				_fail("The song is on beat %.2f when the fight on map %d starts, and %.2f would have been next" % [beat, game.map, goes])
 			var tune: float = music.get(&"_sets")[music.get(&"_live")][Music.TUNE].volume_linear

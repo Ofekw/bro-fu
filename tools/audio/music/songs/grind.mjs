@@ -24,13 +24,14 @@ const dirt = [
   ...[0, 2, 4, 7].map((steps, i) => ({ at: 30 + i / 2, long: 0.36, pitch: E + steps, loud: 1, open: 0.55 + i * 0.15 })),
 ];
 
+/** One more bar for the knife, with the letters of KNIFE. H is a chord it leaves alone until the next letter. */
+export const carved = (text, bar) => rhythm(text, bar).flatMap(({ at, sign, gap }) => {
+  const from = bar + 0.01, piece = { piece: true, long: sign === "H" ? gap * 0.97 : 0.235, back: sign === "b", loud: "XH".includes(sign) ? 1 : 0.8 }, off = (when, where) => ({ at: when, shift: where - when });
+  return sign === "t" ? [{ ...piece, ...off(at, from), long: 0.105 }, { ...piece, ...off(at + 0.125, from), long: 0.105, loud: 0.7 }] : [{ ...piece, ...off(at, from + ({ X: 0, H: 0, m: 1 }[sign] ?? 0.25)) }];
+});
 /** The last bar gets two stabs and a long stutter, which stops for the tune's run-up. */
 export const ENDING = "X.xX.xX.tttttt..";
-const end = rhythm(ENDING, LAST).flatMap(({ at, sign }) => {
-  const from = LAST + 0.01, piece = { at, piece: true, long: 0.235, back: false, loud: sign === "X" ? 1 : 0.8 }, off = (when, where) => ({ at: when, shift: where - when });
-  return sign === "t" ? [{ ...piece, ...off(at, from), long: 0.105 }, { ...piece, ...off(at + 0.125, from), long: 0.105, loud: 0.7 }] : [{ ...piece, ...off(at, sign === "X" ? from : from + 0.25) }];
-});
-const pieces = [...before("pieces", LAST), ...before("pieces", ROUND).filter(note => note.at >= LAST && !note.piece), ...end];
+const pieces = [...before("pieces", LAST), ...before("pieces", ROUND).filter(note => note.at >= LAST && !note.piece), ...carved(ENDING, LAST)];
 
 export default {
   title: "Grind in a match", tempo: TEMPO, beats: ROUND, hop: 0.5, hall: film.hall, echo: film.echo, master: film.master,
