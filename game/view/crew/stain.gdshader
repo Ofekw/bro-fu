@@ -338,7 +338,7 @@ void vertex() {
 		ran += skin * tail;
 		if (glint) {
 			// What's fat and fresh shines, on the side the light comes from.
-			float shine = girth * smoothstep(1.8, 3.2, girth) * (1.0 - smoothstep(3.0, 7.0, grew + aged * 0.125));
+			float shine = girth * smoothstep(1.8, 3.2, girth) * (1.0 - smoothstep(0.8, 2.4, grew + aged * 0.125));
 			across += 0.2 * shine * right * VERTEX.x;
 			ran += 0.42 * shine * UV.y - 0.3 * girth * down;
 		}
@@ -367,7 +367,7 @@ void vertex() {
 	float light = COLOR.g + luck * (0.5 - abs(COLOR.g - 0.5));
 	vec3 wet = glint ? gleam : light > 0.8 ? lit : light > 0.3 ? body : shade;
 	// It dries.
-	float dull = smoothstep(1.0, 4.5, grew + aged * 0.125);
+	float dull = smoothstep(0.3, 1.5, grew + aged * 0.125);
 	wet = mix(wet, dried, 0.9 * dull);
 	tone = mix(wet, mix(edge_ink, dried, 0.8 * dull), line);
 }

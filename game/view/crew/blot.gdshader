@@ -2,8 +2,9 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 
 // Blood on the ground of the canyon once that lies on its back, in one draw call. Each one is as flat as paint, a little darker
-// round the edge, with a gleam like the river's for as long as it's wet, and three drops that got a little further. After a few
-// seconds it has soaked in. Packed like the drops, into the instance transform, in pixels:
+// round the edge, with a gleam like the river's for as long as it's wet, and three drops that got a little further. It's dark and
+// has drawn in before the next blow falls, and after a few seconds it has soaked in. Packed like the drops, into the instance
+// transform, in pixels:
 // Origin: where its middle shows, and how near.
 // X and Y: its two axes on the ground, the way they show.
 // Z: when it landed or last grew, how large it was before that against now, and a number of its own.
@@ -18,7 +19,7 @@ uniform float edge = 1.6;
 uniform float left = 1.0;
 uniform vec3 body = vec3(0.86, 0.03, 0.16);
 uniform vec3 shade = vec3(0.62, 0.0, 0.17);
-uniform vec3 dried = vec3(0.56, 0.05, 0.18);
+uniform vec3 dried = vec3(0.50, 0.04, 0.17);
 uniform vec3 gleam = vec3(1.0, 0.72, 0.64);
 varying flat vec3 tone;
 
@@ -38,7 +39,8 @@ void vertex() {
 	vec3 own = MODEL_MATRIX[2].xyz;
 	float grew = clock - own.x;
 	float dice = own.z * 97.0;
-	float size = mix(own.y, 1.0, 1.0 - exp(-max(grew, 0.0) * 16.0)) * left * (1.0 - smoothstep(SOAKS, SOAKS + SOAKING, grew));
+	float dull = smoothstep(0.12, 0.9, grew);
+	float size = mix(own.y, 1.0, 1.0 - exp(-max(grew, 0.0) * 16.0)) * left * (1.0 - smoothstep(SOAKS, SOAKS + SOAKING, grew)) * (1.0 - 0.18 * dull);
 	bool gone = grew < 0.0 || size < 0.04 || dot(along, along) <= 0.0;
 	float kind = UV.x;
 	float line = VERTEX.z;
@@ -58,16 +60,16 @@ void vertex() {
 		// The faster it came the longer it is, and that draws its front out to a point.
 		float drawn = smoothstep(1.3, 2.6, length(along.xy) / max(length(across.xy), 0.01));
 		p.y *= 1.0 - 0.8 * drawn * smoothstep(-0.6, 1.0, p.x);
+		p.x *= 1.0 - 0.3 * drawn * dull;
 		if (kind > 2.5) {
 			p = vec2(0.0);
 			depth = 1.8;
 		}
 	}
 	vec3 off = (along * p.x + across * p.y) * size;
-	float dull = smoothstep(1.0, 4.5, grew);
 	if (kind > 2.5 && kind < 3.5) {
 		float wide = 0.5 * (length(along.xy) + length(across.xy)) * size;
-		float shine = smoothstep(6.0, 10.0, wide) * (1.0 - smoothstep(0.8, 2.6, grew));
+		float shine = smoothstep(6.0, 10.0, wide) * (1.0 - smoothstep(0.4, 1.2, grew));
 		off = vec3(vec2(0.22, -0.34) * wide + vec2(0.36 * wide, 1.1) * VERTEX.xy, 0.0) * shine;
 	}
 	off.xy += normalize(off.xy + 0.0001) * edge * 1.4 * line;
