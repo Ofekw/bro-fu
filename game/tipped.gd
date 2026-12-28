@@ -194,8 +194,8 @@ func _gate(middle: float, wide: float, lean: int) -> void:
 func _hollow(middle: float, wide: float, _lean: int) -> void:
 	var size := clampf(wide * _rng.randf_range(0.58, 0.68), 20, 38)
 	var top := _part(0.26, 0.38)
-	_island(middle, top, size, maxf(21, _part(0.34, 0.42)))
-	var deck := top + _whole(12, 13)
+	_island(middle, top, size, maxf(23, _part(0.34, 0.42)))
+	var deck := top + _whole(14, 15)
 	_tunnel([Vector2(middle - size * 0.5, deck), Vector2(middle + size * 0.5, deck)])
 
 
@@ -213,7 +213,7 @@ func _bored(middle: float, top: float, cap: float) -> void:
 		return
 	var deck := roundf(lerpf(top, ground.rows, _rng.randf_range(0.5, 0.6)))
 	if cap >= 18:
-		_room(middle, deck, 5.5)
+		_room(middle, deck, 6.5)
 	_tunnel([Vector2(middle - cap * 0.6, deck), Vector2(middle + cap * 0.6, deck)])
 
 

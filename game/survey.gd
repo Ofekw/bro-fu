@@ -715,7 +715,7 @@ func _clear_of(point: Vector2, distance: float) -> bool:
 	return true
 
 
-# Starts level with each other in the race to the prize, far apart and out of sight. A tipped side
+# Starts level with each other in the race to the prize, far apart, out of sight and rather not under a low roof. A tipped side
 # has no prize to race for.
 func _place_starts(players: int) -> bool:
 	var race := 0.0 if _way else 1.0
@@ -743,7 +743,7 @@ func _place_starts(players: int) -> bool:
 				var closest := INF
 				for other: Spot in picked:
 					closest = minf(closest, gap(spot.pos, other.pos).length())
-				var worth := minf(closest, 380) - (spot.cost - near.cost) * 0.7 * race
+				var worth := minf(closest, 380) - (spot.cost - near.cost) * 0.7 * race - (60 if spot.indoors else 0)
 				if worth > most and closest > (90 * minf(1, _tight * 2) if _way else 90.0):
 					most = worth
 					next = spot
@@ -756,6 +756,8 @@ func _place_starts(players: int) -> bool:
 		if picked.size() < players:
 			continue
 		var score := minf(apart, 380) - (last - near.cost) * 0.8 * race - absf((near.cost + last) * 0.5 - RACE * _scale) * 0.2 * race
+		for spot: Spot in picked:
+			score -= 60 if spot.indoors else 0
 		if score > best - 90:
 			score -= 45 * _sightlines(picked)
 		if score > best:
@@ -1121,7 +1123,7 @@ func _place_lift() -> bool:
 	return best > 0
 
 
-# One long pane over the deepest gap between two level ledges, never over a chimney.
+# One long pane over the deepest gap between two level ledges, never over a chimney or between two walls people climb.
 func _place_bridge() -> bool:
 	var cells := _filled()
 	var best := 0.0
@@ -1134,7 +1136,7 @@ func _place_bridge() -> bool:
 			if length <= Canyon.SHAFT or length > 26 or from + length > ground.columns:
 				continue
 			var row := maxi(a.row, b.row)
-			var clear := true
+			var clear := not (_sheer(cells, from - 2, row) and _sheer(cells, from + length + 1, row))
 			var deep := 0
 			for column: int in range(from, from + length):
 				for step: int in range(row - HEADROOM, row + 1):
@@ -1150,6 +1152,14 @@ func _place_bridge() -> bool:
 				bridge = Slab.new(ground.origin + middle, length * CELL)
 				bridge.depth = 14
 	return best > 0
+
+
+# Whether there's nothing but rock under a ledge for as far as somebody can jump up.
+func _sheer(cells: PackedByteArray, column: int, row: int) -> bool:
+	for step: int in range(row + 1, row + 13):
+		if not cells[posmod(step, ground.rows) * ground.columns + posmod(column, ground.columns)]:
+			return false
+	return true
 
 
 # A pad that throws a fighter somewhere worth going.
