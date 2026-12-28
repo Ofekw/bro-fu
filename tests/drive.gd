@@ -609,7 +609,8 @@ class Person extends Late:
 				who.prey = -1
 			who.advance(STEP, _soon, who.stage)
 			if not who.sword.in_hand() and who.stage.rules.fists:
-				who.brawl(STEP, _soon)
+				# Before 28 December it also wanted to know what they press.
+				who.callv(&"brawl", [STEP, _soon].slice(0, who.get_method_argument_count(&"brawl")))
 		who.landing = Slopes.touchdown(who)
 		_pretend(who.sword, &"rest", rest)
 

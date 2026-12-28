@@ -1,10 +1,9 @@
 extends Node2D
-## The HUD over a 3D match: marks pinned to the fight, the score, which also does the talking, and right under that
-## the choice of the next gun. The most important signs hang in the world itself.
+## The HUD over a 3D match: marks pinned to the fight, and the score, which also does the talking. The most important signs hang
+## in the world itself.
 
 const Arena = preload("res://game/arena.gd")
 const Board = preload("res://game/ui/board.gd")
-const Choice = preload("res://game/ui/choice.gd")
 const Herald = preload("res://game/ui/herald.gd")
 const Marks = preload("res://game/ui/marks.gd")
 const Series = preload("res://game/series.gd")
@@ -12,7 +11,6 @@ const Series = preload("res://game/series.gd")
 var series: Series
 var marks := Marks.new()
 var board := Board.new()
-var choice := Choice.new()
 # The signs in there, once there's a world for them.
 var herald: Herald
 var _flat: Herald.Overlay
@@ -23,7 +21,6 @@ var _arena: Arena
 func _init() -> void:
 	add_child(marks)
 	add_child(board)
-	add_child(choice)
 
 
 func enter(world: Node3D, flat: Herald.Overlay, camera: Camera3D) -> void:
@@ -51,7 +48,6 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		_arena = null
 		marks.show_match(series)
 		board.show_match(series)
-		choice.close()
 		if herald:
 			herald.show_match(_flat)
 		if series:
@@ -63,7 +59,6 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		return
 	marks.still = still
 	board.still = still
-	choice.still = still
 	if _arena != series.arena:
 		_arena = series.arena
 		marks.open_map()
@@ -74,15 +69,11 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	board.z_index = int(paused)
 	if paused:
 		board.step_aside()
-		choice.visible = false
 		return
-	marks.panel = choice.area() if series.phase == Series.Phase.PLAY else Rect2()
 	marks.tick(dt)
 	# Once it has faded for someone, they have to get well clear before it comes back.
 	board.covering = marks.anyone_in(board.area().grow(14.0 if board.covering else 5.0))
 	board.tick(dt)
-	choice.covering = marks.anyone_in(choice.area().grow(14.0 if choice.covering else 5.0))
-	choice.tick(dt, series, board, marks.busy)
 	if herald:
 		herald.tick(dt, _camera.position)
 	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
@@ -90,7 +81,7 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 
 
 func _hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
-	marks.hear(kind, actor, target, at, value)
+	marks.hear(kind, actor, target, at)
 	board.hear(kind, value)
 	if herald:
 		herald.hear(kind, actor, at, value)

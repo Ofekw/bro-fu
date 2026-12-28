@@ -6,7 +6,6 @@ const Controls = preload("res://game/controls.gd")
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://tests/stage.gd")
 const Arena = Series.Arena
-const Cast = Series.Cast
 const Debris = preload("res://game/debris.gd")
 const Fighter = Series.Fighter
 const Ground = Arena.Ground
@@ -25,8 +24,6 @@ func _initialize() -> void:
 		_check_lost_floor(down)
 		_check_never_inside(down)
 	_check_roof_meets_rock()
-	_check_shot_opens_a_way()
-	_check_bursts()
 	_check_debris()
 	print("Terrain checks finished with %d failure(s)" % failures)
 	quit(failures)
@@ -243,94 +240,6 @@ func _check_roof_meets_rock() -> void:
 	_run(body, seat, arena, 2)
 	if body.pos.y <= roof.pos.y:
 		_fail("Drop should still pass through the open end of a roof")
-
-
-func _match(arena: Arena, at: Array[Vector2]) -> Series:
-	var controls := Controls.new()
-	controls.seats[0].assign(0)
-	controls.seats[1].assign(1)
-	var game := Series.new(controls, 1, Series.Mode.LAST, arena.rules)
-	game.arena = arena
-	for i: int in 2:
-		game.fighters[i] = Fighter.new(i, i, at[i], arena)
-	game.phase = Series.Phase.PLAY
-	return game
-
-
-func _fire(game: Series, id: int, heading: Vector2, ticks: int) -> void:
-	game.fighters[id].aim = heading
-	Cast.fire(game.fighters[id], game.pulses)
-	for i: int in ticks:
-		game._resolve_pulses(STEP)
-
-
-func _check_shot_opens_a_way() -> void:
-	for action: int in [0, Controls.DODGE]:
-		for heading: Vector2 in [Vector2.RIGHT, Vector2.LEFT]:
-			var arena := _stage()
-			_fill(arena, 0, 50, 160, 10)
-			_fill(arena, 78, 20, 4, 30)
-			var start := _feet(arena, 80 - 14 * heading.x, 50)
-			var game := _match(arena, [start, _feet(arena, 5, 50)] as Array[Vector2])
-			var holes: Array[Vector2] = []
-			game.event.connect(func(kind: StringName, actor: int, _target: int, at: Vector2, value: int) -> void:
-				if kind == &"dig" and actor == 0 and value == 28:
-					holes.append(at))
-			_fire(game, 0, heading, 40)
-			if holes.size() != 1:
-				_fail("One shot at a wall should dig exactly one hole, got %s" % [holes])
-				return
-			var seat := Controls.Seat.new(0)
-			seat.button(Controls.RIGHT if heading.x > 0 else Controls.LEFT, true)
-			_run(game.fighters[0], seat, arena, 8)
-			if action:
-				seat.button(action, true)
-			_run(game.fighters[0], seat, arena, 40)
-			if (game.fighters[0].pos.x - 80 * CELL) * heading.x < 5 * CELL:
-				_fail("One shot should open a way through a wall 4 cells thick, stopped at %s" % game.fighters[0].pos)
-	# Firing along the floor leaves it alone, and bedrock shrugs off everything.
-	var flat := _stage()
-	_fill(flat, 0, 50, 160, 10)
-	_fill(flat, 90, 20, 6, 30, Ground.BEDROCK)
-	var before := flat.ground.cells.duplicate()
-	var bout := _match(flat, [_feet(flat, 80, 50), _feet(flat, 5, 50)] as Array[Vector2])
-	_fire(bout, 0, Vector2.LEFT, 70)
-	if flat.ground.cells != before:
-		_fail("A level shot should not chew the floor it flies over")
-	flat.ground.changes.clear()
-	bout.fighters[0].cooldown = 0
-	bout.event.connect(func(kind: StringName, _actor: int, _target: int, at: Vector2, _value: int) -> void:
-		if kind == &"dig" and at.x > 88 * CELL:
-			for row: int in range(20, 50):
-				if flat.ground.value(90, row) != Ground.BEDROCK:
-					_fail("A shot broke bedrock at row %d" % row))
-	_fire(bout, 0, Vector2.RIGHT, 40)
-	# Point blank, the shot starts inside the wall and still digs it.
-	var close := _stage()
-	_fill(close, 0, 50, 160, 10)
-	_fill(close, 80, 20, 4, 30)
-	var near := _match(close, [Vector2(80 * CELL - Fighter.HALF_WIDTH, _feet(close, 0, 50).y), _feet(close, 5, 50)] as Array[Vector2])
-	_fire(near, 0, Vector2.RIGHT, 2)
-	if close.ground.value(80, 47) != Ground.AIR:
-		_fail("A shot fired against the wall should still dig it")
-
-
-func _check_bursts() -> void:
-	# A comet and a late fee go off in open air and take the rock around them, once.
-	for family: int in [Cast.Family.COMET, Cast.Family.LAG]:
-		var arena := _stage()
-		_fill(arena, 0, 50, 160, 10)
-		_fill(arena, 0, 24, 160, 6)
-		var game := _match(arena, [_feet(arena, 40, 50), _feet(arena, 150, 50)] as Array[Vector2])
-		var digs: Array[int] = []
-		game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int) -> void:
-			if kind == &"dig":
-				digs.append(value))
-		# The FAN pattern would add two more shots. HEAVY adds none.
-		game.fighters[0].power = family
-		_fire(game, 0, Vector2(1, -0.16).normalized(), 90)
-		if digs.size() != 1 or digs[0] < 50:
-			_fail("Family %d should open one big hole, got %s" % [family, digs])
 
 
 func _check_debris() -> void:

@@ -436,7 +436,7 @@ static func _stop(body: Fighter) -> void:
 static func _dash_way(body: Fighter, seat: Controls.Seat, steer: Vector2) -> Vector2:
 	var way: Vector2 = seat.bearing if seat.source == Controls.CPU and seat.bearing else steer.normalized() if steer else body.heading
 	# Straight at the ball, unless they're pointing somewhere else.
-	return body.lure if body.lure and (not steer or body.lure.dot(way) > Fighter.HEAD_ON) else way
+	return way
 
 
 static func _dash_to(body: Fighter, way: Vector2) -> void:

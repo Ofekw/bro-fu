@@ -14,13 +14,11 @@ extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
 const Bro = preload("res://game/view/crew/bro.gd")
-const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
 const Perks = preload("res://game/perks.gd")
 const Powers = preload("res://game/powers.gd")
-const Rally = preload("res://game/rally.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -40,7 +38,7 @@ const Perk = Perks.Perk
 const STEP := 1.0 / 60.0
 const MIDDLE := Vector2(0, 0.5)
 # A plain shot has a radius of 9 px and lands when it touches the target circle.
-const REACH := (Cast.Pulse.TARGET_RADIUS + 9.0) / Model.UNIT
+const REACH := 22.0 / Model.UNIT
 # How far the four may differ in how high or how far off centre they carry their body, on average.
 const SPREAD := 0.10
 # Speeds and lengths an act really has in a match, y down. Nobody can be shot in WIN or KO, or on the podium.
@@ -323,7 +321,7 @@ func _catch(who: int, problems: PackedStringArray) -> void:
 					var title := "%s, %s a shot at %d degrees%s%s," % [
 						NAMES[who], "catching" if left == 1.0 else "sending back", angle, " on its feet" if footed else "",
 						" upside down" if down < 0 else ""]
-					var ball := Vector2(way.x, -way.y) * Rally.AHEAD / Model.UNIT
+					var ball := Vector2(way.x, -way.y) * 22.0 / Model.UNIT
 					var other: Vector3 = model.spot(Physique.OTHER_PALM, Vector3(0, Physique.PALM_AT, 0))
 					if model.figure.holder != Physique.HAND:
 						other = model.muzzle()

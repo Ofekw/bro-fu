@@ -50,7 +50,7 @@ const THINGS := {
 	"sun": ["stage.sky._sun"],
 	"stars": ["stage.sky._stars", "stage.sky._falling"],
 	"canyon": ["stage.backdrop"],
-	"score": ["hud._match.board", "hud._match.choice"],
+	"score": ["hud._match.board"],
 	# What somebody has picked up, and how the map is about to change.
 	"words": ["hud._match.herald"],
 	"hud": ["hud"],
@@ -195,7 +195,7 @@ func _marks_of(what: String) -> Array:
 		"signs":
 			changes = [[marks, "still", true]]
 			for puff: Object in marks.get(&"_puffs"):
-				changes.append([puff, "age", puff.get(&"life")])
+				changes.append([puff, "age", 99.0])
 	return changes
 
 

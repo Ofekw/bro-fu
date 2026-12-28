@@ -13,7 +13,7 @@ const Paths = Arena.Paths
 enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD, KIP }
 enum Hit { NONE, ABSORB, HURT, KO, CLONK }
 # What an empty hand has just started.
-enum Fist { NONE, WINDUP, THROW, PUNCH }
+enum Fist { NONE, WINDUP, PUNCH }
 # What they have just started with the sword in their hand.
 enum Blade { NONE, SLASH, DRAW, THROW }
 
@@ -39,10 +39,6 @@ const FRESH_UP := 0.11
 const WAYS := Controls.LEFT | Controls.RIGHT | Controls.JUMP | Controls.DROP
 # How close to someone in a dash a thing has to be for them to take it along.
 const GRAB := 40.0
-# How far against a shot a dash has to go to catch it, where 1 is head on, and how soon after letting go of it they
-# can dash again.
-const HEAD_ON := 0.35
-const CATCH_REST := 0.3
 const COAST_TIME := 0.18
 # How fast they slide down a wall they hold on to, and how hard it brakes a fall. The stick has to point this far towards it,
 # and a bit less is enough to stay on.
@@ -62,9 +58,8 @@ const BULGE := 24.0
 const ENTRY_TIME := 0.7
 const SHIELD_FLASH := 0.18
 const IMPULSE_DECAY := 1550.0
-# With no shots left, fire throws the gun if it's let go within TAP_TIME, or else punches once the arm is back.
+# How long an arm takes to go back at most, and how long whoever has thrown their sword has to wait until they can punch.
 const WINDUP_TIME := 0.28
-const TAP_TIME := 0.15
 const THROW_REST := 0.1
 const LUNGE_TIME := 0.12
 const LUNGE_SPEED := 620.0
@@ -155,18 +150,11 @@ const BOUNCE := 560.0
 const BOUNCE_LIFT := 260.0
 # The share of their speed they keep with gold in their arms that they could throw.
 const LADEN := 0.9
-# How long it takes to get the gold far enough back to throw it. That's the warning the others get, as for a punch.
-const HEAVE_TIME := WINDUP_TIME
-# A zombie's share of everyone else's speed. It rears up for a moment before it pounces, and then has to rest.
+# A zombie's share of everyone else's speed.
 const SHAMBLE := 0.75
-const REAR_TIME := 0.22
-const POUNCE_SPEED := 660.0
-const POUNCE_REST := 1.0
 # Rock this low is stepped over at a run, and half as much in the air.
 const STEP := 16.0
 const LIP := 8.0
-# A hand doesn't come out of the ground any closer to a ledge than this.
-const LEDGE := 16.0
 # Rock beside this part of the body is a wall to grip and kick. Below it is only a lip.
 const CHEST := Vector2(8, 28)
 const TOUCH := 0.5
@@ -190,8 +178,6 @@ var air_jump := true
 var dash := 0.0
 ## Which way their last dash went.
 var dash_way := Vector2.RIGHT
-## Which way the ball is that's after them, once a dash straight at it catches it. Otherwise ZERO.
-var lure := Vector2.ZERO
 var coast := 0.0
 var transfers := 0
 var door_locked := false
@@ -212,7 +198,6 @@ var capacity: int
 var shielded := false
 var ko_by := -1
 var power := 0
-var volley := 0
 var cooldown := 0.0
 var protection := 0.0
 var absorbed := 0.0
@@ -227,7 +212,7 @@ var thrown := false
 var flung := false
 ## Which way the rope is sending them right through the rock, 1 or -1, until they're out on the other side.
 var ramming := 0.0
-## Pressed fire with nothing in the gun this tick.
+## Pressed Slash this tick.
 var dry := false
 ## Threw the gun away, so the hand is empty until there are shots again.
 var unarmed := false
@@ -235,8 +220,7 @@ var unarmed := false
 var laden := false
 ## How far back it is for that, 0 to 1. It stays back for as long as fire is held.
 var heave := 0.0
-## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held. For a zombie, how far it
-## has reared up to pounce.
+## How far back the arm is for a punch, 0 to 1.
 var windup := 0.0
 ## Seconds left of a punch, and which way it goes. Then which way they meant their last slash to go, before it got any help.
 var lunge := 0.0
@@ -259,9 +243,9 @@ var knee := 0.0
 var braced := INF
 # For how much longer it still counts now that they're down there.
 var _late := 0.0
-## Seconds left stumbling from a thrown gun or a clash of fists.
+## Seconds left stumbling from a clash.
 var reel := 0.0
-## The sword they fight with, wherever it is. Null in a gunfight.
+## The sword they fight with, wherever it is.
 var sword: Sword
 ## The one that's really theirs. It's another one only for whoever has the golden sword.
 var own: Sword
@@ -284,13 +268,10 @@ var lock := 0.0
 var firm := 0.0
 ## How long they've been behind a wall that closes in at the end, since they were last clear of it.
 var cornered := 0.0
-## What knocked them out: a shot, one that was sent back, thrown gold, a punch, a stomp, a bite, the beam, spikes, rock or
-## the walls.
+## What killed them, in the words of [member Series.how].
 var ko_how := &""
 ## Their head, while it's still in play after a knockout.
 var head: Head
-## Brought back once already this round.
-var rescued := false
 ## Where they lie on a night map until they come back up.
 var grave: Grave
 ## Back as a zombie. It's slow and has neither gun nor dash, but whoever it bites takes its place.
@@ -340,8 +321,6 @@ var _escaping := false
 var _fist_buffer := 0.0
 var _fist_age := 0.0
 var _fist_rest := 0.0
-# How long fire was down before it was let go.
-var _let_go := INF
 # Moving the way a punch or a dive goes, whatever the stick says.
 var _committed: bool:
 	get: return lunge > 0.0 or diving or hang > 0.0
@@ -486,50 +465,11 @@ func calm() -> void:
 		sword.finish()
 
 
-# Whether there's an arm to put up for The Bro-Fu.
-func free_arm() -> bool:
-	return dash <= 0.0 and catching <= 0.0 and not _committed and knee <= 0.0 and reel <= 0.0
-
-
-func lower_arm() -> void:
-	arm = 0.0
-	posing = false
-	firing = false
-
-
 func tracks_aim(seat: Controls.Seat) -> bool:
 	if lunge > 0.0:
 		return false
-	# Keep the angle, not a screen coordinate, through a queued shot or dash.
+	# Keep the angle, not a screen coordinate, through a queued slash or dash.
 	return bool(seat.pressed & Controls.ATTACK) or (_attack_buffer <= 0 and not (seat.queued & Controls.ATTACK))
-
-
-func wants_attack() -> bool:
-	if ammo > 0 and cooldown <= 0.0 and dash <= 0.0 and not busy and _attack_buffer > 0.0:
-		_attack_buffer = 0.0
-		return true
-	return false
-
-
-## What fire does for someone with gold they can throw: they take it back over their head, and from there it flies as soon as
-## fire is let go. That needs no shots, so it works with an empty gun too.
-func lug(dt: float, seat: Controls.Seat) -> Fist:
-	var pressed := _attack_buffer > 0.0 or _fist_buffer > 0.0
-	if heave <= 0.0:
-		if not pressed or dash > 0.0 or busy:
-			return Fist.NONE
-		spend_fire()
-		_let_go = INF
-		heave = 0.01
-		return Fist.WINDUP
-	spend_fire()
-	heave = minf(1.0, heave + dt / HEAVE_TIME)
-	if not (seat.held & Controls.ATTACK):
-		_let_go = 0.0
-	if heave < 1.0 or _let_go == INF or dash > 0.0 or busy:
-		return Fist.NONE
-	heave = 0.0
-	return Fist.THROW
 
 
 ## Forget that they pressed fire.
@@ -538,20 +478,6 @@ func spend_fire() -> void:
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	dry = false
-
-
-func begin_cast() -> void:
-	entry = 0.0
-	ammo -= 1
-	cooldown = Powers.interval(power)
-	volley += 1
-	if not power:
-		return
-	# Decay this separately so a counter can't amplify a shield-break shove.
-	match Powers.effect(power):
-		Powers.Effect.PUSH: _cast_step = -aim * 240.0
-		Powers.Effect.PULL: _cast_step = aim * 240.0
-		Powers.Effect.LIFT: _cast_step = Vector2.UP * 380.0 * down
 
 
 func strike(form: int, direction: Vector2, blackout := false, charge_claims: Array[int] = []) -> Hit:
@@ -563,7 +489,6 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 		return Hit.NONE
 	impact = direction
 	calm()
-	lower_arm()
 	if not shielded:
 		hp = 0
 		return Hit.KO
@@ -587,12 +512,12 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 	return Hit.HURT
 
 
-## Whether they take any hit just now: in a dash, or hanging there with a shot they've caught.
+## Whether they take any hit just now, because they're in a dash.
 func guards() -> bool:
 	return dash > 0.0 or catching > 0.0
 
 
-# Early in a dash that's perfect and gives a shot back, once per attack. A catch stays as good as its dash.
+# Early in a dash that's perfect, and then they can dash again sooner.
 func _swallows(charge_claims: Array[int]) -> bool:
 	if not guards():
 		return false
@@ -695,36 +620,8 @@ func arrive() -> void:
 	velocity = velocity.limit_length(SPEED)
 
 
-## Whether they're dashing straight at something that's moving this way.
-func meets(way: Vector2) -> bool:
-	return dash > 0.0 and way.dot(dash_way) < -HEAD_ON
-
-
-## Hang still in the air for this long with a shot they've caught.
-func hold_shot(time: float) -> void:
-	catching = time
-	dash = 0.0
-	velocity = Vector2.ZERO
-	# Ready in time to catch the next one.
-	recharge = minf(recharge, time + CATCH_REST)
-
-
-# An empty gun to the head. It hurts nobody, shield or not, but it knocks them back a step.
-func clonk(direction: Vector2, charge_claims: Array[int]) -> Hit:
-	if hp <= 0:
-		return Hit.NONE
-	if _swallows(charge_claims):
-		return Hit.ABSORB
-	if entry > 0.0 or protection > 0.0:
-		return Hit.NONE
-	impact = direction
-	stagger(direction)
-	return Hit.CLONK
-
-
 func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	calm()
-	lower_arm()
 	reel = time
 	coast = 0.0
 	if stage.lies:
@@ -796,7 +693,6 @@ func fling(push: Vector2) -> bool:
 	if hp <= 0 or guards() or entry > 0.0:
 		return false
 	calm()
-	lower_arm()
 	if stage.lies:
 		stagger(push.normalized(), push.length(), 0.0)
 		rising = KNOCK_LIFT
@@ -1053,58 +949,22 @@ func _ahead(gap: Vector2, arc: float) -> bool:
 	return gap.length() <= Sword.CLOSE or absf(swing.angle_to(gap)) <= arc
 
 
-# What the fire button does once the gun is empty. Runs after the shots, so the press that fired the last one is spent.
-func brawl(dt: float, seat: Controls.Seat) -> Fist:
+# What Slash does without a sword in their hand: the arm goes back, and then they punch.
+func brawl(dt: float) -> Fist:
 	_fist_rest = maxf(0.0, _fist_rest - dt)
-	if ammo > 0:
-		windup = 0.0
-		return Fist.NONE
 	if windup <= 0.0:
 		if _fist_buffer <= 0.0 or _fist_rest > 0.0 or busy:
 			return Fist.NONE
 		_fist_buffer = 0.0
 		_fist_age = 0.0
-		_let_go = INF
 		windup = 0.01
 		return Fist.WINDUP
 	_fist_age += dt
-	windup = minf(1.0, _fist_age / (JAB_TIME if sword else WINDUP_TIME))
-	if not (seat.held & Controls.ATTACK):
-		_let_go = minf(_let_go, _fist_age)
-	if (_let_go == INF and not sword) or dash > 0.0 or catching > 0.0:
-		return Fist.NONE
-	if not unarmed and _let_go <= TAP_TIME:
-		windup = 0.0
-		unarmed = true
-		entry = 0.0
-		_fist_rest = THROW_REST
-		return Fist.THROW
-	if windup < 1.0:
+	windup = minf(1.0, _fist_age / JAB_TIME)
+	if dash > 0.0 or windup < 1.0:
 		return Fist.NONE
 	_lunge()
 	return Fist.PUNCH
-
-
-# What fire and Dash do for a zombie: it rears up where it stands, and then it pounces.
-func stalk(dt: float) -> Fist:
-	_fist_rest = maxf(0.0, _fist_rest - dt)
-	if windup <= 0.0:
-		if _fist_buffer <= 0.0 or _fist_rest > 0.0 or busy:
-			return Fist.NONE
-		_fist_buffer = 0.0
-		windup = 0.01
-		return Fist.WINDUP
-	windup = minf(1.0, windup + dt / REAR_TIME)
-	if windup < 1.0:
-		return Fist.NONE
-	windup = 0.0
-	_fist_rest = POUNCE_REST
-	spring(pounce_way(), POUNCE_SPEED)
-	return Fist.PUNCH
-
-
-func pounce_way() -> Vector2:
-	return Grave.raised(aim, down, facing) if ground else aim
 
 
 # Thrown off the ground in a high arc, the same one in any gravity.
@@ -1121,17 +981,6 @@ func spring(way: Vector2, speed: float) -> void:
 	_queued_jump = 0.0
 	_shove = 0.0
 	_cast_step = Vector2.ZERO
-
-
-# A zombie that has bitten someone is breathing again, with two shots.
-func wake() -> void:
-	undead = false
-	entry = ENTRY_TIME
-	ammo = mini(2, capacity)
-	refill_flash = 0.24
-	windup = 0.0
-	_fist_rest = 0.0
-	thrown = false
 
 
 # Which way a punch would go. On the ground a fist stays level unless it's clearly aimed up or down.
@@ -1243,51 +1092,6 @@ func find_landing() -> Vector2:
 	var drift := (velocity.x - 0.5 * signf(velocity.x) * CURL_BRAKE * brake) * brake
 	drift = stage.ground.reach_x(box(), drift)
 	return pos + Vector2(drift, room_below(stage.height, Vector2(drift, 0)) * down)
-
-
-## Lie on the floor with their middle here.
-func lie(middle: Vector2) -> void:
-	center_on(middle)
-	for p: Arena.Platform in stage.platforms:
-		# Rounding must not leave them a hair off a roof.
-		if p.solid and overlaps_x(p) and absf(p.surface(down) - pos.y) < TOUCH:
-			pos.y = p.surface(down)
-	find_footing()
-	settle = 0.0
-
-
-## Go where the floor they lie in goes.
-func ride() -> void:
-	if ground and not _carried(stage):
-		ground = null
-
-
-## Crawl along right under that floor. A wall stops them, and so does a ledge, a little before it ends.
-func burrow(travel: float) -> void:
-	if not ground or not travel:
-		return
-	var was := pos
-	var on := ground
-	pos.x = wrapf(pos.x + _walk(stage.ground, travel), 0, stage.width)
-	var held := (ground != _perch and overlaps_x(ground)) or _step_down(stage)
-	if not held or not _goes_on(signf(travel) * LEDGE):
-		pos = was
-		ground = on
-	settle = 0.0
-
-
-## Which way they'd have to crawl to have floor on both sides of them, or 0.
-func inland() -> int:
-	return int(_goes_on(LEDGE)) - int(_goes_on(-LEDGE)) if ground else 0
-
-
-# Whether there's more floor this far to the side, or a wall.
-func _goes_on(offset: float) -> bool:
-	var x := wrapf(pos.x + offset, 0, stage.width)
-	for p: Arena.Platform in stage.platforms:
-		if p.solid and x >= p.left() and x <= p.right() and absf(p.surface(down) - pos.y) <= STEP:
-			return true
-	return stage.ground.hits(Rect2(x - 1.0, pos.y - STEP * down, 2.0, 3.0 * STEP * down).abs())
 
 
 # How far they'd fall from here, or from somewhere else, before landing on something, up to a limit.
@@ -1720,16 +1524,12 @@ func _pointing(seat: Controls.Seat) -> Vector2:
 func _dash_heading(held: Vector2, curled: bool) -> Vector2:
 	var way := Vector2(facing, 0)
 	if not stage.rules.dash_ways:
-		# Straight at the ball, even up or down.
-		return lure if lure and lure.dot(way) > -HEAD_ON else way
+		return way
 	if held:
 		way = Vector2(held.x, held.y * down)
 	elif curled:
 		# They've only just pressed Down.
 		way = Vector2(0, down)
-	if lure and (not held or lure.dot(way) > HEAD_ON):
-		# Straight at the ball, unless they're pointing somewhere else.
-		return lure
 	if ground and way.y * down > 0 and _on_rock():
 		return Vector2(signf(way.x) if way.x else facing, 0)
 	if not ground and wall * way.x < 0:

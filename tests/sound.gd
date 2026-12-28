@@ -2617,10 +2617,10 @@ func _rumbles() -> void:
 	play.call([[&"ko", 3, 0]])
 	if felt.keys().size() != 2 or felt[3].size() != 2 or felt[3][0].x <= felt[0][0].x:
 		_fail("A knockout must shake the loser hardest and the winner less, not %s" % felt)
-	for one: Array in [[&"ko", 1, 2], [&"cast", 1, -1], [&"pickup", 2, -1], [&"world", -1, -1]]:
+	for one: Array in [[&"ko", 1, 2], [&"slash", 1, -1], [&"perk", 2, -1], [&"world", -1, -1]]:
 		if play.call([one]):
 			_fail("%s has nothing to do with either pad, but shook %s" % [one, felt])
-	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"cast", 3, -1]]).keys() != [0]:
+	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"slash", 3, -1]]).keys() != [0]:
 		_fail("A pad shook for somebody else: %s" % felt)
 	# Swords that lock push harder than fists that meet, and there's nothing to feel of an empty gun that's thrown away.
 	for swords: int in 2:
@@ -2688,7 +2688,7 @@ func _rumbles() -> void:
 		_fail("The canyon lands on its back as softly as it turns: %s" % [hardest])
 	if play.call([[&"sudden", -1, -1]]).size() != 2:
 		_fail("Not everyone feels the bell for sudden death: %s" % felt)
-	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"bang", &"blast", &"double", &"slam", &"smash", &"sudden"]:
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"bang", &"blast", &"slam", &"smash", &"sudden"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0
@@ -2696,35 +2696,12 @@ func _rumbles() -> void:
 				lasts += step.z - Rumble.OVERLAP
 			if lasts > 0.45:
 				_fail("%s shakes a pad for %.2f s" % [kind, lasts])
-	# The Bro-Fu fills up in both their arms until one of them lets go. When it goes off, everyone feels it.
-	play.call([[&"answer", 0, 3]])
-	var rising: Array = felt[0].duplicate()
-	rising.sort()
-	if felt[0] != felt[3] or felt[0] != rising or felt[0].size() < 4:
-		_fail("The hum doesn't build up the same in both pads: %s" % felt)
-	rumble.event(&"answer", 0, 3, Vector2.ZERO, 0)
-	rumble.tick(STEP)
-	if play.call([[&"waver", 3, 0]]):
-		_fail("The hum has broken off, but goes on in %s" % felt)
-	if play.call([[&"beam", 1, 2]]).size() != 2:
-		_fail("A beam went off, and only %s felt it" % felt)
-	# Its two bros feel the fists meet as well, even when the beam has just got someone.
-	rumble.event(&"beam", 0, 3, Vector2.ZERO, 0)
-	for i: int in roundi(Series.BroFu.BURN_TIME / STEP):
-		if i == 9:
-			rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
-		rumble.tick(STEP)
-	felt.clear()
-	rumble.tick(STEP)
-	for pad: int in [0, 3]:
-		if not felt.has(pad) or felt[pad][0].x < 1.0:
-			_fail("Two fists meet, and all that the two bros feel is %s" % felt)
-	# A shot fired right after a hit must not cut the hit short, and one tick makes one jolt.
+	# A slash right after a hit must not cut the hit short, and one tick makes one jolt.
 	rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
 	rumble.tick(STEP)
-	if play.call([[&"cast", 0, -1]]):
-		_fail("A shot cut a knockout short: %s" % felt)
-	if play.call([[&"cast", 0, -1], [&"ko", 0, 1]])[3].size() != 1:
+	if play.call([[&"slash", 0, -1]]):
+		_fail("A slash cut a knockout short: %s" % felt)
+	if play.call([[&"slash", 0, -1], [&"ko", 0, 1]])[3].size() != 1:
 		_fail("Two things on one tick shook a pad twice: %s" % felt)
 	rumble.level = 0.0
 	if play.call([[&"ko", 3, 0]]):

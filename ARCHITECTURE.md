@@ -56,7 +56,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 |---|---|
 | 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `project.godot`, `export_presets.cfg`, `.github/`, `licenses/`, this file |
 | Fighters | `game/view/crew/` |
-| Ground, maps, the camera's path and the turning powers | `game/ground.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `rules.gd`, `powers.gd` and their test suites |
+| Ground, maps, the camera's path and the turning powers | `game/ground.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `rules.gd`, `powers.gd` and their test suites |
 | Title, menus and HUD | `game/settings.gd`, `game/ui/` and the on-screen words in `game/main.gd` |
 | Music, sound effects and rumble | `game/sound.gd`, `game/audio/`, `game/rumble.gd`, `tools/audio/`, the `_sound` and `_rumble` lines in `game/main.gd`, and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |

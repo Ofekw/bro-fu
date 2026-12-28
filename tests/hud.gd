@@ -183,7 +183,7 @@ func _skull() -> void:
 	marks.tick(1.0)
 	var stood := marks._marks[0].at
 	fighters[1].hp = 0
-	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
+	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0))
 	for i: int in 2: # It stays away for the blow itself, then it fades in.
 		marks.tick(0.2)
 	var skull := marks._marks[1]
@@ -194,10 +194,10 @@ func _skull() -> void:
 	if skull.box().intersects(marks._marks[0].box()) or skull.box().intersects(marks._space(fighters[0])):
 		_fail("The skull should land where it covers nobody who is still fighting")
 	fighters[2].hp = 0
-	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
+	marks.hear(&"ko", -1, 2, fighters[2].center())
 	for i: int in 2:
 		marks.tick(0.2)
-	if not skull.tells() or marks._marks[2].tells():
+	if skull.by != 0 or marks._marks[2].by >= 0:
 		_fail("Only the skull of somebody who was cut should name who did it")
 
 
@@ -210,6 +210,13 @@ func _stone_shows(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> Vector2i:
 		for x: int in range(box.position.x, box.end.x):
 			number += int(image.get_pixel(x, y).v < 0.6)
 	return Vector2i(_painted(image, box, Main.Ui.Look.CREW[mark.id][0]), number)
+
+
+# The part of a marker that's beside its stone.
+func _beside(mark: Main.Ui.MatchHud.Marks.Mark) -> Rect2i:
+	var box := mark.box()
+	var from := mark.at.x + (mark._start + mark.STONE * mark.grow) * mark.zoom
+	return Rect2i(Rect2(from, box.position.y, box.end.x - from, box.size.y))
 
 
 func _picture() -> Image:
@@ -241,7 +248,7 @@ func _quiet() -> void:
 	wait.call(30)
 	await _only_stones(marks, [0, 1, 2, 3], "After that")
 	fighters[2].hp = 0
-	marks.hear(&"ko", 1, 2, fighters[0].center() + Vector2(50, 0), 0)
+	marks.hear(&"ko", 1, 2, fighters[0].center() + Vector2(50, 0))
 	wait.call(1)
 	await _only_stones(marks, [1, 3], "Next to a knockout")
 	wait.call(30)
@@ -324,7 +331,7 @@ func _scrum() -> void:
 		body.pos = Vector2(250 + 260 * body.id, 400)
 	fighters[1].pos = Vector2(900, 400)
 	fighters[2].hp = 0
-	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
+	marks.hear(&"ko", 0, 2, fighters[2].center())
 	for i: int in 50:
 		if i == 20:
 			fighters[3].pos = in_arena * marks._marks[2].at
@@ -340,7 +347,7 @@ func _sign_makes_way() -> void:
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
 	bout.job.cash = Vector2(640, 500)
-	var over := marks._over_job()
+	var over := marks._over_gold()
 	var area := Rect2i(over - Vector2(16, 16), Vector2(32, 32))
 	for one: Array in [["stands beside it", Vector2(510, 400), true], ["jumps up behind it", over + Vector2(0, 20), false],
 			["has left", Vector2(510, 400), true]]:
@@ -379,11 +386,11 @@ func _next_cut() -> void:
 			victim.swing = Vector2.RIGHT
 		elif place == "next to a knockout":
 			bout.fighters[2].hp = 0
-			marks.hear(&"ko", 1, 2, victim.center() + Vector2(50, 0), 0)
+			marks.hear(&"ko", 1, 2, victim.center() + Vector2(50, 0))
 		victim.sword.drop(victim.center())
-		marks.hear(&"disarm", 1, 0, victim.center(), 0)
+		marks.hear(&"disarm", 1, 0, victim.center())
 		marks.tick(1.0 / 60)
-		var fist := _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.CREW[0][0])
+		var fist := _painted(await _picture(), _beside(mark), Main.Ui.Look.CREW[0][0])
 		if mark.holds != mark.Holds.FISTS or fist < 30:
 			_fail("The fist should be beside P1's stone on the tick they lose their sword (%s, %d pixels)" % [place, fist])
 		for i: int in 20:
@@ -423,12 +430,12 @@ func _who_took_it() -> void:
 	var stone := _painted(shown, left, red) - _painted(bare, left, red)
 	if loser.sword.in_hand() or stone < 100 or _changed(shown, bare, Rect2i(0, 0, 1280, 720)) != _changed(shown, bare, room.grow(2)):
 		_fail("P2's red stone should stand on the left of P4's, all in its room (%d pixels)" % stone)
-	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	marks.hear(&"disarm", thief.id, loser.id, loser.center())
 	for i: int in 60:
 		marks.tick(1.0 / 60)
 	if mark.taken or mark.news or mark.holds != mark.Holds.FISTS:
 		_fail("A second later only the fist should be left beside P4's stone")
-	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	marks.hear(&"disarm", thief.id, loser.id, loser.center())
 	loser.sword.home()
 	for i: int in 12:
 		marks.tick(1.0 / 60)
@@ -436,7 +443,7 @@ func _who_took_it() -> void:
 		_fail("Nothing should be left of that once P4 has their sword back")
 	loser.other = Main.Ui.MatchHud.Marks.Fighter.Sword.new(loser.id, bout.arena)
 	loser.other.fly(loser.center(), Vector2.RIGHT)
-	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	marks.hear(&"disarm", thief.id, loser.id, loser.center())
 	for i: int in 12:
 		marks.tick(1.0 / 60)
 	if not mark.taken or not mark.news:
@@ -536,7 +543,7 @@ func _one_hit() -> void:
 		var image := await _picture()
 		for body: Main.Fighter in bout.fighters:
 			var theirs := marks._marks[body.id]
-			var skull := _painted(image, Rect2i(theirs.kit()), Main.Ui.Look.PAPER)
+			var skull := _painted(image, _beside(theirs), Main.Ui.Look.PAPER)
 			if theirs.holds != theirs.Holds.DOOM or skull < 100:
 				_fail("P%d should have a white skull beside their stone as the bell rings (%d pixels)" % [body.id + 1, skull])
 		for i: int in 20:
@@ -603,7 +610,7 @@ func _over_their_heads() -> void:
 	if over.call() < 62.0:
 		_fail("P1's stone should hang over the tallest bro there is, not %.0f px over the ground" % over.call())
 	victim.sword.drop(victim.center())
-	marks.hear(&"disarm", 1, 0, victim.center(), 0)
+	marks.hear(&"disarm", 1, 0, victim.center())
 	for i: int in 6:
 		marks.tick(1.0 / 60)
 	if over.call() < 75.0 or mark.holds != mark.Holds.FISTS:
@@ -679,7 +686,7 @@ func _announcer(seats: int) -> void:
 		_fail("With %d players, the plate should name the mode and then say GO!, not %s" % [seats, heard])
 	var under := game.series.arena.view.affine_inverse()
 	for y: float in [20.0, 60.0, 144.0]:
-		if marks.SCORE.grow(marks.STONE).has_point(marks._perch(under * Vector2(640, y), marks.HEAD, marks._room)):
+		if marks.SCORE.grow(marks.STONE).has_point(marks._perch(under * Vector2(640, y), 44.0)):
 			_fail("A sign for something %d px down should hang below the score" % y)
 	var climber := game.series.fighters[0]
 	for behind: bool in [false, true, false]:

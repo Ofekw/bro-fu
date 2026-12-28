@@ -471,8 +471,7 @@ func _count(dt: float) -> void:
 		tag.id = who
 		tag.lone = out
 		tag.by = _id if out else -1
-		tag.gun_left = false
-		tag.holds = Marker.Holds.SKULL if out else Marker.Holds.FISTS
+		tag.holds = Marker.Holds.NOTHING if out else Marker.Holds.FISTS
 		tag.exposed = not out
 	if drill.tagged <= 0.0 or not tag.lone and not cast.there(tag.id):
 		return

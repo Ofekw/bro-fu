@@ -1,21 +1,12 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
-const Bets = preload("res://game/bets.gd")
-const Blast = preload("res://game/blast.gd")
-const BroFu = preload("res://game/bro_fu.gd")
-const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
-const Grave = preload("res://game/grave.gd")
-const Head = preload("res://game/head.gd")
 const Objective = preload("res://game/objective.gd")
 const Perks = preload("res://game/perks.gd")
-const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
-const Rally = preload("res://game/rally.gd")
-const Remote = preload("res://game/remote.gd")
 const Rules = preload("res://game/rules.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -58,25 +49,6 @@ const DUEL_ENDS := 18.0
 const HEADS_UP := 1.0
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
-# How far into the countdown one gun goes off, to show what everyone's does, and how long they all hold the pose.
-const DEMO_AT := 0.10
-const DEMO_POSE := 0.30
-# How steeply it may shoot, and how much of the top of the map the score hides, as a share of the map's width.
-const DEMO_CLIMBS := [0.35, 0.6, 0.1, 0.8]
-const DEMO_SCORE := 57.0 / 1280
-# How much of a shot may be out of sight, in twentieths of a second, for whoever chose the gun to be the one who shows it.
-const DEMO_PICKER := 3.0
-# With Hop Home on: how much further a teammate can reach for a head, and how fast its owner springs up.
-const RESCUE_REACH := 8.0
-const RESCUE_LIFT := 420.0
-# How hard a headbutt shoves someone, and how long it leaves them reeling.
-const BUTT_FORCE := 480.0
-const BUTT_REEL := 0.4
-# How long before someone who has just thrown the gold can shoot.
-const HURL_REST := 0.2
-# How close a zombie has to get to bite, and how much further away it looks to anyone picking who to go for.
-const BITE := Vector2(18, 30)
-const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
 # With Photo Finish on: how many maps win a match of one of the jobs, how many seconds at the end of each pay double, and
@@ -129,10 +101,9 @@ var initial_seed: int
 var players: Array[int]
 var sides: Array[int] = []
 var fighters: Array[Fighter] = []
-var pulses: Array[Cast.Pulse] = []
-## Every sword, wherever it is. Someone can have extra ones in the air. Empty in a gunfight.
+## Every sword, wherever it is. Someone can have extra ones in the air.
 var swords: Array[Sword] = []
-## What everyone's power-ups do in a sword fight, or null without any.
+## What everyone's power-ups do, or null without any.
 var perks: Perks
 ## How much longer everything stands still.
 var freeze := 0.0
@@ -140,11 +111,8 @@ var freeze := 0.0
 var _touches: Array[Array] = []
 # Whose beam is out, one bit each.
 var _doused := 0
-# The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
-var cause: Cast.Pulse
-# What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), shot, throw, rally (a shot that was sent back),
-# blast (an explosive charge), gold (thrown), punch, stomp, bite, beam, spikes, rock, roll (a round stone) or walls. It's
-# also set while the beam digs.
+# What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), blast (a power-up), ram (on a hook), punch, stomp,
+# spikes, rock, roll (a round stone) or walls.
 var how := &""
 # The falling rock or the round stone behind the event being sent.
 var boulder: Arena.Boulder
@@ -153,16 +121,6 @@ var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
-# What everyone starts this map with.
-var gun := 0
-# With Piñata on: the prize, hanging up or flying loose. Null while there's none to win.
-var pinata: Pinata
-# With The Bro-Fu on and two against two: one for each side.
-var bros: Array[BroFu] = []
-# Which gun everyone starts the next map with, for whoever is out first to choose. Null while there's no choice.
-var remote: Remote
-# With Bets on, and everyone for themselves: who's backing whom. Null while there's nothing to win.
-var bets: Bets
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
@@ -184,8 +142,6 @@ var to_win: int:
 # Where nobody can win two maps before the others all have one, there's one more.
 var map_limit: int:
 	get: return sides.size() + 1 if by_map else JOB_MAPS if job else MAPS
-# What a point is worth right now.
-var pay := 1
 # The points that count at the moment: this map's, or the whole match's.
 var tally: Array[int]:
 	get: return job.points if by_map else scores
@@ -215,13 +171,6 @@ var _hush: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _pings: Array[int] = [0, 0, 0, 0]
 var _spiked := 0
 var _bringer: Fighter
-var _demonstrator: Fighter
-# Who chose this map's gun, or -1.
-var _picker := -1
-# Who backed the winner of the last map.
-var _paid: Array[int] = []
-var _climb := 0.0
-var _least_lost := INF
 var _framing: Framing
 # The next map, growing a bite a tick while this one is played, so that it opens without a stutter.
 var _next: Arena.Survey
@@ -254,21 +203,13 @@ func side_of(id: int) -> int:
 	return id % 2 if pairs else id
 
 
-# Until a side is halfway to winning, or for the first half of the maps. "ahead" asks about a later map, as if the
-# leaders won every one until then.
-func early(ahead := 0) -> bool:
-	return (scores.max() + ahead) * 2 < to_win if mode == Mode.LAST else (map + ahead) * 2 <= map_limit
-
-
 func nearest_rival(actor: Fighter) -> Fighter:
 	var nearest: Fighter
 	var best := INF
 	for other: Fighter in fighters:
-		if other.side == actor.side or other.hp <= 0 or (actor.undead and other.undead):
+		if other.side == actor.side or other.hp <= 0:
 			continue
 		var gap := arena.delta(actor.pos, other.pos).length_squared()
-		if other.undead:
-			gap *= UNDEAD_FAR
 		if gap < best:
 			nearest = other
 			best = gap
@@ -280,35 +221,6 @@ func teammate(actor: Fighter) -> Fighter:
 		if other != actor and other.side == actor.side and other.hp > 0:
 			return other
 	return null
-
-
-# Who someone's loose head is on its way to: the teammate who can bring it home or, once nobody can, the nearest rival.
-func heads_for(out: Fighter) -> Fighter:
-	if not out.head.lost:
-		return teammate(out)
-	var nearest: Fighter
-	var best := INF
-	for rival: Fighter in fighters:
-		if rival.side == out.side or rival.hp <= 0:
-			continue
-		var gap := arena.delta(out.head.pos, rival.center()).length_squared()
-		if gap < best:
-			nearest = rival
-			best = gap
-	return nearest
-
-
-# Someone's half of The Bro-Fu, or null when there's none in this match.
-func bro(id: int) -> BroFu:
-	for pair: BroFu in bros:
-		if id in pair.ids:
-			return pair
-	return null
-
-
-# Whether this player is the one choosing the next gun.
-func picks(id: int) -> bool:
-	return remote != null and remote.holder == id
 
 
 # Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
@@ -351,13 +263,8 @@ func _open_map() -> void:
 		arena.wind(timed, _plan == Plan.FALL)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
-	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
-	_picker = remote.holder if remote else -1
-	remote = _next_remote()
-	bets = Bets.new() if rules.bets and not timed and not pairs and players.size() > 2 and _goes_on() else null
 	intermission = INTERMISSION
 	fighters.clear()
-	pulses.clear()
 	swords.clear()
 	_touches.clear()
 	_doused = 0
@@ -369,18 +276,11 @@ func _open_map() -> void:
 			controls.seats[id].release()
 		var start := arena.spawns[_start_of(i)]
 		var body := Fighter.new(id, side_of(id), start, arena)
-		body.power = gun
-		if id in _paid:
-			body.capacity += 1
-			body.ammo += 1
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
 	if job and job.sword:
 		swords.append(job.sword)
-	_paid.clear()
-	pay = 1
-	_pair_up()
 	_framing = Framing.new(arena, fighters, controls) if rules.dynamic_camera else null
 	phase = Phase.READY
 	round_winner = -1
@@ -393,8 +293,6 @@ func _open_map() -> void:
 	_spiked = 0
 	coming = Rules.World.NORMAL
 	coming_in = 0.0
-	pinata = null
-	_hang()
 	if perks:
 		perks.open()
 
@@ -426,32 +324,6 @@ func _start_of(place: int) -> int:
 	return (place + turn) % 3 if players.size() == 3 else SOLO_STARTS[turn % 3][(place + turn % 2 * 2) % 4]
 
 
-# Whether there's sure to be another map, or could be.
-func _goes_on() -> bool:
-	return mode == Mode.LAST or map < map_limit
-
-
-# Only where being out lasts until the next map, there is one, and the rules leave its gun open.
-func _next_remote() -> Remote:
-	if not rules.poison or timed or rules.start_form != Rules.RANDOM_FORM or not _goes_on():
-		return null
-	var key := _seed_of(map + 1)
-	return Remote.new(rules.starting_power(key, early(1)), rules.starting_power(key, early(1), true))
-
-
-func _pair_up() -> void:
-	bros.clear()
-	if not rules.bro_fu or not pairs:
-		return
-	for side: int in sides:
-		var ids: Array[int] = []
-		ids.assign(players.filter(func(id: int) -> bool: return side_of(id) == side))
-		var pair := BroFu.new(ids, arena, BroFu.REST if timed else INF)
-		pair.event.connect(event.emit)
-		pair.follow(fighters)
-		bros.append(pair)
-
-
 func _glass(panel: Arena.Platform) -> void:
 	event.emit(&"glass", -1, -1, panel.pos, int(panel.width))
 
@@ -477,7 +349,7 @@ func _rolled(kind: StringName, stone: Arena.Roller) -> void:
 
 
 func _ready_duration(which := map) -> float:
-	return 1.12 if which == 1 or gun else 0.74
+	return 1.12 if which == 1 else 0.74
 
 
 func queue_opens_at() -> float:
@@ -494,20 +366,6 @@ func fights_in() -> float:
 		Phase.RESULT when not _over():
 			return maxf(freeze, 0.0) + intermission - clock + _ready_duration(map + 1)
 	return INF
-
-
-func shot_ready(body: Fighter) -> bool:
-	var open := phase == Phase.PLAY or (phase == Phase.READY and clock >= queue_opens_at())
-	return open and body.ammo > 0 and body.cooldown <= 0.0 and not body.busy and not carrying(body)
-
-
-func carrying(body: Fighter) -> bool:
-	return job and not job.sword and job.carrier == body
-
-
-## Whether fire would take the gold back that they have in their arms, to throw it.
-func throw_ready(body: Fighter) -> bool:
-	return phase == Phase.PLAY and body.laden and job.held >= Objective.GRIP and not body.busy
 
 
 ## Whether a slash has just got to somebody, and everything stands still until it's clear what comes of that.
@@ -528,10 +386,6 @@ func step(dt: float) -> void:
 			_settle()
 		return
 	clock += dt
-	if remote:
-		_use_remote(dt)
-	if bets and phase == Phase.PLAY:
-		_take_bets(dt)
 	if phase == Phase.RESULT and clock >= intermission:
 		advance_result()
 		return
@@ -540,12 +394,9 @@ func step(dt: float) -> void:
 		return
 	if phase == Phase.READY:
 		_wait(dt, clock >= queue_opens_at())
-		if gun:
-			_demonstrate(dt)
 		if clock >= _ready_duration():
 			phase = Phase.PLAY
 			clock = 0.0
-			pulses.clear()
 			event.emit(&"go", -1, -1, Vector2.ZERO, arena.map_seed)
 		return
 	if phase != Phase.PLAY:
@@ -561,8 +412,6 @@ func step(dt: float) -> void:
 			_change_world(coming, _bringer)
 	var previous := arena.world
 	var left := arena.world_left
-	var prize := arena.special()
-	var charging := prize and prize.cooldown > 0
 	if not arena.turn:
 		arena.advance(dt)
 	if previous != arena.world:
@@ -576,18 +425,9 @@ func step(dt: float) -> void:
 		elapsed -= dt
 		return
 	_stir()
-	_hang(dt)
-	if charging and prize.cooldown <= 0:
-		event.emit(&"gong", -1, -1, pinata.pos if pinata else prize.pos, prize.world)
 	if timed or rules.gets_up:
 		_returns(dt)
 	var pointer_pilot := _run(dt)
-	# Heads and graves wait until it stands again.
-	if (rules.hop_home or rules.zombies) and not arena.lies:
-		_heads(dt)
-	if rules.zombies and not arena.lies:
-		_graves(dt)
-	_bros(dt)
 	# Only a landing this tick leaves a pane its full time.
 	for pane: Arena.Platform in arena.platforms:
 		if pane.timer == Arena.GLASS_WARNING:
@@ -597,28 +437,14 @@ func step(dt: float) -> void:
 	# Clicks use the image at input time. A resting cursor tracks the new image.
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
-	if pinata:
-		_bash()
-	_collect()
-	for body: Fighter in fighters:
-		if body.laden and body.hp > 0:
-			_throw_gold(body, dt)
-		elif body.hp > 0 and body.wants_attack() and not carrying(body):
-			Cast.fire(body, pulses)
-			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_empty_hands(dt)
 	if rules.swords:
 		_fence(dt)
 		_beams()
-	# Before the shots, so one that's already on its way still counts.
-	if rules.fists or rules.boots:
-		_blows()
-	_resolve_pulses(dt)
+	_blows()
 	_spikes(dt)
 	_crush()
 	_run_over()
-	if rules.zombies:
-		_bites()
 	if timed:
 		var before: Arena.Platform = job.stop if job else null
 		if job:
@@ -628,8 +454,6 @@ func step(dt: float) -> void:
 			return
 		if job and before != job.stop:
 			event.emit(&"move", -1, -1, job.target, 0)
-		if by_map:
-			_hurry(dt)
 		return
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
@@ -639,17 +463,15 @@ func step(dt: float) -> void:
 func _work(dt: float) -> void:
 	var holder := job.carrier
 	for worker: Fighter in job.advance(dt, fighters):
-		job.points[worker.side] += pay
+		job.points[worker.side] += 1
 		if not by_map:
-			scores[worker.side] += pay
+			scores[worker.side] += 1
 		event.emit(&"point", worker.id, -1, worker.center(), tally[worker.side])
 	if holder != job.carrier:
 		if holder:
 			event.emit(&"drop", holder.id, -1, job.cash, 0)
 		else:
 			event.emit(&"carry", job.carrier.id, -1, job.cash, job.take)
-	if job.gold and job.gold.hot:
-		_gold_hits()
 
 
 # With Photo Finish on, a map that's level goes on until somebody scores, though not for ever.
@@ -657,17 +479,6 @@ func _time_up() -> bool:
 	if elapsed + 0.00001 < rules.seconds:
 		return false
 	return not by_map or _leader(job.points) >= 0 or elapsed + 0.00001 >= rules.seconds + OVERTIME
-
-
-# The last seconds pay double, and each of them shakes the canyon.
-func _hurry(dt: float) -> void:
-	var left := ceili(rules.seconds - elapsed - 0.00001)
-	if left > PHOTO or left < 0:
-		return
-	pay = 2
-	if left == ceili(rules.seconds - elapsed + dt - 0.00001):
-		return
-	event.emit(&"double" if left else &"overtime", -1, -1, job.target, left)
 
 
 # Everyone standing runs, jumps and aims. Returns whoever aims with the mouse, who has to once the camera has moved.
@@ -684,10 +495,6 @@ func _run(dt: float) -> Fighter:
 		seat.pressed |= seat.queued
 		seat.queued = 0
 		var before := body.center()
-		body.laden = rules.throw_gold and carrying(body)
-		if not body.laden:
-			body.heave = 0.0
-		body.lure = _lure(body)
 		if arena.lies:
 			Slopes.budge(body, fighters)
 			Slopes.stalk(body, seat.lean(), fighters)
@@ -734,8 +541,8 @@ func _seat(id: int) -> Controls.Seat:
 	return Controls.Seat.new() if phase == Phase.DONE else controls.seats[id]
 
 
-# The round is decided, so nobody can be hurt any more. The map stands still, but whoever is left runs about,
-# heads roll, shots fly on and loose rock comes down.
+# The round is decided, so nobody can be hurt any more. The map stands still, but whoever is left runs about, swords fly on
+# and loose rock comes down.
 func _wind_down(dt: float) -> void:
 	if phase == Phase.RESULT:
 		_look_ahead()
@@ -743,10 +550,6 @@ func _wind_down(dt: float) -> void:
 	arena.flipped += dt
 	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
-	_heads(dt)
-	_bros(dt)
-	_light_fuses()
-	_fly(dt)
 	if job:
 		job.drift(dt)
 	if rules.swords:
@@ -763,83 +566,6 @@ func _wind_down(dt: float) -> void:
 		_framing.advance(dt, arena, fighters, INF, false)
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
-
-
-# Everyone raises their gun, and one of them fires it. The shots cost nothing and touch nobody.
-func _demonstrate(dt: float) -> void:
-	var before := clock - dt
-	var fires := clock >= DEMO_AT and before < DEMO_AT
-	_choose_demo(roundi(before / dt))
-	for body: Fighter in fighters:
-		body.cooldown = maxf(0.0, body.cooldown - dt)
-		if clock >= DEMO_AT and before < DEMO_AT + DEMO_POSE:
-			body.aim = _demo_aim(body, _climb) if clock < DEMO_AT + DEMO_POSE else Vector2(body.facing, 0)
-	if fires:
-		_demonstrator.cooldown = Powers.interval(gun)
-		Cast.launch(_demonstrator, _demonstrator.aim, pulses, true)
-		event.emit(&"demo", _demonstrator.id, -1, _demonstrator.center(), gun)
-	_fly(dt)
-
-
-# Moves shots that can't touch anyone, until they hit rock or run out.
-func _fly(dt: float) -> void:
-	for i: int in range(pulses.size() - 1, -1, -1):
-		cause = pulses[i]
-		cause.advance(dt, arena)
-		_cue(cause)
-		_fling(cause as Blast, true)
-		if cause.dead or cause.blocked:
-			pulses.remove_at(i)
-	cause = null
-
-
-# Who fires, and how steeply: whichever way the shots are easiest to follow, by whoever is nearest the middle.
-# It weighs up one fighter a tick, so that a round doesn't open with a stutter.
-func _choose_demo(tick: int) -> void:
-	if tick == 0:
-		_least_lost = INF
-	if tick >= fighters.size():
-		return
-	var body := fighters[tick]
-	for climb: float in DEMO_CLIMBS:
-		var lost := _lost(body, _demo_aim(body, climb)) + absf(body.pos.x / arena.width - 0.5)
-		if body.id == _picker:
-			lost -= DEMO_PICKER
-		if lost < _least_lost:
-			_least_lost = lost
-			_demonstrator = body
-			_climb = climb
-
-
-# How long a shot fired this way would be out of sight, in twentieths of a second: behind rock, under the score or
-# anywhere at all once it has left by one edge of the map and come back by another.
-func _lost(body: Fighter, aim: Vector2) -> int:
-	var trial: Array[Cast.Pulse] = []
-	Cast.launch(body, aim, trial, true)
-	var top := Arena.TOP + arena.width * DEMO_SCORE
-	var lost := 0
-	for shot: Cast.Pulse in trial:
-		var left := false
-		for i: int in 16:
-			var before := shot.pos.x
-			if not shot.blocked:
-				shot.advance(0.05, arena)
-			if shot.dead:
-				break
-			var box := Rect2(shot.pos, Vector2.ZERO).grow(Cast.Pulse.CORE)
-			left = left or box.position.y < top or box.end.y > arena.bottom or absf(shot.pos.x - before) > arena.width / 2
-			if shot.age >= 0 and (left or shot.blocked or arena.ground.hits(box)):
-				lost += 1
-	return lost
-
-
-# Cashback's skims the ground, to bounce, and a gun that also fires backwards stays level.
-func _demo_aim(body: Fighter, climb: float) -> Vector2:
-	if Powers.family(gun) == Powers.Family.CASH:
-		return Vector2(body.facing, 0.5 * body.down).normalized()
-	if Powers.pattern(gun) == Powers.Pattern.BACK:
-		return Vector2(body.facing, 0)
-	return Vector2(body.facing * sqrt(1 - climb * climb), -climb * body.down)
 
 
 # Nobody can move for now. They can still aim, and a press right at the end counts once it's over.
@@ -913,15 +639,8 @@ func _uproot() -> void:
 		body.uproot()
 		if turn.kind == Rules.World.TILT:
 			Slopes.let_go(body)
-		var middle := body.center()
-		var room := body.box()
-		if body.head:
-			middle = body.head.center()
-			body.head.center_on(middle)
-			# Room for all of them, because this is where they might come back.
-			room = body.head.box().grow_side(SIDE_TOP, (Fighter.HALF_HEIGHT - Head.HALF.y) * 2)
-		turn.hung.append(middle)
-		turn.aside.append(arena.let_out(room) if not falls and (body.hp > 0 or body.head) else Vector2.ZERO)
+		turn.hung.append(body.center())
+		turn.aside.append(arena.let_out(body.box()) if not falls and body.hp > 0 else Vector2.ZERO)
 	for sword: Sword in swords:
 		if not sword.in_hand():
 			sword.drop()
@@ -934,10 +653,6 @@ func _uproot() -> void:
 				sword.aside = arena.let_out(Rect2(sword.pos - Vector2(6, 16), Vector2(12, 32)))
 	if falls:
 		turn.aside = Slopes.scatter(fighters)
-	for pair: BroFu in bros:
-		pair.lower(fighters)
-	# Charges stay with their side of the rock, so one that's burning goes out.
-	pulses.assign(pulses.filter(func(pulse: Cast.Pulse) -> bool: return pulse is not Blast))
 	if job and turn.kind != Rules.World.TILT:
 		job.turn()
 
@@ -957,13 +672,9 @@ func _turn(dt: float) -> void:
 	for i: int in fighters.size():
 		if not turn.aside[i]:
 			continue
-		var spot := turn.hung[i] + turn.aside[i] * share
-		if fighters[i].head:
-			fighters[i].head.center_on(spot)
-		else:
-			fighters[i].center_on(spot)
-			if falls:
-				Slopes.hang(fighters[i])
+		fighters[i].center_on(turn.hung[i] + turn.aside[i] * share)
+		if falls:
+			Slopes.hang(fighters[i])
 	for sword: Sword in swords:
 		if sword.aside:
 			sword.pos = arena.wrap_point(sword.hung + sword.aside * share)
@@ -1044,18 +755,11 @@ func _up_again(out: Fighter) -> Fighter:
 func _bring_back(i: int, back: Fighter) -> void:
 	_replace(i, back)
 	back.entry = Fighter.ENTRY_TIME
-	back.power = gun
 	event.emit(&"return", back.id, -1, back.center(), 0)
 
 
 func _replace(i: int, back: Fighter) -> void:
 	var out := fighters[i]
-	# Detached shots keep their original life for credit, never the new pilot.
-	for j: int in range(pulses.size() - 1, -1, -1):
-		var shot := pulses[j]
-		if shot.caster == out and shot.tethered():
-			pulses.remove_at(j)
-			event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
 	if out.sword:
 		swords.erase(out.sword)
 		if out.other:
@@ -1125,65 +829,13 @@ func _point(seat: Controls.Seat, before: Vector2, now: Vector2, lift := Vector2.
 			seat.aim = ray.normalized()
 
 
-func _collect() -> void:
-	for crate: Arena.Cache in arena.caches:
-		for body: Fighter in fighters:
-			if body.id not in crate.visitors:
-				continue
-			# One visit covers both faces. A flip moves the feet, not the center.
-			var gap := arena.delta(crate.pos, body.center())
-			gap.y -= clampf(gap.y, -Fighter.HALF_HEIGHT, Arena.UNDERSIDE + Fighter.HALF_HEIGHT)
-			if not body.hp or gap.length() > 48:
-				crate.visitors.erase(body.id)
-		if crate.cooldown > 0:
-			continue
-		var taker := _claimant(crate.pos, crate)
-		if taker:
-			var amount := mini(rules.cache_amount, taker.capacity - taker.ammo)
-			taker.ammo += amount
-			taker.refill_flash = 0.24
-			crate.cooldown = rules.cache_delay
-			crate.visitors.append(taker.id)
-			event.emit(&"ammo", taker.id, -1, taker.center(), amount)
-	var pad := arena.special()
-	if not pad or pad.cooldown > 0 or coming_in > 0:
-		return
-	var winner := _catcher() if rules.pinata else _claimant(pad.pos)
-	if not winner:
-		return
-	# Three hits can cost three shots, so whoever gets it has them all back, whatever it is.
-	winner.ammo = winner.capacity
-	if pad.power:
-		winner.volley += 1
-		winner.power = pad.power
-	if pad.shield:
-		winner.shielded = true
-	if pad.world == Rules.World.NORMAL:
-		event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
-	elif rules.heads_up or Rules.turns(pad.world):
-		if Rules.turns(pad.world):
-			# Everyone gets to see the other side before it comes round. A swing goes the taker's way.
-			var side := arena.other_side(pad.world)
-			arena.way = side.ground.tipped if side.ground.tipped else int(winner.facing)
-		coming = pad.world
-		coming_in = HEADS_UP
-		_bringer = winner
-		event.emit(&"omen", winner.id, -1, winner.center(), coming)
-	else:
-		_change_world(pad.world, winner)
-	pinata = null
-	if not pad.take():
-		arena.pickups.clear()
-
-
 # About once a round the canyon turns by itself, with the same warning as for a prize, and stays like that. Never while a
 # prize is in the air, and never so late that it would get in the way of the end.
 func _stir() -> void:
 	var left := rules.seconds - PHOTO - elapsed if timed else countdown - elapsed
-	if coming or left <= HEADS_UP or (pinata and pinata.loose):
+	if coming or left <= HEADS_UP:
 		return
-	coming = arena.stirs(pinata != null and pinata.bands < Pinata.BANDS,
-		fighters.any(func(body: Fighter) -> bool: return body.hp <= 0))
+	coming = arena.stirs(false, fighters.any(func(body: Fighter) -> bool: return body.hp <= 0))
 	if coming:
 		coming_in = HEADS_UP
 		_bringer = null
@@ -1208,283 +860,9 @@ func turn_over(taker: Fighter, world: Rules.World) -> void:
 	event.emit(&"omen", taker.id, -1, taker.center(), coming)
 
 
-# Keeps the prize up, swinging, or flying once it has burst. One that nobody catches goes back up a hit from bursting.
-func _hang(dt := 0.0) -> void:
-	var pad := arena.special() if rules.pinata and (coming_in <= 0 or not _bringer) else null
-	if not pad:
-		pinata = null
-		return
-	if not pinata or pinata.prize != pad:
-		pinata = Pinata.new(pad, arena)
-	elif pinata.loose:
-		if pinata.lost() or (edge > 0 and (pinata.pos.x <= edge or pinata.pos.x >= arena.width - edge)):
-			pinata = Pinata.new(pad, arena, 1)
-	elif pinata.moved():
-		pinata = Pinata.new(pad, arena, pinata.bands)
-	pinata.advance(dt)
-
-
-# Anyone who dashes, lunges or dives through the piñata hits it, once each time.
-func _bash() -> void:
-	for body: Fighter in fighters:
-		var bit := 1 << body.id
-		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or body.gap(pinata.pos) > pinata.reach():
-			pinata.bumped &= ~bit
-		elif pinata.hanging() and not pinata.bumped & bit:
-			pinata.bumped |= bit
-			_whack(body, body.velocity.normalized())
-
-
-# Every hit on the piñata puts a shot in the gun of whoever landed it.
-func _whack(body: Fighter, way: Vector2) -> void:
-	pinata.whack(way)
-	if body.hp > 0 and body.ammo < body.capacity:
-		body.ammo += 1
-		body.refill_flash = 0.24
-	event.emit(&"whack", body.id, -1, pinata.pos, pinata.bands)
-
-
-# Whoever is closest to the loose prize. A seeded order keeps a tie fair.
-func _catcher() -> Fighter:
-	var nearest: Fighter
-	if not pinata or not pinata.catchable():
-		return nearest
-	var best := INF
-	for i: int in fighters.size():
-		var body := fighters[(i + arena.map_seed) % fighters.size()]
-		var gap := arena.delta(pinata.pos, body.center()).length()
-		if body.hp > 0 and not body.undead and gap < best \
-				and (body.gap(pinata.pos) <= Pinata.CATCH or body.grabs(pinata.pos)):
-			nearest = body
-			best = gap
-	return nearest
-
-
-# Knocked out with a teammate left to save them: their head comes off and hops on, once a round each.
-func _pop(out: Fighter, source: int) -> void:
-	if timed or out.rescued or elapsed >= walls_from or not teammate(out):
-		return
-	_behead(out, source, false)
-
-
-func _behead(out: Fighter, source: int, lost: bool) -> void:
-	# Where their legs were, so it can't start inside rock.
-	var spot := out.center() + Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * out.down)
-	out.head = Head.new(spot, out.impact, out.facing, arena)
-	out.head.lost = lost
-	var seat := controls.seats[out.id]
-	if seat.source == Controls.CPU:
-		seat.release()
-	event.emit(&"pop", out.id, source, spot, int(lost))
-
-
-# Heads move after everyone else. A teammate picks theirs up and a rival boots it away.
-func _heads(dt: float) -> void:
-	for i: int in fighters.size():
-		var out := fighters[i]
-		var head := out.head
-		# It lies still for the beam, like everyone who has an arm up for it.
-		if not head or out.posing or out.firing:
-			continue
-		# Without anyone to go to, the round is over.
-		var goal := heads_for(out)
-		match head.advance(dt, _seat(out.id), goal.center() if goal else Vector2.INF):
-			Head.Move.COIL:
-				event.emit(&"coil", out.id, -1, head.pos, 0)
-			Head.Move.HOP:
-				event.emit(&"hop", out.id, -1, head.pos, 0)
-			Head.Move.LEAP:
-				event.emit(&"leap", out.id, -1, head.pos, 0)
-		if head.left <= 0.0 or (edge > 0 and (head.pos.x <= edge or head.pos.x >= arena.width - edge)):
-			out.head = null
-			event.emit(&"fizzle", out.id, -1, head.pos, 0)
-		elif head.loose():
-			if goal and not head.lost and (_meets(head, goal, RESCUE_REACH) or goal.grabs(head.pos)):
-				_rescue(i, goal)
-			else:
-				_scuffle(out)
-
-
-func _meets(head: Head, body: Fighter, extra := 0.0) -> bool:
-	return body.gap(head.pos) <= Head.RADIUS + extra
-
-
-# Back in the fight with one shot. Caught in mid-air out of a leap, they each get one more.
-func _rescue(i: int, mate: Fighter) -> void:
-	var out := fighters[i]
-	var head := out.head
-	var caught := head.leaping and not mate.ground
-	var back := Fighter.new(out.id, out.side, head.pos + Vector2(0, Head.HALF.y * head.down), arena)
-	if arena.ground.hits(back.box()):
-		back = Fighter.new(out.id, out.side, mate.pos, arena)
-	back.rescued = true
-	back.arm = out.arm
-	back.ammo = mini(2 if caught else 1, back.capacity)
-	back.facing = head.facing
-	back.aim = Vector2(back.facing, 0)
-	back.ground = null
-	back.velocity.y = -RESCUE_LIFT * back.down
-	if caught and mate.ammo < mate.capacity:
-		mate.ammo += 1
-		mate.refill_flash = 0.24
-	event.emit(&"rescue", mate.id, out.id, back.center(), int(caught))
-	_bring_back(i, back)
-
-
-# Out of a leap, a head bowls a rival over. Any other time, a rival who runs into it boots it away.
-func _scuffle(out: Fighter) -> void:
-	var head := out.head
-	for rival: Fighter in fighters:
-		if rival.side == out.side or rival.hp <= 0 or not _meets(head, rival):
-			continue
-		var gap := arena.delta(head.pos, rival.center()).x
-		if head.leaping:
-			if rival.guards() or rival.entry > 0 or rival.protection > 0:
-				continue
-			var way := _shunt(head.velocity.x, gap, head.facing)
-			rival.impact = Vector2(way, 0)
-			rival.stagger(rival.impact, BUTT_FORCE, BUTT_REEL)
-			head.rebound(-way)
-			event.emit(&"butt", out.id, rival.id, head.pos, 0)
-		elif not rival.busy and head.punt(rival.id, _shunt(rival.velocity.x, -gap, rival.facing)):
-			event.emit(&"punt", rival.id, out.id, head.pos, 0)
-
-
-# Knocked out on a night map: they lie where they fell, and come back up as a zombie, once a round each. After that all
-# they have left is their head, and nobody can bring it home.
-func _bury(out: Fighter, source: int) -> void:
-	if elapsed >= walls_from:
-		return
-	if out.rescued:
-		if _survivor() == UNDECIDED:
-			_behead(out, source, true)
-		return
-	out.grave = Grave.new(out.center(), out.aim, out.facing)
-	var seat := controls.seats[out.id]
-	if seat.source == Controls.CPU:
-		seat.release()
-
-
-# Whoever lies in the ground crawls along under it. Then their hand comes out, and they leap out after it.
-func _graves(dt: float) -> void:
-	for i: int in fighters.size():
-		var out := fighters[i]
-		var grave := out.grave
-		if not grave:
-			continue
-		if grave.seen():
-			out.ride()
-		# With an arm up for The Bro-Fu they stay where they are.
-		if out.arm > 0.0:
-			continue
-		var before := grave.pos
-		if _walled_in(before.x):
-			out.grave = null
-			event.emit(&"fizzle", out.id, -1, before, 0)
-			continue
-		var seat := _seat(out.id)
-		if grave.seen():
-			var inland := out.inland()
-			var travel := (float(inland) if inland else seat.move_axis()) * Grave.CRAWL * dt
-			if grave.out <= 0.0 and not _walled_in(before.x + travel):
-				out.burrow(travel)
-			# So that only the floor itself can move too far.
-			grave.pos = arena.wrap_point(out.center())
-		var spot := out.floor_below(grave.pos)
-		_point(seat, before, spot if spot.is_finite() else grave.pos)
-		var move := grave.advance(dt, seat, arena.down, spot)
-		if move == Grave.Move.BURROW or (grave.seen() and out.center() != grave.pos):
-			out.lie(grave.pos)
-		match move:
-			Grave.Move.BURROW:
-				event.emit(&"burrow", out.id, -1, grave.pos, 0)
-			Grave.Move.HAND:
-				event.emit(&"hand", out.id, -1, grave.pos, 0)
-			Grave.Move.LEAP:
-				_rise(i)
-
-
 # Whether the walls that close in are here already.
 func _walled_in(x: float) -> bool:
 	return edge > 0 and (x <= edge or x >= arena.width - edge)
-
-
-func _rise(i: int) -> void:
-	var out := fighters[i]
-	var back := Fighter.new(out.id, out.side, out.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down), arena)
-	back.rescued = true
-	back.undead = true
-	back.ammo = 0
-	back.shielded = false
-	back.power = gun
-	back.aim = out.grave.aim
-	back.spring(out.grave.aim, Grave.LEAP_SPEED)
-	_replace(i, back)
-	event.emit(&"rise", back.id, -1, back.center(), 0)
-
-
-# A zombie bites whoever it touches. They swap places: it's breathing again, and they lie in the ground.
-func _bites() -> void:
-	for ghoul: Fighter in fighters:
-		if ghoul.hp <= 0 or not ghoul.undead or ghoul.reel > 0.0:
-			continue
-		for rival: Fighter in fighters:
-			if rival.hp <= 0 or rival.undead or rival.side == ghoul.side:
-				continue
-			var gap := arena.delta(ghoul.center(), rival.center())
-			if absf(gap.x) > BITE.x or absf(gap.y) > BITE.y or arena.shot_cover(ghoul.center(), gap).fraction <= 1:
-				continue
-			var way := Vector2(_shunt(ghoul.velocity.x, gap.x, ghoul.facing), 0)
-			var hit := rival.strike(0, way)
-			if hit == Fighter.Hit.NONE:
-				continue
-			if hit == Fighter.Hit.KO:
-				ghoul.wake()
-			else:
-				ghoul.stagger(-way)
-			_impact(hit, rival, ghoul, 0, &"bite")
-			if hit == Fighter.Hit.KO:
-				event.emit(&"bite", ghoul.id, rival.id, ghoul.center(), 0)
-			break
-
-
-# Two arms up make a beam. It digs, and it takes every rival between the two of them.
-func _bros(dt: float) -> void:
-	for pair: BroFu in bros:
-		var held: Array[bool] = []
-		for id: int in pair.ids:
-			held.append(phase == Phase.PLAY and bool(_seat(id).held & Controls.BRO) and not carrying(fighters[id]))
-		pair.advance(dt, fighters, held, edge)
-	# After both of them, so two beams at once can take each other's owners.
-	for pair: BroFu in bros:
-		if pair.front > 0.0:
-			_burn(pair)
-
-
-func _burn(pair: BroFu) -> void:
-	how = &"beam"
-	var points := pair.holes()
-	for i: int in points.size():
-		if arena.dig(points[i], BroFu.HOLE, Arena.Ground.YIELD, pair.ids[i % 2]):
-			event.emit(&"dig", pair.ids[i % 2], -1, points[i], roundi(BroFu.HOLE))
-	how = &""
-	if phase != Phase.PLAY:
-		return
-	for rival: Fighter in fighters:
-		if rival.hp <= 0 or rival.id in pair.ids:
-			continue
-		var end := pair.reaches(rival.id, rival.center())
-		if end < 0:
-			continue
-		var hit := rival.strike(0, pair.way_from(end))
-		if hit != Fighter.Hit.NONE:
-			pair.strike(rival.id)
-			_impact(hit, rival, fighters[pair.ids[end]], 0, &"beam")
-
-
-# Which way one thing knocks another: the way it's going, or straight away from it if it's hardly moving.
-func _shunt(speed: float, gap: float, facing: float) -> float:
-	return signf(speed) if absf(speed) > 60 else signf(gap) if gap else facing
 
 
 func _change_world(world: Rules.World, taker: Fighter) -> void:
@@ -1507,214 +885,27 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	event.emit(&"world", taker.id if taker else -1, -1, taker.center() if taker else Vector2.ZERO, world)
 
 
-func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
-	# Compare all seats after movement. A seeded tie is fair to both approaches.
-	var closest := INF
-	var tied: Array[Fighter] = []
-	for body: Fighter in fighters:
-		if body.hp == 0 or body.undead or (crate and (body.ammo >= body.capacity or body.id in crate.visitors)):
-			continue
-		var spot := arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down
-		var gap := arena.delta(body.pos, spot).length()
-		if gap > 31 and not body.grabs(spot):
-			continue
-		if gap < closest - 0.01:
-			closest = gap
-			tied.clear()
-		if absf(gap - closest) <= 0.01:
-			tied.append(body)
-	return null if tied.is_empty() else tied[arena.map_seed % tied.size()]
-
-
-# Whoever set off a charge owns its blast.
-func _light_fuses() -> void:
-	for charge: Arena.Charge in arena.lit:
-		var blast := Blast.new(fighters[players.find(arena.lit[charge])], charge)
-		pulses.append(blast)
-		cause = blast
-		event.emit(&"fuse", blast.caster.id, -1, blast.pos, 0)
-	cause = null
-	arena.lit.clear()
-
-
-# When a blast goes off, everyone who's near it but not in it flies, and so do loose heads.
-func _fling(blast: Blast, harmless: bool) -> void:
-	if not blast or not blast.bang:
-		return
-	for body: Fighter in fighters:
-		if blast.flings(body, harmless):
-			event.emit(&"fling", blast.caster.id, body.id, body.center(), roundi(blast.blow(body.center()).length()))
-		elif body.head and body.head.loose():
-			body.head.fling(blast.blow(body.head.pos))
-
-
-func _way_of(pulse: Cast.Pulse) -> StringName:
-	return &"rally" if pulse is Rally else &"blast" if pulse is Blast else &"throw" if pulse.empty_gun else &"shot"
-
-
-func _resolve_pulses(dt: float) -> void:
-	_light_fuses()
-	var returned: Array[Rally] = []
-	for pulse: Cast.Pulse in pulses:
-		cause = pulse
-		pulse.advance(dt, arena)
-		_cue(pulse)
-		var owner := pulse.caster
-		if pulse.caught and pulse.primary_volley == owner.volley:
-			owner.recharge = maxf(0.0, owner.recharge - 0.24)
-			owner.cooldown = maxf(0.0, owner.cooldown - 0.13)
-			event.emit(&"catch", owner.id, -1, owner.center(), pulse.power)
-		if pulse.live():
-			for target: Fighter in pulse.contact_order(fighters):
-				if pulse.dead:
-					break
-				var hit := pulse.contact(target)
-				if hit != Fighter.Hit.NONE:
-					# Blowing up yourself, or your own side, is nobody's point.
-					_impact(hit, target, owner if target.side != owner.side else null, pulse.power, _way_of(pulse))
-					if hit == Fighter.Hit.ABSORB and _catches(target, pulse):
-						returned.append(_send_back(target, pulse))
-				elif pulse.slips(target):
-					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
-			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, pinata.reach()):
-				_whack(owner, pulse.push(pinata.pos))
-			for charge: Arena.Charge in arena.charges.duplicate():
-				if pulse.sets_off(charge.pos, Arena.Charge.SIZE):
-					arena.set_off(charge, owner.id)
-			_fling(pulse as Blast, false)
-		if pulse.blocked and not pulse.dead:
-			pulse.dead = true
-			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)
-		elif pulse.missed():
-			event.emit(&"miss", owner.id, -1, pulse.pos, pulse.power)
-		if pulse.crater.is_finite():
-			var radius := pulse.crater_radius()
-			if arena.dig(pulse.crater, radius, Arena.Ground.YIELD, owner.id):
-				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
-			pulse.crater = Vector2.INF
-	_swat()
-	for i: int in range(pulses.size() - 1, -1, -1):
-		if pulses[i].dead:
-			pulses.remove_at(i)
-	for ball: Rally in returned:
-		pulses.append(ball)
-		cause = ball
-		event.emit(&"rally", ball.caster.id, ball.target.id if ball.target else -1, ball.pos, ball.count)
-	cause = null
-
-
-# Which way the nearest ball is that's after them, once they can catch it. Whoever it's after dashes straight at it,
-# so nobody ever dashes past underneath.
-func _lure(body: Fighter) -> Vector2:
-	var way := Vector2.ZERO
-	for shot: Cast.Pulse in pulses:
-		var ball := shot as Rally
-		if ball and ball.target == body and ball.in_reach():
-			var gap := arena.delta(body.center(), ball.pos)
-			if not way or gap.length() < way.length():
-				way = gap
-	return way.normalized()
-
-
-func _catches(body: Fighter, pulse: Cast.Pulse) -> bool:
-	return rules.rally and not pulse.burst and not pulse.empty_gun and body.meets(pulse.push(body.center()))
-
-
-# It goes after whoever it came from, or whoever is nearest if they're out.
-func _send_back(body: Fighter, pulse: Cast.Pulse) -> Rally:
-	var sender := fighters[players.find(pulse.caster.id)]
-	if sender.hp <= 0:
-		sender = nearest_rival(body)
-	var ball := Rally.new(body, sender, (pulse as Rally).count + 1 if pulse is Rally else 1)
-	body.hold_shot(-ball.age)
-	return ball
-
-
-func _swat() -> void:
-	for ball: Cast.Pulse in pulses:
-		if not ball is Rally:
-			continue
-		cause = ball
-		for shot: Cast.Pulse in pulses:
-			if not shot is Rally and (ball as Rally).swats(shot):
-				shot.dead = true
-				event.emit(&"swat", ball.caster.id, shot.caster.id, shot.pos, (ball as Rally).count)
-
-
-# Passes on what a shot has just done on its way.
-func _cue(pulse: Cast.Pulse) -> void:
-	if pulse.cue:
-		event.emit(pulse.cue, pulse.caster.id, -1, pulse.pos, pulse.power)
-		pulse.cue = &""
-
-
-# Fire takes the gold back, and then it flies the way they aim. A press from around the moment they got it doesn't count.
-func _throw_gold(body: Fighter, dt: float) -> void:
-	if job.held < Objective.GRIP:
-		body.spend_fire()
-		return
-	match body.lug(dt, controls.seats[body.id]):
-		Fighter.Fist.WINDUP:
-			event.emit(&"heave", body.id, -1, body.center(), 0)
-		Fighter.Fist.THROW:
-			job.hurl()
-			body.cooldown = maxf(body.cooldown, HURL_REST)
-			event.emit(&"hurl", body.id, -1, body.center(), 0)
-
-
-# Thrown gold knocks out the first rival it flies into and bounces far away. In a dash they'd have caught it.
-func _gold_hits() -> void:
-	var gold := job.gold
-	var way := gold.velocity.normalized()
-	for rival: Fighter in fighters:
-		if rival.hp <= 0 or rival.side == gold.thrower.side or rival.guards() or rival.gap(gold.pos) > Objective.Gold.REACH:
-			continue
-		var hit := rival.strike(0, way)
-		if hit != Fighter.Hit.NONE:
-			gold.bounce()
-			_impact(hit, rival, gold.thrower, 0, &"gold")
-			return
-
-
-# Pressing fire with nothing left: throw the gun, wind up a punch or just click.
+# Whoever has their sword in their hand slashes and throws it. The others punch, and call theirs back.
 func _empty_hands(dt: float) -> void:
 	for sword: Sword in swords:
 		sword.tick(dt)
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
-		if body.undead:
-			match body.stalk(dt):
-				Fighter.Fist.WINDUP:
-					event.emit(&"rear", body.id, -1, body.center(), 0)
-				Fighter.Fist.PUNCH:
-					event.emit(&"pounce", body.id, -1, body.center(), 0)
-			continue
-		if carrying(body):
-			body.windup = 0.0
-			continue
-		if body.sword and body.sword.in_hand():
+		if body.sword.in_hand():
 			body.calling = 0.0
 			if body.other:
 				body.other.tug = 0.0
 			_handle(body, dt)
 			continue
-		if body.sword:
-			_call_back(body, dt)
-		var move := body.brawl(dt, controls.seats[body.id]) if rules.fists else Fighter.Fist.NONE
-		match move:
+		_call_back(body, dt)
+		match body.brawl(dt):
 			Fighter.Fist.WINDUP:
 				event.emit(&"windup", body.id, -1, body.center(), 0)
-			Fighter.Fist.THROW:
-				Cast.toss(body, pulses)
-				event.emit(&"throw", body.id, -1, body.center(), 0)
 			Fighter.Fist.PUNCH:
 				if arena.lies:
 					body.turn_to(Slopes.punch(body, fighters))
 				event.emit(&"punch", body.id, -1, body.center(), 0)
-			_:
-				if body.dry and body.windup <= 0.0 and not body.sword:
-					event.emit(&"empty", body.id, -1, body.center(), 0)
 
 
 # Holding Throw calls back whatever they've thrown: it comes loose, flies straight to their hand and cuts whoever is in its
@@ -2412,29 +1603,10 @@ func _fists_meet(blow: Blow) -> bool:
 func _land(blow: Blow) -> void:
 	var body := blow.body
 	var rival := blow.rival
-	var middle := rival.center()
-	var high := rival.height
-	if body.sword:
-		if blow.boots:
-			_tread(body, rival)
-		elif knock_down(rival, body, body.swing, &"punch") != Fighter.Hit.NONE:
-			body.landed_on(rival.id)
-		return
-	var loot := 1 if blow.boots else clampi(rival.ammo, 1, 2)
-	var hit := rival.strike(0, Vector2(0, body.down) if blow.boots else body.swing)
-	if hit == Fighter.Hit.NONE:
-		return
-	body.landed_on(rival.id)
-	if blow.boots and hit != Fighter.Hit.ABSORB:
-		event.emit(&"stomp", body.id, rival.id, arena.wrap_point(middle - Vector2(0, Fighter.HALF_HEIGHT * rival.down)), 0)
-		if body.hp > 0:
-			body.perch(middle, high)
-	_impact(hit, rival, body, 0, &"stomp" if blow.boots else &"punch")
-	loot = mini(loot, body.capacity - body.ammo)
-	if hit == Fighter.Hit.KO and body.hp > 0 and loot > 0:
-		body.ammo += loot
-		body.refill_flash = 0.24
-		event.emit(&"loot", body.id, rival.id, body.center(), loot)
+	if blow.boots:
+		_tread(body, rival)
+	elif knock_down(rival, body, body.swing, &"punch") != Fighter.Hit.NONE:
+		body.landed_on(rival.id)
 
 
 # Boots on somebody's head kill them, armed or not. A dash saves them, and so does a slash at whoever is coming, which gets
@@ -2500,10 +1672,6 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 					swords.erase(sword)
 				elif sword:
 					sword.tug = 0.0
-			if rules.zombies and arena.night and not timed:
-				_bury(target, source)
-			elif rules.hop_home:
-				_pop(target, source)
 	how = &""
 
 
@@ -2531,8 +1699,7 @@ func _spikes(dt: float) -> void:
 			break
 
 
-# Falling rock knocks out whoever has their head in the way, or in a sword fight only squashes them. Whoever is on top just
-# comes down too.
+# Falling rock squashes whoever has their head in the way. Whoever is on top just comes down too.
 func _crush() -> void:
 	for piece: Arena.Boulder in arena.boulders:
 		if piece.wait > 0:
@@ -2554,17 +1721,10 @@ func _crush() -> void:
 				# Bringing it down on yourself, or on your own side, is nobody's point.
 				if other.id == piece.digger and other.side != body.side:
 					digger = other
-			if rules.swords:
-				if knock_down(body, digger, Vector2(0, way), &"rock") != Fighter.Hit.NONE:
-					piece.struck |= 1 << body.id
-					# It comes down round them and has a hole in the shape of them.
-					piece.dig(body.center(), 20.0, Arena.Ground.YIELD)
-				continue
-			var hit := body.strike(0, Vector2(0, way))
-			if hit == Fighter.Hit.NONE:
-				continue
-			piece.struck |= 1 << body.id
-			_impact(hit, body, digger, 0, &"rock")
+			if knock_down(body, digger, Vector2(0, way), &"rock") != Fighter.Hit.NONE:
+				piece.struck |= 1 << body.id
+				# It comes down round them and has a hole in the shape of them.
+				piece.dig(body.center(), 20.0, Arena.Ground.YIELD)
 
 
 # A round stone knocks out whoever it rolls or falls towards. Coming down on top of it only bounces them off, and so does
@@ -2743,92 +1903,16 @@ func _check_survivors() -> void:
 	_end_map(survivor)
 
 
-# The side that has won the round, -1 for nobody, or UNDECIDED. A side is beaten once nobody of theirs is up. A zombie
-# counts, and so does a hand that has come up, because a bite can still turn the round. It's over all the same when nobody
-# is left to bite.
+# The side that has won the round, -1 for nobody, or UNDECIDED. A side is beaten once nobody of theirs is up.
 func _survivor() -> int:
 	var survivor := -1
-	var rivals := false
-	var breathing := false
 	for body: Fighter in fighters:
-		if body.hp <= 0 and (not body.grave or body.grave.out <= 0.0):
+		if body.hp <= 0:
 			continue
-		rivals = rivals or (survivor >= 0 and body.side != survivor)
-		breathing = breathing or (body.hp > 0 and not body.undead)
+		if survivor >= 0 and body.side != survivor:
+			return UNDECIDED
 		survivor = body.side
-	if not rivals:
-		return survivor
-	return UNDECIDED if breathing else -1
-
-
-# During the break it stays with whoever has it.
-func _use_remote(dt: float) -> void:
-	if phase == Phase.PLAY:
-		_pass_remote()
-	if remote.holder < 0:
-		return
-	remote.held += dt
-	if remote.held >= Remote.REFLEX and controls.seats[remote.holder].pressed & Controls.DODGE:
-		remote.swap()
-		event.emit(&"pick", remote.holder, -1, Vector2.ZERO, remote.pick)
-
-
-# It goes to whoever has been out longest, but to a computer only if no player is out.
-func _pass_remote() -> void:
-	var fresh: Array[Fighter] = []
-	for body: Fighter in fighters:
-		if body.hp > 0:
-			remote.out.erase(body.id)
-		elif body.id not in remote.out:
-			fresh.append(body)
-	fresh.sort_custom(_picks_before)
-	for body: Fighter in fresh:
-		remote.out.append(body.id)
-	var holder := -1
-	for id: int in remote.out:
-		if controls.seats[id].source != Controls.CPU:
-			holder = id
-			break
-	if holder < 0 and remote.out:
-		holder = remote.out[0]
-	if holder == remote.holder:
-		return
-	remote.holder = holder
-	remote.held = 0.0
-	remote.pressed = false
-	if holder >= 0:
-		event.emit(&"remote", holder, -1, Vector2.ZERO, remote.pick)
-
-
-# Whoever is out can back one of the others. A computer goes by who has most shots left. While there's a hand to bring up
-# or a head to steer, that needs the same keys.
-func _take_bets(dt: float) -> void:
-	var up: Array[Fighter] = []
-	var out: Array[Fighter] = []
-	for body: Fighter in fighters:
-		if body.hp > 0 or (body.grave and body.grave.out > 0.0):
-			up.append(body)
-		elif not body.grave and not body.head:
-			out.append(body)
-	bets.follow(up, arena)
-	for body: Fighter in out:
-		if bets.row.is_empty():
-			return
-		var best: Fighter
-		for i: int in up.size():
-			var other := up[posmod(arena.map_seed + body.id + i, up.size())]
-			if not best or other.ammo > best.ammo:
-				best = other
-		if bets.take(body.id, controls.seats[body.id], best.id, dt):
-			var pick := bets.backed[body.id]
-			event.emit(&"bet", body.id, pick, fighters[players.find(pick)].center(), bets.way_to(pick))
-
-
-# Out on the same tick, the side that's behind goes first.
-func _picks_before(one: Fighter, other: Fighter) -> bool:
-	if scores[one.side] != scores[other.side]:
-		return scores[one.side] < scores[other.side]
-	return posmod(one.id + map, 4) < posmod(other.id + map, 4)
+	return survivor
 
 
 func _over() -> bool:
@@ -2855,25 +1939,9 @@ func _end_map(side: int) -> void:
 			body.sword.light()
 		if controls.seats[body.id].source == Controls.CPU:
 			controls.seats[body.id].release()
-	# A beam that's burning burns out.
-	for pair: BroFu in bros:
-		if pair.beam <= 0.0:
-			pair.lower(fighters)
-	if remote and _over():
-		remote = null
-	if remote:
-		# Whoever went down last thing still gets time to choose.
-		_pass_remote()
-		if remote.holder >= 0 and controls.seats[remote.holder].source != Controls.CPU:
-			intermission = maxf(INTERMISSION, Remote.LEAST - remote.held)
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
 	if perks and not _over():
 		perks.console(side)
-	if bets and not _over():
-		for id: int in bets.backed:
-			if side_of(bets.backed[id]) == side:
-				_paid.append(id)
-				event.emit(&"paid", id, bets.backed[id], Vector2.ZERO, 1)
 
 
 func _leader(points: Array[int]) -> int:
