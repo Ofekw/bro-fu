@@ -394,8 +394,6 @@ func _scrape(body: Fighter, dt: float) -> void:
 				Vector2(1.25, 0.8) * _dice.randf_range(1.0, 1.7), inks, _dice.randf_range(0.26, 0.38))
 		puff.swell = 7.0
 		puff.drag = 3.0
-		if _dice.randf() < 0.3:
-			_crumb(boots, out)
 	_rubbed[body.id] = slid
 
 

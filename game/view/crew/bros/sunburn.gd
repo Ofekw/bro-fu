@@ -1228,7 +1228,7 @@ func _backed(wall: float) -> void:
 	super(wall)
 	head(-aim.angle() * 0.40, 1.0)
 	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
-	grab(-1, Vector3(-ROCK, 1.25, -0.10), Vector3(-0.4, -0.3, -0.9))
+	grab(-1, Vector3(-ROCK, 1.29, -0.10), Vector3(-0.5, -0.3, -0.7))
 
 
 # Somebody has shown him how people do it. He does it once, and gets it right.

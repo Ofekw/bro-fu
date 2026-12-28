@@ -921,7 +921,7 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
 	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
-	# How far his hand and the nearer boot are from the rock at worst, and that hand while he cuts.
+	# How far his hand and the nearer boot are from the rock at worst, and that hand while he cuts or draws his arm back.
 	var off := Vector3.ZERO
 	# How far he gets with one picture when he lets go, and when he jumps.
 	var least := Vector2(INF, INF)
@@ -962,6 +962,16 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 			off.z = maxf(off.z, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
 		body.sword.go(Sword.State.HAND)
 		_pass(model, body, 40)
+		for tick: int in 40:
+			body.drawn = minf(1.0, tick * STEP / Fighter.WIND_TIME)
+			_pass(model, body, 1)
+			off.z = maxf(off.z, absf(_flat(model.spot(Physique.OFF_HAND)).x - face))
+			var apart: float = _flat(model.spot(Physique.OFF_HAND)).distance_to(_flat(model.spot(Physique.HAND)))
+			if tick > 12 and apart < 0.25:
+				problems.append("%s draws his arm back on a wall to his %s, and nobody can tell which of his hands holds on: %.2f apart" % [name, side, apart])
+				break
+		body.drawn = 0.0
+		_pass(model, body, 40)
 		# He lets go, and nothing holds him any longer. A moment later he has turned his back on it.
 		var before := _limbs(model)
 		body.gripping = false
@@ -970,7 +980,7 @@ func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 		_pass(model, body, 1)
 		least.x = minf(least.x, _farthest(before, _limbs(model)))
 		for bone: int in [Physique.OFF_HAND, Physique.FOOT, Physique.FAR_FOOT]:
-			if (_flat(model.spot(bone)).x - face) * normal < 0.02:
+			if (_flat(model.spot(bone)).x - face) * normal < 0.08:
 				problems.append("%s has let go of the rock to his %s and bone %d is still on it: %.2f" % [name, side, bone, (_flat(model.spot(bone)).x - face) * normal])
 		_pass(model, body, 40)
 		if model._side != normal:

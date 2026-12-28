@@ -139,7 +139,7 @@ const EASE := {
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
 # How long somebody who has let go of a wall still has his face to it, and how hard the air goes up past whoever slides down one.
-const LOSES := 0.2
+const LOSES := 0.28
 const UPDRAUGHT := 4.0
 # How far into their tumble they are the moment it begins, in seconds. Nobody may look as if they'd jumped.
 const HEAD_START := 0.10
