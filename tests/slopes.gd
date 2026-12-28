@@ -33,7 +33,6 @@ var _failed := false
 
 
 func _initialize() -> void:
-	Bindings.swords = true
 	_check_running()
 	_check_edges()
 	_check_dash()
@@ -1313,7 +1312,6 @@ func _dig_pit(at: Vector2) -> void:
 # A sword fight in which the canyon does nothing by itself.
 func _rules() -> Rules:
 	var rules := Rules.new()
-	rules.swords = true
 	rules.restless = false
 	rules.tilt = Rules.Tilt.NEVER
 	rules.perks = Rules.SWORD_PERKS

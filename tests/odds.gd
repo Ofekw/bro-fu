@@ -33,7 +33,6 @@ var _match: Series
 
 
 func _init() -> void:
-	rules.swords = true
 	rules.solo = true
 	_parse()
 	_dice.seed = key

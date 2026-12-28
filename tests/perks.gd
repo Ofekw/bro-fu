@@ -1003,7 +1003,6 @@ func _deathmatch(key: int, people: int, tilt: Rules.Tilt, all_turns := false, mo
 	for id: int in people:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.disarms = _disarms
 	rules.tilt = tilt
 	rules.all_turns = all_turns
@@ -1209,7 +1208,6 @@ func _match(key: int, people: int, solo := true) -> void:
 	for id: int in people:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.disarms = _disarms
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER

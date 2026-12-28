@@ -191,7 +191,6 @@ func _gadgets(arena: Arena) -> Array[StringName]:
 
 func _allow(kinds: Array[StringName], wide: bool) -> Arena.Rules:
 	var rules := Arena.Rules.new()
-	rules.swords = true
 	rules.wide = wide
 	for kind: StringName in Stage.TOYS:
 		rules.set(kind, kind in kinds)

@@ -497,7 +497,6 @@ func _gravity() -> void:
 # Swords, and nothing that happens by itself.
 func _rules(changes := {}) -> Arena.Rules:
 	var rules := Arena.Rules.new()
-	rules.swords = true
 	rules.perks = 0
 	rules.restless = false
 	rules.handicap = 0
@@ -549,7 +548,7 @@ func _put(body: Fighter, foot: Vector2) -> void:
 func _cut_down(game: Series, place: int) -> void:
 	var body := game.fighters[place]
 	var by := game.fighters[(place + 1) % game.fighters.size()]
-	game._impact(body.strike(0, Vector2.RIGHT), body, by, 0, &"slash")
+	game._impact(body.strike(Vector2.RIGHT), body, by, 0, &"slash")
 
 
 func _knock_out(game: Series, place: int) -> void:

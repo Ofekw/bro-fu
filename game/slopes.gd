@@ -103,7 +103,7 @@ const CLIMB := 1400.0
 static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	var dodge := bool(seat.pressed & Controls.DODGE) and not (seat.pressed & Controls.HOP)
 	var floored := body.knee > 0.0 or body.daze > 0.0
-	var still := body.firing or body.catching > 0.0 or body.lock > 0.0 or (body.posing and not (dodge and body.recharge <= 0.0))
+	var still := body.lock > 0.0
 	if dodge and (floored or still):
 		body._queued_dash = 0.12
 	if still:
@@ -117,7 +117,7 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	if poised(body):
 		return _kip(body, seat.lean(), pit)
 	body._late = maxf(0.0, body._late - dt)
-	if (dodge or body._queued_dash > 0.0) and body.recharge <= 0.0 and not floored and not body.undead:
+	if (dodge or body._queued_dash > 0.0) and body.recharge <= 0.0 and not floored:
 		_stop(body)
 		body.lunge = 0.0
 		body.hang = 0.0
@@ -199,9 +199,7 @@ static func _pace(body: Fighter, dt: float, steer: Vector2, turns := true) -> vo
 		body.velocity = Vector2.ZERO
 		body.coast = 0.0
 	var grade := body.stage.relief.slope(body.center()).dot(body.heading) if body.ground else 0.0
-	var speed := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
-			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else body._sword_pace()) \
-			* (1.0 / (1.0 + UPHILL * grade) if grade > 0.0 else 1.0 - DOWNHILL * grade)
+	var speed := Fighter.SPEED * body._sword_pace() * (1.0 / (1.0 + UPHILL * grade) if grade > 0.0 else 1.0 - DOWNHILL * grade)
 	body.velocity = body.velocity.limit_length(430.0)
 	var accel := 6300.0 if body.ground else 3650.0
 	if steer and grade <= 0.0 and body.velocity.dot(steer) > speed:

@@ -1,10 +1,7 @@
 extends Resource
 
-const Powers = preload("res://game/powers.gd")
-
-# Only the sword game has TILT, so it isn't in the lists of effects below.
+# TILT has a rule of its own, so it isn't in the lists of effects below.
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL, TILT }
-enum First { MIX, SUIT, WORLD }
 ## When a sword fight has the canyon lie on its back: never, always, or now and then. With FALLS it falls over in the middle
 ## of every round.
 enum Tilt { NEVER, ALWAYS, SOMETIMES, FALLS }
@@ -18,18 +15,6 @@ enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const SKILL_NAMES := ["CHILLER", "TRY-HARD", "CRACKED"]
 const MODE_NAMES := ["LAST MAN STANDING", "DEATHMATCH", "HOT ROCK", "GATE RUN", "GOLDEN SWORD"]
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
-const WORLD_HINTS := [
-	"NO WORLD EFFECT.",
-	"LONGER HANG TIME. LEAD YOUR LANDINGS.",
-	"FALL FAST. DOUBLE JUMP FOR HIGH ROOFS.",
-	"FALL UP. JUMP DOWN. AIM AS USUAL.",
-	"EVERYONE RUNS 30 PERCENT FASTER.",
-	"ALL SHOTS MOVE AT HALF SPEED.",
-	"THE CANYON TURNS TO ITS OTHER SIDE.",
-	"THE CANYON TIPS ONTO ITS SIDE.",
-]
-const RANDOM_FORM := Powers.FAMILIES + 1
-const ALL_FORMS := (1 << Powers.FAMILIES) - 1
 const ALL_WORLDS := (1 << World.ROLL) - 1
 ## Every power-up for a sword, one bit each in the order of Perks.Perk. Above those is one for each way that a prize can turn the
 ## canyon, in the order of Perks.TURNS.
@@ -42,9 +27,6 @@ const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
 const LEVELS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 const OPTIONS := {
-	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
-	&"start_form": [0, 1, 2, 3, 4, 5, 6, 7, 8, RANDOM_FORM],
-	&"warm_up": TOGGLE,
 	&"respawn": [0, 1, 2, 3, 4, 5, 8],
 	&"seconds": [15, 20, 30, 45, 60],
 	&"wide": TOGGLE,
@@ -54,22 +36,7 @@ const OPTIONS := {
 	&"climb": TOGGLE,
 	&"fists": TOGGLE,
 	&"boots": TOGGLE,
-	&"hop_home": TOGGLE,
-	&"bro_fu": TOGGLE,
-	&"rally": TOGGLE,
-	&"zombies": TOGGLE,
-	&"poison": TOGGLE,
-	&"throw_gold": TOGGLE,
-	&"photo_finish": TOGGLE,
 	&"solo": TOGGLE,
-	&"bets": TOGGLE,
-	&"cache_amount": [1, 2, 3, 4, 5],
-	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
-	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
-	&"heads_up": TOGGLE,
-	&"pinata": TOGGLE,
-	&"first": [First.MIX, First.SUIT, First.WORLD],
-	&"shield": TOGGLE,
 	&"duration": [4, 6, 8, 10, 12, 15],
 	&"restless": TOGGLE,
 	&"lifts": TOGGLE,
@@ -94,17 +61,11 @@ const OPTIONS := {
 	&"rumble": LEVELS,
 }
 # What can come up in a match, one bit for each.
-const POOLS := {&"forms": ALL_FORMS, &"worlds": ALL_WORLDS, &"perks": ALL_PERKS}
-# What a sword fight does without, whatever the settings say.
-const BARE := {&"ammo": 0, &"start_form": 0, &"forms": 0, &"shield": false, &"hop_home": false,
-	&"bro_fu": false, &"rally": false, &"zombies": false, &"poison": false, &"throw_gold": false, &"photo_finish": false,
-	&"bets": false, &"pinata": false, &"spikes": false, &"charges": false, &"stones": false, &"fists": true,
-	&"boots": true, &"climb": true}
+const POOLS := {&"worlds": ALL_WORLDS, &"perks": ALL_PERKS}
+# What a fight decides by itself, whatever the settings say.
+const BARE := {&"spikes": false, &"charges": false, &"stones": false, &"fists": true, &"boots": true, &"climb": true}
 
 @export var mode := Mode.LAST
-@export var ammo := 5
-@export var start_form := RANDOM_FORM
-@export var warm_up := true
 @export var respawn := 0
 @export var seconds := 30
 @export var wide := true
@@ -114,23 +75,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"forms": 0, &"shield": false, &"ho
 @export var climb := true
 @export var fists := true
 @export var boots := true
-@export var hop_home := true
-@export var bro_fu := true
-@export var rally := true
-@export var zombies := true
-@export var poison := true
-@export var throw_gold := true
-@export var photo_finish := true
 ## Four players fight everyone for themselves instead of two against two.
 @export var solo := false
-@export var bets := true
-@export var cache_amount := 2
-@export var cache_delay := 4
-@export var special_delay := 4
-@export var heads_up := true
-@export var pinata := true
-@export var first := First.MIX
-@export var shield := false
 @export var duration := 8
 ## The canyon also turns by itself, about once a round.
 @export var restless := true
@@ -143,10 +89,6 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"forms": 0, &"shield": false, &"ho
 @export var charges := true
 @export var stones := true
 @export var still := false
-## It used to be a choice between swords and guns. This stays true until nobody asks any more.
-var swords: bool:
-	get: return true
-	set(_no): pass
 ## How many rounds win a match of Last Man Standing.
 @export var to_win := 7
 ## Whoever is this many won rounds behind the leader there starts the next one with a shield, or 0 for nobody.
@@ -172,7 +114,6 @@ var swords: bool:
 @export var music_volume := 10
 @export var effects_volume := 10
 @export var rumble := 7
-@export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 @export var perks := ALL_PERKS
 
@@ -196,7 +137,7 @@ func only_turns() -> bool:
 	return all_turns or (perks != 0 and not perks & SWORD_PERKS)
 
 
-## The same rules without everything that a sword fight does without.
+## The same rules with everything that a fight decides by itself.
 func bared() -> Resource:
 	var bare: Resource = duplicate()
 	for key: StringName in BARE:
@@ -220,7 +161,7 @@ func mode_name(kind: Mode) -> String:
 
 
 ## What can be played, in the order of the menu.
-static func modes(_swords := true) -> Array[Mode]:
+static func modes() -> Array[Mode]:
 	return [Mode.SLAYER, Mode.LAST, Mode.PAY]
 
 
@@ -269,10 +210,6 @@ func read_from(path: String) -> Error:
 	mode = selected
 	for key: StringName in OPTIONS.keys() + POOLS.keys():
 		set(key, file.get_value("rules", key, get(key)))
-	# Older files spell out every rule. If the loadout in one is the old default, move it to the new one.
-	if not file.has_section_key("lobby", "changes_only") and shield and not start_form:
-		start_form = RANDOM_FORM
-		shield = false
 	# A full pool stays full when a later version adds effects. A trimmed one stays trimmed.
 	var known: Variant = file.get_value("rules", "known_worlds", FIRST_WORLDS)
 	if known is int and worlds == known:

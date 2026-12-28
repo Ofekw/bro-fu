@@ -552,7 +552,6 @@ func _presses() -> Image:
 func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector2i, moving: bool) -> Array[Image]:
 	var inputs := Controls.new()
 	var rules := Arena.Rules.new()
-	rules.swords = true
 	rules.disarms = false
 	rules.worlds = 0
 	rules.perks = 0

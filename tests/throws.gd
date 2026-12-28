@@ -32,7 +32,6 @@ var _failed := false
 
 
 func _initialize() -> void:
-	Bindings.swords = true
 	_check_distance()
 	_check_dots()
 	_check_snap()
@@ -47,7 +46,6 @@ func _initialize() -> void:
 	_check_lying()
 	_check_edges()
 	_check_computers()
-	Bindings.swords = false
 	print("Throws: ", "failed" if _failed else "ok")
 	quit(int(_failed))
 
@@ -388,7 +386,6 @@ func _open(_kit: Array) -> void:
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.disarms = false
 	rules.worlds = 0
 	rules.restless = false

@@ -89,7 +89,6 @@ class Spy extends "res://game/perks.gd":
 
 
 func _initialize() -> void:
-	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
 	_check_what_you_see()
@@ -146,7 +145,6 @@ func _initialize() -> void:
 	_check_cave()
 	_check_niche()
 	_check_buttons()
-	Bindings.swords = false
 	_game = null
 	quit(int(_failed))
 
@@ -824,7 +822,7 @@ func _check_revive() -> void:
 	_teams()
 	_slash_at(0)
 	_ticks(20)
-	_game.fighters[3].strike(0, Vector2.UP)
+	_game.fighters[3].strike(Vector2.UP)
 	_ticks(1)
 	if _game.phase != Series.Phase.RESULT or _game.round_winner != 0:
 		_fail("Both of a side are down, and the round goes on")
@@ -1068,7 +1066,7 @@ func _check_shield() -> void:
 		var from := body.center()
 		var highest := 0.0
 		var safe := 0
-		while safe < 90 and rival.strike(0, Vector2.RIGHT) == Fighter.Hit.NONE:
+		while safe < 90 and rival.strike(Vector2.RIGHT) == Fighter.Hit.NONE:
 			_ticks(1)
 			safe += 1
 			highest = maxf(highest, from.y - body.center().y)
@@ -1097,7 +1095,7 @@ func _check_comeback() -> void:
 	for first: int in [1, 3]:
 		_teams()
 		for id: int in [0, first, 4 - first]:
-			_game._impact(_game.fighters[id].strike(0, Vector2.RIGHT), _game.fighters[id], null, 0, &"slash")
+			_game._impact(_game.fighters[id].strike(Vector2.RIGHT), _game.fighters[id], null, 0, &"slash")
 		for round_on: int in 2:
 			_next_round(3, [4, 0])
 			if _shielded() != [first]:
@@ -1429,7 +1427,7 @@ func _check_disarm() -> void:
 		_expect("A cut at someone with a sword", said)
 		if _dead() or rival.sword.in_hand() or body.sword.hot:
 			_fail("After it %d are dead, the sword is in state %d" % [_dead(), rival.sword.state])
-		if rival.strike(0, Vector2.RIGHT) != Fighter.Hit.NONE:
+		if rival.strike(Vector2.RIGHT) != Fighter.Hit.NONE:
 			_fail("Somebody who has just lost their sword can be cut in the same moment")
 		var from := rival.sword.pos
 		var way := rival.sword.way
@@ -2440,7 +2438,6 @@ func _others(body: Fighter) -> Array:
 func _company(key: int, skill: Rules.Skill, mode := Series.Mode.LAST, lies := false, many := 4) -> Array[Cpu]:
 	var inputs := Controls.new()
 	var rules := Rules.new()
-	rules.swords = true
 	rules.restless = mode != Series.Mode.LAST
 	rules.tilt = Rules.Tilt.ALWAYS if lies else Rules.Tilt.NEVER
 	if not lies:
@@ -2466,7 +2463,6 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var rules := Arena.Rules.new()
-	rules.swords = true
 	rules.disarms = _disarms
 	rules.battery = _battery
 	rules.revive = _revive

@@ -46,13 +46,8 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	var glide := body.coast
 	# How much longer the jump off a wall carries them away from it.
 	var lock := 0.0 if seat.pressed & (Controls.LEFT | Controls.RIGHT) or (axis and signf(axis) != body._kick_axis) else body._kick_lock
-	var leaps := seat.pressed & Controls.DODGE and body.recharge <= 0.0 and knee <= 0.0 and not body.undead
-	# About to fire or catch something, they hang still. Out of a pose, a dash is the only way. A zombie rears up before
-	# it pounces.
-	var still := body.firing or body.catching > 0.0 or (body.posing and not leaps) or (body.undead and body.windup > 0.0 and _stands)
-	if still:
-		pass
-	elif leaps:
+	var leaps := seat.pressed & Controls.DODGE and body.recharge <= 0.0 and knee <= 0.0
+	if leaps:
 		way = _heading(seat)
 		dashing = Fighter.DASH_WINDOW
 		curl = 0.0
@@ -79,22 +74,19 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 			if _rock.reach_y(_body.box(), _body.down) == _body.down:
 				_leave_floor(Fighter.LIP + 1)
 				_fall = 190.0
-		elif rules.boots and dashing <= 0.0 and not body.busy and not body.undead and body.room_below(Fighter.DIVE_ROOM) >= Fighter.DIVE_ROOM:
+		elif rules.boots and dashing <= 0.0 and not body.busy and body.room_below(Fighter.DIVE_ROOM) >= Fighter.DIVE_ROOM:
 			curl = Fighter.CURL_TIME
 			dives = true
 	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and not body.flung and dashing <= 0.0 and lock <= 0.0:
 		_fall = -340.0
-	var run := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
-			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else 1.0)
+	var run := Fighter.SPEED
 	if body.stage.world == Arena.Rules.World.RUSH:
 		run = minf(430.0, run * 1.3)
 	var dash := dashing
 	for beat: int in ceili(seconds / BEAT):
 		var left := BEAT
 		_grips = false
-		if still:
-			left = 0.0
-		elif dash > 0.0:
+		if dash > 0.0:
 			var part := minf(dash, left)
 			dash -= part
 			left -= part
@@ -122,11 +114,11 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 		else:
 			var push := axis if knee <= 0.0 and lock <= 0.0 else 0.0
 			knee = maxf(0.0, knee - left) if _stands else 0.0
-			if _speed * push < 0 and not body.undead:
+			if _speed * push < 0:
 				_speed = 0.0
 				glide = 0.0
 			var pull := 620.0 if _speed * push > run else 6300.0 if _stands else 3650.0
-			var flies := lock > 0.0 or (body.thrown and not _stands and (not push or body.undead))
+			var flies := lock > 0.0 or (body.thrown and not _stands and not push)
 			lock -= left
 			var across := _speed * left if flies else _drift(push * run, pull, left)
 			if glide > 0.0:

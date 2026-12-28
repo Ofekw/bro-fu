@@ -534,7 +534,6 @@ func _duel(key: int, said: Array[int]) -> Series:
 	controls.seats[0].assign(0)
 	controls.seats[1].assign(1)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.perks = 0
 	rules.restless = false
 	rules.tilt = Rules.Tilt.NEVER
@@ -549,7 +548,6 @@ func _duel(key: int, said: Array[int]) -> Series:
 # Once it's tipped over it's still the same rock, so what fell on one side is gone from the other.
 func _check_sides() -> void:
 	var rules := Rules.new()
-	rules.swords = true
 	rules.stones = false
 	rules.charges = false
 	rules.worlds = 1 << (ROLL - 1)

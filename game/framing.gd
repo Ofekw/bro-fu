@@ -246,7 +246,7 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, gets_up := true, half := false) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
-		var going := body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
+		var going := body.velocity if body.hp > 0 else Vector2.ZERO
 		_across.look(i, going.x, dt)
 		_down.look(i, going.y, dt)
 	var spots := _spots(arena, fighters)
@@ -278,12 +278,10 @@ func _lies(arena: Arena) -> bool:
 func _spots(arena: Arena, fighters: Array[Fighter]) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for body: Fighter in fighters:
-		# A loose head is still in the fight, and so is whoever is about to come up out of the ground.
-		var raised := body.grave != null and body.grave.seen()
-		if body.hp <= 0 and not body.head and body.arm <= 0.0 and not raised:
+		if body.hp <= 0:
 			spots.append(Vector2.INF)
 			continue
-		var spot := body.head.pos if body.head else body.grave.pos if raised else body.center()
+		var spot := body.center()
 		if _lies(arena):
 			# Whoever stands higher shows further up. Hops don't count, or the whole picture would hop along.
 			spot.y -= Relief.RISE * arena.relief.at(spot)

@@ -226,7 +226,6 @@ func _dive(which: int, problems: PackedStringArray) -> void:
 func _fence(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var body := Fighter.new(1, 0, arena.spawns[1], arena)
 	body.entry = 0.0
@@ -316,7 +315,6 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 func _strike(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	var model: Node3D = Model.build(1, which)
@@ -422,7 +420,6 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 func _cross(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	var model: Node3D = Model.build(1, which)
@@ -483,7 +480,6 @@ func _meet(which: int, problems: PackedStringArray) -> void:
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER
 	rules.perks = 0
@@ -556,7 +552,6 @@ func _meet(which: int, problems: PackedStringArray) -> void:
 func _show_at_once(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var model: Node3D = Model.build(1, which)
 	var lines := PackedStringArray()
@@ -651,7 +646,6 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 func _go_out(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var model: Node3D = Model.build(1, which)
 	var body := Fighter.new(1, 0, arena.spawns[1], arena)
@@ -705,7 +699,6 @@ func _go_out(which: int, problems: PackedStringArray) -> void:
 func _burst(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var model: Node3D = Model.build(1, which)
 	for whose: String in ["his own", "somebody else's"]:
@@ -724,7 +717,7 @@ func _burst(which: int, problems: PackedStringArray) -> void:
 			var ready := _limbs(model)
 			if whose == "his own":
 				body.shielded = true
-				body.strike(0, Vector2.LEFT)
+				body.strike(Vector2.LEFT)
 				model.spare()
 			else:
 				model.deny()
@@ -770,7 +763,6 @@ func _pass(model: Node3D, body: Fighter, ticks: int) -> void:
 func _hold_to_rock(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	# How far his hand and the nearer boot are from the rock at worst, and how far that hand slips while he cuts or draws his arm back.
 	var off := Vector3.ZERO
@@ -897,7 +889,6 @@ func _limbs(model: Node3D) -> PackedVector2Array:
 func _empower(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	var model: Node3D = Model.build(1, which)
@@ -994,7 +985,6 @@ func _empower(which: int, problems: PackedStringArray) -> void:
 func _rob(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
@@ -1069,7 +1059,6 @@ func _rob(which: int, problems: PackedStringArray) -> void:
 # has another sword.
 func _call_back(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
@@ -1144,7 +1133,6 @@ func _call_back(which: int, problems: PackedStringArray) -> void:
 # way it flies, whichever of two it was, on the ground, in the air and on the canyon's back, and whichever way up he is.
 func _let_fly(which: int, problems: PackedStringArray) -> void:
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	for pair: bool in [false, true]:
@@ -1516,7 +1504,6 @@ func _hold_back(which: int, problems: PackedStringArray) -> void:
 	for id: int in 2:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
-	rules.swords = true
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER
 	rules.perks = 0
@@ -1891,7 +1878,6 @@ func _litter(which: int, problems: PackedStringArray) -> void:
 func _point_it_out(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var perks := Perks.new()
 	# How far off that line in the first picture and in the third, how far one that's too long to stand on its end leans, and how far
@@ -1970,7 +1956,6 @@ func _point_it_out(which: int, problems: PackedStringArray) -> void:
 func _lie(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
-	rules.swords = true
 	var arena := Arena.new(110, 4, rules)
 	var body := Fighter.new(1, 0, arena.spawns[1], arena)
 	arena.world = Rules.World.TILT

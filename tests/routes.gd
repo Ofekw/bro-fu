@@ -301,7 +301,6 @@ func _match(key: int, wide: bool) -> Series:
 		controls.seats[id].assign(Controls.CPU)
 	var rules := Arena.Rules.new()
 	rules.wide = wide
-	rules.swords = true
 	return Series.new(controls, key, Series.Mode.LAST, rules)
 
 

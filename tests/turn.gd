@@ -770,7 +770,6 @@ func _tilting(wide := false) -> Rules:
 # Nothing turns it by itself, and there are no prizes. With an effect, that's the only turn there is.
 func _rules(wide: bool, effect := NORMAL) -> Rules:
 	var rules := Rules.new()
-	rules.swords = true
 	rules.perks = 0
 	rules.wide = wide
 	rules.restless = false

@@ -74,7 +74,6 @@ class Duel:
 		for i: int in people:
 			inputs.seats[i].assign(i)
 		var rules := Rules.new()
-		rules.swords = true
 		rules.disarms = false
 		game = Series.new(inputs, 57, mode, rules)
 		game.perks._to_come = 0 # No prizes.
@@ -171,7 +170,6 @@ func _initialize() -> void:
 func _run() -> void:
 	var errors := Errors.new()
 	OS.add_logger(errors)
-	Bindings.swords = true # So it's bros who sit there.
 	_clips()
 	_at_once()
 	_crowds()
@@ -219,10 +217,9 @@ func _run() -> void:
 	_soundtrack()
 	_slow()
 	_rumbles()
-	for mode: Series.Mode in Rules.modes(true):
+	for mode: Series.Mode in Rules.modes():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
-	Bindings.swords = false
 	if errors.last:
 		_fail(errors.last)
 	OS.remove_logger(errors)
@@ -1279,7 +1276,7 @@ func _mends() -> void:
 			if how == "leaves":
 				partner.center_on(partner.center() - Vector2(90, 0))
 			else:
-				partner.strike(1, Vector2.UP)
+				partner.strike(Vector2.UP)
 			duel.run(12)
 			if "mend" in _heard(duel.ears, &"pad"):
 				_fail("Somebody's partner %s while they're bringing them back, and that doesn't break off: %s" % [how, duel.ears.told])
@@ -1736,7 +1733,6 @@ func _calm() -> void:
 # In a sword fight it's the bros who talk, each with his own voice, and all any of them ever says is one word. One of them
 # speaks at a time, about whatever happened last, and only if there's somebody to hear it.
 func _words() -> void:
-	Bindings.swords = true
 	var bro := Roster.LIST.find_custom(func(one: Dictionary) -> bool: return one.has("voice"))
 	var line: String = "says_%s_" % Roster.LIST[bro].voice
 	Model.cast.assign([bro, bro, bro])
@@ -2536,7 +2532,6 @@ func _stones() -> void:
 # through.
 func _results() -> void:
 	const NEAR := 2.5 * STEP
-	Bindings.swords = true
 	var lands := Podium.STANDS + Podium.DROPS * 0.37 # It drops in, goes too far and comes back.
 	var inputs := Controls.new()
 	for i: int in 4:
@@ -2867,7 +2862,6 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 		brains.append(Cpu.new(108, i))
 	var rules := Rules.new()
 	rules.seconds = 15
-	rules.swords = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))

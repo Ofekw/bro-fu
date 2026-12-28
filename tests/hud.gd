@@ -1867,7 +1867,7 @@ func _fenced_out() -> void:
 				_key(KEY_RIGHT)
 			var before := screen.draft
 			screen.draft = before.duplicate() as Rules
-			for mode: Rules.Mode in Rules.modes(true):
+			for mode: Rules.Mode in Rules.modes():
 				screen.draft.mode = mode
 				for i: int in 11:
 					_key(KEY_RIGHT)

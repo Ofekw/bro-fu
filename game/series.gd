@@ -6,7 +6,6 @@ const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
 const Objective = preload("res://game/objective.gd")
 const Perks = preload("res://game/perks.gd")
-const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -51,11 +50,8 @@ const HEADS_UP := 1.0
 const EARLY := 0.10
 const MAPS := 7
 const JOB_MAPS := 3
-# With Photo Finish on: how many maps win a match of one of the jobs, how many seconds at the end of each pay double, and
-# how long a map that's level can go on for after that.
-const JOB_WIN := 2
+# The canyon doesn't turn by itself in this many last seconds of a timed map.
 const PHOTO := 5
-const OVERTIME := 15.0
 const SOLO_STARTS := [[0, 2, 1, 3], [0, 1, 2, 3], [0, 1, 3, 2]]
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
@@ -149,18 +145,11 @@ var out_for: int:
 	get: return rules.return_delay(mode, players.size())
 var timed: bool:
 	get: return out_for > 0
-# Whether the jobs are won map by map, rather than by all the points of a match.
-var by_map: bool:
-	get: return job != null and rules.photo_finish
-# How many maps win the match, or 0 where the points do.
+# How many rounds win the match, or 0 where the points do.
 var to_win: int:
-	get: return rules.to_win if mode == Mode.LAST else JOB_WIN if by_map else 0
-# Where nobody can win two maps before the others all have one, there's one more.
+	get: return rules.to_win if mode == Mode.LAST else 0
 var map_limit: int:
-	get: return sides.size() + 1 if by_map else JOB_MAPS if job else MAPS
-# The points that count at the moment: this map's, or the whole match's.
-var tally: Array[int]:
-	get: return job.points if by_map else scores
+	get: return JOB_MAPS if job else MAPS
 var phase := Phase.READY
 var clock := 0.0
 # How long the break after this map lasts.
@@ -175,12 +164,12 @@ var closing := false
 var walls_from := SHRINK
 var countdown: float:
 	get: return walls_from - (SHRINK - WARNING)
-## When sudden death begins. In a sword fight that's as soon as the walls start, and from then on any cut is the end.
+## When sudden death begins: as soon as the walls start, and from then on any cut is the end.
 var sudden: float:
-	get: return walls_from if rules.swords else BLACKOUT
+	get: return walls_from
 ## When they've closed for good, and not even a dash helps.
 var blackout: float:
-	get: return walls_from + (BLACKOUT - SHRINK) + (STAND_OFF if rules.swords else 0.0)
+	get: return walls_from + (BLACKOUT - SHRINK) + STAND_OFF
 var _next_surge := SHRINK
 # How much longer everyone's pings stay off, and how often they've pointed out the sword that's lost now, by the number of the player.
 var _hush: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -199,17 +188,17 @@ var _dice := RandomNumberGenerator.new()
 func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
 	controls = inputs
 	mode = scoring
-	rules = options.bared() as Rules if options.swords else options
+	rules = options.bared() as Rules
 	initial_seed = key
 	players = controls.lineup()
 	pairs = players.size() == 4 and not rules.solo
 	for id: int in players:
 		if side_of(id) not in sides:
 			sides.append(side_of(id))
-	if rules.swords and mode == Mode.PAY:
+	if mode == Mode.PAY:
 		# Whoever has the golden sword has no hand free for a second one.
 		rules.perks &= ~(1 << Perks.Perk.TWIN)
-	if rules.swords and (rules.perks or rules.all_turns):
+	if rules.perks or rules.all_turns:
 		perks = Perks.new(self)
 	_dice.seed = key ^ 0x7117
 	_open_map()
@@ -239,10 +228,10 @@ func teammate(actor: Fighter) -> Fighter:
 	return null
 
 
-# Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
+# Never the same kind of canyon twice running.
 func _seed_of(number: int) -> int:
 	var key := posmod(initial_seed + (number - 1) * 104729, 1000000)
-	var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
+	var stride := 240 if key < 500000 else -240
 	while arena and Arena.shape_for(key) == arena.shape:
 		key += stride
 	return key
@@ -305,7 +294,7 @@ func _open_map() -> void:
 	elapsed = 0.0
 	edge = 0.0
 	closing = false
-	walls_from = DUEL_ENDS if rules.swords and players.size() == 2 else SHRINK
+	walls_from = DUEL_ENDS if players.size() == 2 else SHRINK
 	_next_surge = walls_from
 	_spiked = 0
 	coming = Rules.World.NORMAL
@@ -321,7 +310,7 @@ func _next_plan() -> Plan:
 		return Plan.STAND
 	if rules.tilt == Rules.Tilt.ALWAYS:
 		return Plan.LIE
-	if rules.tilt == Rules.Tilt.NEVER or not rules.swords or mode not in [Mode.LAST, Mode.SLAYER]:
+	if rules.tilt == Rules.Tilt.NEVER or mode not in [Mode.LAST, Mode.SLAYER]:
 		return Plan.STAND
 	if _plan == Plan.FALL or rules.tilt == Rules.Tilt.FALLS:
 		return Plan.FALL
@@ -435,7 +424,7 @@ func step(dt: float) -> void:
 		if arena.turn:
 			_uproot()
 		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
-	elif (rules.heads_up or Rules.turns(arena.world)) and left > HEADS_UP and arena.world_left <= HEADS_UP:
+	elif left > HEADS_UP and arena.world_left <= HEADS_UP:
 		event.emit(&"omen", -1, -1, Vector2.ZERO, Rules.World.NORMAL)
 	if arena.turn:
 		# The match clock stops for a turn, from the tick it starts on.
@@ -455,9 +444,8 @@ func step(dt: float) -> void:
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
 	_empty_hands(dt)
-	if rules.swords:
-		_fence(dt)
-		_beams()
+	_fence(dt)
+	_beams()
 	_blows()
 	_spikes(dt)
 	_crush()
@@ -481,9 +469,8 @@ func _work(dt: float) -> void:
 	var holder := job.carrier
 	for worker: Fighter in job.advance(dt, fighters):
 		job.points[worker.side] += 1
-		if not by_map:
-			scores[worker.side] += 1
-		event.emit(&"point", worker.id, -1, worker.center(), tally[worker.side])
+		scores[worker.side] += 1
+		event.emit(&"point", worker.id, -1, worker.center(), scores[worker.side])
 	if holder != job.carrier:
 		if holder:
 			event.emit(&"drop", holder.id, -1, job.cash, 0)
@@ -491,11 +478,8 @@ func _work(dt: float) -> void:
 			event.emit(&"carry", job.carrier.id, -1, job.cash, job.take)
 
 
-# With Photo Finish on, a map that's level goes on until somebody scores, though not for ever.
 func _time_up() -> bool:
-	if elapsed + 0.00001 < rules.seconds:
-		return false
-	return not by_map or _leader(job.points) >= 0 or elapsed + 0.00001 >= rules.seconds + OVERTIME
+	return elapsed + 0.00001 >= rules.seconds
 
 
 # Everyone standing runs, jumps and aims. Returns whoever aims with the mouse, who has to once the camera has moved.
@@ -503,7 +487,7 @@ func _run(dt: float) -> Fighter:
 	var pointer_pilot: Fighter
 	for body: Fighter in fighters:
 		if body.hp <= 0:
-			if rules.swords and phase == Phase.PLAY:
+			if phase == Phase.PLAY:
 				_point_out(body, dt)
 			continue
 		_hush[body.id] = HUSH
@@ -569,16 +553,15 @@ func _wind_down(dt: float) -> void:
 	var pointer_pilot := _run(dt)
 	if job:
 		job.drift()
-	if rules.swords:
-		for sword: Sword in swords:
-			sword.tick(dt)
-		for body: Fighter in fighters:
-			if body.hp > 0 and not body.sword.in_hand():
-				_call_back(body, dt)
-		_fly_swords(dt, false)
-		_fetch()
-		if perks:
-			perks.step(dt)
+	for sword: Sword in swords:
+		sword.tick(dt)
+	for body: Fighter in fighters:
+		if body.hp > 0 and not body.sword.in_hand():
+			_call_back(body, dt)
+	_fly_swords(dt, false)
+	_fetch()
+	if perks:
+		perks.step(dt)
 	if _framing:
 		_framing.advance(dt, arena, fighters, INF, false)
 	if pointer_pilot:
@@ -606,14 +589,13 @@ func _wait(dt: float, ending: bool) -> void:
 
 # It counts as soon as everyone can move.
 func _keep_press(seat: Controls.Seat) -> void:
-	seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP
-			| (Controls.THROW if rules.swords else 0))
+	seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP | Controls.THROW)
 
 
 # How long the camera has until it must be on the middle of the map: that's where the rock tips over, and where the last of a
 # sword fight have their ring. INF if there's no hurry.
 func _middle_in() -> float:
-	return maxf(0.0, walls_from + CENTRE - elapsed) if rules.swords and not timed and elapsed >= walls_from else _tips_in()
+	return maxf(0.0, walls_from + CENTRE - elapsed) if not timed and elapsed >= walls_from else _tips_in()
 
 
 # How long until the rock tips over, either way. INF if it isn't about to.
@@ -1073,8 +1055,8 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	if world == Rules.World.TILT:
 		_plan = Plan.STAND
 	var before := arena.down
-	# What nobody brought is there to stay, and so is every turn in a sword fight. Any other prize wears off.
-	arena.set_world(world, not taker or rules.swords)
+	# Every turn is there to stay.
+	arena.set_world(world, true)
 	for body: Fighter in fighters:
 		body.align_gravity()
 	for sword: Sword in swords:
@@ -1446,7 +1428,7 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		if _holds_on(sword, rival, by, means):
 			return Fighter.Hit.CLONK
 		return _disarm(sword, rival, by, means, way)
-	var hit := rival.strike(0, way)
+	var hit := rival.strike(way)
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
 	if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 		freeze = CUT_FREEZE
@@ -1810,7 +1792,7 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 		if arena.lies or body.tow:
 			way = body.velocity.normalized() if body.velocity else body.heading
 			head = middle
-		var hit := rival.strike(0, way)
+		var hit := rival.strike(way)
 		if hit == Fighter.Hit.KO and not body.tow:
 			event.emit(&"stomp", body.id, rival.id, arena.wrap_point(head), 0)
 		_impact(hit, rival, body, 0, &"ram" if body.tow else &"stomp")
@@ -1882,7 +1864,7 @@ func _spikes(dt: float) -> void:
 			var gap := arena.delta(body.pos, arena.mount(point))
 			if absf(gap.x) > 32 or gap.y * body.down < -3 or gap.y * body.down > 18:
 				continue
-			var hit := body.strike(0, Vector2.UP * body.down)
+			var hit := body.strike(Vector2.UP * body.down)
 			if hit != Fighter.Hit.NONE:
 				_spiked |= 1 << body.id
 				_impact(hit, body, null, 0, &"spikes")
@@ -1947,7 +1929,7 @@ func _run_over() -> void:
 				continue
 			if not stone.deadly() or pace.dot(off) <= 0:
 				continue
-			var hit := body.strike(0, Vector2(stone.way, 0))
+			var hit := body.strike(Vector2(stone.way, 0))
 			if hit == Fighter.Hit.NONE:
 				continue
 			var digger: Fighter
@@ -1966,26 +1948,24 @@ func _run_over() -> void:
 
 
 func _standoff(dt: float) -> void:
-	if rules.swords and walls_from == SHRINK and elapsed < SHRINK - WATCH \
+	if walls_from == SHRINK and elapsed < SHRINK - WATCH \
 			and fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
 		walls_from = maxf(elapsed + WATCH, TOO_SOON)
 		_next_surge = walls_from
 	if elapsed >= countdown and elapsed - dt < countdown:
 		event.emit(&"warning", -1, -1, Vector2.ZERO, 0)
-	if rules.swords and not arena.lies and elapsed >= walls_from - LAST_WAY_ROUND:
+	if not arena.lies and elapsed >= walls_from - LAST_WAY_ROUND:
 		arena.paths().close(maxf(edge, 1.0))
 	if elapsed < walls_from:
 		return
 	if elapsed - dt < walls_from:
-		if rules.swords:
-			event.emit(&"sudden", -1, -1, Vector2.ZERO, 0)
+		event.emit(&"sudden", -1, -1, Vector2.ZERO, 0)
 		arena.pull_in()
 	var before := edge
 	edge = _walls_at(elapsed)
-	if rules.swords:
-		edge = minf(edge, maxf(arena.width * 0.5 - RING, _walls_at(elapsed - STAND_OFF)))
-		_call_swords()
-		_throw_back(dt)
+	edge = minf(edge, maxf(arena.width * 0.5 - RING, _walls_at(elapsed - STAND_OFF)))
+	_call_swords()
+	_throw_back(dt)
 	closing = edge > before
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
@@ -2057,16 +2037,15 @@ func _surge() -> void:
 	var caught: Array[Fighter] = []
 	for body: Fighter in fighters:
 		var behind := body.pos.x <= edge or body.pos.x >= arena.width - edge
-		if body.hp > 0 and (body.cornered >= SURGE_PERIOD if rules.swords and elapsed < blackout else behind):
+		if body.hp > 0 and (body.cornered >= SURGE_PERIOD if elapsed < blackout else behind):
 			caught.append(body)
-	if rules.swords:
-		var middle := arena.width * 0.5
-		caught.sort_custom(func(one: Fighter, other: Fighter) -> bool:
-			return absf(one.pos.x - middle) > absf(other.pos.x - middle))
+	var middle := arena.width * 0.5
+	caught.sort_custom(func(one: Fighter, other: Fighter) -> bool:
+		return absf(one.pos.x - middle) > absf(other.pos.x - middle))
 	for body: Fighter in caught:
-		if rules.swords and _survivor() != UNDECIDED:
+		if _survivor() != UNDECIDED:
 			return
-		var hit := body.strike(0, Vector2.UP, elapsed >= blackout)
+		var hit := body.strike(Vector2.UP, elapsed >= blackout)
 		_impact(hit, body, null, 0, &"walls")
 
 
@@ -2110,8 +2089,6 @@ func _over() -> bool:
 
 func _end_map(side: int) -> void:
 	round_winner = side
-	if by_map and side >= 0:
-		scores[side] += 1
 	phase = Phase.RESULT
 	clock = 0.0
 	if freeze > 0.0:

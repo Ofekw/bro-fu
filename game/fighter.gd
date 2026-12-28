@@ -3,9 +3,6 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Grave = preload("res://game/grave.gd")
-const Head = preload("res://game/head.gd")
-const Powers = preload("res://game/powers.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 const Paths = Arena.Paths
@@ -56,7 +53,6 @@ const KICK_LOCK := 0.11
 ## A ledge this far above the next floor or more is only a bulge in the wall to whoever slides down it.
 const BULGE := 24.0
 const ENTRY_TIME := 0.7
-const SHIELD_FLASH := 0.18
 # How long somebody is safe once their shield has burst.
 const SPARED := 0.5
 const IMPULSE_DECAY := 1550.0
@@ -149,10 +145,6 @@ const REBOUND := 0.35
 # How fast the walls that close in at the end throw people back in, and how high.
 const BOUNCE := 560.0
 const BOUNCE_LIFT := 260.0
-# The share of their speed they keep with gold in their arms that they could throw.
-const LADEN := 0.9
-# A zombie's share of everyone else's speed.
-const SHAMBLE := 0.75
 # Rock this low is stepped over at a run, and half as much in the air.
 const STEP := 16.0
 const LIP := 8.0
@@ -208,20 +200,13 @@ var short := 0.0
 ## How long they've been on this map without a break, in seconds.
 var here := 0.0
 var entry := 0.0
-var ammo: int
-var capacity: int
 ## The first hit bursts it, and that's all it does.
 var shielded := false
 var ko_by := -1
-var power := 0
-var cooldown := 0.0
 var protection := 0.0
-var absorbed := 0.0
+## Whether their dash has taken a hit in its very first moment, and how much longer that shows on them.
 var precise := false
 var perfect_flash := 0.0
-var refill_flash := 0.0
-var haste := 0.0
-var frost := 0.0
 ## Off a launch pad and not steering yet.
 var thrown := false
 ## Blown off their feet by a blast, and still in the air.
@@ -230,12 +215,6 @@ var flung := false
 var ramming := 0.0
 ## Pressed Slash this tick.
 var dry := false
-## Threw the gun away, so the hand is empty until there are shots again.
-var unarmed := false
-## Carrying gold that they can throw.
-var laden := false
-## How far back it is for that, 0 to 1. It stays back for as long as fire is held.
-var heave := 0.0
 ## How far back the arm is for a punch, 0 to 1.
 var windup := 0.0
 ## Seconds left of a punch, and which way it goes. Then which way they meant their last slash to go, before it got any help.
@@ -286,29 +265,14 @@ var firm := 0.0
 var cornered := 0.0
 ## What killed them, in the words of [member Series.how].
 var ko_how := &""
-## Their head, while it's still in play after a knockout.
-var head: Head
-## Where they lie on a night map until they come back up.
-var grave: Grave
-## Back as a zombie. It's slow and has neither gun nor dash, but whoever it bites takes its place.
-var undead := false
-## How long their arm has been up for The Bro-Fu, 0 while it's down. It can come up after a knockout too.
-var arm := 0.0
-## Standing or hanging still with their arm up: just before the beam fires, and while it burns.
-var posing := false
-var firing := false
-## Seconds left hanging on to a shot they've just caught. It guards them like the dash that caught it.
-var catching := 0.0
-## Can't shoot, throw a punch or dive just now.
+## Can't slash, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0 or tow \
-			or (stage.lies and Slopes.sunk(self))
+	get: return _committed or knee > 0.0 or reel > 0.0 or daze > 0.0 or lock > 0.0 or tow or (stage.lies and Slopes.sunk(self))
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
 var _shove := 0.0
 var _cast_step := Vector2.ZERO
-var _attack_buffer := 0.0
 var _jumping := false
 var _wall_grace := 0.0
 var _wall_normal := 0.0
@@ -357,12 +321,8 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	stage = arena
 	down = arena.down
 	pos = point
-	capacity = arena.rules.ammo
-	ammo = capacity
-	if arena.rules.swords:
-		own = Sword.new(index, arena)
-		sword = own
-		unarmed = true
+	own = Sword.new(index, arena)
+	sword = own
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	heading = aim
@@ -453,7 +413,6 @@ func estimated_travel(seconds: float, speed_limit: float) -> Vector2:
 
 
 func clear_buffered_input() -> void:
-	_attack_buffer = 0.0
 	_queued_jump = 0.0
 	_queued_roof_jump = false
 	_queued_dash = 0.0
@@ -462,7 +421,6 @@ func clear_buffered_input() -> void:
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	windup = 0.0
-	heave = 0.0
 
 
 # Drop whatever a fist or a pair of boots was doing.
@@ -471,7 +429,6 @@ func calm() -> void:
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	windup = 0.0
-	heave = 0.0
 	lunge = 0.0
 	diving = false
 	hang = 0.0
@@ -484,21 +441,21 @@ func tracks_aim(seat: Controls.Seat) -> bool:
 	if lunge > 0.0:
 		return false
 	# Keep the angle, not a screen coordinate, through a queued slash or dash.
-	return bool(seat.pressed & Controls.ATTACK) or (_attack_buffer <= 0 and not (seat.queued & Controls.ATTACK))
+	return bool(seat.pressed & Controls.ATTACK) or not (seat.queued & Controls.ATTACK)
 
 
-## Forget that they pressed fire.
+## Forget that they pressed Slash or Throw.
 func spend_fire() -> void:
-	_attack_buffer = 0.0
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	dry = false
 
 
-func strike(form: int, direction: Vector2, blackout := false, charge_claims: Array[int] = []) -> Hit:
+## Hits them from this direction. In the blackout at the end a dash doesn't save anybody.
+func strike(direction: Vector2, blackout := false) -> Hit:
 	if hp <= 0:
 		return Hit.NONE
-	if not blackout and _swallows(charge_claims):
+	if not blackout and _swallows():
 		return Hit.ABSORB
 	if entry > 0.0 or protection > 0.0:
 		return Hit.NONE
@@ -517,36 +474,22 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 	velocity.y = -146.0 * down
 	_jumping = false
 	ground = null
-	if form != 0:
-		match Powers.effect(form):
-			Powers.Effect.PUSH, Powers.Effect.PULL:
-				var force := 570.0 if Powers.effect(form) == Powers.Effect.PUSH else -540.0
-				_shove = direction.x * force
-				velocity.y += direction.y * force
-			Powers.Effect.LIFT: velocity.y = -697.0 * down
-			Powers.Effect.FROST: frost = 0.88
 	return Hit.HURT
 
 
 ## Whether they take any hit just now, because they're in a dash.
 func guards() -> bool:
-	return dash > 0.0 or catching > 0.0
+	return dash > 0.0
 
 
 # Early in a dash that's perfect, and then they can dash again sooner.
-func _swallows(charge_claims: Array[int]) -> bool:
+func _swallows() -> bool:
 	if not guards():
 		return false
-	if dash > 0.0:
-		precise = dash >= DASH_WINDOW - 0.055
-	absorbed = 0.22 if precise else 0.16
+	precise = dash >= DASH_WINDOW - 0.055
 	if precise:
 		recharge = minf(recharge, 0.37)
-		perfect_flash = absorbed
-		if ammo < capacity and id not in charge_claims:
-			charge_claims.append(id)
-			refill_flash = absorbed
-			ammo += 1
+		perfect_flash = 0.22
 	return true
 
 
@@ -658,7 +601,7 @@ func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 func knock_down(way: Vector2, force: float, time: float) -> Hit:
 	if hp <= 0:
 		return Hit.NONE
-	if _swallows([]):
+	if _swallows():
 		return Hit.ABSORB
 	if entry > 0.0 or protection > 0.0 or _steady > 0.0:
 		return Hit.NONE
@@ -678,7 +621,7 @@ func knock_down(way: Vector2, force: float, time: float) -> Hit:
 func disarm(way: Vector2) -> Hit:
 	if hp <= 0:
 		return Hit.NONE
-	if _swallows([]):
+	if _swallows():
 		return Hit.ABSORB
 	if entry > 0.0 or protection > 0.0:
 		return Hit.NONE
@@ -1130,14 +1073,13 @@ func room_below(limit: float, offset := Vector2.ZERO) -> float:
 	return room
 
 
-## Where their middle would be if they stood on the floor below here. Over an open shaft, or for a grave that rock has
-## filled, that's the nearest floor there is, and the one from a tick ago will do for as long as it's there. INF if
-## there's none at all.
+## Where their middle would be if they stood on the floor below here. Over an open shaft that's the nearest floor there is, and the
+## one from a tick ago will do for as long as it's there. INF if there's none at all.
 func floor_below(last: Vector2) -> Vector2:
 	align_gravity()
 	var way := Vector2.ZERO
 	var fall := room_below(stage.height)
-	if fall >= stage.height or (grave and stage.ground.hits(box())):
+	if fall >= stage.height:
 		way = _to_ledge(last)
 		if not way.is_finite():
 			return way
@@ -1237,21 +1179,12 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_last_axis = axis
 	here += dt
 	entry = maxf(0.0, entry - dt)
-	cooldown = maxf(0.0, cooldown - dt)
-	var shooting := ammo > 0 and bool(seat.pressed & Controls.ATTACK)
-	_attack_buffer = 0.12 if shooting else maxf(0.0, _attack_buffer - dt)
-	dry = not ammo and bool(seat.pressed & (Controls.ATTACK | Controls.DODGE if undead else Controls.ATTACK))
+	dry = bool(seat.pressed & Controls.ATTACK)
 	_fist_buffer = 0.12 if dry else maxf(0.0, _fist_buffer - dt)
-	_throw_buffer = 0.12 if sword and seat.pressed & Controls.THROW else maxf(0.0, _throw_buffer - dt)
-	if ammo:
-		unarmed = false
+	_throw_buffer = 0.12 if seat.pressed & Controls.THROW else maxf(0.0, _throw_buffer - dt)
 	protection = maxf(0.0, protection - dt)
 	firm = maxf(0.0, firm - dt)
-	absorbed = maxf(0.0, absorbed - dt)
 	perfect_flash = maxf(0.0, perfect_flash - dt)
-	refill_flash = maxf(0.0, refill_flash - dt)
-	haste = maxf(0.0, haste - dt)
-	frost = maxf(0.0, frost - dt)
 	settle = move_toward(settle, 0.0, maxf(120.0, absf(settle) * 30.0) * dt)
 	_shove = move_toward(_shove, 0.0, (DRAG if flung else IMPULSE_DECAY) * dt)
 	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
@@ -1262,7 +1195,6 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			velocity.y = down * clampf(velocity.y * down, -DASH_RISE, DASH_FALL)
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
-	catching = maxf(0.0, catching - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
 	_wall_grace = maxf(0.0, _wall_grace - dt)
 	_pushed = move_toward(_pushed, 0.0, dt)
@@ -1291,9 +1223,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		cast_off()
 	if stage.lies:
 		return Slopes.run(self, dt, seat)
-	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
-	var posed := firing or catching > 0.0 or lock > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0)) \
-		or (undead and windup > 0.0 and ground != null)
+	# Blade against blade they stand or hang still.
+	var posed := lock > 0.0
 	if ground != null:
 		_wall_grace = 0.0
 		_kicked = false
@@ -1320,7 +1251,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.y = 190.0 * down
 				_ledge_grace = 0.0
 				_queued_roof_jump = false
-	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and not undead \
+	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy \
 			and not (gripping and seat.pressed & Controls.JUMP) and room_below(DIVE_ROOM) >= DIVE_ROOM:
 		_start_dive()
 		motion = Move.DIVE
@@ -1401,8 +1332,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		outward = wall if gripping else 0.0
 	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
 		coast = 0.0
-	# A zombie's leap goes where its hand pointed.
-	if (axis and not (undead and velocity.x)) or ground or dash > 0.0 or _kick_lock > 0.0:
+	if axis or ground or dash > 0.0 or _kick_lock > 0.0:
 		thrown = false
 	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown and not _committed:
 		if axis != 0.0:
@@ -1412,8 +1342,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.x = 0
 		var accel := 6300.0 if ground else 3650.0
 		velocity.x = clampf(velocity.x, -430.0, 430.0)
-		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0) \
-				* (SHAMBLE if undead else LADEN if laden else _sword_pace())
+		var speed := SPEED * _sword_pace()
 		if arena.world == Arena.Rules.World.RUSH:
 			speed = minf(430, speed * 1.3)
 		if velocity.x * axis > speed:
@@ -1428,7 +1357,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		velocity.x = running
 	if (knee > 0.0 or daze > 0.0) and seat.pressed & Controls.DODGE:
 		_queued_dash = 0.12
-	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0 and daze <= 0.0 and not undead:
+	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0 and daze <= 0.0:
 		if _committed and axis:
 			facing = signf(axis)
 		var curled := diving and hang > 0.0
@@ -1473,8 +1402,6 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_queued_jump = maxf(_queued_jump, dash + dt)
 			# Judge footing at the press, before the dash carries us past the edge.
 			_queued_roof_jump = _ledge_grace > 0.0 or (roof_before_flip and not (seat.pressed & Controls.DROP))
-		if shooting:
-			_attack_buffer = maxf(_attack_buffer, minf(dash + dt + 0.11, 0.30))
 		if _move(dt, arena) and motion == Move.NONE:
 			motion = Move.LAND
 		return motion

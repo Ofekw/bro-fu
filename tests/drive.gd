@@ -702,7 +702,6 @@ func _parse() -> bool:
 	var steps := ""
 	var aims := ""
 	var steers := ""
-	options.swords = true
 	styles = "cpu,cpu,cpu,cpu".split(",")
 	for arg: String in OS.get_cmdline_user_args():
 		var value := arg.get_slice("=", 1)
@@ -749,9 +748,11 @@ func _parse() -> bool:
 					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
 					if options.get(setting) is int:
 						option = int(option)
-					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
-					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"flip", &"swords", &"crawl"] and not options.accepts(setting, option):
+					if setting == &"swords":
+						# From when that was a choice. It's still in many a command.
+						continue
+					# Only the page's address asks for these, so they aren't on the list of rules somebody can save.
+					if setting not in [&"all_turns", &"flip", &"crawl"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
@@ -834,7 +835,6 @@ func _run() -> void:
 	game.settings_path = ""
 	game.controls_path = ""
 	game.rules = options
-	game.set(&"swords", options.swords) # A version from before the sword game was the normal one doesn't have this.
 	for setting: String in presets:
 		if setting not in game:
 			push_error("Main has no variable named " + setting)
@@ -849,7 +849,7 @@ func _run() -> void:
 	game.next_seed = key
 	_tap(KEY_ENTER)
 	# Every Tab is one game further in the menu.
-	var games := Main.Rules.modes(options.swords)
+	var games := Main.Rules.modes()
 	for i: int in posmod(games.find(MODES.find(rules)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)

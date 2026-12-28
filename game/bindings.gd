@@ -79,11 +79,6 @@ const VERSION := 2
 const SECTIONS := ["p1", "p2", "p3", "p4"]
 const STICKS := "sticks_swapped"
 
-## It used to be a choice between swords and guns. This stays true until nobody asks any more.
-static var swords: bool:
-	get: return true
-	set(_no): pass
-
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
 ## Whether the right stick moves and the left one aims.

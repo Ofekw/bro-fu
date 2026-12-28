@@ -68,7 +68,7 @@ func _run() -> void:
 func _play(number: int) -> void:
 	var rules := Rules.new()
 	if "swords" in rules:
-		rules.swords = true
+		rules.set(&"swords", true)
 	rules.solo = number % 2 == 0
 	rules.skill = (number / 3 % 3) as Rules.Skill
 	rules.disarms = number % 7 == 6

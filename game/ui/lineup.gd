@@ -3,7 +3,6 @@ extends Node3D
 ## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 there is only a big one
 ## between the two teams, and the moon and the sun rise behind them, with their names.
 
-const Bindings = preload("res://game/bindings.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Carve = preload("res://game/ui/carve.gd")
 const Cast = preload("res://game/ui/cast.gd")
@@ -153,10 +152,9 @@ func chores() -> Array[Callable]:
 	heads.clear()
 	for i: int in 4:
 		list.append_array([_stone.bind(i), _blank.bind(i), _versus.bind(i)])
-	if Bindings.swords:
-		for bro: int in Roster.LIST.size():
-			for second: int in ROUND:
-				list.append(_watch.bind(bro, second))
+	for bro: int in Roster.LIST.size():
+		for second: int in ROUND:
+			list.append(_watch.bind(bro, second))
 	list.append_array([_emblem.bind(0), _emblem.bind(1), _name.bind(0), _name.bind(1)])
 	return list
 

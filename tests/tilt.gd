@@ -294,7 +294,6 @@ func _check_landing() -> void:
 func _check_marks() -> void:
 	for key: int in 6:
 		var rules := _rules(key % 2 == 0)
-		rules.swords = true
 		var game := _match(key, rules)
 		var arena := game.arena
 		game.controls.seats[1].assign(Controls.CPU)
@@ -324,7 +323,6 @@ func _check_marks() -> void:
 
 func _rules(wide: bool) -> Rules:
 	var rules := Rules.new()
-	rules.swords = true
 	rules.perks = 0
 	rules.wide = wide
 	rules.restless = false

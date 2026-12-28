@@ -914,7 +914,7 @@ func _swords_for_all() -> void:
 	var folder := "user://test-both-games-%d" % OS.get_process_id()
 	DirAccess.make_dir_absolute(folder)
 	var old := Main.Rules.new()
-	for rule: Array in [[&"mode", Series.Mode.DESK], [&"ammo", 3], [&"music_volume", 4], [&"still", true]]:
+	for rule: Array in [[&"mode", Series.Mode.DESK], [&"music_volume", 4], [&"still", true]]:
 		old.set(rule[0], rule[1])
 	var layouts: Array[Bindings] = []
 	for id: int in 4:
@@ -926,9 +926,15 @@ func _swords_for_all() -> void:
 	for slot: int in Bindings.SLOTS[Bindings.Side.DESK]:
 		layouts[1].clear(Bindings.Side.DESK, 6, slot)
 	var file := folder.path_join("controls.cfg")
-	if old.save_to(folder.path_join("house-rules.cfg")) != OK or Controls.save_layouts(file, layouts) != OK:
+	var house := folder.path_join("house-rules.cfg")
+	var saved := ConfigFile.new()
+	if old.save_to(house) != OK or saved.load(house) != OK or Controls.save_layouts(file, layouts) != OK:
 		_fail("Could not save what somebody has from the game with guns")
 		return
+	# That game had rules of its own, and nobody may stumble over them.
+	saved.set_value("rules", "ammo", 3)
+	saved.set_value("rules", "forms", 6)
+	saved.save(house)
 	var before := FileAccess.get_file_as_bytes(file)
 
 	_opened(folder, [])
@@ -981,7 +987,7 @@ func _sword_settings() -> void:
 	DirAccess.make_dir_absolute(folder)
 	var file := folder.path_join("house-rules.cfg")
 	var old := Rules.new()
-	for rule: Array in [[&"ammo", 3], [&"worlds", 1], [&"forms", 6], [&"skill", Rules.Skill.CRACKED]]:
+	for rule: Array in [[&"worlds", 1], [&"skill", Rules.Skill.CRACKED]]:
 		old.set(rule[0], rule[1])
 	if old.save_to(file) != OK:
 		_fail("Could not save what somebody has from the game with guns")
@@ -1060,8 +1066,8 @@ func _sword_settings() -> void:
 		for key: StringName in Settings.ROWS[page]:
 			if saved.get(key) != usual.get(key):
 				_fail("Resetting must bring back %s" % key)
-	if saved.perks != usual.perks or saved.ammo != 3 or saved.worlds != 1 or saved.forms != 6 or saved.skill != Rules.Skill.CRACKED:
-		_fail("Resetting must bring back every power-up and leave the game with guns and the computer players alone")
+	if saved.perks != usual.perks or saved.worlds != 1 or saved.skill != Rules.Skill.CRACKED:
+		_fail("Resetting must bring back every power-up and leave alone what isn't on these pages")
 	# Without 2.5D in the address no prize brings it. Whoever switches another one off then doesn't switch off that one for good.
 	_opened(folder, ["tilt=0"])
 	_key(KEY_O)
@@ -1126,11 +1132,8 @@ func _rows_that_count() -> void:
 					_fail("Nobody reads %s, so it can't be in the settings" % key)
 			elif not _tells_apart(key, 12 if page == Settings.Page.ROOFS else 0, 3000):
 				_fail("%s does nothing in a sword fight, so it can't be in the settings" % key)
-	if _tells_apart(&"ammo", 0, 600):
-		_fail("Shots don't count with swords, so a fight mustn't go differently with more of them")
 	for perk: int in Perks.NAMES.size():
 		var rules := Rules.new()
-		rules.swords = true
 		rules.perks = 1 << perk
 		if Fight.new(7, rules).series.perks._deck != [perk]:
 			_fail("Only %s is left, so nothing else can come up" % Perks.NAMES[perk])
@@ -1156,7 +1159,6 @@ func _tells_apart(key: StringName, maps: int, longest: int) -> bool:
 		var pair: Array[Fight] = []
 		for choice: Variant in [choices.front(), choices.back()]:
 			var rules := Rules.new()
-			rules.swords = true
 			rules.set(key, choice)
 			pair.append(Fight.new(100 + start, rules))
 		for tick: int in longest if start >= maps else 1:

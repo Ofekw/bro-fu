@@ -190,7 +190,7 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
-	if not series or not series.rules.swords:
+	if not series:
 		return
 	var stage := series.arena
 	var zoom := stage.view.get_scale().y
