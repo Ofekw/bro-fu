@@ -38,14 +38,14 @@ const TALL := 396.0
 const APART := 12.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds", &"photo_finish", &"bets"],
-	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
+	Page.MOVES: [&"flow", &"dash_ways", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"stones", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
 # The same for a sword fight, which has far fewer. A test fails as soon as one of them does nothing there.
 const SWORD_ROWS := {
-	Page.MATCH: [&"tilt", &"restless", &"disarms", &"respawn", &"seconds", &"flow", &"dash_ways", &"climb"],
+	Page.MATCH: [&"tilt", &"restless", &"disarms", &"respawn", &"seconds", &"flow", &"dash_ways"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
@@ -66,7 +66,6 @@ const LABELS := {
 	&"bets": ["BACK A WINNER", "WITHOUT TEAMS: ONCE YOU'RE OUT, BACK A FIGHTER. IF THEY WIN, YOU GET AN EXTRA SHOT", Icon.HEART],
 	&"flow": ["DASH FEEL", "GLIDE SLIDES ON AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
 	&"dash_ways": ["DASH ANY WAY", "HOLD A DIRECTION TO DASH THAT WAY. OFF: ONLY SIDEWAYS", Icon.WAYS],
-	&"climb": ["WALL GRIP", "HOLD TOWARD A WALL TO CLIMB IT", Icon.GRIP],
 	&"fists": ["FISTS", "OUT OF SHOTS? TAP FIRE TO THROW YOUR GUN, HOLD IT TO PUNCH", Icon.FIST],
 	&"boots": ["BOOTS", "PRESS DOWN IN THE AIR TO LAND ON SOMEONE'S HEAD", Icon.BOOT],
 	&"hop_home": ["HOP HOME", "KNOCKED OUT? HOP YOUR HEAD TO YOUR TEAMMATE TO GET BACK IN", Icon.HOP],
@@ -361,8 +360,6 @@ func hint() -> String:
 	if page in [Page.MATCH, Page.MOVES]:
 		if key == &"warm_up" and not draft.start_form:
 			return "NO DIFFERENCE WITHOUT A SUIT: YOU ONLY EVER FIRE ONE SHOT"
-		if key == &"climb" and not draft.climb:
-			return "OFF: YOU CAN STILL JUMP OFF STRIPED WALLS"
 		if key == &"hop_home" and draft.return_delay(draft.mode):
 			return "NOT NEEDED IN THIS GAME: EVERYONE COMES BACK ON THEIR OWN"
 		if key == &"respawn" and draft.mode == Rules.Mode.LAST:

@@ -46,10 +46,6 @@ const BIG := 2.2
 const RING := 3.0
 const PLATES := 8
 const SPIN := 0.9
-# How far from HOME the wall's face is, and how wide and high the wall is.
-const WALL := -2.2
-const WIDE := 2.4
-const HIGH := 5.6
 # How long a fighter stays between two times out, and how long a Bro-Fu takes with the pause after it.
 const STAYS := 1.8
 const EMBRACE := 3.4
@@ -119,7 +115,6 @@ var _star := Star.new()
 var _slain := false
 # How thick the line between two fists is, or 0 without one.
 var _thick := 0.0
-var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
 var _beam: Node3D
 var _shade: MeshInstance3D
@@ -148,7 +143,7 @@ func _init() -> void:
 
 
 func chores() -> Array[Callable]:
-	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _build_shade, _gift.build, _ingot.build]
+	var list: Array[Callable] = [_build_shield, _build_beam, _build_shade, _gift.build, _ingot.build]
 	return list
 
 
@@ -173,7 +168,6 @@ func tick(dt: float, still: bool, settings: Settings) -> void:
 	if not table:
 		_act(settings, 0.0 if still else dt)
 	_dress()
-	_pillar.tick(dt, still)
 	if not still:
 		_victim.tick(dt)
 		_star.tick(dt)
@@ -186,7 +180,6 @@ func rest(dt: float, still: bool) -> void:
 		_tidy()
 		_dress()
 		_bury(true)
-	_pillar.tick(dt, still)
 
 
 # After the cast's tick: the line between the two fists, the shield round the fighter, the shadow under them and the gold in
@@ -220,7 +213,6 @@ func _tidy() -> void:
 	_thick = 0.0
 	twist = 0
 	rise = 0.0
-	_pillar.up = false
 	_shield.visible = false
 	_gift.visible = false
 	_open = 0.0
@@ -284,8 +276,6 @@ func _act(settings: Settings, dt: float) -> void:
 			_dash(draft.flow)
 		&"dash_ways":
 			_dash_up(on)
-		&"climb":
-			_climb(on)
 		&"fists":
 			_punch(on, dt)
 		&"boots":
@@ -564,27 +554,6 @@ func _dash_up(any_way: bool) -> void:
 			_kit = [Gift.PERK]
 		else:
 			_wears = Gift.SUIT
-
-
-# Jumps at a wall. With the rule it holds on, climbs a bit and slides, and without it it kicks off.
-func _climb(grip: bool) -> void:
-	_pillar.up = true
-	var start := HOME + Vector3(2, 0, 0)
-	var hold := HOME + Vector3(WALL + 0.8, 0.7, 0)
-	var lets_go := 2.2 if grip else 0.86
-	var beat := fposmod(since, lets_go + 1.3)
-	var back := (beat - lets_go) / 0.4
-	if beat < 0.5 or back >= 1.0:
-		_ask(start, SMALL)
-	elif beat < 0.76:
-		_ask(start.lerp(hold, (beat - 0.5) / 0.26), SMALL, Act.LEAP)
-	elif back >= 0.0:
-		_ask(hold.lerp(start, back) + Vector3(0, 4.8 * back * (1.0 - back), 0), SMALL, Act.LEAP if back < 0.5 else Act.FALL, 1.0)
-	elif grip:
-		var climbed := 1.4 * (smoothstep(0.76, 1.04, beat) - smoothstep(1.3, 2.2, beat))
-		_ask(hold + Vector3(0, climbed, 0), SMALL, Act.CLING).model.figure.climb = beat - 0.76
-	else:
-		_ask(hold, SMALL, Act.KICK)
 
 
 # Throws the empty gun away, winds up and punches.
@@ -914,12 +883,6 @@ static func join(beam: Node3D, troupe: Cast, left: int, right: int, thick: float
 		beam.position = from + Vector3(0, 0, 0.6)
 		beam.rotation.z = atan2(way.y, way.x)
 		beam.scale = Vector3(way.length(), thick, 1)
-
-
-func _build_pillar() -> void:
-	pillar(_pillar, canyon, Vector2(WIDE, HIGH), 420)
-	_pillar.stands = HOME + Vector3(WALL - WIDE * 0.5, 0, -0.4)
-	add_child(_pillar.node)
 
 
 # Cuts a pillar of banded rock that rises out of the ledge.

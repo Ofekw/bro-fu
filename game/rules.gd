@@ -102,7 +102,7 @@ const POOLS := {&"forms": ALL_FORMS, &"worlds": ALL_WORLDS, &"perks": ALL_PERKS}
 const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0, &"shield": false, &"hop_home": false,
 	&"bro_fu": false, &"rally": false, &"zombies": false, &"poison": false, &"throw_gold": false, &"photo_finish": false,
 	&"bets": false, &"pinata": false, &"spikes": false, &"charges": false, &"stones": false, &"fists": true,
-	&"boots": true}
+	&"boots": true, &"climb": true}
 
 @export var mode := Mode.LAST
 @export var ammo := 5

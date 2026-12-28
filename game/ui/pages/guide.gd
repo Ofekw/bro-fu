@@ -71,7 +71,8 @@ const CALLED := 118.0
 # What the fighter is showing, in the order they get to it: a sign and one short line. Aiming has its crosshair again.
 const EDGES := [Icon.AROUND, "OUT ONE SIDE, IN THE OTHER"]
 const TWICE := [Icon.UP, "JUMP AGAIN IN THE AIR"]
-const WALLS := [Icon.GRIP, "JUMP AT WALLS TO CLIMB"]
+const WALLS := [Icon.GRIP, "PUSH AT A WALL TO HOLD ON"]
+const KICKS := [Icon.UP, "JUMP OFF IT TO GO HIGHER"]
 const LEDGES := [Icon.DOWN, "FALL THROUGH THIN LEDGES"]
 const BOOTS := [Icon.BOOT, "DROP IN THE AIR TO STOMP"]
 const POINTS := ["", "SHOTS GO WHERE YOU POINT"]
@@ -238,7 +239,7 @@ static func tips(drill: Drill, rules: Rules, swapped := false) -> Array:
 		Move.MOVE:
 			return [EDGES]
 		Move.JUMP:
-			return [TWICE, WALLS] if rules.climb else [TWICE]
+			return [TWICE, WALLS, KICKS] if rules.climb else [TWICE]
 		Move.DROP:
 			return [LEDGES, BOOTS] if rules.boots else [LEDGES]
 		Move.SHOOT:

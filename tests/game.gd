@@ -633,7 +633,7 @@ func _house_rules() -> void:
 	for row: int in disarms:
 		_key(KEY_DOWN)
 	_key(KEY_RIGHT)
-	for row: int in rows.find(&"climb") - disarms:
+	for row: int in rows.find(&"dash_ways") - disarms:
 		_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_pad(7, JOY_BUTTON_A)
@@ -647,8 +647,8 @@ func _house_rules() -> void:
 	_key(KEY_F)
 	_pad(2, JOY_BUTTON_A)
 	_play()
-	if not game.series.arena.lies or not game.series.only_disarms() or game.series.rules.climb:
-		_fail("A restart and cancelled reset must retain the canyon on its back, the first cut that disarms and no climbing")
+	if not game.series.arena.lies or not game.series.only_disarms() or game.series.rules.dash_ways:
+		_fail("A restart and cancelled reset must retain the canyon on its back, the first cut that disarms and dashes that only go sideways")
 	_fresh_game(path)
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
@@ -669,7 +669,7 @@ func _house_rules() -> void:
 	_pad(2, JOY_BUTTON_X)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	if game.rules.tilt != Rules.Tilt.SOMETIMES or game.rules.disarms or not game.rules.climb:
+	if game.rules.tilt != Rules.Tilt.SOMETIMES or game.rules.disarms or not game.rules.dash_ways:
 		_fail("Confirming the reset must restore defaults on disk")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test house rules")

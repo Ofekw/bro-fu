@@ -27,7 +27,8 @@ signal acted(kind: StringName, id: int, at: Vector2, value: int)
 
 # What players hear when an act begins. The others are quiet.
 const HEARD := {
-	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash", Act.LUNGE: &"punch",
+	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.KICK: &"kick", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash",
+	Act.LUNGE: &"punch",
 }
 # How many pixels tall the fighters are in each move, and in the numbers below. Those grow along with them.
 const TALL: Array[float] = [220.0, 215.0, 170.0, 195.0, 215.0, 180.0, 200.0, 180.0, 215.0]
@@ -60,15 +61,19 @@ const JUMP := [
 	[0.98, Act.LAND, Vector2.ZERO, 1.0],
 	[1.35, Act.IDLE, Vector2.ZERO, 1.0],
 ]
-const CLIMB := [
-	[1.6, Act.LEAP, Vector2(HOLD, 0.7), 1.0, true],
-	[1.95, Act.CLING, Vector2(HOLD, 2.0), 1.0],
-	[2.25, Act.CLING, Vector2(HOLD, 2.0), 1.0],
-	[2.7, Act.CLING, Vector2(HOLD, 0.9), 1.0],
-	[2.95, Act.LEAP, Vector2(HOLD * 0.4, 2.0), 0.5, true],
-	[3.2, Act.FALL, Vector2.ZERO, 2.0],
-	[3.3, Act.LAND, Vector2.ZERO, 1.0],
-	[3.7, Act.IDLE, Vector2.ZERO, 1.0],
+# Then at a wall. They hold on to it for as long as they push that way, sliding down slowly, and from there a jump takes them up
+# to a ledge that two jumps in the air don't reach.
+const GRIPS := [
+	[1.65, Act.LEAP, Vector2(HOLD, 2.2), 0.5, true],
+	[2.75, Act.CLING, Vector2(HOLD, 1.0), 1.0],
+	[3.1, Act.KICK, Vector2(-1.3, LEDGE + 0.4), 0.5, true],
+	[3.25, Act.FALL, Vector2(LEDGED, LEDGE), 2.0],
+	[3.35, Act.LAND, Vector2(LEDGED, LEDGE), 1.0],
+	[4.1, Act.IDLE, Vector2(LEDGED, LEDGE), 1.0],
+	[4.25, Act.LEAP, Vector2(-0.6, LEDGE + 0.35), 0.5],
+	[4.5, Act.FALL, Vector2.ZERO, 2.0],
+	[4.6, Act.LAND, Vector2.ZERO, 1.0],
+	[5.0, Act.IDLE, Vector2.ZERO, 1.0],
 ]
 const DROP := [
 	[0.22, Act.LEAP, Vector2(SHELVED, SHELF + 0.5), 0.5],
@@ -171,10 +176,14 @@ const HITS := 2.67
 # How big the tag that counts those shots is, and how high its middle hangs over each fighter's head, in pixels.
 const TAG := 2.0
 const HANGS := [286.0, 243.0, 250.0, 256.0]
-# The pillar to climb: how far away its face is, and where a fighter holds on to it.
+# The wall to hold on to: how far away its face is, and where a fighter hangs there. In a match the pose starts this far in as well.
 const FACE := 2.15
 const HOLD := FACE - 0.75
-const PILLAR := Vector2(0.85, 4.6)
+const PILLAR := Vector2(0.85, 5.4)
+const GRIPPED := 0.32
+# The ledge to reach from there: how high its top is, and where they stand on it.
+const LEDGE := 2.75
+const LEDGED := -2.4
 # The plank to drop through: its size, how high its top is, and where they stand on it.
 const PLANK := Vector2(2.2, 0.5)
 const SHELF := 2.1
@@ -284,7 +293,9 @@ var _thick := 0.0
 var _thin := 0.0
 var _pillar := Lineup.Riser.new()
 var _plank := Lineup.Riser.new()
+var _ledge := Lineup.Riser.new()
 var _rock := Lineup.Riser.new()
+var _risers: Array[Lineup.Riser] = [_pillar, _plank, _ledge, _rock]
 var _beam: Node3D
 var _wind := Node3D.new()
 var _gift := Gift.new()
@@ -300,7 +311,8 @@ func _init() -> void:
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = [
 		_stand_up.bind(_pillar, PILLAR * _sizes[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * _sizes[Move.SHOOT] / ONCE, 433),
-		_build_plank, _build_lines, _gift.build,
+		_build_plank.bind(_plank, SHELF, _sizes[Move.DROP] / ONCE), _build_plank.bind(_ledge, LEDGE, _sizes[Move.JUMP] / ONCE),
+		_build_lines, _gift.build,
 	]
 	return list
 
@@ -437,7 +449,7 @@ func rest(dt: float, still: bool) -> void:
 	_tint(Canyon.AIR[2], DIMS, dt)
 	_wind.visible = false
 	_gift.visible = false
-	for part: Lineup.Riser in [_pillar, _plank, _rock]:
+	for part in _risers:
 		part.up = false
 	_settle(dt, still)
 
@@ -451,23 +463,25 @@ func follow() -> void:
 # What this move takes comes out of the ledge, right away if somebody has just pressed the button.
 func _set_up(move: int, rushed: bool) -> void:
 	_pillar.up = move == Move.JUMP and options.climb
+	_ledge.up = _pillar.up
 	_plank.up = move == Move.DROP
 	_rock.up = move == Move.SHOOT and not _broken
 	match move:
 		Move.JUMP:
 			_pillar.stands = _at(_put(FACE + PILLAR.x * 0.5), -0.4)
+			_ledge.stands = _at(_put(LEDGED, LEDGE - PLANK.y), 0.8)
 		Move.DROP:
 			_plank.stands = _at(_put(SHELVED, SHELF - PLANK.y), 0.8)
 		Move.SHOOT:
 			_rock.stands = _at(_put(TARGET + ROCK.x * 0.5), -0.4)
 	if rushed:
-		for part: Lineup.Riser in [_pillar, _plank, _rock]:
+		for part in _risers:
 			if part.up:
 				part.share = maxf(part.share, 0.01)
 
 
 func _settle(dt: float, still: bool) -> void:
-	for part: Lineup.Riser in [_pillar, _plank, _rock]:
+	for part in _risers:
 		part.tick(dt, still)
 
 
@@ -528,16 +542,17 @@ func _act(move: int, dt: float) -> void:
 		Move.MOVE:
 			_run(dt)
 		Move.JUMP:
-			var beat := _walk(JUMP + CLIMB if options.climb else JUMP, dt)
-			drill.extra = int(options.climb and beat >= JUMP[-1][0])
+			var beat := _walk(JUMP + GRIPS if options.climb else JUMP, dt)
+			if options.climb:
+				drill.extra = int(beat >= JUMP[-1][0]) + int(beat >= GRIPS[1][0])
 			# Another press is the second jump, or the one off the wall.
 			if beat < JUMP[0][0]:
 				drill.next = JUMP[0][0]
-			elif options.climb and beat >= CLIMB[0][0] and beat < CLIMB[3][0]:
-				drill.next = CLIMB[3][0]
+			elif options.climb and beat >= GRIPS[0][0] and beat < GRIPS[1][0]:
+				drill.next = GRIPS[1][0]
 			var actor := cast.hire(_id)
 			if actor.act == Act.CLING:
-				actor.model.figure.climb = actor.into
+				actor.model.figure.climb = GRIPPED + actor.into
 		Move.DROP:
 			var beat := _walk(DROP + (STOMP if options.boots else WAITS), dt)
 			if options.boots:
@@ -706,7 +721,7 @@ func _walk(steps: Array, dt: float) -> float:
 	# Whoever was on the ground already only comes to a stop.
 	if dt and (beat < was or was < began) and HEARD.has(act) and (act != Act.LAND or before_that.y > 0.0):
 		var before: Act = steps[i - 1][1] if i else Act.IDLE
-		var kind: StringName = &"kick" if before == Act.CLING else &"thud" if before == Act.BOOTS else HEARD[act]
+		var kind: StringName = &"thud" if before == Act.BOOTS else HEARD[act]
 		_say(kind, _at(_spot + Vector2(0, WAIST * _k)), roundi(way.y))
 	if act != Act.IDLE and act != Act.RUN:
 		while i and steps[i - 1][1] == act:
@@ -1051,17 +1066,16 @@ func _stand_up(riser: Lineup.Riser, size: Vector2, key: int) -> void:
 	add_child(riser.node)
 
 
-func _build_plank() -> void:
-	var k := _sizes[Move.DROP] / ONCE
+func _build_plank(riser: Lineup.Riser, high: float, k: float) -> void:
 	var wide := PLANK.x / PLANK.y * 100.0
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, 20), Vector2(18, 0), Vector2(wide - 22, 0), Vector2(wide, 24),
 		Vector2(wide - 10, 64), Vector2(wide - 46, 100), Vector2(38, 100), Vector2(8, 60)]))
 	canyon.add(Plinth.hew(outline, PLANK * k, [[0.17 * k, Look.CREAM], [0.17 * k, Look.MAGENTA], [0.3 * k, Look.ORANGE]], 435),
-		Vector3.ZERO, canyon.rock, _plank.node)
-	_plank.deep = SHELF * k + 0.6
-	_plank.takes = 0.22
-	_plank.node.visible = false
-	add_child(_plank.node)
+		Vector3.ZERO, canyon.rock, riser.node)
+	riser.deep = high * k + 0.6
+	riser.takes = 0.22
+	riser.node.visible = false
+	add_child(riser.node)
 
 
 # The Bro-Fu's line, and the wind behind a dash to the right: one unit long, and thinner towards its tail.
