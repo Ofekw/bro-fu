@@ -19,6 +19,8 @@ var shape: Shape
 var strata := PackedInt32Array()
 ## The one band that is hard to dig.
 var hard := 0
+## The column that should come to lie in the middle of the map, or -1 where any will do.
+var core := -1
 var _cut := PackedInt32Array()
 var _rng := RandomNumberGenerator.new()
 var _fit := Vector2.ONE
@@ -58,14 +60,14 @@ func _build() -> void:
 # One great layer cake with a cave through it, a shelf at its foot, a pillar and an island.
 func _mesa() -> void:
 	var wide := _across(60, 68)
-	var top := _down(30, 35)
-	var fall := _whole(3, 6)
-	var deck := top + roundf(_whole(25, 28) * _fit.y)
+	var top := _down(30, 34)
+	var fall := _whole(0, 2)
+	var deck := top + roundf(_whole(28, 31) * _fit.y)
 	var shelf := _across(13, 18)
 	_mass([
 		_skyline(0, top, wide, top + fall),
-		_cliff(wide, top + fall, wide - _across(1, 4), deck, 1),
-		_skyline(wide - 2, deck, wide + shelf, deck + 1),
+		_wall(wide, top + fall, deck),
+		_skyline(wide, deck, wide + shelf, deck + 1),
 		_cliff(wide + shelf, deck + 1, wide + shelf - _across(3, 9), ground.rows + 1, 1),
 		_cliff(_across(3, 9), ground.rows + 1, 0, top, -1),
 	])
@@ -95,24 +97,26 @@ func _mesa() -> void:
 
 # Two unequal mesas, a natural bridge between them and an island over the far gap.
 func _canyon() -> void:
-	var one := _across(50, 58)
+	var one := _across(50, 57)
 	var gap := _across(24, 29)
 	var two := _across(34, 40)
-	var high := _down(25, 30)
-	var low := _down(44, 48)
+	var high := _down(23, 27)
+	var low := _down(48, 52)
 	_mass([
 		_skyline(0, high + _whole(0, 3), one, high),
-		_cliff(one, high, one + _across(0, 5), ground.rows + 1, 1),
+		_wall(one, high, ground.rows + 1),
 		_cliff(-_across(0, 5), ground.rows + 1, 0, high + 1, -1),
 	])
 	var far := one + gap
 	_mass([
 		_skyline(far, low, far + two, low + _whole(0, 3)),
 		_cliff(far + two, low + 2, far + two + _across(0, 6), ground.rows + 1, 1),
-		_cliff(far - _across(0, 4), ground.rows + 1, far, low, -1),
+		_wall(far, ground.rows + 1, low),
 	])
-	# The bridge leaves the low mesa level with its top and runs into a cave in the high one.
-	var span := low + _whole(0, 2)
+	# The bridge leaves the low mesa a step or two below its top and runs into a cave in the high one. It's what everybody
+	# fights over: air below it, and the tall wall of the high mesa beside it.
+	var span := low + _whole(1, 2)
+	core = roundi(one + gap * 0.5)
 	_mass([
 		PackedVector2Array([Vector2(one - 3, span), Vector2(far + 3, span)]),
 		PackedVector2Array([Vector2(far + 3, span + 11), Vector2(far - gap * 0.22, span + 6),
@@ -120,14 +124,14 @@ func _canyon() -> void:
 	])
 	var cave := roundf(_whole(21, 25) * lerpf(1, _fit.x, 0.8))
 	var from := roundf(one * _rng.randf_range(0.34, 0.4))
-	_cave(from, from + cave, span, _whole(12, 14) * lerpf(1, _fit.y, 0.6))
-	_tunnel([Vector2(from + cave - 4, span), Vector2(one + 3, span)])
-	_shaft(from + cave * _rng.randf_range(0.3, 0.7), high - 2, span - 8)
+	_cave(from, from + cave, span + 1, _whole(12, 14) * lerpf(1, _fit.y, 0.6))
+	_tunnel([Vector2(from + cave - 4, span + 1), Vector2(one + 1, span + 1)])
+	_shaft(from + cave * _rng.randf_range(0.3, 0.7), high - 2, span - 7)
 	# A round hole through the back of the high mesa, walled off from the cave.
 	var side := span + roundf(_whole(8, 12) * _fit.y)
 	_tunnel([Vector2(-8, side), Vector2(8, side)])
 	_room(10 * lerpf(1, _fit.x, 0.5) + 2, side, 6.5)
-	_tunnel([Vector2(12, side), Vector2(from + 5, span)])
+	_tunnel([Vector2(12, side), Vector2(from + 5, span + 1)])
 	var under := _down(65, 68)
 	_room(far + two * 0.5, under, 7)
 	if _rng.randi() & 1:
@@ -148,14 +152,14 @@ func _arch() -> void:
 	_mass([
 		_skyline(0, top + _whole(2, 3), wide * 0.42, top),
 		_skyline(wide * 0.42, top, wide, top + _whole(1, 4)),
-		_cliff(wide, top + 3, wide + _across(2, 7), ground.rows + 1, 1),
+		_wall(wide, top + 3, ground.rows + 1),
 		_cliff(-_across(2, 7), ground.rows + 1, 0, top + 3, -1),
 	])
 	var crown := top + roof
+	var haunch := crown + roundf(6 * _fit.y)
 	_paint([
-		Vector2(leg, deck), Vector2(leg - 1, lerpf(crown, deck, 0.55)), Vector2(leg + 3, lerpf(crown, deck, 0.25)),
-		Vector2(wide * 0.34, crown + 1), Vector2(wide * 0.6, crown), Vector2(wide - leg - 4, lerpf(crown, deck, 0.22)),
-		Vector2(wide - leg + 1, lerpf(crown, deck, 0.6)), Vector2(wide - leg, deck),
+		Vector2(leg, deck), Vector2(leg, haunch), Vector2(wide * 0.34, crown + 1), Vector2(wide * 0.6, crown),
+		Vector2(wide - leg, haunch), Vector2(wide - leg, deck),
 	], Ground.AIR)
 	# Ways in at the foot of both legs, and a round window higher up one of them.
 	_tunnel([Vector2(-10, deck - _whole(0, 2)), Vector2(leg + 4, deck)])
@@ -180,18 +184,24 @@ func _arch() -> void:
 	_island(wide + open * _rng.randf_range(0.64, 0.76), _down(16, 21), _across(22, 27), _down(12, 15))
 
 
-# A row of capped stacks with nothing but air between their feet. The thick ones are hollow.
+# A row of capped stacks with nothing but air between their feet. The thick ones are hollow, and two neighbours face each other
+# with straight walls.
 func _pillars() -> void:
 	var count := 4 if ground.columns > 110 else 3
 	var tops: Array[float] = [_down(23, 27), _down(46, 50), _down(32, 37), _down(53, 57)]
 	if count == 3:
 		tops = [_down(24, 28), _down(50, 54), _down(36, 41)]
 	var pitch := float(ground.columns) / count
+	var pair := _whole(0, count - 2)
 	for i: int in count:
 		var middle := roundf(pitch * (i + 0.5) + _rng.randf_range(-2, 2))
 		var cap := _across(20, 23) if i % 2 else _across(28, 32)
-		_pillar(middle, tops[i], cap)
+		var sheer := int(i == pair) - int(i == pair + 1)
+		_pillar(middle, tops[i], cap, sheer)
 		var way := 1 if _rng.randi() & 1 else -1
+		if sheer:
+			# Whatever opens to one side only leaves the straight wall alone.
+			way = sheer if i == 0 else -sheer
 		if i % 2 == 0:
 			# A round room straight through the upper half, and a nook lower down.
 			var deck := tops[i] + roundf(_whole(20, 22) * lerpf(1, _fit.y, 0.7))
@@ -205,16 +215,20 @@ func _pillars() -> void:
 			_nook(middle, tops[i] + _whole(17, 19), cap, way)
 
 
-# Everything floats. The middle island is thick enough to live inside.
+# Everything floats. The middle island is thick enough to live inside, and one end of it has broken off in a straight wall.
 func _islands() -> void:
-	var wide := _across(52, 60)
+	var wide := _across(48, 55)
 	var top := _down(34, 38)
 	var middle := ground.columns * 0.5
-	_island(middle, top, wide, _down(32, 36))
+	var deep := _down(32, 36)
+	var way := 1 if _rng.randi() & 1 else -1
+	_island(middle, top, wide, deep)
+	var end := roundf(middle - way * wide * 0.5)
+	_paint([Vector2(middle, top + 1), Vector2(end, top + 1), Vector2(end, top + roundf(deep * 0.8)),
+		Vector2(lerpf(middle, end, 0.55), top + deep * 0.96), Vector2(middle, top + deep * 0.9)], Ground.DIRT)
 	var deck := top + roundf(_whole(19, 21) * lerpf(1, _fit.y, 0.7))
 	var cave := roundf(_whole(18, 22) * lerpf(1, _fit.x, 0.6))
 	_cave(middle - cave * 0.5, middle + cave * 0.5, deck, 11 * lerpf(1, _fit.y, 0.5))
-	var way := 1 if _rng.randi() & 1 else -1
 	_tunnel([Vector2(middle, deck), Vector2(middle + way * wide * 0.6, deck - _whole(1, 3))])
 	_shaft(middle - way * cave * _rng.randf_range(0.15, 0.3), top - 2, deck - 7)
 	var gap := ground.columns * 0.5
@@ -238,8 +252,7 @@ func _cavern() -> void:
 	var lower := ground.rows - BASE - _whole(4, 6)
 	var pit := roundf(columns * _rng.randf_range(0.46, 0.54))
 	var half := _across(17, 21) * 0.5
-	_paint([Vector2(pit - half - 3, top - 4), Vector2(pit + half + 3, top - 4), Vector2(pit + half, top + 9), Vector2(pit + half - 1, ground.rows + 1),
-		Vector2(pit - half + 1, ground.rows + 1), Vector2(pit - half, top + 9)], Ground.AIR)
+	_paint([Vector2(pit - half, top - 4), Vector2(pit + half, top - 4), Vector2(pit + half, ground.rows + 1), Vector2(pit - half, ground.rows + 1)], Ground.AIR)
 	var tall := 12 * lerpf(1, _fit.y, 0.5)
 	_cave(columns * 0.1, columns * 0.1 + _across(25, 30), upper, tall)
 	_cave(columns * 0.7, columns * 0.7 + _across(22, 27), upper + 2, tall)
@@ -301,6 +314,11 @@ func _cliff(from_x: float, from_y: float, to_x: float, to_y: float, out: int) ->
 	return face
 
 
+# As straight as a plumb line: a wall to hold on to and jump off, and a level floor once the canyon lies on its side.
+func _wall(x: float, from: float, to: float) -> PackedVector2Array:
+	return [Vector2(x, from), Vector2(x, to)]
+
+
 # A floating rock: a flat deck, a short wall, then a tapering keel that leans.
 func _island(middle: float, top: float, wide: float, deep: float) -> void:
 	var half := wide * 0.5
@@ -317,18 +335,22 @@ func _island(middle: float, top: float, wide: float, deep: float) -> void:
 	])
 
 
-# A capped stack: a broad flat top on a narrow neck that widens to its foot.
-func _pillar(middle: float, top: float, cap: float) -> void:
+# A capped stack: a broad flat top on a narrow neck that widens to its foot. On a sheer side (1 = right, -1 = left) the neck
+# goes straight up to the top and straight down.
+func _pillar(middle: float, top: float, cap: float, sheer := 0) -> void:
 	var half := cap * 0.5
 	var neck := half * _rng.randf_range(0.66, 0.74)
 	var foot := half * _rng.randf_range(0.95, 1.2)
 	var bottom := ground.rows + 1.0
-	_mass([
-		PackedVector2Array([Vector2(middle - half, top), Vector2(middle + half, top), Vector2(middle + half, top + 3)]),
-		_cliff(middle + neck, top + 6, middle + foot, bottom, 1),
-		_cliff(middle - foot, bottom, middle - neck, top + 6, -1),
-		PackedVector2Array([Vector2(middle - half, top + 3)]),
-	])
+	var right: Array = [PackedVector2Array([Vector2(middle + half, top), Vector2(middle + half, top + 3)]),
+		_cliff(middle + neck, top + 6, middle + foot, bottom, 1)]
+	var left: Array = [_cliff(middle - foot, bottom, middle - neck, top + 6, -1),
+		PackedVector2Array([Vector2(middle - half, top + 3), Vector2(middle - half, top)])]
+	if sheer > 0:
+		right = [_wall(roundf(middle + neck), top, bottom)]
+	elif sheer < 0:
+		left = [_wall(roundf(middle - neck), bottom, top)]
+	_mass(right + left)
 
 
 # A cave with a level floor, sloping walls and a faceted roof.
@@ -369,11 +391,10 @@ func _tunnel(floors: PackedVector2Array) -> void:
 			to + Vector2(2, -TUNNEL * 0.6), to + Vector2(1, 0)], Ground.AIR, true)
 
 
-# A chimney from the open air down into a cave.
+# A chimney from the open air down into a cave, straight enough to jump up from wall to wall.
 func _shaft(middle: float, top: float, base: float) -> void:
 	var half := _rng.randf_range(3.5, 4.5)
-	var lean := _rng.randf_range(-2, 2)
-	_paint([Vector2(middle - half - 1, top), Vector2(middle + half + 1, top), Vector2(middle + half + lean, base), Vector2(middle - half + lean, base)], Ground.AIR)
+	_paint([Vector2(middle - half, top), Vector2(middle + half, top), Vector2(middle + half, base), Vector2(middle - half, base)], Ground.AIR)
 
 
 # Paper ----------------------------------------------------------------------------------------
@@ -442,6 +463,8 @@ func _harden() -> void:
 func _mirror() -> void:
 	ground.cells = _flipped(ground.cells)
 	ground.back = _flipped(ground.back)
+	if core >= 0:
+		core = ground.columns - 1 - core
 
 
 func _flipped(cells: PackedByteArray) -> PackedByteArray:

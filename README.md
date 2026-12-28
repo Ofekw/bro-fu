@@ -90,7 +90,7 @@ Whoever loses a round gets one for the next, until they carry three: the score s
 
 **It breaks.** Every slash and every throw leaves a hole. Cut a piece clean off and a line in your color pulses all round it. It shakes for about half a second, then it comes down on the stripes that show where it will land. Whoever is underneath gets squashed and loses their sword. Stand on it and you ride it down. Floating islands and most cave roofs have nothing under them to begin with, so the first hit cracks them and the second brings them down. The violet band is tougher, and blue rock never breaks.
 
-**It's never the same.** Each round grows a new canyon from a six-digit seed, in one of six shapes: **The Mesa**, **The Cut**, **The Arch**, **Pillars**, **Sky Isles** or **The Cavern**. The same shape never comes up twice in a row, and about three maps in ten are at night, lit by the neon that runs through their rock. Swords light up whatever is near them.
+**It's never the same.** Each round grows a new canyon from a six-digit seed, in one of six shapes: **The Mesa**, **The Cut**, **The Arch**, **Pillars**, **Sky Isles** or **The Cavern**. Each has a tall, straight wall or two to hold on to and jump off, and once the canyon has rolled over they're floors. The same shape never comes up twice in a row, and about three maps in ten are at night, lit by the neon that runs through their rock. Swords light up whatever is near them.
 
 ## Getting everybody in
 

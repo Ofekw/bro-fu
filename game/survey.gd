@@ -245,6 +245,9 @@ func _plan(key: int, kind: Canyon.Shape, slack: int) -> void:
 		# If level rock was no good twice, something hung in the open will be.
 		if _extra < 2:
 			heart = _central(8 + _extra * 4 if absi(_way) == 1 else ground.columns)
+		# None in the middle: tipped over the other way there may be some.
+		if not heart and not _extra and absi(_way) == 1:
+			return
 		if not heart and slabs:
 			heart = _on(slabs[0])
 		elif not heart:
@@ -359,6 +362,8 @@ func _heart(slack: int) -> Flat:
 			if _row >= 0 and absi(flat.row - _row) > slack:
 				continue
 			var score := minf(flat.wide, 16) * 0.05 - absf(height - wanted) * 2.0 + _rng.randf_range(0, 0.35)
+			if canyon.core >= 0 and posmod(canyon.core - flat.left, ground.columns) < flat.wide:
+				score += 1
 			if score > most:
 				most = score
 				best = flat

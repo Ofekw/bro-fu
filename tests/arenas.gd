@@ -272,7 +272,6 @@ func _check_pads() -> void:
 				_fail("Seed %d, world %d: the pad went nowhere, %s to %s" % [key, world, arena.pods[0], body.pos])
 			if arena.delta(landing, body.pos).length() > 48:
 				_fail("Seed %d, world %d: the pad aims for %s but lands on %s" % [key, world, landing, body.pos])
-			landing = body.pos
 	print("Pads: %d thrown from" % throws)
 	if throws < 12:
 		_fail("Too few maps have room for a pad")
