@@ -434,7 +434,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 # Whether it gets to them before they have a beam again.
 func _helpless(body: Fighter, far: float) -> bool:
 	return body.sword.in_hand() and _rival.sword.in_hand() and far < RUSH \
-			and _rival.sword.out > SPENT + maxf(0.0, far - body.sword.reach - Slopes.GIRTH) / Fighter.SPEED
+			and _rival.sword.out > SPENT + maxf(0.0, far - body.slash_reach() - Slopes.GIRTH) / Fighter.SPEED
 
 
 # At them, to where they'll be this much later. If there's a pit near them, it comes from the other side.
@@ -509,7 +509,7 @@ func _ambush(arena: Arena, body: Fighter) -> Vector2:
 	var pace := Fighter.SPEED * Fighter.BARE_PACE
 	for i: int in range(1, STEPS + 1):
 		var on := home * i / STEPS
-		if (from + on).length() - body.sword.reach < Fighter.SPEED * on.length() / pace:
+		if (from + on).length() - body.slash_reach() < Fighter.SPEED * on.length() / pace:
 			return from + on
 	return from + home
 
@@ -539,7 +539,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var rival := game.nearest_rival(body)
 	var gap := game.arena.delta(body.center(), rival.center())
 	var armed := body.sword.in_hand()
-	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
+	var reach := body.slash_reach() + Slopes.GIRTH if armed else FIST
 	var lead := LEAD if armed else PUNCH_LEAD
 	var speed := rival.velocity - body.velocity
 	var times := _habits.timing > 0.0

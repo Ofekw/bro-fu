@@ -93,6 +93,7 @@ func _initialize() -> void:
 	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
+	_check_what_you_see()
 	_check_free_again()
 	_check_slash_help()
 	_check_hammering()
@@ -238,6 +239,49 @@ func _check_slash() -> void:
 	_expect("A second slash that's pressed too early", ["slash 0"])
 	_ticks(8)
 	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# Everybody looks taller than the box they stand in, and what you see is what counts: a slash gets their head and their feet too,
+# and a thrown sword gets them by the head. Behind a rock that's lower than that nobody's safe.
+func _check_what_you_see() -> void:
+	for off: Vector2 in [Vector2(58, 0), Vector2(0, -80), Vector2(0, 80), Vector2(72, 0), Vector2(0, -94), Vector2(0, 94)]:
+		_pair(300)
+		var from := _game.fighters[0].center() + Vector2(0, -200)
+		for tick: int in 12:
+			_keep(0, from)
+			_keep(1, from + off)
+			if not tick:
+				_slash_at(0)
+			_ticks(1)
+		if (_game.fighters[1].hp <= 0) != (absf(off.y) == 80 or off.x == 58):
+			_fail("A slash at somebody %v away %s" % [off, "gets them" if _game.fighters[1].hp <= 0 else "doesn't get there"])
+	for high: float in [24.0, 40.0]:
+		_pair(60)
+		Stage.rock(_game.arena, Vector2(632, Stage.FLOOR - high), Vector2(648, Stage.FLOOR))
+		_slash_at(0)
+		_ticks(12)
+		var said: Array[String] = ["slash 0"]
+		if high < 32:
+			said.append("ko 0>1 slash")
+		_expect("A slash over %d px of rock" % high, said)
+	for high: float in [-34.0, -12.0, 36.0, 58.0]:
+		_pair(300)
+		_game.rules.arc = false
+		var at := _game.fighters[1].center() + Vector2(0, -200)
+		_game.fighters[0].sword.fly(at + Vector2(-70, -high), Vector2.RIGHT)
+		for tick: int in 10:
+			_keep(1, at)
+			_ticks(1)
+		if (_game.fighters[1].hp <= 0) != (high > -20 and high < 50):
+			_fail("A sword that flies by %d px over somebody's middle %s" % [high, "gets them" if _game.fighters[1].hp <= 0 else "misses"])
+
+
+# In the air at this place, whatever they fall or step.
+func _keep(id: int, at: Vector2) -> void:
+	var body := _game.fighters[id]
+	body.center_on(at)
+	body.ground = null
+	body.velocity = Vector2.ZERO
 
 
 # Two blades that meet hold on to each other for two ticks and no longer. As soon as they're apart both can run, jump and dash, and
@@ -431,7 +475,7 @@ func _check_beam() -> void:
 	_slash_at(0)
 	_slash_at(1)
 	_ticks(12)
-	if "clash 0>1" not in _said or before >= 52.0 or sword.reach < 52.0:
+	if "clash 0>1" not in _said or before >= 56.0 or sword.reach < 56.0:
 		_fail("A clash with part of a beam: %s, it gets %d px far before that and %d px after" % [_said, before, sword.reach])
 	_swing = Rules.Swing.FREE
 
