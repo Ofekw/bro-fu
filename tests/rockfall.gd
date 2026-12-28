@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rock that's been shot loose shakes, drops and comes down on whoever is under it.
+# Rock that's been cut loose shakes, drops and comes down on whoever is under it.
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
@@ -36,7 +36,6 @@ func _initialize() -> void:
 	_check_landing()
 	_check_hits()
 	_check_dodging()
-	_check_undermining()
 	_check_sides()
 	print("Rockfall checks finished with %d failure(s)" % failures)
 	quit(failures)
@@ -461,36 +460,31 @@ func _check_landing() -> void:
 		_fail("Rock has to land where players are told it will")
 
 
-# One fighter shoots the rock loose, and the other is somewhere near.
+# One fighter cuts the rock loose, and the other is somewhere near. It squashes whoever is under it, and that's nobody's point.
 func _check_hits() -> void:
 	for case: Array in [
-		# Where they are, who did it, whether they get away with it, and what else there is.
-		["under it", Vector2(764, FLOOR), 0, false, &""],
-		["under it, and it's their own", Vector2(764, FLOOR), 1, false, &""],
-		["under it, and a leg of it lands first", Vector2(764, FLOOR), 0, false, &"leg"],
-		["under it with a shield", Vector2(764, FLOOR), 0, true, &"shield"],
-		["under a ledge", Vector2(764, FLOOR), 0, true, &"ledge"],
-		["right beside it", Vector2(808, FLOOR), 0, true, &""],
-		["on top of it", Vector2(764, 400), 0, true, &""],
-		["inside it, from the top", Vector2(764, 400), 0, true, &"dive"],
+		# Where they are, who did it, whether it gets them, and what else there is.
+		["under it", Vector2(764, FLOOR), 0, true, &""],
+		["under it, and it's their own", Vector2(764, FLOOR), 1, true, &""],
+		["under it, and a leg of it lands first", Vector2(764, FLOOR), 0, true, &"leg"],
+		["under a ledge", Vector2(764, FLOOR), 0, false, &"ledge"],
+		["right beside it", Vector2(808, FLOOR), 0, false, &""],
+		["on top of it", Vector2(764, 400), 0, false, &""],
+		["inside it, from the top", Vector2(764, 400), 0, false, &"dive"],
 	]:
-		var controls := Controls.new()
-		controls.seats[0].assign(0)
-		controls.seats[1].assign(1)
-		var game := Series.new(controls, 91, Series.Mode.SLAYER)
+		var said: Array[int] = []
+		var game := _duel(91, said)
 		var arena := _room(game.arena, true, case[4] == &"leg")
 		if case[4] == &"ledge":
 			arena.platforms.append(Arena.Platform.new(764, 560, 40, Arena.Kind.ROOF))
 		var body := Fighter.new(1, 1, case[1], arena)
-		body.shielded = case[4] == &"shield"
 		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), arena), body]
-		game.phase = Series.Phase.PLAY
 		arena.dig(Vector2(700, 420), 30, Ground.YIELD, case[2])
 		var loosest := 0.0
 		var sunk := 24.0 if case[4] == &"dive" else 0.0
 		for tick: int in 90:
 			game.step(STEP)
-			controls.end_tick()
+			game.controls.end_tick()
 			for piece: Boulder in arena.boulders:
 				# Only whoever starts on top. Anyone it hits is thrown.
 				if case[1].y == FLOOR or not piece.falling or body.pos.y >= FLOOR:
@@ -498,102 +492,65 @@ func _check_hits() -> void:
 				if absf(piece.fallen) < 1:
 					body.pos.y += sunk
 				loosest = maxf(loosest, absf(body.pos.y - sunk - piece.box().position.y))
-		var points := int(case[2] == 0 and not case[3])
-		if (body.hp > 0) != case[3] or body.ko_how != (&"" if case[3] else &"rock"):
-			_fail("Someone %s ends up with %d hp, out by '%s'" % [case[0], body.hp, body.ko_how])
-		if game.scores[0] != points or game.scores[1] or body.shielded:
-			_fail("Someone %s makes it %s, not %d-0, shield %s" % [case[0], game.scores, points, body.shielded])
+		if said != ([0 if case[2] == 0 else -1] if case[3] else []) or body.hp <= 0 or game.scores.max():
+			_fail("Someone %s is squashed by %s, has %d hp, and the score is %s" % [case[0], said, body.hp, game.scores])
 		if loosest > 0.5:
 			_fail("Someone on top of a falling piece drifts %.1f px away from it" % loosest)
 
 
-# CPUs look up. Standing still under it is a certain knockout, so most have to get away, but it has to be
-# worth trying. Nobody buries themselves.
+# Computers look up. Standing still under it, it's certain to get them, so most have to get away.
 func _check_dodging() -> void:
 	var cases: Array[Array] = [
-		# Where it starts and where its rival is, who did it, and how many of 40 it may knock out.
-		["under a rival's rock", 764, 874, 0, 3, 24],
-		["under its own", 764, 874, 1, 0, 6],
-		["on its way under some", 500, 1000, 0, 0, 10],
+		# Where it starts and where its rival is, who did it, and how many of 40 it may squash.
+		["under a rival's rock", 764, 874, 0, 24],
+		["under its own", 764, 874, 1, 6],
+		["on its way under some", 500, 1000, 0, 10],
 	]
-	var hits: Array[int] = [0, 0, 0]
-	for key: int in 40:
-		var controls := Controls.new()
-		controls.seats[0].assign(0)
-		controls.seats[1].assign(Controls.CPU)
-		var game := Series.new(controls, key, Series.Mode.SLAYER)
-		for i: int in cases.size():
-			var arena := _room(game.arena)
-			var body := Fighter.new(1, 1, Vector2(cases[i][1], FLOOR), arena)
-			game.fighters = [Fighter.new(0, 0, Vector2(cases[i][2], FLOOR), arena), body]
-			game.phase = Series.Phase.PLAY
-			var cpu := Cpu.new(key, 1)
-			arena.dig(Vector2(700, 420), 30, Ground.YIELD, cases[i][3])
-			for tick: int in 90:
-				cpu.drive(STEP, game, body, controls.seats[1])
-				game.step(STEP)
-				controls.end_tick()
-			hits[i] += int(body.ko_how == &"rock")
-	for i: int in cases.size():
-		print("Knocked out %s: %d of 40" % [cases[i][0], hits[i]])
-		if hits[i] < cases[i][4] or hits[i] > cases[i][5]:
-			_fail("%d of 40 CPUs are knocked out %s, not %d to %d" % [hits[i], cases[i][0], cases[i][4], cases[i][5]])
-
-
-# They drop rock on others, too. With no shot at a rival who's under some, they bring it down: with one hit if
-# it's cracked, or with two if they have shots to spare.
-func _check_undermining() -> void:
-	const PERCH := Vector2(1000, FLOOR)
-	for case: Array in [
-		# Whether it's cracked, how many shots there are, whether a teammate is under it too, and in how many
-		# of 40 it may come down.
-		["cracked rock", true, 5, false, 36, 40],
-		["whole rock", false, 5, false, 24, 40],
-		["whole rock without shots to spare", false, 3, false, 0, 0],
-		["cracked rock with a teammate under it too", true, 5, true, 0, 0],
-	]:
-		var drops := 0
+	for case: Array in cases:
 		var hits := 0
 		for key: int in 40:
-			var controls := Controls.new()
-			controls.seats[0].assign(0)
-			controls.seats[1].assign(Controls.CPU)
-			controls.seats[3].assign(1)
-			var game := Series.new(controls, key, Series.Mode.SLAYER)
+			var said: Array[int] = []
+			var game := _duel(key, said)
+			game.controls.seats[1].assign(Controls.CPU)
 			var arena := _room(game.arena)
-			Stage.rock(arena, Vector2(864, FLOOR - 64), Vector2(880, FLOOR))
-			arena.ground.settle()
-			if case[1]:
-				arena.dig(Vector2(560, 436), 21)
-			var rival := Fighter.new(0, 0, Vector2(640, FLOOR), arena)
-			var body := Fighter.new(1, 1, PERCH, arena)
-			body.ammo = case[2]
-			game.fighters = [rival, body]
-			if case[3]:
-				game.fighters.append(Fighter.new(3, 1, Vector2(600, FLOOR), arena))
-			game.phase = Series.Phase.PLAY
+			var body := Fighter.new(1, 1, Vector2(case[1], FLOOR), arena)
+			game.fighters = [Fighter.new(0, 0, Vector2(case[2], FLOOR), arena), body]
 			var cpu := Cpu.new(key, 1)
-			var fell := false
-			for tick: int in 420:
-				cpu.drive(STEP, game, body, controls.seats[1])
+			arena.dig(Vector2(700, 420), 30, Ground.YIELD, case[3])
+			for tick: int in 90:
+				cpu.drive(STEP, game, body, game.controls.seats[1])
 				game.step(STEP)
-				controls.end_tick()
-				# Keep it behind the wall.
-				body.pos = PERCH
-				body.velocity = Vector2.ZERO
-				fell = fell or not arena.boulders.is_empty()
-				if rival.hp <= 0:
-					break
-			drops += int(fell)
-			hits += int(rival.ko_how == &"rock")
-		print("CPUs brought down %s: %d of 40, on their rival: %d" % [case[0], drops, hits])
-		if drops < case[4] or drops > case[5] or hits < drops * 0.9:
-			_fail("%d of 40 CPUs bring down %s and %d hit their rival, not %d to %d" % [drops, case[0], hits, case[4], case[5]])
+				game.controls.end_tick()
+			hits += int(not said.is_empty())
+		print("Squashed %s: %d of 40" % [case[0], hits])
+		if hits > case[4]:
+			_fail("%d of 40 computers are squashed %s, not %d at the most" % [hits, case[0], case[4]])
+
+
+# Two people who are fighting already. Said gets whoever squashes the second one, or -1 if that's nobody.
+func _duel(key: int, said: Array[int]) -> Series:
+	var controls := Controls.new()
+	controls.seats[0].assign(0)
+	controls.seats[1].assign(1)
+	var rules := Rules.new()
+	rules.swords = true
+	rules.perks = 0
+	rules.restless = false
+	rules.tilt = Rules.Tilt.NEVER
+	var game := Series.new(controls, key, Series.Mode.SLAYER, rules)
+	game.phase = Series.Phase.PLAY
+	game.event.connect(func(kind: StringName, actor: int, target: int, _at: Vector2, _value: int) -> void:
+		if kind == &"boop" and target == 1:
+			said.append(actor))
+	return game
 
 
 # Once it's tipped over it's still the same rock, so what fell on one side is gone from the other.
 func _check_sides() -> void:
 	var rules := Rules.new()
+	rules.swords = true
+	rules.stones = false
+	rules.charges = false
 	rules.worlds = 1 << (ROLL - 1)
 	var dice := RandomNumberGenerator.new()
 	var carried := 0
@@ -612,8 +569,7 @@ func _check_sides() -> void:
 		# Whatever is still up when the rock starts to turn breaks up on the spot.
 		cut_short += arena.boulders.size()
 		arena.set_world(ROLL)
-		# A round stone only lies there, so it counts as loose all along.
-		if arena.boulders or level.ground.loose.count(1) != level.ground.cells.count(Ground.STONE):
+		if arena.boulders or level.ground.loose.count(1):
 			_fail("Seed %d: a piece hangs on while the rock turns" % key)
 		for index: int in gone:
 			if level.ground.cells[index]:

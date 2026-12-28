@@ -194,28 +194,27 @@ func _check_turn() -> void:
 	var game: Series
 	for key: int in 60:
 		game = _match(key, _rules(true))
-		if game.arena.charges:
+		if game.arena.doors:
 			break
 	var arena := game.arena
 	arena.other_side(ROLL)
 	var before := _fixtures(arena)
-	var charge: Arena.Charge = arena.charges[0]
 	game._change_world(TILT, game.fighters[0])
 	_check_way(game, 0.0, 1.0)
 	if not arena.relief.done or arena.relief.ground != arena.ground or arena.ground != before[0]:
 		_fail("It isn't the same rock on its back")
-	if arena.platforms or arena.lift or arena.caches or arena.charges or arena.stones or arena.spikes or arena.doors or arena.pods:
+	if arena.platforms or arena.lift or arena.spikes or arena.doors or arena.pods:
 		_fail("There's more than rock while it lies there")
 	if arena.rise != arena.view.basis_xform(Vector2(0, -Relief.RISE)) or arena.rise.y >= 0:
 		_fail("High ground doesn't show higher up")
-	arena.dig(charge.pos, 40)
-	if arena.lit:
-		_fail("Dynamite that isn't there went off")
+	arena.dig(arena.heart + Vector2(0, 16), 40)
 	var warnings: Array[float] = []
 	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 		if kind == &"omen":
 			warnings.append(arena.world_left))
-	for tick: int in roundi(game.rules.duration / STEP) + 2:
+	# It gets up as soon as somebody turns it back.
+	game.turn_over(game.fighters[0], TILT)
+	for tick: int in roundi(Series.HEADS_UP / STEP) + 2:
 		if not arena.turn:
 			_tick(game)
 	if not arena.turn or warnings.size() != 1 or absf(warnings[0] - Series.HEADS_UP) > STEP:
@@ -226,8 +225,6 @@ func _check_turn() -> void:
 	for i: int in before.size():
 		if not is_same(before[i], after[i]):
 			_fail("Its %s aren't what they were before it fell" % Arena.FIXTURES[i])
-	if charge in arena.charges:
-		_fail("Dynamite hangs on to rock that's gone")
 	for tick: int in 20:
 		arena.work()
 	arena.set_world(ROLL)
@@ -327,6 +324,8 @@ func _check_marks() -> void:
 
 func _rules(wide: bool) -> Rules:
 	var rules := Rules.new()
+	rules.swords = true
+	rules.perks = 0
 	rules.wide = wide
 	rules.restless = false
 	return rules

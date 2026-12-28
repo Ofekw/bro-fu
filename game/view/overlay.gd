@@ -4,13 +4,11 @@ extends Node2D
 ## shows, which can be in several places at once, because the map goes round.
 
 const Arena = preload("res://game/arena.gd")
-const Blueprint = preload("res://game/blueprint.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Landing = preload("res://game/landing.gd")
 const Look = preload("res://game/view/look.gd")
 const Relief = preload("res://game/relief.gd")
-const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const INK := Color("080916")
 const PAPER := Color("f0f7ff")
@@ -19,8 +17,6 @@ const ROSE := Color("ff5c80")
 # How long a pad that has just thrown somebody and a door that has let somebody through show it. See props.gd.
 const KICK := 0.22
 const FLASH := 0.24
-# How far along one of the arrows for a turn its head begins.
-const NECK := 0.92
 
 
 # Where somebody has run into one of the ropes at the end, and how it swings after that.
@@ -59,7 +55,6 @@ var _twangs: Array[Twang] = [Twang.new(), Twang.new(), Twang.new(), Twang.new()]
 # Whose punch or dive only began once the round was decided, by fighter id.
 var _idle: Dictionary[int, bool] = {}
 var _landing := Landing.new()
-var _blueprint := Blueprint.new()
 
 
 func _init() -> void:
@@ -101,10 +96,7 @@ func tick(dt: float, quiet := false) -> void:
 			_pluck(body, dt)
 			if body.lunge <= 0 and not body.diving:
 				_idle[body.id] = series.phase != Series.Phase.PLAY
-		if series.rules.swords:
-			_landing.tick(dt, series)
-		else:
-			_blueprint.tick(dt, series)
+		_landing.tick(dt, series)
 		if not arena.turn:
 			_crumble(dt)
 	queue_redraw()
@@ -208,12 +200,8 @@ func _draw() -> void:
 	if not series:
 		return
 	_grid()
-	# With swords the word in the air says which way the rock is about to turn, and everybody only needs their own place.
-	if series.rules.swords:
-		_landing.paint(self, arena, spots, still)
-	else:
-		_axis()
-		_blueprint.paint(self, series, _shown, still)
+	# The word in the air says which way the rock is about to turn, so everybody only needs their own place.
+	_landing.paint(self, arena, spots, still)
 	debris.paint(self, arena, _shown)
 	# Across the edges of the map, the player on this side is in front of what shows of the others past the far one.
 	for body: Fighter in series.fighters:
@@ -303,87 +291,3 @@ func _halo(point: Vector2, radius: float, color: Color) -> void:
 
 
 # --- From here on it's all about the game with guns.
-
-
-# Which way the canyon is about to turn: slim arrows at the edges of the screen, out of the fight's way, that fill up
-# over the second before it goes. For a Roll, one runs up one side and one down the other. For a Swing, they come round
-# a corner of the canyon and along its front, above the fight and below it.
-func _axis() -> void:
-	const STEPS := 36
-	var due := Rules.turns(series.coming)
-	var kind: int = series.coming if due else arena.world
-	var left := series.coming_in if due else arena.world_left
-	if arena.turn or series.phase != Series.Phase.PLAY or not Rules.turns(kind) or left <= 0 or left > Series.HEADS_UP:
-		return
-	if kind == Rules.World.TILT:
-		return
-	draw_set_transform_matrix(_screen)
-	for side: int in [-1, 1]:
-		var line := PackedVector3Array()
-		for i: int in STEPS + 2:
-			var share := NECK * i / STEPS if i <= STEPS else 1.0
-			line.append(_beside(side, share) if kind == Rules.World.ROLL else _round(side, share))
-		_arrow(line, 1.0 - left / Series.HEADS_UP)
-	draw_set_transform(Vector2.ZERO)
-
-
-# Where a Roll's arrow at the left or the right edge is after this share of its way. "z" is how large it is there.
-func _beside(side: int, share: float) -> Vector3:
-	const RADIUS := 600.0
-	const RUN := 480.0
-	var at := Vector2(640 + 4 * side, 380) + Vector2.from_angle((share - 0.5) * RUN / RADIUS * arena.way) * RADIUS * side
-	return Vector3(at.x, at.y, lerpf(0.5, 1.0, share))
-
-
-# The same for a Swing's, above or below the fight. It starts out behind one corner and stops short of the other.
-func _round(side: int, share: float) -> Vector3:
-	const FRONT := 290.0
-	const CORNER := 110.0
-	const BACK := 70.0
-	const EYE := 900.0
-	const BEND := CORNER * PI / 2
-	var gone := lerpf(-FRONT - BEND - BACK, FRONT + CORNER, share)
-	var past := maxf(0.0, -FRONT - gone)
-	var turn := minf(past / CORNER, PI / 2)
-	var across := maxf(gone, -FRONT) - CORNER * sin(turn)
-	var deep := CORNER * (1.0 - cos(turn)) + maxf(0.0, past - BEND)
-	var near := EYE / (EYE + deep)
-	var bow := 30.0 * pow(across / (FRONT + CORNER), 2)
-	return Vector3(640 + across * near * arena.way, 384 + (312 - bow) * side * near, lerpf(0.6, 1.05, share) * near)
-
-
-# An arrow along this line, as full as "spent". The last stretch of the line is its head.
-func _arrow(line: PackedVector3Array, spent: float) -> void:
-	var neck := line.size() - 2
-	var base := _flat(line[neck])
-	var tip := _flat(line[-1])
-	var on := base.direction_to(tip)
-	var long := base.distance_to(tip)
-	var slope := 17.0 * line[neck].z / long
-	# From the outside in: a rim, the outline, the inside, and what's full of it.
-	for layer: Array in [[4.5, 1.0, INK], [1.5, 1.0, Look.NEON_CYAN], [-1.5, 1.0, INK], [-1.5, spent, Look.NEON_CYAN]]:
-		var out: float = layer[0]
-		var share: float = layer[1]
-		var inks := PackedColorArray([layer[2], layer[2], layer[2], layer[2]])
-		var full := share / NECK * neck
-		var edge := PackedVector2Array()
-		for i: int in mini(ceili(full), neck) + 1:
-			var at := line[i] if i <= full else line[i - 1].lerp(line[i], full - i + 1)
-			var way := _flat(line[i + 1] - line[maxi(i - 1, 0)]).normalized()
-			var spot := _flat(at) - way * (out if i == 0 else 0.0)
-			var aside := way.orthogonal() * (6.0 * at.z + out)
-			if edge:
-				draw_primitive([edge[0], spot + aside, spot - aside, edge[1]], inks, [])
-			edge = PackedVector2Array([spot + aside, spot - aside])
-		if share > NECK:
-			var start := base - on * out
-			var whole := long + out * (1.0 + sqrt(1.0 + 1.0 / (slope * slope)))
-			var part := minf(1.0, (share - NECK) / (1.0 - NECK)) * whole
-			var aside := on.orthogonal() * slope
-			var end := start + on * part
-			var rest := aside * (whole - part)
-			draw_primitive([start + aside * whole, end + rest, end - rest, start - aside * whole], inks, [])
-
-
-static func _flat(point: Vector3) -> Vector2:
-	return Vector2(point.x, point.y)
