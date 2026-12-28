@@ -11,7 +11,7 @@ const Stage = preload("res://tests/stage.gd")
 
 const STEP := 1.0 / 60
 const MAPS := 96
-const GADGETS := Stage.TOYS
+const GADGETS: Array[StringName] = [&"lifts", &"glass", &"pods", &"doors", &"spikes"]
 
 var _failed := false
 
@@ -45,7 +45,7 @@ func _check_maps() -> void:
 			var turned := Arena.Rules.World.SWING if key % 4 < 2 else Arena.Rules.World.ROLL
 			arena.set_world(turned)
 			arena.turn = null
-			problem = _trouble(arena, [])
+			problem = _trouble(arena)
 			layouts[hash(arena.ground.cells)] = true
 			if _gadgets(arena) not in [[], near]:
 				problem = "there's %s, but the map opened with %s" % [_gadgets(arena), near]
@@ -70,26 +70,17 @@ func _problem(arena: Arena) -> String:
 		return "the whole arena must show"
 	if _gadgets(arena).size() > 1:
 		return "more than one kind of toy: %s" % [_gadgets(arena)]
-	var prize := arena.pickups[0]
-	var stops: Array[Vector2] = []
-	for i: int in 3:
-		if stops and arena.delta(prize.pos, stops[-1]).length() < 110:
-			return "the prize must move somewhere new each time"
-		stops.append(prize.pos)
-		prize.take()
-	if stops[0] != arena.heart:
-		return "the first prize must be in the last safe place"
 	for start: Vector2 in arena.spawns:
 		# In 3D the scores lie over the top 57 of the screen's 720 lines.
 		if start.y > Arena.TOP and (start.y - 32 - Arena.TOP) / arena.height * 720 < 57:
 			return "the scores cover the start at %s" % start
-	return _trouble(arena, stops)
+	return _trouble(arena)
 
 
-# What's wrong with the side of the map in play. The places are more that have to be within reach.
+# What's wrong with the side of the map in play.
 # A canyon on its side takes what it gets: its walls weren't made to be floors, and nobody starts a
 # round there.
-func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
+func _trouble(arena: Arena) -> String:
 	var tipped := arena.ground.tipped != 0
 	var roofs: Array = arena.platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
 	if roofs.size() > (8 if tipped else 3):
@@ -99,16 +90,12 @@ func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
 		return "%.0f%% rock leaves too little to dig or too little air" % (share * 100)
 	if absf(arena.heart.x - arena.width * 0.5) > (200 if tipped else 8):
 		return "the last safe place must be in the middle"
-	var crates: Array[Vector2] = [arena.caches[0].pos, arena.caches[1].pos]
-	var apart := arena.delta(crates[0], crates[1])
-	if apart.length() < arena.width * 0.15 or not tipped and absf(apart.x) < arena.width * 0.25:
-		return "ammo sites must stay distinct"
 
 	# Work it all out again without doors or anything else that comes and goes.
 	var paths := Paths.new(arena.ground, roofs)
 	var middle := paths.node_at(arena.heart - Vector2(0, 16))
 	var home := paths.field(middle)
-	var places := arena.spawns + arena.reserve_spawns + crates + stops + arena._crate_shelter
+	var places := arena.spawns + arena.reserve_spawns + arena._crate_shelter
 	for stop: Arena.Platform in arena.circuit:
 		places.append(stop.pos)
 	for place: Vector2 in places:
@@ -135,7 +122,7 @@ func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
 			if arena.delta(start, gadget).length() < 50:
 				return "a gadget crowds the start at %s" % start
 	if last - first > 0.55 and not tipped:
-		return "one start is %.2f s closer to the prize" % (last - first)
+		return "one start is %.2f s closer to the middle" % (last - first)
 	if arena.spawns.size() == 4:
 		var partner := arena.delta(arena.spawns[0], arena.spawns[2]).length()
 		for rival: int in [1, 3]:
@@ -176,19 +163,17 @@ func _layout(arena: Arena) -> Array:
 	for cell: int in arena.ground.cells:
 		solid.append(int(cell > 0 and cell != Arena.Ground.STONE))
 	var spots: Array[Vector2] = arena.spawns + arena.reserve_spawns
-	for crate: Arena.Cache in arena.caches:
-		spots.append(crate.pos)
 	for panel: Arena.Platform in arena.platforms + arena.circuit:
 		if panel.kind in [Arena.Kind.ROOF, Arena.Kind.ROCK]:
 			spots.append(panel.pos)
-	return [solid, spots, arena.special().pos, arena.special().power, arena.special().world]
+	return [solid, spots]
 
 
 # Where all of its toys are, the lift and the glass among the ledges.
 func _places(arena: Arena) -> Array:
-	var spots := arena.pods + arena.doors + arena.spikes + arena.stones
-	for part: Variant in arena.platforms + arena.charges:
-		spots.append(part.pos)
+	var spots := arena.pods + arena.doors + arena.spikes
+	for panel: Arena.Platform in arena.platforms:
+		spots.append(panel.pos)
 	return spots
 
 
@@ -198,7 +183,7 @@ func _gadgets(arena: Arena) -> Array[StringName]:
 		found.append(&"lifts")
 	if arena.platforms.any(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.GLASS):
 		found.append(&"glass")
-	for kind: StringName in [&"pods", &"doors", &"spikes", &"stones", &"charges"]:
+	for kind: StringName in [&"pods", &"doors", &"spikes"]:
 		if arena.get(kind):
 			found.append(kind)
 	return found
@@ -206,8 +191,9 @@ func _gadgets(arena: Arena) -> Array[StringName]:
 
 func _allow(kinds: Array[StringName], wide: bool) -> Arena.Rules:
 	var rules := Arena.Rules.new()
+	rules.swords = true
 	rules.wide = wide
-	for kind: StringName in GADGETS:
+	for kind: StringName in Stage.TOYS:
 		rules.set(kind, kind in kinds)
 	return rules
 

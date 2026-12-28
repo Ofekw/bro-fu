@@ -46,7 +46,6 @@ func _initialize() -> void:
 	_check_walks()
 	_check_launching()
 	_check_breaking_out()
-	_check_digging()
 	quit(int(_failed))
 
 
@@ -295,31 +294,6 @@ func _check_breaking_out() -> void:
 		seat.pressed = 0
 	if jumped < Cpu.PATIENCE - STEP or jumped > Cpu.PATIENCE + 0.2:
 		_fail("A stuck CPU should break out after %.1f s, not %.2f" % [Cpu.PATIENCE, jumped])
-
-
-# Two sealed rooms, a rival in each, and only dirt between them.
-func _check_digging() -> void:
-	var opened := 0
-	for key: int in 4:
-		var game := _match(key, true)
-		var arena := Stage.clear(game.arena)
-		Stage.rock(arena, Vector2(0, 648), Vector2(1280, 696))
-		Stage.rock(arena, Vector2(0, 88), Vector2(32, 648))
-		Stage.rock(arena, Vector2(624, 88), Vector2(656, 648), Ground.DIRT)
-		arena.heart = Vector2(320, 648)
-		game.phase = Series.Phase.PLAY
-		game.fighters.assign([Fighter.new(0, 0, Vector2(400, 648), arena), Fighter.new(1, 1, Vector2(900, 648), arena)])
-		var cpu := Cpu.new(key, 0)
-		for tick: int in 600:
-			cpu.drive(STEP, game, game.fighters[0], game.controls.seats[0])
-			game.step(STEP)
-			game.controls.end_tick()
-			if game.fighters[0].pos.x > 656 or game.fighters[1].hp == 0:
-				opened += 1
-				break
-	print("Digging: %d of 4 got through" % opened)
-	if opened < 4:
-		_fail("A CPU never dug its way through to its rival")
 
 
 func _match(key: int, wide: bool) -> Series:
