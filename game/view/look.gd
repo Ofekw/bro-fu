@@ -216,6 +216,9 @@ const DAY := {
 	# Bedrock never breaks. Pale blue marks where it starts.
 	"bed": [Color("111c82"), Color("161f85"), Color("192390"), Color("1d30a0")],
 	"bed_edge": Color("3a61c4"),
+	# The layers under it, from there on out. They only show while the canyon turns onto its head.
+	"keel": [Color("5a2596"), Color("a8329c"), Color("f7ab64"), Color("7a2ca4"), Color("e06a8c"), Color("5a2596")],
+	"keel_behind": [Color("4a2a9c"), Color("6a3ab0"), Color("a04ab0"), Color("5a34a8"), Color("4a2a9c")],
 	"cave": [Color("372892"), Color("3c238b"), Color("442387"), Color("352d9b"), Color("4b2483")],
 	"lip": Color("63287a"),
 	"shade": Color(PLUM, 0.45),
@@ -394,6 +397,8 @@ const NIGHT := {
 	"rings": [Color("c04a58", 1.2), Color("8a3a90", 1.1), Color("6a2a9c"), Color("8a3a80"), Color("a03a80")],
 	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
 	"bed_edge": Color("2a6ad8", 1.4),
+	"keel": [Color("2a1078"), Color("7a2496"), Color("d8487c"), Color("4a1c98"), Color("9a3aa8"), Color("30107c")],
+	"keel_behind": [Color("1a0c68"), Color("2e1484"), Color("4a1c98"), Color("240f74"), Color("1a0c68")],
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
 	"shade": Color("ff5c34", 0.6),

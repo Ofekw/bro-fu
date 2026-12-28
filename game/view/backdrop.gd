@@ -75,6 +75,8 @@ var _gate := 0.0
 var _portal := Vector3.ZERO
 # How far the viaduct has swung round to run across the view, from 0 to 1.
 var _across := 0.0
+# It's only on its way over, and won't stay there.
+var _passing := false
 var _fliers := Fliers.new()
 # Which way the wind goes, how much stronger the weather makes it and how far it has gone over this map.
 var wind := WIND
@@ -141,16 +143,17 @@ func arrange(key: int) -> void:
 
 
 ## Swings the viaduct round as the canyon goes over: 0 is its place in the level canyon and 1 is
-## across the view. "Middle" is how far along the rows the view looks.
-func swing(share: float, middle: float) -> void:
+## across the view. "Middle" is how far along the rows the view looks, and "passing" means that it won't stay there.
+func swing(share: float, middle: float, passing := false) -> void:
 	if share == _across:
 		return
 	# The train comes into view as the canyon lands. It can jump there while everything flies past.
 	if share > 0.5 and _across <= 0.5:
 		_train_at = middle - _portal.x - 40.0
 	_across = share
+	_passing = passing
 	# On end the clouds stand right behind the fight, and nobody should get lost in them.
-	_thin(share * 0.55)
+	_thin(0.0 if passing else share * 0.55)
 	_bridge()
 	for name: StringName in [&"span", &"tubes"]:
 		_fill(_rows[name], _spots[name])
@@ -209,6 +212,7 @@ func _landmarks() -> void:
 	_put(&"gate", _gate, FLOOR, -230, MID_WIDTH)
 	_portal = Vector3(_gate + 30, -14, -290)
 	_across = 0.0
+	_passing = false
 	_thin(0.0)
 	_bridge()
 	var end := _line(SPAN * SPANS).origin
@@ -225,7 +229,8 @@ func _bridge() -> void:
 			at.origin.y = lerpf(FLOOR, at.origin.y, _across)
 		_spots[&"span"].append([at, Color(MID_WIDTH, at.origin.y, 1, 0), Look.hour.viaduct])
 		if Look.hour.neon > 0.0:
-			_spots[&"tubes"].append([at, Color(MID_WIDTH, 0, 0, 0), Color.WHITE])
+			# Whipping past, lines this fine would only flicker.
+			_spots[&"tubes"].append([at, Color(MID_WIDTH, 0, 0, 0), Color(Color.WHITE, 1.0 - _across * float(_passing))])
 
 
 # A place that far along the viaduct, turned the way it runs there.
@@ -362,7 +367,8 @@ static func _span() -> ArrayMesh:
 		shape.quad(b - deep, b + over - deep, a + up - deep, a - deep, stone)
 		shape.quad(a - deep, a + deep, b + deep, b - deep, Color("f3a4b4"))
 	for side: float in [-half, half - PIER - 0.2]:
-		shape.box(Vector3(side, -60, -deep.z), Vector3(side + PIER + 0.2, 0, deep.z), stone)
+		# Across the view the deck is a long way up.
+		shape.box(Vector3(side, -100, -deep.z), Vector3(side + PIER + 0.2, 0, deep.z), stone)
 	shape.box(Vector3(-half, 0, -2.9), Vector3(half, 0.8, 2.9), stone)
 	shape.box(Vector3(-half - 0.8, -2.4, -3.3), Vector3(1.0 - half, 2.2, 3.3), stone)
 	return shape.mesh()
