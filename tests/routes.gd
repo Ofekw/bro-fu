@@ -221,7 +221,6 @@ func _check_walks() -> void:
 			arena.turn = null
 			arena.world_left = INF
 		var body := Fighter.new(0, 0, arena.spawns[0], arena)
-		body.ammo = 0
 		game.fighters.assign([body])
 		var walker := Walker.new(key, 0)
 		var seat := Controls.Seat.new()
@@ -302,6 +301,7 @@ func _match(key: int, wide: bool) -> Series:
 		controls.seats[id].assign(Controls.CPU)
 	var rules := Arena.Rules.new()
 	rules.wide = wide
+	rules.swords = true
 	return Series.new(controls, key, Series.Mode.LAST, rules)
 
 

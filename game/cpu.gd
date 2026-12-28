@@ -1,91 +1,35 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
-const Blast = preload("res://game/blast.gd")
-const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Eyes = preload("res://game/eyes.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Foresight = preload("res://game/foresight.gd")
-const Grave = preload("res://game/grave.gd")
 const Habits = preload("res://game/habits.gd")
-const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
 const Perks = preload("res://game/perks.gd")
-const Rally = preload("res://game/rally.gd")
 const Rover = preload("res://game/rover.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
-const REPLY_TIME := 0.22
-const CLOSE_RANGE := 120.0
-const FOLLOW_UP_RANGE := 200.0
-const SIGHT_TIME := 0.16
 const DOUBLE_JUMP_RISE := 265.0
 # How many steps ahead to look for somewhere to head straight for, furthest first.
 const LOOK: Array[int] = [16, 12, 9, 6, 4, 3, 2, 1]
-# Shots kept back for the fight when there's rock to clear.
-const RESERVE := 2
 # How long to go without getting any closer before trying something else.
 const PATIENCE := 1.2
-# With an empty gun: go for a punch inside this range, or throw the gun inside the next.
-const PUNCH_RANGE := 150.0
-# A punch keeps its direction for this long before it comes, so whoever it's meant for can step out of its way.
-const PUNCH_KEEP := 0.2
-const THROW_RANGE := 230.0
-const BRAWL_RANGE := 260.0
-# With the gold in our arms: keep it for at least this long, then throw it at a rival inside this range. Closer than the
-# next, they're about to get us, so throw it at them or over to a teammate. The odds are for each decision, with nobody
-# that close and with somebody. Rivals who haven't been back for as long as the last one have nothing to fear yet.
-const GOLD_KEEP := 0.35
-const GOLD_RANGE := 270.0
-const GOLD_CLOSE := 160.0
-const GOLD_PASS := 320.0
-const GOLD_ODDS := 0.05
-const GOLD_PRESSED := 0.5
-const GOLD_NEW := 2.0
-# How close thrown gold gets before anyone dashes to catch it, how far back it has to be for that while a rival is still
-# about to throw it, how well it has to be aimed at us (1 is dead on), and the odds of a dash at each decision.
-const GOLD_ALERT := 170.0
-const GOLD_SOON := 0.55
-const GOLD_TRUE := 0.85
-const GOLD_CATCH := 0.35
-# Dive at nobody faster than this, once it would come down this close to the middle of them. To get there, steer over
-# anyone below who's this far to the side.
+# From how high up at most to dive at somebody, how far to the side of them, only while they're no faster than this, and once it
+# would come down this close to the middle of them.
+const DIVE_FROM := 260.0
+const DIVE_RANGE := 90.0
 const DIVE_PACE := 150.0
 const DIVE_ERROR := 12.0
-const DIVE_RANGE := 90.0
 # How long it takes to notice that someone's diving at us.
 const NOTICE := 0.2
-# Go for the hanging piñata in passing inside this range, or take a shot at it inside the next.
-const SWAT_RANGE := 140.0
-const PLINK_RANGE := 300.0
-# How far to go after one that has burst.
-const STEAL_RANGE := 330.0
 # How far up to look for loose rock, the odds of noticing it at each decision, and how far short of it to stop.
 const LOOK_UP := 340.0
 const NOTICE_ROCK := 0.22
 const STAND_CLEAR := 72.0
-# How far off rock over a rival's head can be to shoot at it, how long it takes to come down on them, and how
-# far it has to reach on either side of there, so they can't just step out from under it.
-const QUARRY_RANGE := 440.0
-const DROP_TIME := 0.8
-const LID := 56.0
-# How long they have to stay under it before it's worth two shots.
-const SETTLED := 0.4
-# The odds of noticing at each decision that a rival or our own side has lit a charge, and how far from its middle to
-# stay.
-const NOTICE_FUSE := 0.15
-const NOTICE_OURS := 0.6
-# The same for a round stone that comes rolling, from how far off we look out for it, and how close to us it can come.
-const NOTICE_STONE := 0.07
-const SEE_STONE := 340.0
-const BERTH := Arena.Roller.RADIUS + 6
-# How far from us a round stone can be to send it at a rival, and how soon it has to get to them.
-const BOWL_RANGE := 380.0
-const BOWL_TIME := 1.1
-const RING := Blast.REACH + Cast.Pulse.TARGET_RADIUS + 8
-# What to try to stay out of a blast or a stone's way, best first: stand still, run, jump or dash. A side of 1 is away
+# What to try to stay out of a blast, best first: stand still, run, jump or dash. A side of 1 is away
 # from its middle, and up is the way a jump goes.
 const ESCAPES: Array[Vector3i] = [
 	Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
@@ -96,39 +40,13 @@ const ESCAPES: Array[Vector3i] = [
 const MOVES := Controls.LEFT | Controls.RIGHT | Controls.JUMP | Controls.DODGE | Controls.DROP
 # With no way out, how long before looking again.
 const STUCK := 0.1
-# How far from a charge our own side has to be, and stay, to light it. That can come this long before the first shot at
-# anyone: the fuse is all the warning they need.
-const CLEAR := Blast.REACH * 1.5
-const EARLY := 0.9
-# How often to put an arm up when a teammate asks for The Bro-Fu, and how long to keep a person waiting for a rival to
-# get between us before doing it anyway.
-const LOYAL := 0.95
-const BRO_WAIT := 0.75
-# Count a rival as between us this far from the line. Closer together than this, there's no room for one.
-const BRO_ERROR := 16.0
-const BRO_ROOM := 120.0
-# How many dash through one that's coming for them. More of them jump or run, and the rest see it too late.
-const BRO_BRAVE := 0.3
-const BRO_ALERT := 0.5
-# With Return to Sender on: how often to dash straight at a shot instead of away from it, how often to go for one
-# that has been sent back at each decision, and how much of the reach a dash has for that to count on.
-const BOLD_CATCH := 0.6
-const RALLY_CATCH := 0.9
-const RALLY_REACH := 0.8
 # With a dash that goes any way: how often to dash straight at something worth having at each decision, and how much
 # of a dash to count on for that. It beats running if the thing is this far up or down, or with a rival this close to it.
 const SNATCH := 0.35
 const SNATCH_RANGE := 185.0
 const SNATCH_RISE := 40.0
 const SNATCH_RACE := 200.0
-# How often to dodge a shot by going up or down instead of through it.
-const SIDESTEP := 0.35
-# How close a zombie gets before it pounces, and how far off it can be, in radians.
-const POUNCE_RANGE := 150.0
-const POUNCE_ERROR := 0.1
-# Come up from under the ground early for someone this close.
-const LEAP_RANGE := 300.0
-# In a sword fight: how soon before it gets to us to slash at a flying sword, and how often to see one coming.
+# How soon before it gets to us to slash at a flying sword, and how often to see one coming.
 const BLADE_SOON := 0.11
 const SHARP := 0.5
 # How far ahead to look before a slash, how much further than it reaches to start one, how close to jab, and how long
@@ -226,13 +144,6 @@ var _pilot: Fighter
 var _ground: Arena.Ground
 var _reaction := 0.0
 var _jump_time := 0.0
-var _line_up := 0.0
-var _countering := false
-var _backstep := 0.0
-var _reach := 0.0
-var _loaded := true
-var _spotted := Vector2.ZERO
-var _refill_for: Arena.Platform
 # The stretch of the way being covered now, and what it takes: a jump, a drop through a thin
 # roof, a door, a launch pad, or a hole through the rock.
 var _leg := Vector2.INF
@@ -254,52 +165,23 @@ var _stalled := 0.0
 # Which way to shove our way out if that was too long ago, and for how long.
 var _shove := 0.0
 var _shove_left := 0.0
-# Where to run with the gold, and how long before thinking again.
+# Where to run with the golden sword, and how long before thinking again.
 var _haven := Vector2.INF
 var _haven_left := 0.0
-# Whoever the gold in our arms is about to be thrown at, and how far off we'll be, in radians.
-var _meant_for: Fighter
+# How far off a throw goes, in radians, and how much too far in an arc, from 0 to 1.
 var _askew := 0.0
 var _slack := 0.0
 # In an arc: how far away they were a moment ago, on the side of the map it means to throw to.
 var _gap := Vector2.ZERO
-# Whether an arm is back for a punch, how long since it went back or came forward, and how close to get first.
-var _fist := false
-var _fist_age := 1.0
-var _swing_at := 0.0
-# When it lets go of the punch, once it has made up its mind.
-var _swing_on := INF
-# Whether to jump up and dash through the piñata as soon as it's in reach.
-var _smash := false
 # Whether to dive at the next good moment.
 var _keen := false
-# The loose rock and the burning charges we've noticed.
+# The loose rock we've noticed.
 var _wary: Array[Arena.Boulder] = []
-var _fuses: Array[Blast] = []
-var _rolling: Array[Arena.Roller] = []
 # With no way out of a blast: which way we're running, and for how much longer.
 var _bolt := 0.0
 var _bolt_left := 0.0
-# Floating rock that rivals are under, and since when.
-var _lids: Dictionary[Arena.Ground.Island, float] = {}
 var _clock := 0.0
-# How much longer to hold an arm up for The Bro-Fu, and how long before asking for it again.
-var _arm_left := 0.0
-var _ask_in := INF
-# How long a teammate has been asking, and how long to take before answering.
-var _asked := 0.0
-var _answer_at := 0.0
-# Whether we've seen two rivals about to fire theirs, and how we take it: 0 is brave, 1 is lost.
-var _spooked := false
-var _nerve := 0.0
-# How far off this leap or pounce goes.
-var _miss := 0.0
-# How far beside someone they want to come up out of the ground.
-var _beside := 0.0
-# Whether we're the one choosing the next gun, and how long before we take the other one.
-var _zapper := false
-var _zap_in := INF
-# With a sword: when to slash whoever has come close, whether we'd see one flying at us, whether whoever we're after has
+# When to slash whoever has come close, whether we'd see one flying at us, whether whoever we're after has
 # lost theirs, and whether we'd wait beside it.
 var _draw_on := INF
 var _sharp := false
@@ -342,7 +224,7 @@ var _since := 0.0
 
 func _init(key: int, id: int, skill := Rules.Skill.CRACKED) -> void:
 	_rng.seed = key * 1337 + id * 17
-	_reach = _rng.randf_range(134, 244)
+	_rng.randf_range(134, 244) # Nobody needs this one any more, but all that follow stay the same.
 	_habits = Habits.new(skill, key * 1337 + id * 17)
 	if _habits.late > 0:
 		_eyes = Eyes.new(_habits.late, _habits.guess)
@@ -351,14 +233,8 @@ func _init(key: int, id: int, skill := Rules.Skill.CRACKED) -> void:
 func reset_intent(map: int) -> void:
 	_map = map
 	_pilot = null
-	_loaded = true
-	_spotted = Vector2.ZERO
-	_line_up = _rng.randf_range(1.85, 3.25)
+	_rng.randf_range(1.85, 3.25) # The same goes for this one.
 	_reaction = _rng.randf_range(0.06, 0.28)
-	_arm_left = 0.0
-	_ask_in = INF
-	_asked = 0.0
-	_zapper = false
 	_draw_on = INF
 	_sharp = false
 	_lost = false
@@ -376,19 +252,19 @@ func reset_intent(map: int) -> void:
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var fences := game.rules.swords and body.hp > 0
-	if fences and _eyes:
+	var up := body.hp > 0
+	if up and _eyes:
 		_eyes.open(game, body)
-	if fences:
+	if up:
 		_habits.watch(dt, game, body)
 	_play(dt, game, body, seat)
-	if (_fuses or _rolling or (_humming and not game.arena.lies)) and body.hp > 0 and not game.arena.turn:
+	if up and _humming and not game.arena.lies and not game.arena.turn:
 		_heed(dt, game, body, seat)
 	else:
 		_bolt_left = 0.0
-	if fences and _eyes:
+	if up and _eyes:
 		_eyes.close()
-	if fences and _habits.dives < 1.0 and not game.arena.lies and not game.arena.turn:
+	if up and _habits.dives < 1.0 and not game.arena.lies and not game.arena.turn:
 		_shies_off(game, body, seat)
 
 
@@ -408,276 +284,35 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_last_leg = Vector2.INF
 		_vault = -1
 		_jump_time = 0.0
-		_countering = false
-		_backstep = 0.0
-		_refill_for = null
 		_leg = Vector2.INF
 		_bend = 0.0
 		_led = false
 		_shove_left = 0.0
 		_haven_left = 0.0
-		_fist = false
 	if body.hp <= 0:
-		if body.grave:
-			_climbs_out(dt, game, body, seat)
-		else:
-			_hop_home(dt, game, body, seat)
-		seat.button(Controls.BRO, _reaches_up(dt, game, body))
-		flick(dt, game, body, seat)
+		seat.release()
 		return
-	if body.ammo and not _loaded:
-		_line_up = _rng.randf_range(0.2, 0.48)
-	_loaded = body.ammo > 0
 	_reaction -= dt
 	_alight(body)
 	_jump_time -= dt
-	_line_up -= dt
 	_haven_left -= dt
-	_fist_age += dt
 	_clock += dt
 	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.bearing = Vector2.ZERO
 	seat.button(Controls.DROP, false)
-	seat.button(Controls.BRO, _reaches_up(dt, game, body))
-	if game.arena.lies and game.rules.swords:
-		if not _rover:
-			_rover = Rover.new(_rng.randi(), _habits)
-		_rover.drive(dt, game, body, seat)
-		return
-	if game.rules.swords:
+	seat.button(Controls.THROW, false)
+	if not game.arena.lies:
 		_fences(game, body, seat)
 		return
-	if body.undead:
-		_prowls(game, body, seat)
-		return
-	if body.diving:
-		# A jump or a dash would call it off.
-		_fist = false
-		seat.button(Controls.ATTACK, false)
-		return
-	# A committed shot has its own beat, independent of the next decision.
-	var release := _backstep != 0.0 and _line_up <= 0.0
-	if _fist:
-		_fist = _holds_fist(game, body, seat)
-		_fist_age = _fist_age if _fist else 0.0
-		seat.button(Controls.ATTACK, _fist)
-	else:
-		seat.button(Controls.ATTACK, release and _clear_shot(body, seat, game.nearest_rival(body)))
-	if body.heave > 0.0 and _meant_for and _meant_for.hp > 0:
-		_leads(body, seat)
-	if release:
-		_backstep = 0.0
-	if _smash:
-		_swat(game, body, seat)
-	if _clears_line(game, body, seat):
-		return
-	# A good moment for a dive is gone before the next decision.
-	if _keen and not _backstep and game.rules.boots and _overhead(game, body):
-		_jump_time = 0.0
-		seat.button(Controls.JUMP, false)
-		seat.button(Controls.DROP, true)
-		return
-	if _reaction > 0:
-		if _shove_left > 0:
-			_barge(body, seat)
-		elif _leg.is_finite():
-			_hold_course(body, seat)
-		return
-	_think()
-	_look_up(game.arena, body)
-	_look_out(game, body)
-	var rival := game.nearest_rival(body)
-	if rival and not game.carrying(body) and not _backstep and not release and not body.arm and not _fist and not body.windup:
-		_aim_at(game, body, seat, rival)
-		if game.rules.fists:
-			_square_up(game, body, seat, rival)
-	if game.pinata and game.pinata.hanging() and not game.carrying(body) and not _backstep and not _countering:
-		_eye_up(game, body, seat, rival)
-	if (game.arena.ground.islands or game.arena.charges or game.arena.stones or game.arena.rollers) and not game.carrying(body) and not _backstep and not _countering:
-		_undermine(game, body, seat, rival)
-	if game.mode == Series.Mode.PAY:
-		_chase_pay(game, body, seat, rival)
-		return
-	if game.job:
-		_run_job(game, body, seat)
-		return
-	if not rival:
-		_keeps_clear(game.arena, body, seat, 0.0)
-		return
-	var stage := game.arena
-	var delta := stage.delta(body.pos, rival.pos)
-	var pad := stage.special()
-	var prize := pad != null and _seek_prize(game, body, pad)
-	var dry := not body.ammo
-	var bold := _brawls(game, body, rival)
-	var detour := not bold and (dry or (body.ammo == 1 and body.capacity >= 4 and not prize))
-	var crate := _supply(game, body) if detour else null
-	if crate and prize:
-		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
-			crate = null
-	var stray := _stray(game, body, rival) if game.rules.hop_home or game.rules.zombies else Vector2.INF
-	var seeking := prize or crate != null or stray.is_finite()
-	var midpoint := stage.width * 0.5
-	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
-	var travel := delta
-	if fleeing:
-		travel = _trek(stage, body, stage.heart, true)
-	elif body.arm > 0 or _asked > 0:
-		travel = _lines_up(game, body)
-		_leg = stage.wrap_point(body.center() + travel)
-		seeking = true
-	elif _backstep:
-		travel = Vector2(_backstep, 0)
-		# Suppress incidental hops too: a launch would carry us off the shown line.
-		seeking = seeking or _on_pad(body, seat)
-	elif _countering:
-		travel = Vector2(0, -90 * body.down)
-	elif stray.is_finite():
-		travel = _trek(stage, body, stray)
-	elif crate:
-		travel = _trek(stage, body, stage.face(crate.pos))
-	elif prize:
-		travel = _go_for(game, body, pad)
-	elif bold:
-		travel = _trek(stage, body, rival.pos)
-	elif absf(delta.x) < _reach and _sees(stage, body, rival):
-		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
-	else:
-		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
-	var idle := not (_backstep or _countering or seeking or fleeing or _shove_left > 0)
-	if game.rules.boots and idle and not body.ground and not _danger(game, body) and not _coming_down(stage, body.center()):
-		var side := _prey(game, body)
-		if side:
-			_leg = Vector2.INF
-			seat.button(Controls.LEFT, side < -4)
-			seat.button(Controls.RIGHT, side > 4)
-			return
-	_steer(game, body, seat, travel, seeking, fleeing)
+	if not _rover:
+		_rover = Rover.new(_rng.randi(), _habits)
+	_rover.drive(dt, game, body, seat)
 
 
-# Knocked out, but our head's still in play: hop it home to a teammate or, once nobody can bring it home, after a rival.
-func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var head := body.head
-	var other := game.heads_for(body) if head else null
-	if not other:
-		seat.release()
-		return
-	_reaction -= dt
-	if _reaction > 0:
-		return
-	_reaction = _rng.randf_range(0.085, 0.19)
-	var stage := game.arena
-	var gap := stage.delta(head.pos, other.center())
-	# Go the way a body would from here, looking a few steps ahead.
-	var paths := stage.paths()
-	var here := paths.node_at(head.pos - Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * stage.down))
-	var there := paths.node_at(other.center())
-	var search := paths.ask(here, there, false, mini(paths.apart(here, there) / 4, 4))
-	var goal := gap
-	var gulf := 0
-	if search and search.cost[here] < Paths.NONE:
-		var node := here
-		for i: int in 8:
-			var onto := search.way[node]
-			if node == search.goal or paths.tough[onto] or paths.apart(node, onto) > 1:
-				break
-			node = onto
-			goal = stage.delta(head.pos, paths.point(node))
-			gulf += int(not paths.holds[node] & Paths.FOOT and paths.rise(here, node) >= 0)
-	# A leap steers itself to them within reach. Otherwise it's for what a hop can't get up or over. Close up, a teammate
-	# only has to be touched, but a rival has to be hit.
-	var reach := absf(gap.x) < 340 and -gap.y * stage.down < 220 and stage.shot_cover(head.pos, gap).fraction > 1
-	var wind := (head.lost or gap.length() > 70) and (reach or gulf > 3 or -goal.y * stage.down > 32)
-	seat.button(Controls.JUMP, head.windup < 1.0 and (wind or head.windup > 0.0))
-	var way := 0.0 if reach and (wind or head.leaping) else goal.x
-	seat.button(Controls.LEFT, way < -6)
-	seat.button(Controls.RIGHT, way > 6)
-
-
-# Out first, so we choose the next gun, during the break too. Half the time it's the one that isn't lit. The dice are
-# its own, so that nothing else we do depends on it.
-func flick(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var ours := game.picks(body.id)
-	if ours and not _zapper:
-		var dice := RandomNumberGenerator.new()
-		dice.seed = game.arena.map_seed * 31 + body.id
-		_zap_in = dice.randf_range(0.5, 1.2) if dice.randf() < 0.5 else INF
-	_zapper = ours
-	_zap_in -= dt
-	seat.button(Controls.DODGE, ours and _zap_in <= 0.0 and _zap_in > -dt)
-
-
-# Knocked out on a night map: crawl along under the ground until someone is near, and away from walls that close in. Then
-# come up and leap at them.
-func _climbs_out(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var grave := body.grave
-	var stage := game.arena
-	var rival := game.nearest_rival(body)
-	var travel := 0.0
-	var ready := grave.out > 0.0
-	if not grave.seen():
-		_reaction = _rng.randf_range(0.25, 0.7)
-		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
-		_beside = _rng.randf_range(-90, 90)
-	else:
-		_reaction -= dt
-		if rival:
-			var gap := stage.delta(grave.pos, rival.center())
-			seat.aim = _arc(stage, grave.pos, rival, Grave.LEAP_SPEED)
-			travel = gap.x + _beside
-			ready = ready or gap.length() < LEAP_RANGE and stage.shot_cover(grave.pos, gap).fraction > 1
-	var off := grave.pos.x - stage.width * 0.5
-	if game.edge > 0 and absf(off) > stage.width * 0.5 - 85 - game.edge:
-		travel = -off
-	seat.button(Controls.LEFT, travel < -12)
-	seat.button(Controls.RIGHT, travel > 12)
-	seat.button(Controls.JUMP, ready and _reaction <= 0.0)
-
-
-# A zombie goes for whoever's nearest, and pounces once they're close enough.
-func _prowls(game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var stage := game.arena
-	var rival := game.nearest_rival(body)
-	seat.button(Controls.ATTACK, false)
-	if rival and body.windup > 0:
-		seat.aim = _arc(stage, body.center(), rival, Fighter.POUNCE_SPEED)
-		return
-	if _reaction > 0:
-		if _shove_left > 0:
-			_barge(body, seat)
-		elif _leg.is_finite():
-			_hold_course(body, seat)
-		return
-	_think()
-	_look_up(stage, body)
-	_look_out(game, body)
-	if not rival:
-		_keeps_clear(stage, body, seat, 0.0)
-		return
-	if stage.delta(body.center(), rival.center()).length() < POUNCE_RANGE and _sees(stage, body, rival):
-		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
-		seat.aim = _arc(stage, body.center(), rival, Fighter.POUNCE_SPEED)
-		seat.button(Controls.ATTACK, true)
-		return
-	_steer(game, body, seat, _trek(stage, body, rival.pos), true, false)
-
-
-# Which way to leap from here to come down on someone, by the flatter of the two ways there are. It's the same in any
-# gravity.
-func _arc(stage: Arena, from: Vector2, rival: Fighter, speed: float) -> Vector2:
-	var gap := stage.delta(from, rival.center())
-	gap += rival.estimated_travel(minf(gap.length() / speed, 0.3), Fighter.SPEED)
-	var far := maxf(absf(gap.x), 1.0)
-	var square := speed * speed
-	var root := square * square - Fighter.GRAVITY * (Fighter.GRAVITY * far * far - 2.0 * gap.y * stage.down * square)
-	var slope := (square - sqrt(maxf(0.0, root))) / (Fighter.GRAVITY * far)
-	return Vector2(1.0 if gap.x >= 0 else -1.0, -slope * stage.down).normalized().rotated(_miss)
-
-
-# In a sword fight: go for somebody, wait for the right moment to slash, throw when nothing's in the way, and run for our own
-# sword as soon as it has left us.
+# Go for somebody, wait for the right moment to slash, throw when nothing's in the way, and run for our own sword as soon as it
+# has left us.
 func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var stage := game.arena
 	var armed := body.sword.in_hand()
@@ -757,7 +392,6 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var midpoint := stage.width * 0.5
 	var clear := (WALLS if game.closing else STANDING) * _habits.wary
 	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - clear - game.edge
-	var pad := stage.special()
 	var travel: Vector2
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, armed)
@@ -785,8 +419,6 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
 					_dash_at(body, seat, travel)
 					return
-	elif pad and _seek_prize(game, body, pad):
-		travel = _go_for(game, body, pad)
 	elif rival and _habits.spares(rival):
 		# Let them get their sword first.
 		var gap := stage.delta(body.center(), rival.center())
@@ -1112,21 +744,6 @@ func _stalks(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	return stage.wrap_point(spot + Vector2(signf(stage.delta(spot, body.pos).x) * LURK_GAP, 0))
 
 
-# Where to stand to reach a loose head that's worth it: a teammate's to pick up, or a rival's to boot away.
-func _stray(game: Series, body: Fighter, rival: Fighter) -> Vector2:
-	for other: Fighter in game.fighters:
-		var head := other.head
-		if not head or (head.lost and other.side == body.side):
-			continue
-		var near := game.arena.delta(body.center(), head.pos).length()
-		var worth := near < 90 or game.arena.delta(body.pos, rival.pos).length() > 240
-		if other.side != body.side:
-			worth = _reach >= 189 and near < 170 and head.bootable(body.id)
-		if worth:
-			return head.pos + Vector2(0, Head.HALF.y * body.down)
-	return Vector2.INF
-
-
 # Start on a new decision.
 func _think() -> void:
 	_reaction = _rng.randf_range(0.085, 0.19)
@@ -1139,8 +756,7 @@ func _think() -> void:
 	_leap = false
 	_sink = false
 	_led = false
-	_smash = false
-	_keen = _rng.randf() < 0.6
+	_rng.randf() # Nobody needs this one any more, but all that follow stay the same.
 
 
 # Once a flight is over, decide where to go next without waiting.
@@ -1178,18 +794,8 @@ func _sees(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	return stage.shot_cover(body.center(), stage.delta(body.center(), rival.center())).fraction > 1
 
 
-# How far it is to somewhere on foot, or in a straight line until that's worked out.
-func _length(stage: Arena, body: Fighter, feet: Vector2) -> float:
-	var paths := stage.paths()
-	var here := paths.node_at(body.center())
-	var search := paths.ask(here, paths.node_at(feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down)))
-	if not search:
-		return stage.delta(body.pos, feet).length()
-	return search.cost[here] * Paths.STEP / float(Paths.SIDE) if search.cost[here] < Paths.NONE else 4000.0
-
-
-# Head for a place to stand by the quickest way, through the rock too if there are shots to
-# spare. Works out what the next stretch takes, and returns it.
+# Head for a place to stand by the quickest way, through the rock too if we can dig. Works out what the next stretch takes, and
+# returns it.
 func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	_led = true
 	_cut_off = false
@@ -1209,7 +815,7 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	var there := paths.node_at(goal)
 	# Someone far away can move a few steps before it changes which way to go.
 	var search := paths.ask(here, there, dig, mini(paths.apart(here, there) / 4, 4))
-	if body.sword and search and search.goal != there and search.cost[here] >= Paths.NONE:
+	if search and search.goal != there and search.cost[here] >= Paths.NONE:
 		# That there's no way to a step beside it says nothing about this one.
 		search = paths.ask(here, there, dig)
 	if not search and _last_leg.is_finite():
@@ -1394,252 +1000,6 @@ func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.RIGHT, away > 1.5)
 
 
-func _on_pad(body: Fighter, seat: Controls.Seat) -> bool:
-	if not body.ground:
-		return false
-	if body.stage.station_at(body.pos, body.stage.pods) >= 0:
-		return true
-	# Don't turn a shot already buffered before this tell into a point-blank hit.
-	if body.dash <= 0 or not body.tracks_aim(seat):
-		return false
-	# A buffered jump checks the pad before moving on the first non-dash tick.
-	var hz := Engine.physics_ticks_per_second
-	var remaining := (ceilf(body.dash * hz) - 1) / hz
-	var exit := body.stage.wrap_point(body.pos + body.velocity * remaining)
-	return body.stage.station_at(exit, body.stage.pods) >= 0
-
-
-func _clear_shot(body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
-	if not rival:
-		return false
-	var gap := body.stage.delta(body.center(), rival.center())
-	var lane := seat.aim * maxf(Cast.MUZZLE, gap.length() - Cast.Pulse.TARGET_RADIUS)
-	if Cast.Powers.family(body.power) == Cast.Family.BUZZ:
-		# Buzz can hit the supporting roof even on a level shot.
-		var trough := PI * (0.5 if seat.aim.x * body.down < 0 else 1.5) / Cast.BUZZ_RATE
-		var reach := Cast.MUZZLE + Cast.SPEEDS[Cast.Family.BUZZ] * trough
-		if reach < lane.length():
-			var low := seat.aim * reach + seat.aim.orthogonal() * sin(trough * Cast.BUZZ_RATE) * Cast.BUZZ_SWING
-			if body.stage.shot_cover(body.center(), low, Cast.Pulse.CORE).fraction <= 1:
-				return false
-	return body.stage.shot_cover(body.center(), lane, Cast.Pulse.CORE).fraction > 1
-
-
-func _aim_at(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	var delta := game.arena.delta(body.pos, rival.pos)
-	var distance := delta.length()
-	var fire := false
-	if _line_up <= 0:
-		var committed := _countering
-		_countering = false
-		if _loaded and body.cooldown <= 0 and rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and distance < _reach + 150:
-			# The sight is hidden during cooldown. Show a close shot before firing.
-			var step_range := FOLLOW_UP_RANGE if body.volley or body.dash > 0 else CLOSE_RANGE
-			if not game.job and distance < step_range:
-				_backstep = -106 * (signf(delta.x) if delta.x else body.facing)
-				_line_up = REPLY_TIME if distance < CLOSE_RANGE or body.dash > 0 else SIGHT_TIME
-				# A pursuer can match the retreat. Make room vertically as well.
-				if distance < 88 and (body.ground or body.air_jump) and _jump_time <= 0 and not _on_pad(body, seat):
-					_jump_time = REPLY_TIME
-					seat.button(Controls.JUMP, true)
-			else:
-				if committed:
-					seat.button(Controls.ATTACK, _clear_shot(body, seat, rival))
-					return
-				fire = true
-	elif not game.job and body.volley == 0 and _line_up > REPLY_TIME and distance < _reach + 240:
-		# Break off the opening race to jump a shot and line up a reply.
-		if _incoming(game, body, true):
-			_countering = true
-			_line_up = REPLY_TIME
-	var flight: float = distance / (Cast.SPEEDS[Cast.Powers.family(body.power)] * Cast.Powers.tempo(body.power))
-	if game.arena.world == Arena.Rules.World.SLOW:
-		flight *= 2
-	var lead := rival.estimated_travel(minf(flight, 0.4), 340) * _rng.randf_range(0.45, 1.03)
-	var ray := delta + lead
-	if _backstep and body.dash <= 0:
-		ray -= _backstep_travel(body, bool(seat.pressed & Controls.JUMP))
-	if ray:
-		seat.aim = ray.normalized().rotated(_rng.randf_range(-0.11, 0.11))
-	if fire:
-		seat.button(Controls.ATTACK, _clear_shot(body, seat, rival))
-
-
-# Whether to go in with bare hands instead of running for a crate. The cautious half only do that to
-# someone who can't shoot back.
-func _brawls(game: Series, body: Fighter, rival: Fighter) -> bool:
-	if not game.rules.fists or body.ammo:
-		return false
-	if rival.ammo and _reach < 189 and not game.carrying(rival):
-		return false
-	return game.arena.delta(body.pos, rival.pos).length() < BRAWL_RANGE and _sees(game.arena, body, rival)
-
-
-# With nothing in the gun, throw it from a distance or get an arm back for a punch close up.
-func _square_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	if body.ammo or body.busy or _fist or _fist_age < 0.45:
-		return
-	var apart := game.arena.delta(body.pos, rival.pos).length()
-	if apart > THROW_RANGE or not _sees(game.arena, body, rival):
-		return
-	var close := body.unarmed or apart < PUNCH_RANGE
-	if not close and _rng.randf() > 0.3:
-		return
-	_fist = close
-	_fist_age = 0.0
-	_swing_on = INF
-	_swing_at = _rng.randf_range(60, 100)
-	seat.button(Controls.ATTACK, true)
-
-
-# Keep the arm back until the punch will land.
-func _holds_fist(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	var rival := game.nearest_rival(body)
-	if body.ammo or not rival or game.carrying(body):
-		return false
-	# Something stopped it from ever going back.
-	if _fist_age > 0.45 and body.windup <= 0:
-		return false
-	if _swing_on < INF:
-		return _fist_age < _swing_on
-	# Point to where they'll be when the punch gets there.
-	var wait := maxf(PUNCH_KEEP, Fighter.WINDUP_TIME * (1.0 - body.windup))
-	var way := game.arena.delta(body.center(), rival.center()) + _drift(rival, wait + Fighter.LUNGE_TIME * 0.5) - _drift(body, wait)
-	if way:
-		seat.aim = way.normalized()
-	if wait <= PUNCH_KEEP and way.length() < _swing_at and rival.dash <= 0 and _sees(game.arena, body, rival):
-		_swing_on = _fist_age + PUNCH_KEEP
-	return true
-
-
-# How far someone gets in a moment if they just keep going. A fall ends on the floor.
-func _drift(body: Fighter, wait: float) -> Vector2:
-	var way := body.velocity * wait
-	if not body.ground and not body.gripping:
-		way.y += 0.5 * Fighter.GRAVITY * body.stage.gravity * wait * wait * body.down
-	way.x = body.stage.ground.reach_x(body.box(), way.x)
-	if way.y * body.down > 0:
-		way.y = body.room_below(way.y * body.down, Vector2(way.x, 0)) * body.down
-	return way
-
-
-# Whether to hold an arm up for The Bro-Fu: because a teammate asks, or to ask one when there's a rival between us.
-func _reaches_up(dt: float, game: Series, body: Fighter) -> bool:
-	var pair := game.bro(body.id)
-	if not pair or pair.spent or game.carrying(body):
-		_asked = 0.0
-		return false
-	if _ask_in == INF:
-		_ask_in = _rng.randf_range(1.2, 4.0)
-	_ask_in -= dt
-	if pair.hum > 0:
-		return true
-	# Finish the shot or the punch first.
-	if body.hp > 0 and (_backstep or _fist or not body.free_arm()):
-		return false
-	if _arm_left > 0:
-		_arm_left -= dt
-		return true
-	if game.fighters[pair.mate(body.id)].arm > 0:
-		if _asked == 0:
-			_answer_at = _rng.randf_range(0.15, 0.4) if _rng.randf() < LOYAL else INF
-		_asked += dt
-		# A person who asks always gets their beam in the end.
-		var picky := game.controls.seats[pair.mate(body.id)].source == Controls.CPU or _asked < _answer_at + BRO_WAIT
-		if _asked < _answer_at or (picky and _off_line(game, pair, 0.5) > BRO_ERROR):
-			return false
-		_arm_left = 2.0
-		return true
-	_asked = 0.0
-	if _ask_in > 0 or _off_line(game, pair, 0.0) > BRO_ERROR * 1.5 or _off_line(game, pair, 0.7) > BRO_ERROR:
-		return false
-	_arm_left = _rng.randf_range(1.2, 2.0)
-	_ask_in = _arm_left + _rng.randf_range(2.5, 6.0)
-	return true
-
-
-# Where to run to get a rival onto the line between us, while either of us has an arm up.
-func _lines_up(game: Series, body: Fighter) -> Vector2:
-	var best := INF
-	var side := 0.0
-	for shift: float in [0.0, -40.0, 40.0, -90.0, 90.0]:
-		# Only go for something that's clearly better.
-		var off := _off_line(game, game.bro(body.id), 0.35, body, shift) + (6.0 if shift else 0.0)
-		if off < best:
-			best = off
-			side = shift
-	return Vector2(side, 0)
-
-
-# How far the nearest rival between two teammates will be from their line in a moment, if everyone just keeps going.
-# With a mover, it's as if they'd gone this far to the side by then instead.
-func _off_line(game: Series, pair: Series.BroFu, wait: float, mover: Fighter = null, shift := 0.0) -> float:
-	var ends: Array[Vector2] = [pair.from, pair.to]
-	for i: int in 2:
-		var mate := game.fighters[pair.ids[i]]
-		if mate == mover:
-			ends[i].x += shift
-		elif mate.hp > 0 and not mate.posing:
-			ends[i].x += mate.velocity.x * wait
-	var half := (ends[1] - ends[0]) * 0.5
-	var long := half.length()
-	var best := INF
-	if long < BRO_ROOM * 0.5:
-		return best
-	for rival: Fighter in game.fighters:
-		if rival.id in pair.ids or not rival.hp or rival.entry > 0:
-			continue
-		var gap := game.arena.delta((ends[0] + ends[1]) * 0.5, rival.center()) + Vector2(rival.velocity.x * wait, 0)
-		if absf(gap.dot(half)) < long * long:
-			best = minf(best, absf(gap.cross(half)) / long)
-	return best
-
-
-# Two rivals with an arm up each are about to burn whatever is between them. Jump over a level line, run out from
-# under a steep one, or dash through the fire just as it comes. Returns whether that's all we should do now.
-func _clears_line(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	var pair: Series.BroFu
-	for other: Series.BroFu in game.bros:
-		if not body.id in other.ids and (other.beam > 0 or other.hum * Series.BroFu.HUM_TIME >= NOTICE):
-			pair = other
-	if not pair:
-		_spooked = false
-		return false
-	if not _spooked:
-		_spooked = true
-		_nerve = _rng.randf()
-	if _nerve > BRO_ALERT:
-		return false
-	var half := (pair.to - pair.from) * 0.5
-	var long := half.length()
-	var way := half.normalized()
-	var gap := game.arena.delta((pair.from + pair.to) * 0.5, body.center())
-	var along := absf(gap.dot(way))
-	var reach := Fighter.HALF_WIDTH * absf(way.y) + Fighter.HALF_HEIGHT * absf(way.x) + Series.BroFu.WIDE
-	if along > long + 12 or absf(gap.cross(way)) > reach + (14 if body.ground else 30):
-		return false
-	if _nerve < BRO_BRAVE and body.recharge <= 0:
-		if not pair.beam or along < long * (1.0 - pair.front) - 40:
-			return false
-		seat.button(Controls.DODGE, true)
-		return true
-	if absf(way.x) > 0.7:
-		# Any earlier, and we'd come down on it while it burns.
-		if (pair.beam or pair.hum > 0.55) and _jump_time < -0.05 and (body.ground or body.wall or body.air_jump):
-			_backstep = 0.0
-			_jump_time = 0.34
-			seat.button(Controls.JUMP, true)
-			return true
-		return false
-	var off := gap.x - gap.y * way.x / way.y
-	if body.ground and body.rail_normal(game.arena) * off < 0:
-		off = -off
-	_backstep = 0.0
-	seat.button(Controls.LEFT, off < 0)
-	seat.button(Controls.RIGHT, off >= 0)
-	return true
-
-
 # Whether a dive from here would come down on someone's head.
 func _overhead(game: Series, body: Fighter) -> bool:
 	if body.ground or body.busy or body.dash > 0:
@@ -1650,7 +1010,7 @@ func _overhead(game: Series, body: Fighter) -> bool:
 			continue
 		var gap := game.arena.delta(body.pos, rival.center())
 		var drop := gap.y * body.down
-		if drop < 40 or drop > BRAWL_RANGE or absf(gap.x) > DIVE_RANGE + DIVE_ERROR:
+		if drop < 40 or drop > DIVE_FROM or absf(gap.x) > DIVE_RANGE + DIVE_ERROR:
 			continue
 		if _misses(game.arena, body, rival) < DIVE_ERROR and _sees(game.arena, body, rival):
 			return true
@@ -1776,7 +1136,7 @@ func _misses(stage: Arena, body: Fighter, rival: Fighter) -> float:
 	var step := 1.0 / 60
 	var gap := stage.delta(body.pos, rival.center())
 	var deep := gap.y * body.down
-	var deepest := deep + rival.room_below(BRAWL_RANGE)
+	var deepest := deep + rival.room_below(DIVE_FROM)
 	var speed := rival.velocity.y * body.down
 	var fall := 0.0
 	for tick: int in range(1, 36):
@@ -1793,195 +1153,7 @@ func _misses(stage: Arena, body: Fighter, rival: Fighter) -> float:
 	return INF
 
 
-# How far to the side the nearest head below us is, or zero if there's none to steer over.
-func _prey(game: Series, body: Fighter) -> float:
-	var best := 0.0
-	for rival: Fighter in game.fighters:
-		if rival.side == body.side or not rival.hp or rival.entry > 0:
-			continue
-		var gap := game.arena.delta(body.pos, rival.center())
-		var drop := gap.y * body.down
-		if drop < 20 or drop > BRAWL_RANGE or absf(gap.x) > DIVE_RANGE or best and absf(gap.x) > absf(best):
-			continue
-		if _sees(game.arena, body, rival):
-			best = gap.x
-	return best
-
-
-# Every hit on the piñata pays for itself: shoot at it when there's nobody better to aim for, and dash
-# through it in passing.
-func _eye_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	var stage := game.arena
-	var gap := stage.delta(body.center(), game.pinata.pos)
-	var far := gap.length()
-	_smash = far < SWAT_RANGE and body.ammo < body.capacity
-	if not body.ammo or body.cooldown > 0 or body.busy or seat.held & Controls.ATTACK:
-		return
-	if rival and stage.delta(body.pos, rival.pos).length() < PLINK_RANGE and _sees(stage, body, rival):
-		return
-	# The last hit sends it flying, so leave that until we can get there first.
-	if far > (SWAT_RANGE if game.pinata.bands == 1 else PLINK_RANGE):
-		return
-	var family := Cast.Powers.family(body.power)
-	if (family == Cast.Family.LAG and far < 200) or stage.shot_cover(body.center(), gap, Cast.Pulse.CORE).fraction <= 1:
-		return
-	var flight: float = far / (Cast.SPEEDS[family] * Cast.Powers.tempo(body.power))
-	seat.aim = stage.delta(body.center(), game.pinata.soon(flight)).normalized()
-	seat.button(Controls.ATTACK, true)
-
-
-# Dash through the piñata, after a jump up to it if dashes only go sideways.
-func _swat(game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	if not game.pinata or not game.pinata.hanging() or body.recharge > 0 or body.busy or _ride >= 0:
-		return
-	var gap := game.arena.delta(body.center(), game.pinata.pos)
-	if game.rules.dash_ways:
-		if gap.length() < SNATCH_RANGE and _straight(game.arena, body, game.pinata.pos):
-			_dash_along(body, seat, gap)
-		return
-	var up := -gap.y * body.down
-	if absf(up) < game.pinata.reach() + 8 and absf(gap.x) < 110 and gap.x * body.facing > -6:
-		seat.button(Controls.DODGE, true)
-	elif body.ground and absf(gap.x) < 100 and up > 0 and up < 180:
-		_jump_time = 0.2
-		seat.button(Controls.JUMP, true)
-
-
-# The way to the prize: onto its spot, or after it once it's flying.
-func _go_for(game: Series, body: Fighter, pad: Arena.Pickup) -> Vector2:
-	if game.pinata and game.pinata.loose:
-		return _reach_for(game.arena, body, game.pinata.soon(0.2))
-	_smash = game.pinata != null
-	return _trek(game.arena, body, game.arena.face(pad.pos), body.ammo > RESERVE)
-
-
-# The way to something in the air. Close in on foot, then jump or fall straight at it.
-func _reach_for(stage: Arena, body: Fighter, point: Vector2) -> Vector2:
-	var travel := stage.delta(body.center(), point)
-	if travel.length() > 110 or not _straight(stage, body, point):
-		return _trek(stage, body, point + Vector2(0, Fighter.HALF_HEIGHT * stage.down), body.ammo > RESERVE)
-	if absf(travel.x) < 48 and absf(travel.y) > 32:
-		travel.y = signf(travel.y) * maxf(70, absf(travel.y))
-	return travel
-
-
-func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
-	var step_x := signf(_backstep) * Fighter.SPEED * _line_up
-	if body.ground and not jumping:
-		return Vector2(step_x, 0)
-	var speed := -Fighter.JUMP_SPEED if jumping else body.velocity.y * body.down
-	var fall := (speed + 0.5 * Fighter.GRAVITY * body.stage.gravity * _line_up) * _line_up
-	# Count only a fixed floor under the whole retreat, not a passing lift or ledge.
-	if speed > 0:
-		var stage := body.stage
-		fall = minf(fall, maxf(absf(stage.ground.reach_y(body.box(), fall * body.down)), absf(stage.ground.reach_y(body.box(Vector2(step_x, 0)), fall * body.down))))
-		for roof: Arena.Platform in stage.platforms:
-			if roof.kind != Arena.Kind.ROOF or not body.overlaps_x(roof) or not body.overlaps_x(roof, step_x):
-				continue
-			var gap := (roof.surface(body.down) - body.pos.y) * body.down
-			if gap < 0:
-				gap += stage.height
-			fall = minf(fall, gap)
-	return Vector2(step_x, fall * body.down)
-
-
-func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	var holder := game.job.carrier
-	var stage := game.arena
-	var travel := stage.delta(body.center(), game.job.cash)
-	if not holder:
-		# A drop can hover over a gap.
-		travel = _reach_for(stage, body, game.job.cash)
-	elif holder == body:
-		# Keep running even if the other team is on its way back.
-		travel = _trek(stage, body, _pick_haven(game, body))
-		if body.laden and game.job.held > GOLD_KEEP:
-			_throws_gold(game, body, seat, rival)
-	else:
-		var bold := holder.side != body.side and _brawls(game, body, holder)
-		var crate := _supply(game, body) if not body.ammo and not bold else null
-		if crate:
-			travel = _trek(stage, body, stage.face(crate.pos))
-		elif holder.side == body.side:
-			if rival and stage.delta(holder.pos, rival.pos).length() < 330:
-				holder = rival
-			if stage.delta(body.pos, holder.pos).length() > 110:
-				travel = _trek(stage, body, holder.pos)
-		elif absf(travel.x) > 150 or not _sees(stage, body, holder):
-			travel = _trek(stage, body, holder.pos, body.ammo > RESERVE)
-		else:
-			travel += holder.estimated_travel(0.25, 340)
-	_steer(game, body, seat, travel, true, false)
-
-
-# Throw the gold at the nearest rival, or over to a teammate who has more room than we do.
-func _throws_gold(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	if not rival or body.busy or body.dash > 0:
-		return
-	var stage := game.arena
-	var gap := stage.delta(body.center(), rival.center())
-	var pressed := gap.length() < GOLD_CLOSE and _sees(stage, body, rival)
-	if _rng.randf() > (GOLD_PRESSED if pressed else GOLD_ODDS):
-		return
-	var open := rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and rival.here > GOLD_NEW
-	if gap.length() < GOLD_RANGE and open and _lobs(body, seat, rival):
-		return
-	if not pressed:
-		return
-	for mate: Fighter in game.fighters:
-		if mate == body or mate.side != body.side or mate.hp <= 0 or mate.undead:
-			continue
-		var close := game.nearest_rival(mate)
-		var free := not close or stage.delta(mate.center(), close.center()).length() > gap.length() + 60
-		if free and stage.delta(body.center(), mate.center()).length() < GOLD_PASS and _lobs(body, seat, mate):
-			return
-
-
-# Start to throw it to someone, if there's nothing in between. Returns whether we did.
-func _lobs(body: Fighter, seat: Controls.Seat, other: Fighter) -> bool:
-	if body.heave > 0:
-		return true
-	_meant_for = other
-	_askew = _rng.randf_range(-0.08, 0.08)
-	var way := _leads(body, seat)
-	if not way or body.stage.shot_cover(body.center(), way, Series.Objective.Gold.HALF.y).fraction <= 1:
-		return false
-	seat.button(Controls.ATTACK, true)
-	return true
-
-
-# Aim the gold at where they'll be once it has got there, and return how far that is.
-func _leads(body: Fighter, seat: Controls.Seat) -> Vector2:
-	var wait := (1.0 - body.heave) * Fighter.HEAVE_TIME
-	var way := body.stage.delta(body.center(), _meant_for.center()) - body.estimated_travel(wait, 340)
-	way += _meant_for.estimated_travel(wait + way.length() / Series.Objective.Gold.SPEED, 340)
-	if way:
-		seat.aim = way.normalized().rotated(_askew)
-	return way
-
-
-# Which way gold flies that a rival has thrown at us or is about to, or zero if there is none.
-func _gold_comes(game: Series, body: Fighter) -> Vector2:
-	if not game.job:
-		return Vector2.ZERO
-	var gold: Series.Objective.Gold = game.job.gold
-	var holder := game.job.carrier
-	var from: Vector2
-	var way: Vector2
-	if gold and gold.hot and gold.thrower.side != body.side:
-		from = gold.pos
-		way = gold.velocity.normalized()
-	elif holder and holder.side != body.side and holder.heave > GOLD_SOON:
-		from = holder.center()
-		way = holder.aim
-	else:
-		return Vector2.ZERO
-	var gap := game.arena.delta(from, body.center())
-	var near := gap.length() < GOLD_ALERT and gap.normalized().dot(way) > GOLD_TRUE
-	return way if near and game.arena.shot_cover(from, gap).fraction > 1 else Vector2.ZERO
-
-
-# Somewhere to run with the gold, a long way from everyone who wants it.
+# Somewhere to run with the golden sword, a long way from everyone who wants it.
 func _pick_haven(game: Series, body: Fighter) -> Vector2:
 	var stage := game.arena
 	if _haven_left > 0 and stage.delta(body.pos, _haven).length() > 60:
@@ -2003,51 +1175,6 @@ func _pick_haven(game: Series, body: Fighter) -> Vector2:
 			best = score
 			_haven = point
 	return _haven
-
-
-func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	var job := game.job
-	var relay := game.mode == Series.Mode.RUN
-	var arena := game.arena
-	var stop := job.stop
-	var travel := arena.delta(body.pos, job.target)
-	var gap := travel.length()
-	var holding := not relay and job.covers(body)
-	var goal := job.target
-	var support := false
-	for ally: Fighter in game.fighters:
-		if ally == body or ally.side != body.side or not ally.hp:
-			continue
-		var lead := arena.delta(ally.pos, job.target).length()
-		support = lead < minf(312, gap) or (is_equal_approx(lead, gap) and ally.id < body.id)
-	# One partner runs, the other covers a firing lane or lines up the next stop.
-	var offered := arena.special()
-	var tempted := support and offered and _seek_prize(game, body, offered)
-	if tempted:
-		goal = arena.face(offered.pos)
-	elif support and (relay or job.remaining < 1.4):
-		goal = job.preview
-	elif relay and job.inside & (1 << body.id):
-		# Step out of a gate that opened around us, to cross it on the way back.
-		travel = Vector2(85.0 * body.facing, 0)
-		goal = Vector2.INF
-	elif holding:
-		travel = Vector2(0 if absf(travel.x) < job.half_width - 12 else travel.x, 0)
-		goal = Vector2.INF
-	if body.ammo or _refill_for != stop:
-		_refill_for = null
-	if not body.ammo and job.owner == Series.Objective.CONTESTED and holding:
-		_refill_for = stop
-	if not body.ammo and (_refill_for or support or gap > 140):
-		var crate := _supply(game, body)
-		if crate and (_refill_for or _length(arena, body, arena.face(crate.pos)) < minf(gap + 40, 265)):
-			goal = arena.face(crate.pos)
-			tempted = false
-	if tempted:
-		travel = _go_for(game, body, offered)
-	elif goal.is_finite():
-		travel = _trek(arena, body, goal, body.ammo > RESERVE)
-	_steer(game, body, seat, travel, true, false)
 
 
 func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, seeking: bool, fleeing: bool) -> void:
@@ -2080,37 +1207,18 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 				_jump_time = 0.34
 				seat.button(Controls.JUMP, true)
 				return
-	var digs := body.sword.state == Sword.State.HAND and body.sword.rest <= 0 if body.sword else body.ammo > 0 and body.cooldown <= 0 and not body.laden
-	if digs and _rock.is_finite():
+	if _rock.is_finite() and body.sword.state == Sword.State.HAND and body.sword.rest <= 0:
 		var gap := stage.delta(body.center(), _rock)
-		if gap.length() < (body.sword.reach if body.sword else 110.0):
+		if gap.length() < body.sword.reach:
 			seat.aim = gap.normalized()
 			seat.button(Controls.ATTACK, true)
-	elif _rock.is_finite() and body.sword and not body.sword.in_hand() and _punches_through(stage, body, seat):
+	elif _rock.is_finite() and not body.sword.in_hand() and _punches_through(stage, body, seat):
 		return
-	var gold := _gold_comes(game, body)
-	if gold and body.recharge <= 0 and not body.undead and _rng.randf() < GOLD_CATCH:
-		# In a dash they catch it.
-		seat.button(Controls.LEFT, gold.x > 0)
-		seat.button(Controls.RIGHT, gold.x < 0)
-		_dash_along(body, seat, -gold)
-		return
-	var shot := _incoming(game, body)
-	var dodge := (shot or _attacked(game, body)) and _rng.randf() < (RALLY_CATCH if shot is Rally else 0.42)
-	var catch := game.rules.rally and shot and dodge and (shot is Rally or _rng.randf() < BOLD_CATCH)
+	var dodge := _attacked(game, body) and _rng.randf() < 0.42
 	# A dash would carry us straight past a launch pad.
-	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or (not body.arm and _rng.randf() < 0.08)):
+	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or _rng.randf() < 0.08):
 		dodge = true
-	if dodge and body.recharge <= 0 and not body.undead:
-		if catch:
-			seat.button(Controls.LEFT, shot.velocity.x > 0)
-			seat.button(Controls.RIGHT, shot.velocity.x < 0)
-		if game.rules.dash_ways and catch:
-			_dash_along(body, seat, -shot.velocity)
-		elif game.rules.dash_ways and shot and _rng.randf() < SIDESTEP:
-			# Up from the ground, and either way in the air.
-			var off := shot.velocity.orthogonal() * (1 if shot.velocity.x * body.down > 0 else -1)
-			_dash_along(body, seat, -off if not body.ground and _rng.randf() < 0.5 else off)
+	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
 	elif game.rules.dash_ways and _snatches(game, body, seat):
 		return
@@ -2156,7 +1264,7 @@ func _dash_along(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
 
 # Dash straight at something worth having if that's quicker than running there. Returns whether we do.
 func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	if body.undead or body.recharge > 0 or body.busy or body.arm or _ride >= 0 or _fist or _countering or _backstep or game.carrying(body):
+	if body.recharge > 0 or body.busy or _ride >= 0:
 		return false
 	var way := Vector2.ZERO
 	for spot: Vector2 in _wanted(game, body):
@@ -2176,19 +1284,11 @@ func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 # Where the things are that we'd like to have right now.
 func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
-	if body.sword and not body.sword.in_hand() and _habits.puzzled <= 0.0:
+	if not body.sword.in_hand() and _habits.puzzled <= 0.0:
 		var middle := body.center()
 		spots.append(_just_short(game.arena, middle, game.arena.delta(middle, body.sword.ends()[0])))
-	if game.pinata and game.pinata.catchable():
-		spots.append(game.pinata.soon(0.1))
-	if game.mode == Series.Mode.PAY and not game.job.carrier and (not game.job.gold or game.job.gold.catchable(body)):
+	if game.mode == Series.Mode.PAY and not game.job.carrier:
 		spots.append(game.job.cash)
-	for crate: Arena.Cache in game.arena.caches:
-		if body.ammo < 2 and crate.cooldown <= 0 and body.id not in crate.visitors:
-			spots.append(game.arena.face(crate.pos) + Arena.Pickup.CONTACT_OFFSET * body.down)
-	for mate: Fighter in game.fighters:
-		if mate.side == body.side and mate.head and mate.head.loose() and not mate.head.lost:
-			spots.append(mate.head.pos)
 	return spots
 
 
@@ -2201,23 +1301,8 @@ func _look_up(stage: Arena, body: Fighter) -> void:
 			_wary.append(piece)
 
 
-# The same for burning charges and rolling stones.
+# Hear the swords that hum before they blow up, or not.
 func _look_out(game: Series, body: Fighter) -> void:
-	for shot: Cast.Pulse in game.pulses:
-		var blast := shot as Blast
-		if not blast or blast in _fuses:
-			continue
-		var odds := NOTICE_OURS if blast.caster.side == body.side else NOTICE_FUSE
-		if blast.caster.id == body.id or _rng.randf() < odds:
-			_fuses.append(blast)
-	for stone: Arena.Roller in game.arena.rollers:
-		var far := game.arena.delta(stone.pos, body.center()).length()
-		if stone in _rolling:
-			# It can come as a surprise again when it's been all the way round.
-			if far > SEE_STONE * 1.5 and stone.digger != body.id:
-				_rolling.erase(stone)
-		elif stone.digger == body.id or far < SEE_STONE and _rng.randf() < NOTICE_STONE:
-			_rolling.append(stone)
 	if not game.perks:
 		return
 	if not game.perks.fuses:
@@ -2230,18 +1315,12 @@ func _look_out(game: Series, body: Fighter) -> void:
 			_humming.append(fuse)
 
 
-# If what we're about to do would get us caught in a blast or run over, do something else.
+# If what we're about to do would get us caught when a sword blows up, do something else.
 func _heed(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	for blast: Blast in _fuses.duplicate():
-		if blast not in game.pulses:
-			_fuses.erase(blast)
 	for fuse: Perks.Fuse in _humming.duplicate():
 		if fuse not in game.perks.fuses:
 			_humming.erase(fuse)
 	var stage := game.arena
-	for stone: Arena.Roller in _rolling.duplicate():
-		if stone not in stage.rollers:
-			_rolling.erase(stone)
 	var held := seat.held
 	var pressed := seat.pressed
 	_bolt_left -= dt
@@ -2259,7 +1338,7 @@ func _heed(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var off := stage.delta(from, body.center()).x
 	var away := signf(off) if off else body.facing
 	for escape: Vector3i in ESCAPES:
-		if escape.z == Controls.DODGE and (body.recharge > 0 or body.undead or (escape.y and not game.rules.dash_ways)):
+		if escape.z == Controls.DODGE and (body.recharge > 0 or (escape.y and not game.rules.dash_ways)):
 			continue
 		_move_on(seat, held, pressed, Vector2(escape.x * away, escape.y), escape.z)
 		if not _caught(stage, body, seat).is_finite():
@@ -2279,65 +1358,25 @@ func _move_on(seat: Controls.Seat, held: int, pressed: int, way: Vector2, button
 	seat.bearing = way if button == Controls.DODGE else Vector2.ZERO
 
 
-# Where the first burning charge or rolling stone is that catches us if we go on like this, out of those we've noticed,
-# or INF. A dash that's still going when it gets to us takes all of it.
+# Where the first humming sword is that catches us if we go on like this, out of those we've noticed, or INF. A dash that's still
+# going when it blows up takes all of it.
 func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
-	var pace := 0.5 if stage.world == Arena.Rules.World.SLOW else 1.0
-	var near: Array[Blast] = []
+	var near: Array[Perks.Fuse] = []
 	var latest := 0.0
-	for blast: Blast in _fuses:
-		var over := (Blast.FUSE + Blast.LASTS - blast.age) / pace
-		if stage.delta(blast.pos, body.center()).length() < RING + 160 + 430 * over:
-			near.append(blast)
-			latest = maxf(latest, over)
-	var coming: Array[Arena.Roller] = []
-	for stone: Arena.Roller in _rolling:
-		if stage.delta(stone.pos, body.center()).length() < 460:
-			coming.append(stone)
-			latest = maxf(latest, Arena.Roller.FORESEEN)
-	var humming: Array[Perks.Fuse] = []
 	for fuse: Perks.Fuse in _humming:
 		var far := stage.delta(fuse.at, body.center()).length()
 		# Our own goes quiet once we have it, so that's worth a try if there's time.
 		if far < fuse.reach + 160 + 430 * fuse.left and (fuse.sword != body.sword or far > Fighter.SPEED * fuse.left + Sword.LEAP):
-			humming.append(fuse)
+			near.append(fuse)
 			latest = maxf(latest, fuse.left)
-	if not near and not coming and not humming:
+	if not near:
 		return Vector2.INF
 	var ahead := Foresight.new(body, seat, latest)
-	for stone: Arena.Roller in coming:
-		# While it spins on the spot it does nobody any harm.
-		var time := maxf(ahead.dashing, stone.rev if stone.grounded else 0.0)
-		while time < Arena.Roller.FORESEEN:
-			if _run_over(stage.delta(stone.at(time), ahead.at(time))):
-				return stone.pos
-			time += Foresight.BEAT * 0.5
-	for blast: Blast in near:
-		var over := (Blast.FUSE + Blast.LASTS - blast.age) / pace
-		var time := maxf(0.0, (Blast.FUSE - blast.age) / pace)
-		while time < over + Foresight.BEAT:
-			if _in_reach(stage, blast.pos, stage.delta(blast.pos, ahead.at(time)), RING):
-				if time + 0.03 < ahead.dashing:
-					break
-				return blast.pos
-			time += Foresight.BEAT
-	for fuse: Perks.Fuse in humming:
+	for fuse: Perks.Fuse in near:
 		var off := stage.delta(fuse.at, ahead.at(fuse.left))
 		if off.length() < fuse.reach + TO_SPARE and fuse.left + 0.03 >= ahead.dashing and stage.shot_cover(fuse.at, off).fraction > 1:
 			return fuse.at
 	return Vector2.INF
-
-
-# Whether a round stone gets us when we're this far off its middle.
-func _run_over(off: Vector2) -> bool:
-	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
-	return Vector2.ZERO.clamp(off - half, off + half).length() < BERTH
-
-
-# Whether a blast there gets this far off its middle. Rock that's still there once it has blown its own hole is shelter.
-func _in_reach(stage: Arena, middle: Vector2, off: Vector2, ring: float) -> bool:
-	var rim := off.limit_length(Cast.LAG_CRATER)
-	return off.length() < ring and stage.shot_cover(middle + rim, off - rim).fraction > 1
 
 
 # The piece we've noticed that's going to come down here, or null. Anything in between is shelter.
@@ -2353,134 +1392,6 @@ func _coming_down(stage: Arena, point: Vector2) -> Arena.Boulder:
 		if piece in stage.boulders and piece.rock.hits(there):
 			return piece
 	return null
-
-
-# Light the charge a rival is heading for. With no shot at anyone, bring down what's hanging over them. One hit is
-# enough if that's cracked. It takes two if it isn't, so then they have to stay there, and we need shots to spare.
-func _undermine(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
-	var stage := game.arena
-	var spots: Dictionary[Arena.Ground.Island, Vector2] = {}
-	var ready := _loaded and body.cooldown <= 0 and not body.busy and not seat.held & Controls.ATTACK
-	if ready and _line_up <= EARLY and (_lights(game, body, seat) or _bowls(game, body, seat)):
-		return
-	if ready and _line_up <= 0 and not (rival and stage.delta(body.pos, rival.pos).length() < _reach + 150 and _sees(stage, body, rival)):
-		for other: Fighter in game.fighters:
-			if other.hp and other.side != body.side and other.entry <= 0 and other.protection <= 0:
-				var travel := _ahead(other)
-				var lid := _lid(stage, other, travel)
-				if lid and lid == _lid(stage, other, travel - LID) and lid == _lid(stage, other, travel + LID):
-					spots[lid] = _overhead_of(stage, other, travel)
-	for lid: Arena.Ground.Island in _lids.keys():
-		if lid not in spots:
-			_lids.erase(lid)
-	for lid: Arena.Ground.Island in spots:
-		_lids[lid] = _lids.get(lid, _clock)
-		if lid.hits > (2 if body.ammo > RESERVE + 1 and _clock - _lids[lid] >= SETTLED else 1):
-			continue
-		var ours := game.fighters.filter(func(other: Fighter) -> bool: return other.hp > 0 and other.side == body.side)
-		if ours.any(func(other: Fighter) -> bool: return lid in [_lid(stage, other, 0), _lid(stage, other, _ahead(other))]):
-			continue
-		for target: Vector2 in [spots[lid], lid.hole] if lid.cracked else [spots[lid]]:
-			var way := stage.delta(body.center(), target).normalized()
-			if stage.ground.island_at(_hits_hanging(stage, body.center(), way * QUARRY_RANGE)) == lid:
-				seat.aim = way
-				seat.button(Controls.ATTACK, true)
-				return
-
-
-# Shoot a charge that catches a rival if they carry on, unless one of us is or will be near it too. Returns whether
-# there was one.
-func _lights(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	var stage := game.arena
-	for charge: Arena.Charge in stage.charges:
-		var way := stage.delta(body.center(), charge.pos)
-		if way.length() > QUARRY_RANGE or stage.shot_cover(body.center(), way.limit_length(way.length() - Arena.Charge.SIZE), Cast.Pulse.CORE).fraction <= 1:
-			continue
-		var caught := false
-		for other: Fighter in game.fighters:
-			if not other.hp:
-				continue
-			var gap := stage.delta(charge.pos, other.center())
-			var later := gap + _drift(other, Blast.FUSE)
-			if other.side != body.side:
-				caught = caught or (other.entry <= 0 and other.protection <= 0 and _in_reach(stage, charge.pos, later, Blast.REACH))
-			elif minf(gap.length(), later.length()) < CLEAR:
-				caught = false
-				break
-		if caught:
-			seat.aim = way.normalized()
-			seat.button(Controls.ATTACK, true)
-			return true
-	return false
-
-
-# Shoot a round stone that then rolls over a rival before it gets to one of us. Returns whether there was one.
-func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	var stage := game.arena
-	var middles := stage.stones.duplicate()
-	for stone: Arena.Roller in stage.rollers:
-		middles.append(stone.pos)
-	for middle: Vector2 in middles:
-		var way := stage.delta(body.center(), middle)
-		var far := way.length()
-		if far > BOWL_RANGE or absf(way.x) < Arena.Roller.RADIUS:
-			continue
-		if stage.shot_cover(body.center(), way * maxf(0.0, 1 - (Arena.Roller.RADIUS + 10) / far), Cast.Pulse.CORE).fraction <= 1:
-			continue
-		var first := _first_over(game, body, middle, signf(way.x))
-		if first and first.side != body.side:
-			seat.aim = way.normalized()
-			seat.button(Controls.ATTACK, true)
-			return true
-	return false
-
-
-# Who a round stone runs over first if it's sent off this way, as far as anyone can tell.
-func _first_over(game: Series, body: Fighter, middle: Vector2, side: float) -> Fighter:
-	var stage := game.arena
-	var stone: Arena.Roller
-	for other: Arena.Roller in stage.rollers:
-		if other.pos == middle and not other.lies:
-			stone = other.sent(side, body.id)
-	if not stone:
-		stone = stage.try_roll(middle, side)
-	var time := maxf(0.1, stone.rev)
-	while time < stone.rev + BOWL_TIME:
-		var there := stone.at(time)
-		for other: Fighter in game.fighters:
-			if other.hp and other != body and other.entry <= 0 and other.protection <= 0 \
-					and _run_over(stage.delta(there, other.center() + _drift(other, time))):
-				return other
-		time += Arena.Roller.BEAT * 2
-	return null
-
-
-# How far to the side they'll be by the time rock is down, if they carry on.
-func _ahead(other: Fighter) -> float:
-	return other.estimated_travel(DROP_TIME, 340).x
-
-
-# The rock that hangs over someone once they've gone this far to the side, or as far as they can.
-func _lid(stage: Arena, other: Fighter, travel: float) -> Arena.Ground.Island:
-	return stage.ground.island_at(_overhead_of(stage, other, travel))
-
-
-# Where that rock is, a little way in, or somewhere in the air if there isn't any.
-func _overhead_of(stage: Arena, other: Fighter, travel: float) -> Vector2:
-	var chest := _chest(other)
-	var from := chest.get_center() + Vector2(stage.ground.reach_x(chest, travel), 0)
-	return _hits_hanging(stage, from, Vector2(0, -LOOK_UP * stage.down))
-
-
-# The same for something that flies this way. Anything else it hits first keeps the rock safe.
-func _hits_hanging(stage: Arena, from: Vector2, way: Vector2) -> Vector2:
-	var hit := stage.ground.sweep(from, way, Vector2.ONE * Cast.Pulse.CORE)
-	if hit.x > 1:
-		return from
-	var spot := from + way * hit.x - Vector2(hit.y, hit.z) * 8
-	if not stage.ground.island_at(spot) or stage.shot_cover(from, way, Cast.Pulse.CORE).fraction < hit.x:
-		return from
-	return spot
 
 
 # Get away from what's about to come down here, or don't walk under it. Returns whether there's anything.
@@ -2527,87 +1438,22 @@ func _clears_out(stage: Arena, body: Fighter, seat: Controls.Seat, off: float, r
 	seat.button(Controls.LEFT, way < 0)
 	seat.button(Controls.RIGHT, way > 0)
 	# A dash goes further, too.
-	if body.recharge <= 0 and not body.undead and (there if shut_in else reach - off * way > Fighter.SPEED * left):
+	if body.recharge <= 0 and (there if shut_in else reach - off * way > Fighter.SPEED * left):
 		seat.button(Controls.DODGE, true)
 	elif _jump_time < -0.05 and (body.ground or body.air_jump) and body.rail_normal(stage) * way < 0:
 		_jump_time = 0.34
 		seat.button(Controls.JUMP, true)
 
 
-# The crate that's quickest to get to, once it's full again and allowing for partners who need it.
-func _supply(game: Series, body: Fighter) -> Arena.Cache:
-	var stage := game.arena
-	var best := INF
-	var chosen: Arena.Cache
-	for crate: Arena.Cache in stage.caches:
-		if body.id in crate.visitors or (body.ammo and crate.cooldown > 0.6):
-			continue
-		var length := _length(stage, body, stage.face(crate.pos))
-		var cost := length + maxf(0.0, crate.cooldown - 0.5) * 270
-		for ally: Fighter in game.fighters:
-			if ally != body and ally.side == body.side and ally.hp and not ally.ammo and stage.delta(ally.pos, crate.pos).length() < minf(250, length):
-				cost += 340
-		if cost < best:
-			best = cost
-			chosen = crate
-	return chosen
-
-
-func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
-	# Read the new beacon on one decision beat, then commit on the next.
-	var spotted := _spotted == pad.pos
-	_spotted = pad.pos if pad.cooldown <= Arena.PRIZE_PREVIEW else Vector2.ZERO
-	var flying := game.pinata != null and game.pinata.loose
-	var spot := game.pinata.pos if flying else pad.pos
-	var gap := game.arena.delta(body.pos, spot).length()
-	# One that's flying past is anyone's.
-	var chance := flying and gap < STEAL_RANGE
-	if not pad.shield and not chance and (not spotted or (body.power and _loaded and not pad.world)):
-		return false
-	# Hold a firing lane instead of piling onto a teammate who's already closer.
-	if game.pairs:
-		for ally: Fighter in game.fighters:
-			if ally == body or ally.side != body.side or not ally.hp:
-				continue
-			if game.arena.delta(ally.pos, spot).length() < minf(258, gap):
-				return false
-	elif game.sides.size() > 2 and pad.shield and _reach > 200:
-		return pad.cooldown < 0.3
-	return true
-
-
-func _danger(game: Series, body: Fighter) -> bool:
-	return _incoming(game, body) != null or _attacked(game, body)
-
-
-# The first shot that's on its way to us, or null. At the start of a race to shoot first we look farther ahead for
-# one to jump, but not for one that would turn after us.
-func _incoming(game: Series, body: Fighter, opening := false) -> Cast.Pulse:
-	for p: Cast.Pulse in game.pulses:
-		if p.caster.side == body.side or p.age < 0.0 or p.hidden or (opening and p is Rally):
-			continue
-		var gap := game.arena.delta(p.pos, body.center())
-		var near := 365.0 if opening else (p as Rally).reach() * RALLY_REACH if p is Rally else 144.0
-		if gap.dot(p.velocity) <= 0 or gap.length() >= near:
-			continue
-		if opening and absf(gap.cross(p.velocity.normalized())) >= 85 + p.radius:
-			continue
-		if game.arena.shot_cover(p.pos, gap).fraction > 1:
-			return p
-	return null
-
-
-# Whether a rival's fist, boots or teeth are about to land on us.
+# Whether a rival's fist or boots are about to land on us.
 func _attacked(game: Series, body: Fighter) -> bool:
 	for rival: Fighter in game.fighters:
 		if rival.side == body.side or not rival.hp:
 			continue
 		var gap := game.arena.delta(rival.center(), body.center())
-		if rival.undead and rival.thrown and gap.length() < 130 and gap.dot(rival.velocity) > 0:
-			return true
 		if (rival.lunge > 0 or rival.windup >= 1) and gap.length() < 110:
 			return true
 		var drop := gap.y * body.down
-		if rival.diving and rival.hang <= Fighter.CURL_TIME - NOTICE and absf(gap.x) < 24 and drop > 0 and drop < BRAWL_RANGE:
+		if rival.diving and rival.hang <= Fighter.CURL_TIME - NOTICE and absf(gap.x) < 24 and drop > 0 and drop < DIVE_FROM:
 			return true
 	return false

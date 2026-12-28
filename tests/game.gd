@@ -15,8 +15,6 @@ const Arena = Series.Arena
 
 var game: Main
 var failures := 0
-# The checks of the computer players still play with guns. This, and all that asks for it, goes once they don't.
-var _guns := false
 
 
 func _initialize() -> void:
@@ -27,7 +25,6 @@ func _boot(path := "") -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
-	game.swords = not _guns
 	game.settings_path = path
 	game.controls_path = _controls_file(path)
 	root.add_child(game)
@@ -55,11 +52,10 @@ func _fresh_game(path := "") -> void:
 
 
 func _play(device := Controls.WASD) -> void:
-	for step: int in 2 if _guns else 1:
-		if device == Controls.WASD:
-			_key(KEY_ENTER)
-		else:
-			_pad(device, JOY_BUTTON_START)
+	if device == Controls.WASD:
+		_key(KEY_ENTER)
+	else:
+		_pad(device, JOY_BUTTON_START)
 
 
 func _ticks(count: int) -> void:
@@ -239,22 +235,10 @@ func _run() -> void:
 	_analog_drop()
 	_claim_direction()
 	_queued_handoff()
-	_guns = true
 	_cpu_handoff()
 	_cpu_return()
-	_cpu_wall_exit()
-	_cpu_refill_seam()
-	_cpu_transfer()
-	_cpu_objectives()
-	_cpu_floor_gate()
-	_cpu_loose_pay()
-	_cpu_heavy_step()
-	_cpu_dry_contest()
-	_guns = false
 	_pause_guard()
-	_guns = true
 	_fresh_cpus()
-	_guns = false
 	_remove_controls_files()
 	quit(failures)
 
@@ -3171,6 +3155,7 @@ func _queued_handoff() -> void:
 			_fail("Only uninterrupted pilots keep queued jumps and counters on %s: %s" % [change, actions])
 
 
+# A computer that has just jumped doesn't do it again after a break. If somebody took its place in between, it starts afresh.
 func _cpu_handoff() -> void:
 	for handoff: bool in [false, true]:
 		_fresh_game()
@@ -3183,7 +3168,7 @@ func _cpu_handoff() -> void:
 			if actor == 0 and kind == &"jump":
 				jumps.append(true)
 		)
-		for tick: int in 400:
+		for tick: int in 900:
 			_ticks(1)
 			if not jumps.is_empty():
 				break
@@ -3211,256 +3196,37 @@ func _cpu_handoff() -> void:
 			_fail("The CPU must keep its hold on pause but react anew on takeover")
 
 
+# A computer that's knocked out in the middle of a jump doesn't come back with one, and nobody else lets go of anything.
 func _cpu_return() -> void:
 	_fresh_game()
 	game.next_seed = 108
 	game.rules.respawn = 1
+	game.rules.mode = Series.Mode.SLAYER
 	_key(KEY_C)
 	_pad(7, JOY_BUTTON_A)
-	_key(KEY_TAB)
 	_play()
 	var bout := game.series
 	var bot := bout.fighters[0]
-	for tick: int in 240:
+	for tick: int in 900:
 		_ticks(1)
 		if bot.velocity.y < 0 and game.controls.seats[0].held & Controls.JUMP:
 			break
-	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], bot.center(), Vector2.UP))
+	bout.cut(bout.fighters[1].sword, bot, &"slash")
 	_ticks(1)
-	if bot.hp or not (game.controls.seats[0].held & Controls.JUMP):
+	if bot.hp or bout.mode != Series.Mode.SLAYER:
 		_fail("Expected a CPU KO during a held jump")
 		return
-	_ticks(59)
 	_pad_press(7, JOY_BUTTON_DPAD_RIGHT, true)
-	_ticks(2)
+	for tick: int in 240:
+		_ticks(1)
+		if bout.fighters[0] != bot:
+			break
 	var back := bout.fighters[0]
-	if not back.entry or not back.ground or game.controls.seats[0].held & Controls.JUMP:
+	if back == bot or not back.entry or not back.ground or game.controls.seats[0].held & Controls.JUMP:
 		_fail("A returning CPU must not replay the previous life's jump")
-	if bout.fighters[1].velocity.x <= 0:
+	if not game.controls.seats[1].held & Controls.RIGHT:
 		_fail("CPU cleanup must not release a human's direction")
 	_pad_press(7, JOY_BUTTON_DPAD_RIGHT, false)
-
-
-func _cpu_wall_exit() -> void:
-	_fresh_game()
-	game.rules.shield = false
-	game.rules.forms = 0
-	game.rules.worlds = 0
-	game.next_seed = 108
-	_key(KEY_C)
-	_pad(7, JOY_BUTTON_A)
-	_play()
-	_ticks(68)
-	var bout := game.series
-	var arena := _room()
-	Stage.rock(arena, Vector2(208, 560), Vector2(224, 648))
-	arena.caches.assign([Arena.Cache.new(Vector2(100, 648)), Arena.Cache.new(Vector2(1180, 648))])
-	_stand([Vector2(230, 648), Vector2(740, 648)])
-	var bot := bout.fighters[0]
-	bot.ammo = 0
-	bout.fighters[1].ammo = 0
-	for tick: int in 270:
-		_ticks(1)
-		if bot.ammo:
-			return
-	_fail("An empty CPU between a wall and a shaft should get out to an ammo crate with no special")
-
-
-func _cpu_refill_seam() -> void:
-	_fresh_game()
-	game.next_seed = 108
-	_key(KEY_C)
-	_pad(7, JOY_BUTTON_A)
-	_play()
-	_ticks(68)
-	var bout := game.series
-	var arena := _room()
-	arena.caches.assign([Arena.Cache.new(Vector2(100, 648)), Arena.Cache.new(Vector2(1180, 648))])
-	arena.caches[1].cooldown = 5
-	_stand([Vector2(1264, 648), Stage.MIDDLE])
-	var bot := bout.fighters[0]
-	for body in bout.fighters:
-		body.ammo = 0
-	for tick: int in 90:
-		_ticks(1)
-		if bot.pos.x < 128:
-			return
-	_fail("A dry CPU beside the right edge should cross it for the nearer left refill")
-
-
-func _cpu_transfer() -> void:
-	_fresh_game()
-	game.next_seed = 108
-	game.rules.shield = false
-	game.rules.forms = 0
-	game.rules.worlds = 0
-	_key(KEY_C)
-	_key(KEY_F)
-	_play()
-	_ticks(68)
-	var stage := _room()
-	stage.doors.assign([Vector2(560, 648), Vector2(1120, 648)])
-	stage.caches.assign([Arena.Cache.new(Stage.MIDDLE), Arena.Cache.new(Vector2(1200, 648))])
-	stage.caches[0].cooldown = 5
-	_stand([stage.doors[0], Vector2(60, 648)])
-	var pilot := game.series.fighters[0]
-	pilot.ammo = 0
-	_ticks(69)
-	if pilot.transfers != 1 or not pilot.ammo:
-		_fail("Dry CPU at a door should take the short route to a stocked opposite crate")
-
-
-func _cpu_objectives() -> void:
-	for mode: Series.Mode in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
-		_fresh_game()
-		game.next_seed = 108
-		game.rules.seconds = 15
-		for id: int in 4:
-			_key(KEY_C)
-		for i: int in mode:
-			_key(KEY_TAB)
-		_play()
-		var series := game.series
-		var results: Array[int] = []
-		var earned: Array[int] = [0, 0]
-		series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
-			if kind == &"result":
-				results.append(game.series.job.points[0] + game.series.job.points[1])
-				for side: int in 2:
-					earned[side] += game.series.job.points[side]
-		)
-		# The clock stops while the rock turns, there and back once a map.
-		_ticks(3600)
-		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() not in [2, 3]:
-			_fail("Each objective mode must settle once a side has won two timed maps")
-			continue
-		print(Series.MODE_NAMES[mode], " 2v2 CPU points by map ", results, " by side ", earned, " maps won ", series.scores)
-		if results.min() < 3 or earned.min() < 2:
-			_fail("Each CPU team must pursue the goal, including on later maps")
-		_key(KEY_ENTER)
-		if game.series == series or game.series.map != 1 or game.series.mode != mode or game.series.scores.max():
-			_fail("Rematch must keep the objective but reset the route and score")
-
-
-func _cpu_floor_gate() -> void:
-	for world: Main.Rules.World in [Main.Rules.World.NORMAL, Main.Rules.World.HEAVY]:
-		_fresh_game()
-		game.next_seed = 108
-		game.rules.mode = Series.Mode.RUN
-		_key(KEY_C)
-		_key(KEY_F)
-		_play()
-		_ticks(68)
-		var bout := game.series
-		var stage := _room()
-		var ledge := Arena.Platform.new(640, 408, 300, Arena.Kind.ROOF)
-		stage.circuit.assign([stage.platforms[0], ledge])
-		stage.platforms.append(ledge)
-		stage.set_world(world)
-		bout.job = Series.Objective.new(stage, Series.Mode.RUN)
-		_stand([ledge.pos, Vector2(60, 648)])
-		# Going round by the edge takes longer than this.
-		_ticks(60)
-		if bout.tally[0] < 1:
-			_fail("The CPU must drop through its roof to the gate below instead of jumping for an unreachable wrap")
-
-
-func _cpu_loose_pay() -> void:
-	for spot: String in ["above", "door", "inverted", "high", "under block", "over block", "climb block", "across gap"]:
-		_fresh_game()
-		game.gold_for_two = true
-		game.next_seed = 108
-		_key(KEY_C)
-		_key(KEY_F)
-		for tab: int in Series.Mode.PAY:
-			_key(KEY_TAB)
-		_play()
-		_ticks(68)
-		var bout := game.series
-		var stage := _room()
-		var foot := Stage.MIDDLE
-		match spot:
-			"across gap":
-				# The cash is on a step 16 px above the walkway across the shaft.
-				foot = Vector2(700, 648)
-				Stage.rock(stage, Vector2(1040, 632), Vector2(1104, 648))
-				bout.job.cash = Vector2(1072, 632 - Main.Fighter.HALF_HEIGHT)
-			"climb block":
-				Stage.rock(stage, Vector2(560, 480), Vector2(720, 552))
-				bout.job.cash = Vector2(640, 480 - 24)
-			"under block":
-				Stage.rock(stage, Vector2(560, 368), Vector2(720, 440))
-				foot = Vector2(640, 368)
-				bout.job.cash = Vector2(640, 440 + 24)
-			"over block":
-				Stage.rock(stage, Vector2(560, 368), Vector2(720, 440))
-				stage.platforms.append(Arena.Platform.new(640, 152, 300, Arena.Kind.ROOF))
-				stage.set_world(Main.Rules.World.FLIP)
-				foot = Vector2(640, 440)
-				bout.job.cash = Vector2(640, 368 - 24)
-			"high":
-				stage.set_world(Main.Rules.World.HEAVY)
-				stage.platforms.append(Arena.Platform.new(800, 504, 120, Arena.Kind.ROOF))
-				bout.job.cash = Vector2(640, 330)
-			"door":
-				stage.platforms.append(Arena.Platform.new(640, 408, 160, Arena.Kind.ROOF))
-				stage.doors.assign([Vector2(640, 408), Vector2(100, 648)])
-				foot = stage.doors[0]
-				bout.job.cash = foot + Vector2(0, 29)
-			"inverted":
-				stage.platforms.append(Arena.Platform.new(640, 408, 160, Arena.Kind.ROOF))
-				stage.set_world(Main.Rules.World.FLIP)
-				foot = stage.face(Vector2(640, 408))
-				bout.job.cash = foot + Vector2(0, 60)
-			"above":
-				bout.job.cash = foot - Vector2(0, 60)
-		_stand([foot, Vector2(60, 648)])
-		var pilot := bout.fighters[0]
-		for frame: int in 180:
-			_ticks(1)
-			if bout.job.carrier:
-				break
-		if bout.job.carrier != pilot:
-			_fail("CPU must recover a floating paycheck: " + spot)
-
-
-func _cpu_heavy_step() -> void:
-	_fresh_game()
-	game.next_seed = 129
-	_key(KEY_C)
-	_key(KEY_F)
-	for i: int in 3:
-		_key(KEY_TAB)
-	_play()
-	_ticks(68)
-	var bout := game.series
-	var stage := bout.arena
-	stage.set_world(Main.Rules.World.HEAVY)
-	bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
-	_ticks(1)
-	bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
-	_ticks(1)
-	_ticks(248)
-	if bout.tally[0] < 3:
-		_fail("In high gravity take an intermediate step instead of missing the high gate repeatedly")
-
-
-func _cpu_dry_contest() -> void:
-	_fresh_game()
-	game.next_seed = 2030
-	_key(KEY_C)
-	_key(KEY_F)
-	_key(KEY_TAB)
-	_key(KEY_TAB)
-	_play()
-	_ticks(68)
-	var bout := game.series
-	for id: int in 2:
-		bout.fighters[id] = Main.Fighter.new(id, id, bout.job.stop.pos, bout.arena)
-		bout.fighters[id].ammo = 0
-	_ticks(260)
-	if not bout.tally[1] and not bout.fighters[0].ammo:
-		_fail("An empty CPU should break a deadlocked desk fight to get a shot")
 
 
 func _pause_guard() -> void:
@@ -3513,26 +3279,28 @@ func _pause_guard() -> void:
 			_ticks(12)
 
 
+# Four computers fight a whole match. On every new map they think afresh instead of doing what they were just about to.
 func _fresh_cpus() -> void:
 	for seed_key: int in [108, 109]:
 		_fresh_game()
-		game.rules.restless = false
 		game.next_seed = seed_key
 		for id: int in 4:
 			_key(KEY_C)
-		_key(KEY_TAB)
 		_play()
 		var bout := game.series
-		for frame: int in 18000:
+		var fresh := 0
+		for frame: int in 36000:
 			game.tick(1.0 / 60)
 			if bout.phase == Series.Phase.DONE:
 				break
 			if bout.phase == Series.Phase.PLAY and bout.elapsed < 0.055:
 				for body in bout.fighters:
-					if game.controls.seats[body.id].held or body.pos != bout.arena.spawns[body.id] or not bout.pulses.is_empty():
+					fresh += 1
+					# On a canyon that lies on its back, nobody starts in a pit.
+					if game.controls.seats[body.id].held or (not bout.arena.lies and body.pos != bout.arena.spawns[body.id]):
 						_fail("Seed %d map %d: CPU must react anew, not replay old commands" % [seed_key, bout.map])
 						return
-		if bout.phase != Series.Phase.DONE or bout.map != 7 or bout.scores.max() == 0:
+		if bout.phase != Series.Phase.DONE or bout.map < 3 or not fresh or bout.scores.max() < 3:
 			_fail("CPU series failed to complete with credited KOs")
 
 
