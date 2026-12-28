@@ -55,6 +55,7 @@ extends SceneTree
 #          for each of --kits. Behind a colon in --acts is how many ticks into a slash it is: idle:4.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
+const Actors := preload("res://game/view/actors.gd")
 const Arena := preload("res://game/arena.gd")
 const Controls := preload("res://game/controls.gd")
 const Fighter := preload("res://game/fighter.gd")
@@ -467,9 +468,12 @@ func _winds() -> Image:
 	var after := _numbers("after", "1,3,6,12")
 	var cell := _size("cell", "190x180")
 	var sheet := Image.create(cell.x * (strains.size() + after.size()), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
-	_aim_at(cell, float(_text("ppu", "80")), Vector3(0, 0.75, 0))
+	# As far in front of everything as in a match, because their light goes behind them.
+	_aim_at(cell, float(_text("ppu", "80")), Vector3(0, 0.75, Actors.AHEAD))
 	for row: int in who.size() * acts.size():
 		var model := _enter(int(who[floori(row / float(acts.size()))]))
+		model.position.z = Actors.AHEAD
+		model.put_back(Actors.BACK)
 		var act := acts[row % acts.size()]
 		_args.merge({"windup": "0", "strain": "-1"}, true)
 		_play(model, act, 30)

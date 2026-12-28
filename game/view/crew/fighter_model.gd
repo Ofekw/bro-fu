@@ -303,6 +303,9 @@ var _slipped := 0.0
 # Where his chest was when he died, in this node's space: when his killer asks, he may already have his next body.
 var _heart := Vector3.ZERO
 var _fore := 0.0
+# How far in front of the fight his light can hang, and whether it does.
+var _back := -1.0
+var _behind := false
 var _swept := -1.0
 var _parted := 1.0
 var _regained := 1.0
@@ -1225,6 +1228,17 @@ func _bring_forward(share: float) -> void:
 			(layer.material_override as ShaderMaterial).set_shader_parameter(&"fore", share)
 
 
+# How far he leans back says how far he'll throw. A sword lies across him like a line and hides none of that, and behind him it
+# would hardly show. The light of a giant one is as wide as he is, so that's behind him while he winds up.
+func _set_behind(behind: bool) -> void:
+	if behind == _behind:
+		return
+	_behind = behind
+	for light: Node3D in [_lights[0], _lights[1]]:
+		for layer: MeshInstance3D in light.get_children():
+			(layer.material_override as ShaderMaterial).set_shader_parameter(&"level", _back if behind else -1.0)
+
+
 # Where his light goes through whoever it has hit: that's where they come apart.
 func _wound() -> void:
 	if not _lights[0].visible:
@@ -1442,6 +1456,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_flag()
 		_swoosh(dt)
 		_bring_forward(IN_FRONT if _struck else 0.0)
+		_set_behind(windup > 0.0 and Perk.GIANT in _kit)
 		if _struck:
 			_wound()
 	if undead:
@@ -1556,8 +1571,10 @@ func _swoosh(dt: float) -> void:
 			Rays.kindle(light, glows.x, glows.y, glows.z)
 
 
-# How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody.
+# How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody. So does the light
+# of a giant sword while he winds up for a throw.
 func put_back(level: float) -> void:
+	_back = level
 	if _lights:
 		((_lights[2] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"level", level)
 
