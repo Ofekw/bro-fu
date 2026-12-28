@@ -1476,7 +1476,7 @@ func _blade_light() -> void:
 	var bone := _painted(shown, room, Main.Ui.Look.CREW[near.id][0])
 	var left := Rect2i(room.position, Vector2i(room.size.x / 3, room.size.y))
 	var stone := _painted(shown, left, Main.Ui.Look.CREW[hunter.id][0]) - _painted(bare, left, Main.Ui.Look.CREW[hunter.id][0])
-	var outside := _changed(shown, bare, Rect2i(0, 0, 1280, 720)) - _changed(shown, bare, room)
+	var outside := _changed(shown, bare, room.grow(60)) - _changed(shown, bare, room) # Farther off, the canyon itself moves a little.
 	if bone < 600 or stone < 150 or outside:
 		_fail("P4 should leave a yellow skull with P3's blue stone on its left, all in its room (%d and %d pixels, %d outside)" \
 			% [bone, stone, outside])
@@ -1488,6 +1488,7 @@ func _blade_light() -> void:
 	var spots: Array[Vector2] = []
 	for i: int in 60:
 		far.pos = Vector2(450, 250)
+		far.ground = null # Or the floor takes them back, and the sword gets them before it bounces.
 		_ticks(1)
 		if far.hp <= 0:
 			break
@@ -1652,6 +1653,7 @@ func _open_air(light := 0, mode := Series.Mode.LAST) -> void:
 	Stage.clear(game.series.arena)
 	for body: Main.Fighter in game.series.fighters:
 		body.pos = Vector2(250 + 260 * body.id, 400)
+		body.ground = null # Whoever started on a slab would still be standing on it.
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
 	marks.tick(1.0)
