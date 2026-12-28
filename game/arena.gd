@@ -1280,7 +1280,7 @@ func primed(effect: Rules.World) -> bool:
 ## The quarter turn for a prize to bring: the one that's ready first because its side has grown already or is about to, or else
 ## any. NORMAL if the rules don't allow one.
 func handy_turn(dice: RandomNumberGenerator) -> Rules.World:
-	var turns := _quarter_turns()
+	var turns := _quarter_turns().filter(rules.brings)
 	for effect: Rules.World in [_stir] + _sides.keys() + _surveys.keys():
 		if effect in turns:
 			return effect

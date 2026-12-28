@@ -375,6 +375,8 @@ func _sword_hint(key: StringName) -> String:
 	match key:
 		&"tilt" when draft.mode == Rules.Mode.PAY and draft.tilt in [Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS]:
 			return "NOT IN GOLDEN SWORD. THERE THE CANYON STAYS UP"
+		&"tilt" when draft.tilt == Rules.Tilt.NEVER and draft.mode != Rules.Mode.PAY and draft.brings(Rules.World.TILT):
+			return "ONLY FALLS ONTO ITS BACK WHEN SOMEBODY TAKES TILT"
 		&"tilt": return TILT_HINTS[draft.tilt]
 		&"disarms": return "LOSE YOUR SWORD, THEN LOSE YOUR HEAD" if draft.disarms else "ONE CUT AND YOU'RE OUT, EVEN WITH A SWORD IN YOUR HAND"
 		&"respawn" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
@@ -400,7 +402,8 @@ func value(row: int) -> String:
 			return "ON" if mask & (1 << (row - 1)) else "OFF"
 		if not mask:
 			return "OFF"
-		return "ALL" if mask == (1 << (count() - 1)) - 1 else "CUSTOM"
+		var shown := (1 << (count() - 1)) - 1
+		return "ALL" if mask & shown == shown else "CUSTOM"
 	var key: StringName = rows()[row]
 	var v: Variant = draft.get(key)
 	match key:
@@ -681,11 +684,10 @@ func _controls_hint() -> String:
 func _adjust(direction: int) -> void:
 	if page in POOL:
 		var mask: int = draft.get(POOL[page])
-		var all := (1 << (count() - 1)) - 1
 		if index:
 			mask ^= 1 << (index - 1)
 		else:
-			mask = 0 if mask == all else all
+			mask = 0 if value(0) == "ALL" else int(Rules.POOLS[POOL[page]])
 		draft.set(POOL[page], mask)
 		return
 	var key: StringName = rows()[index]

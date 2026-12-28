@@ -1215,6 +1215,7 @@ func _rules() -> Rules:
 	rules.swords = true
 	rules.restless = false
 	rules.tilt = Rules.Tilt.NEVER
+	rules.perks = Rules.SWORD_PERKS
 	return rules
 
 

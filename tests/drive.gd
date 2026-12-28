@@ -747,6 +747,9 @@ func _parse() -> bool:
 					if setting not in [&"all_turns", &"arc", &"swing"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
+					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
+						# Then no prize lays the canyon on its back, either.
+						options.perks &= ~int(Main.Rules.CARDS[Main.Rules.World.TILT])
 			"--seed", "--seconds", "--frame":
 				if not value.is_valid_int():
 					return false

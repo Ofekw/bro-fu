@@ -33,8 +33,11 @@ const WORLD_HINTS := [
 const RANDOM_FORM := Powers.FAMILIES + 1
 const ALL_FORMS := (1 << Powers.FAMILIES) - 1
 const ALL_WORLDS := (1 << World.ROLL) - 1
-## Every power-up there is with swords, one bit each in the order of Perks.Perk.
-const ALL_PERKS := (1 << 8) - 1
+## Every power-up for a sword, one bit each in the order of Perks.Perk. Above those is one for each way that a prize can turn the
+## canyon, in the order of Perks.TURNS.
+const SWORD_PERKS := (1 << 8) - 1
+const CARDS := {World.TILT: 1 << 8, World.ROLL: 1 << 9, World.SWING: 1 << 10}
+const ALL_PERKS := (1 << 11) - 1
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
@@ -164,6 +167,19 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var perks := ALL_PERKS
 
 
+## Whether a prize may turn the canyon this way and back again. TILT WORLD only says what it does by itself.
+func brings(turn: World) -> bool:
+	var cards := perks & ~SWORD_PERKS
+	if all_turns and not cards:
+		cards = ALL_PERKS
+	return cards & int(CARDS.get(turn, 0)) != 0
+
+
+## Whether every prize turns it: because the page's address asks for that, or because there are no others left.
+func only_turns() -> bool:
+	return all_turns or (perks != 0 and not perks & SWORD_PERKS)
+
+
 ## The same rules without everything that a sword fight does without.
 func bared() -> Resource:
 	var bare: Resource = duplicate()
@@ -229,6 +245,7 @@ func save_to(path: String) -> Error:
 		if get(key) != defaults.get(key) and key != &"swords":
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
+	file.set_value("rules", "known_perks", ALL_PERKS)
 	return file.save(path)
 
 
@@ -261,4 +278,12 @@ func read_from(path: String) -> Error:
 	var known: Variant = file.get_value("rules", "known_worlds", FIRST_WORLDS)
 	if known is int and worlds == known:
 		worlds = ALL_WORLDS
+	# Older files don't know that a prize can turn the canyon. They get those as well, unless they have no power-ups at all or
+	# never want to see it on its back.
+	known = file.get_value("rules", "known_perks", SWORD_PERKS)
+	if known is int and perks:
+		var news := ALL_PERKS & ~(known as int)
+		if tilt == Tilt.NEVER:
+			news &= ~int(CARDS[World.TILT])
+		perks = perks & known | news
 	return OK

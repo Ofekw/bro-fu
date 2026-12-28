@@ -818,6 +818,17 @@ func _mode_recall() -> void:
 		var loaded := Settings.Rules.new()
 		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.worlds != case[2]:
 			_fail("World pool %s of %s must load as %d, got %d" % [case[0], case[1], case[2], loaded.worlds])
+	# Files from before a prize could turn the canyon leave that on, unless nobody wanted prizes at all, or never 2.5D.
+	var all := Settings.Rules.ALL_PERKS
+	var tilts: int = Settings.Rules.CARDS[Settings.Rules.World.TILT]
+	for case: Array in [[null, null, null, all], [254, null, null, all - 1], [0, null, null, 0], [null, null, Settings.Rules.Tilt.NEVER, all - tilts],
+			[all - tilts, all, null, all - tilts], [all - 1, all, Settings.Rules.Tilt.NEVER, all - 1]]:
+		var pool := ConfigFile.new()
+		for i: int in 3:
+			pool.set_value("rules", ["perks", "known_perks", "tilt"][i], case[i])
+		var loaded := Settings.Rules.new()
+		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.perks != case[3]:
+			_fail("Power-ups %s of %s with tilt %s must load as %d, got %d" % (case + [loaded.perks]))
 	# Older files spelled out every rule. The old default loadout moves over, anything else was a choice.
 	for case: Array in [[0, true, false, true], [0, true, true, false], [3, true, false, false], [0, false, false, false]]:
 		var saved := ConfigFile.new()
@@ -833,7 +844,7 @@ func _mode_recall() -> void:
 	if chosen.save_to(path) != OK or kept.read_from(path) != OK or kept.start_form or not kept.shield:
 		_fail("The old loadout must come back after a restart when somebody picked it")
 	var changes := ConfigFile.new()
-	if changes.load(path) != OK or Array(changes.get_section_keys("rules")) != ["start_form", "shield", "known_worlds"]:
+	if changes.load(path) != OK or Array(changes.get_section_keys("rules")) != ["start_form", "shield", "known_worlds", "known_perks"]:
 		_fail("A rule left alone must stay out of the file, or it would never get a new default")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
@@ -970,14 +981,15 @@ func _swords_for_all() -> void:
 		DirAccess.remove_absolute(folder.path_join(name))
 	for case: Array in [
 			[[], {}], [["swords=1"], {}], [["guns=1"], {&"swords": false}],
-			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}], [["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER}],
+			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}],
+			[["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER, &"perks": Main.Rules.ALL_PERKS & ~Main.Rules.CARDS[Main.Rules.World.TILT]}],
 			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
 			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
 			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
 			[["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
 		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD,
-				&"swing": Main.Rules.Swing.FREE}
+				&"swing": Main.Rules.Swing.FREE, &"perks": Main.Rules.ALL_PERKS}
 		expected.merge(case[1], true)
 		for rule: StringName in expected:
 			if game.rules.get(rule) != expected[rule]:
@@ -1031,7 +1043,7 @@ func _sword_settings() -> void:
 	for key: StringName in Rules.OPTIONS.keys() + [&"perks"]:
 		if game.rules.get(key) != wanted.get(key):
 			_fail("%s must be %s next time as well, not %s" % [key, wanted.get(key), game.rules.get(key)])
-	if game.rules.perks != Rules.ALL_PERKS & ~(1 << Perks.Perk.TWIN) & ~(1 << Perks.Perk.BLAST):
+	if game.rules.perks & Rules.SWORD_PERKS != Rules.SWORD_PERKS & ~(1 << Perks.Perk.TWIN) & ~(1 << Perks.Perk.BLAST):
 		_fail("Two power-ups are switched off, not %s" % String.num_int64(game.rules.perks, 2))
 
 	# What only the address asks for is never saved, unless it's what they choose themselves.
@@ -1064,6 +1076,14 @@ func _sword_settings() -> void:
 				_fail("Resetting must bring back %s" % key)
 	if saved.perks != usual.perks or saved.ammo != 3 or saved.worlds != 1 or saved.forms != 6 or saved.skill != Rules.Skill.CRACKED:
 		_fail("Resetting must bring back every power-up and leave the game with guns and the computer players alone")
+	# Without 2.5D in the address no prize brings it. Whoever switches another one off then doesn't switch off that one for good.
+	_opened(folder, ["tilt=0"])
+	_key(KEY_O)
+	game.settings.draft.perks ^= 1 << Perks.Perk.TWIN
+	_key(KEY_ENTER)
+	_opened(folder, [])
+	if game.rules.perks != Rules.ALL_PERKS & ~(1 << Perks.Perk.TWIN):
+		_fail("Only TWIN is switched off, not %s" % String.num_int64(game.rules.perks, 2))
 
 	# The buttons have other names, and a gamepad has three for a slash.
 	_key(KEY_O)

@@ -1860,6 +1860,8 @@ func _company(key: int, skill: Rules.Skill, mode := Series.Mode.LAST, lies := fa
 	rules.swords = true
 	rules.restless = mode != Series.Mode.LAST
 	rules.tilt = Rules.Tilt.ALWAYS if lies else Rules.Tilt.NEVER
+	if not lies:
+		rules.perks &= ~int(Rules.CARDS[Rules.World.TILT])
 	var brains: Array[Cpu] = []
 	for id: int in many:
 		inputs.seats[id].assign(Controls.CPU)

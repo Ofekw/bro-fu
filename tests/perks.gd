@@ -64,8 +64,15 @@ func _initialize() -> void:
 
 func _check_lists() -> void:
 	var lists := [Perks.NAMES, Perks.HINTS, Perks.BUTTONS]
-	if lists.any(func(list: Array) -> bool: return list.size() != Perk.size()) or Rules.ALL_PERKS != (1 << Perk.size()) - 1:
+	if lists.any(func(list: Array) -> bool: return list.size() != Perk.size()) or Rules.SWORD_PERKS != (1 << Perk.size()) - 1:
 		_fail("Every power-up needs a name, a hint, a button and a bit in the rules")
+	var turns := Perks.TURNS.size()
+	if [Perks.TURN_NAMES, Perks.TURN_HINTS].any(func(list: Array) -> bool: return list.size() != turns) or Rules.CARDS.size() != turns \
+			or Rules.ALL_PERKS != (1 << (Perk.size() + turns)) - 1:
+		_fail("Every turn of the canyon needs a name, a hint and a bit in the rules")
+	for i: int in turns:
+		if Rules.CARDS.get(Perks.TURNS[i]) != 1 << (Perk.size() + i):
+			_fail("The rules mix up %s with another one" % Perks.TURN_NAMES[i])
 	for row: int in Perks.BUTTONS:
 		if row >= 0 and Bindings.ACTIONS[row] not in [Controls.ATTACK, Controls.THROW]:
 			_fail("Row %d of the buttons neither slashes nor throws" % row)
@@ -912,11 +919,16 @@ func _check_share() -> void:
 	print("%d prizes are for a sword and %d for the canyon, and there were %d other things on their maps" % [swords, turns, beside])
 	if not beside or not turns or gaps.min() < 2 or gaps.max() > 5 or swords < 2 * turns or swords > 5 * turns:
 		_fail("%d prizes are for a sword and %d for the canyon, after %s" % [swords, turns, gaps])
-	# Whoever doesn't want 2.5D only gets the other two, and in Golden Sword it only falls if it's on its back anyway.
-	for case: Array in [[Rules.Tilt.NEVER, Series.Mode.SLAYER], [Rules.Tilt.SOMETIMES, Series.Mode.PAY]]:
-		for key: int in range(1, 7):
-			_deathmatch(key, 4, case[0], true, case[1])
-			if not _await_prize(420) or _game.perks.prize.world not in [Rules.World.SWING, Rules.World.ROLL]:
+	# Each turn can be switched off, and with only those left every prize is one. TILT WORLD has no say in that. In Golden Sword it
+	# only falls if it's on its back anyway.
+	const TILT := Rules.World.TILT
+	const ROLL := Rules.World.ROLL
+	const SWING := Rules.World.SWING
+	for case: Array in [[Rules.ALL_PERKS & ~Rules.CARDS[TILT], Series.Mode.SLAYER, [SWING, ROLL]], [Rules.CARDS[ROLL], Series.Mode.SLAYER, [ROLL]],
+			[Rules.CARDS[TILT], Series.Mode.SLAYER, [TILT]], [Rules.ALL_PERKS, Series.Mode.PAY, [SWING, ROLL]]]:
+		for key: int in range(1, 5):
+			_deathmatch(key, 4, Rules.Tilt.NEVER, case[0] & Rules.SWORD_PERKS != 0, case[1], case[0])
+			if not _await_prize(420) or _game.perks.prize.world not in case[2]:
 				_fail("Seed %d: %s brings %s" % [key, case, _game.perks.prize.world if _game.perks.prize else "nothing"])
 
 
@@ -967,7 +979,7 @@ func _await_prize(most: int) -> bool:
 
 
 # With plenty of time on the clock, and nobody does anything by themselves.
-func _deathmatch(key: int, people: int, tilt: Rules.Tilt, all_turns := false, mode := Series.Mode.SLAYER) -> void:
+func _deathmatch(key: int, people: int, tilt: Rules.Tilt, all_turns := false, mode := Series.Mode.SLAYER, perks := Rules.ALL_PERKS) -> void:
 	var inputs := Controls.new()
 	for id: int in people:
 		inputs.seats[id].assign(id)
@@ -976,6 +988,7 @@ func _deathmatch(key: int, people: int, tilt: Rules.Tilt, all_turns := false, mo
 	rules.disarms = _disarms
 	rules.tilt = tilt
 	rules.all_turns = all_turns
+	rules.perks = perks
 	rules.solo = true
 	rules.seconds = 90
 	_game = Series.new(inputs, key, mode, rules)
@@ -1181,6 +1194,7 @@ func _match(key: int, people: int) -> void:
 	rules.disarms = _disarms
 	rules.worlds = 0
 	rules.tilt = Rules.Tilt.NEVER
+	rules.perks = Rules.SWORD_PERKS
 	rules.solo = true
 	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
 	_said.clear()

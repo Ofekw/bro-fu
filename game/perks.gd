@@ -30,6 +30,14 @@ const HINTS: Array[String] = [
 const BUTTONS: Array[int] = [4, -1, 4, 6, 6, 6, 6, 6]
 ## How many somebody can carry. One more pushes out the oldest.
 const MOST := 3
+## The ways a prize can turn the canyon, in the order of their bits in the rules, and what people read about each of them.
+const TURNS: Array[Rules.World] = [Rules.World.TILT, Rules.World.ROLL, Rules.World.SWING]
+const TURN_NAMES: Array[String] = ["TILT", "ROLL", "SWING"]
+const TURN_HINTS: Array[String] = [
+	"THE CANYON FALLS ONTO ITS BACK, OR GETS UP AGAIN.",
+	"THE CANYON TIPS OVER, OR TIPS BACK.",
+	"THE CANYON TURNS TO ITS OTHER SIDE, OR TURNS BACK.",
+]
 
 # A double one hits all round. Thrown it spins, so it's as wide as it's long, and it's slower.
 const SPIN_EDGE := 3.4
@@ -228,7 +236,7 @@ func _init(bout: Series = null) -> void:
 	_dice.seed = bout.initial_seed ^ 0x51AB3
 	_whims.seed = bout.initial_seed ^ 0x7C09D
 	_swords_first = _whims.randi_range(FIRST_TURN.x, FIRST_TURN.y)
-	_tilts = bout.rules.all_turns or _whims.randf() < 0.5
+	_tilts = bout.rules.only_turns() or _whims.randf() < 0.5
 	for id: int in bout.players:
 		kits[id] = []
 	_shuffle(bout.rules.perks)
@@ -864,21 +872,21 @@ func _plan_next(pause: float) -> void:
 	_bout().arena.expect(Rules.World.NORMAL if _turning == Rules.World.TILT else _turning)
 
 
-# What the next one turns the canyon to, or NORMAL if it's for a sword. Once the canyon has turned, it only goes back.
+# What the next one turns the canyon to, or NORMAL if it's for a sword. Once the canyon has turned, it only goes back. In Golden
+# Sword it doesn't fall over.
 func _next_turn() -> Rules.World:
 	var bout := _bout()
 	var stage := bout.arena
 	var pause := maxf(0.0, _next_in)
-	if not bout.rules.all_turns and (_to_come <= 0 or _swords_first > 0 or _steady + pause < STEADY):
+	if not bout.rules.only_turns() and (_to_come <= 0 or _swords_first > 0 or _steady + pause < STEADY):
 		return Rules.World.NORMAL
 	if bout.coming or _time_left() - pause < WORTH_IT:
 		return Rules.World.NORMAL
 	if Rules.turns(stage.world):
-		return stage.world
+		return stage.world if bout.rules.brings(stage.world) else Rules.World.NORMAL
 	var quarter := stage.handy_turn(_whims)
-	if bout.rules.tilt == Rules.Tilt.NEVER or bout.mode == Series.Mode.PAY:
-		return quarter
-	return Rules.World.TILT if _tilts or not quarter else quarter
+	var falls: bool = bout.rules.brings(Rules.World.TILT) and bout.mode != Series.Mode.PAY
+	return Rules.World.TILT if falls and (_tilts or not quarter) else quarter
 
 
 # How long until the round is over, or until sudden death.
@@ -890,10 +898,11 @@ func _time_left() -> float:
 func _offer(dt: float) -> void:
 	var bout := _bout()
 	var stage := bout.arena
-	var only_turns: bool = bout.rules.all_turns
+	var only_turns: bool = bout.rules.only_turns()
 	if not (bout.rules.perks or only_turns) or stage.turn:
 		return
-	if bout.rules.perks and _given < _gifts.size() and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
+	if bout.rules.perks & Rules.SWORD_PERKS and _given < _gifts.size() \
+			and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
 		var lucky := _gifts[_given]
 		_given += 1
 		give(lucky, _deal(_body(lucky)))

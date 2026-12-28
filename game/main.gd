@@ -98,6 +98,9 @@ func _ready() -> void:
 	for option: String in ASKED:
 		if _asked_for(option):
 			_lend(ASKED[option][0], ASKED[option][1])
+	if _asked_for("tilt=0"):
+		# Then no prize lays it on its back, either.
+		_lend(&"perks", rules.perks & ~int(Rules.CARDS[Rules.World.TILT]))
 	if rules.swords:
 		# Which ways the canyon may turn is only up to the settings in the game with guns.
 		_lend(&"worlds", Rules.ALL_WORLDS)
@@ -200,8 +203,14 @@ func _lend(key: StringName, value: Variant) -> void:
 func _owned(given: Rules) -> Rules:
 	var kept := given.duplicate() as Rules
 	for key: StringName in _lent:
-		if kept.get(key) == _lent[key][0]:
-			kept.set(key, _lent[key][1])
+		var lent: Variant = _lent[key][0]
+		var own: Variant = _lent[key][1]
+		if kept.get(key) == lent:
+			kept.set(key, own)
+		elif key in Rules.POOLS and kept.get(key):
+			# Somebody has switched some of them since. The others are still only lent.
+			var switched: int = kept.get(key) ^ lent
+			kept.set(key, kept.get(key) & switched | own & ~switched)
 	return kept
 
 
