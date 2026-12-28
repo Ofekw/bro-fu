@@ -982,10 +982,15 @@ CHANGED = "What has just changed on the map, from picture 1 to picture 6? Pick a
 class Swords:
     """What a judge gets asked."""
     WHO = """Everyone has one sword of light in that color and nothing
-else. They slash with it or throw it. A thrown sword sticks where it lands and stays there until its owner comes and picks
-it up. Whoever gets cut while they hold their sword only loses it: it whirls out of their hand and they stagger back.
-Whoever gets cut without it is out. Without a sword all you can do is punch, which knocks others down for a moment but
+else. They slash with it or throw it. A thrown sword sticks where it lands and stays there until its owner takes it back.
+{cut} Without a sword all you can do is punch, which knocks others down for a moment but
 never out."""
+    # What a cut does goes by the house rules: with disarms:true the first one only costs the sword.
+    CUTS = {
+        False: """Whoever gets cut is out, unless they slash towards it at that very moment: then the two blades meet and nobody is
+hurt.""",
+        True: """Whoever gets cut while they hold their sword only loses it: it whirls out of their hand and they stagger back. Whoever
+gets cut without it is out."""}
     ASKS = {
         "now": NOW, "knockouts": KNOCKOUTS,
         "disarms": "Who knocked whose sword out of their hand, from picture 1 to picture 6? Give pairs, the one who did it first, or an "
@@ -1024,14 +1029,16 @@ def run_pack(arguments):
     for name in moments:
         shutil.copyfile(folder / f"{name}.jpg", pack / f"{name}.jpg")
     game = Golden if made["chosen"]["mode"] == "pay" else Swords
-    example = f'{{"{next(iter(moments))}": {json.dumps(game.EXAMPLE)},\n "why": "..."}}'  # {{ is a plain brace in an f-string.
+    asks = arguments.ask.split(",") if arguments.ask else list(game.ASKS)
+    sample = {ask: game.EXAMPLE[ask] for ask in asks}
+    example = f'{{"{next(iter(moments))}": {json.dumps(sample)},\n "why": "..."}}'  # {{ is a plain brace in an f-string.
     (pack / "brief.md").write_text(BRIEF.format(
-        who=game.WHO, note=" " + arguments.note if arguments.note else "",
-        questions="\n".join(f"- **{key}**: {text}" for key, text in game.ASKS.items()), answers=pack / "answers.json",
+        who=game.WHO.format(cut=game.CUTS["disarms:true" in made["chosen"]["rules"]]), note=" " + arguments.note if arguments.note else "",
+        questions="\n".join(f"- **{ask}**: {game.ASKS[ask]}" for ask in asks), answers=pack / "answers.json",
         example=example, sheets="\n".join(f"- `{name}.jpg`: you're {moment['you']}, the {COLOURS[moment['you']]} one"
                                           for name, moment in moments.items())), encoding="utf-8")
     KEYS.mkdir(parents=True, exist_ok=True)
-    (KEYS / f"{token}.json").write_text(json.dumps({"pack": str(pack), "set": str(folder), "source": made["source"], "game": game.__name__, "truth": {
+    (KEYS / f"{token}.json").write_text(json.dumps({"pack": str(pack), "set": str(folder), "source": made["source"], "game": game.__name__, "asks": asks, "truth": {
         name: {**moment["truth"], "light": moment["light"], "you": moment["you"]} for name, moment in moments.items()}}, indent=1),
         encoding="utf-8")
     print(f"Pack ready. Start a brand-new sub-agent on gpt-6.3-astra with exactly this prompt:\n\n"
@@ -1085,7 +1092,7 @@ def grade(key, said, names):
 
     found = {"now": statistics.mean(placed(said.get(name, {}).get("now", {}).get(player, "lost"), spot)
                                     for name in names for player, spot in truth[name]["places"].items() if player != truth[name].get("you"))}
-    for ask in GAMES[key["game"]].ASKS:
+    for ask in key.get("asks", GAMES[key["game"]].ASKS):  # Tests from before there was a choice asked everything.
         if ask == "swords":
             found[ask] = pointed([(said.get(name, {}).get(ask, {}), truth[name][ask]) for name in names])
         elif ask == "knockouts":
@@ -1157,6 +1164,7 @@ def options():
     test = commands.add_parser("pack", help="turn a set into a test for a judge")
     test.add_argument("out", type=Path, help="a folder made by draw")
     test.add_argument("--only", help="just these sheets, such as 01,05")
+    test.add_argument("--ask", default="", help="just these questions, such as now,knockouts")
     test.add_argument("--note", default="", help="what a player would know about how people and swords look right now")
     test.set_defaults(run=run_pack)
     score = commands.add_parser("mark", help="mark a judge's answers")
