@@ -37,8 +37,10 @@ const STARTS := 0.30
 const ACROSS := 0.56
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
-# How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
-const LUNGES := 0.36
+# How far somebody throws himself at whoever he has hit when his arm alone doesn't get there, and how long he takes to get back,
+# once they've been seen falling apart.
+const LUNGES := 0.6
+const RETURNS := 0.05
 # How much bigger than usual the open hand gets that he holds out for his sword.
 const BEGS := 0.60
 # Nothing, for a part that isn't there right now.
@@ -111,6 +113,8 @@ var rears := 0.0
 var _has := 1.0
 # How far he had thrown himself at somebody the last time his bones moved.
 var _went := Vector3.ZERO
+# Whether that has only just happened. On the next picture they fall apart, and he's still there.
+var _leapt := false
 # What kind it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
 var _double := false
 var _giant := false
@@ -489,7 +493,9 @@ func _mouths(kit: Facet, y: float, wide := 1.0) -> void:
 func fuss(dt: float) -> void:
 	tight = move_toward(tight, 1.0, dt / 0.06)
 	_went = nearer
-	nearer = nearer.move_toward(Vector3.ZERO, 6.5 * dt)
+	if not _leapt:
+		nearer = nearer.move_toward(Vector3.ZERO, LUNGES * dt / RETURNS)
+	_leapt = false
 	_has = move_toward(_has, armed, dt / 0.12)
 	_grips = move_toward(_grips, _wants if armed > 0.5 and not _pair else 0.0, dt / 0.08)
 	_wants = 0.0
@@ -1136,6 +1142,7 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	dials[BEND] = bent
 	dials[TWIST] = turned
 	nearer = nearer.limit_length(LUNGES + high)
+	_leapt = true
 	return best
 
 

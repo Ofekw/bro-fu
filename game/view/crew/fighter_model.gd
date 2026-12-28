@@ -21,10 +21,10 @@ const Hilts := preload("res://game/view/crew/hilts.gd")
 const Rays := preload("res://game/view/crew/rays.gd")
 const Perk := Rays.Blade.Perk
 # How long the way of a slash can still be seen once it's over, in seconds. How much wider than usual his light glows while it cuts,
-# and from then on until he can slash again.
+# and how much of it still shines on him while it can't.
 const SWOOSH := 0.09
 const HOT := 1.7
-const COLD := 0.35
+const DIMMED := 0.4
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const NATURAL := preload("res://game/view/crew/bro.gdshader")
 const HAZE := preload("res://game/view/crew/ghost.gdshader")
@@ -1046,11 +1046,11 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_regained += dt
 	_spent = maxf(0.0, _spent - dt / SPENT)
 	_struck.clear()
-	_rests = body.sword != null and body.sword.in_hand() and body.sword.rest > 0.0
+	_rests = body.sword != null and body.sword.in_hand() and (body.sword.rest > 0.0 or body.dash > 0.0 or body.daze > 0.0)
 	var age := _slash_age(body, dt)
 	if age >= 0.0:
 		swipe = clampf(age / Sword.SLASH_TIME, 0.0, 1.0)
-		_route = Vector3(_route.x, body.sword.arc, body.sword.reach + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
+		_route = Vector3(_route.x, body.sword.arc, body.slash_reach() + lerpf(Fighter.HALF_WIDTH, Slopes.GIRTH, lain))
 		_find_struck(body, age, dt)
 		_facing = body.swing
 		_spent = 1.0 + maxf(0.0, body.sword.rest) / SPENT
@@ -1282,6 +1282,10 @@ func gild(golden: bool) -> void:
 	if golden != _gilt:
 		_gilt = golden
 		_shone = 0.0
+<<<<<<< ours
+=======
+		_kindled = Vector3.INF
+>>>>>>> theirs
 		for light: Node3D in _lights:
 			Rays.gild(light, golden, Roster.INKS[player])
 		_show_gold()
@@ -1451,7 +1455,7 @@ func _flag() -> void:
 		_banded = goal
 		paint(&"halo", goal)
 	var long := (1.0 - figure.doused) * _long
-	paint(&"beam_on", minf(1.0, long) if lit else 0.0)
+	paint(&"beam_on", minf(1.0, long) * (DIMMED if _is_dull() else 1.0) if lit else 0.0)
 	var more := Rays.STRETCHED
 	if _solid():
 		# Metal has nowhere to go. All of it gets smaller or bigger.
@@ -1472,6 +1476,12 @@ func _flag() -> void:
 			_polish(transform.basis * _inner.transform.basis * grip.basis)
 
 
+# Whether his sword can't cut anybody right now, because he has just slashed or he's dashing. Then it doesn't look as if it could, or
+# people would see it go right through somebody.
+func _is_dull() -> bool:
+	return _rests and swipe < 0.0 and _charge <= 0.0
+
+
 # However he's turned, the golden sword has its flat side to whoever's watching, and the side of its blade that's up is bright. A
 # glint runs along it, or waits at its point while he winds up for a throw. The rays round one that's still a beam turn slowly.
 func _polish(held: Basis) -> void:
@@ -1481,13 +1491,17 @@ func _polish(held: Basis) -> void:
 	var gleam := Blade.gleam(_kit, Blade.RUNS if _charge > 0.0 else _shone)
 	if _charge > 0.0:
 		gleam.z = lerpf(Rays.GLINTS.x, Rays.GLINTS.y, _charge) + Rays.GLINTS.z * _flash
+	elif _is_dull():
+		gleam.z = 0.0
 	var glint := Transform3D(Basis.from_scale(Vector3.ONE * maxf(gleam.z, 0.001)), Vector3(gleam.x, -gleam.y, 0.03) * Rays.REACH)
 	var rays := Transform3D(Basis(Vector3.BACK, _shone * 0.7), _beam_end() * 0.5)
 	for copy: Node3D in [_inner] + _echoes:
 		var light := copy.get_child(_parts.size())
 		(light.get_child(3) as MeshInstance3D).mesh = metal
 		(light.get_child(3) as MeshInstance3D).transform = turn
-		((light.get_child(3) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"blank", _flash)
+		var skin: ShaderMaterial = (light.get_child(3) as MeshInstance3D).material_override
+		skin.set_shader_parameter(&"blank", _flash)
+		skin.set_shader_parameter(&"lit", Rays.DULL_GOLD if _is_dull() else 1.0)
 		(light.get_child(4) as MeshInstance3D).transform = turn * glint
 		(light.get_child(5) as MeshInstance3D).transform = turn * rays
 
@@ -1536,7 +1550,13 @@ func _swoosh(dt: float) -> void:
 		_lights[2].transform = _inner.transform.affine_inverse()
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
+<<<<<<< ours
 	var glows := Vector3(HOT if cuts else COLD if _rests and swipe < 0.0 and _charge <= 0.0 else 1.0, _charge, _flash)
+=======
+	var glows := Vector3(HOT if cuts else 0.0 if _is_dull() else 1.0, _charge, _flash)
+	if _solid():
+		glows.x = Rays.AURA[1]
+>>>>>>> theirs
 	if glows != _kindled:
 		_kindled = glows
 		for light: Node3D in [_lights[0], _lights[1]]:

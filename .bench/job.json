@@ -1,0 +1,59 @@
+{
+ "on": "arm",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/night",
+   "--mode=last",
+   "--clip=off",
+   "--follow=actor",
+   "--crop=480x240",
+   "--zoom=2",
+   "--cells=12",
+   "--every=2",
+   "--lead=2",
+   "--seed=612",
+   "--light=night",
+   "--seats=cpu,cpu,cpu,cpu",
+   "--at=slash:3,slash:9"
+  ],
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/day",
+   "--mode=last",
+   "--clip=off",
+   "--follow=actor",
+   "--crop=480x240",
+   "--zoom=2",
+   "--cells=12",
+   "--every=2",
+   "--lead=2",
+   "--seed=611",
+   "--light=day",
+   "--seats=cpu,cpu",
+   "--at=slash:2,slash:5"
+  ],
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/lying",
+   "--mode=last",
+   "--clip=off",
+   "--follow=actor",
+   "--crop=480x240",
+   "--zoom=2",
+   "--cells=12",
+   "--every=2",
+   "--lead=2",
+   "--seed=614",
+   "--light=day",
+   "--seats=cpu,cpu,cpu,cpu",
+   "--rules=tilt:1",
+   "--at=slash:3,slash:8"
+  ]
+ ],
+ "revs": {}
+}
