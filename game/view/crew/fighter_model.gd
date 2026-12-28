@@ -73,6 +73,10 @@ const ROBBED := 0.60
 const BECKONS := 0.07
 const DROPS := 0.12
 const SEIZED := 0.30
+# How long a shield that has taken a blow for him keeps him from doing anything but cringe, as long as he presses nothing.
+const BRACES := 0.30
+# The swords hang on to each other on that as in any other clash, and this long after it, a clash is a new one.
+const HANGS := 0.10
 # How hard the air that comes with it pulls everything loose on him along, past him, and how far that swings on when the sword
 # has pushed him back.
 const DRAWS := 15.0
@@ -323,6 +327,9 @@ var _behind := false
 var _swept := -1.0
 var _parted := 1.0
 var _regained := 1.0
+# How long ago his shield took a blow for him, and somebody else's shield one of his.
+var _spared := 10.0
+var _denied := 10.0
 # How long ago somebody's blade knocked his sword away, which one that was, and in the picture with y down which way it
 # pushed him and where the sword has got to.
 var _robbed := 1.0
@@ -767,6 +774,8 @@ func pose(body: Fighter, dt: float) -> void:
 		_spent = 0.0
 		_left = 0.0
 		_parted = PARTED
+		_spared = 10.0
+		_denied = 10.0
 		_robbed = ROBBED
 		_seized = SEIZED
 		_begs = 0.0
@@ -845,7 +854,9 @@ func pose(body: Fighter, dt: float) -> void:
 			_full = move_toward(_full, body.sword.beam, dt / DOUSED)
 	_robbed += dt
 	_seized += dt
-	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
+	_spared += dt
+	_denied += dt
+	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05 and _spared >= BRACES:
 		_rob(body)
 	elif (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
 		throw()
@@ -1096,7 +1107,9 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_parted = PARTED
 		_seized = SEIZED
 		_regained = REGAINED
-	elif body.lock > 0.0:
+		if age < minf(_spared, _denied):
+			_move_on()
+	elif body.lock > 0.0 and _spared >= HANGS:
 		# Blade across blade, before it could get to the other one, and both of them push.
 		swipe = LOCKS_TWO if Perk.DOUBLE in _kit else LOCKS * Sword.LANDS / Sword.SLASH_TIME
 		swipe += 0.02 * sin(body.lock * 200.0)
@@ -1104,6 +1117,8 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_facing = body.swing
 		_spent = 0.0
 		_parted = 0.0
+		if _denied >= HANGS:
+			_move_on()
 	elif act in [Act.DAZE, Act.SQUASH, Act.FLUNG, Act.LUNGE, Act.DASH] or (_facing.dot(aim) if lain > 0.0 else _facing.x * aim.x) < 0.0:
 		_spent = 0.0
 	# Whatever he does next shows at once, no matter how much is left of what he did before.
@@ -1112,6 +1127,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_parted = PARTED
 		_seized = SEIZED
 		_regained = REGAINED
+		_move_on()
 	if swipe >= 0.0 or windup > 0.0 or act in [Act.LUNGE, Act.DASH]:
 		_throw_time = maxf(_throw_time, HURL)
 	var left := body.sword.out if bro >= 0 and body.sword and body.sword.in_hand() else 0.0
@@ -1319,6 +1335,26 @@ func regain(since: float) -> void:
 	_regained = since
 
 
+# His shield has just taken a blow for him, or somebody else's has taken his. Nothing in the simulation says so for longer than a tick.
+func spare() -> void:
+	_spared = 0.0
+	_spent = 0.0
+	_parted = PARTED
+	_seized = SEIZED
+	_regained = REGAINED
+	_robbed = ROBBED
+
+
+func deny() -> void:
+	_denied = 0.0
+
+
+# There's something better to do now than to go on about a shield.
+func _move_on() -> void:
+	_spared = 10.0
+	_denied = 10.0
+
+
 # The same for one that he calls: how long he has been doing that, where it is, how far it has shaken loose, and how long it has
 # been on its way or less than nothing. And how long ago it landed in his hand and where it came from.
 func beckon(since: float, to: Vector2, strain := 0.0, free := -1.0) -> void:
@@ -1431,7 +1467,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
 	# With swords the first picture of everything is all of it.
-	var does := 0 if bro < 0 else 1 if _parted <= 0.0 else 2 if swipe >= 0.0 else 3 if windup > 0.0 else 4 if _throw_time < HURL else 5 if _parted < PARTED else 6 if _fiddles(act) else 0
+	var does := 0 if bro < 0 else 7 if _braces(act) else 1 if _parted <= 0.0 else 2 if swipe >= 0.0 else 3 if windup > 0.0 else 4 if _throw_time < HURL else 5 if _parted < PARTED else 6 if _fiddles(act) else 0
 	if does and does != _does:
 		_carry_left = 0.0
 	_does = does
@@ -1926,6 +1962,10 @@ func _play(act: Act) -> void:
 		figure.cock(_raised, windup * (0.5 if fenced else 1.0) if strain < 0.0 else strain, _footing(act))
 	if _fiddles(act):
 		figure.fiddle(_outs, _left, _footing(act))
+	if _spared < Physique.SPARES.y:
+		figure.spared(_spared, 1.0 if _braces(act) else 0.0 if _left > 0.0 else _spare(act), _footing(act))
+	if _denied < Physique.DENIES.y:
+		figure.denied(_denied, 0.0 if _left > 0.0 else 1.0 if _parted < PARTED else _spare(act), _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()
@@ -1981,6 +2021,11 @@ func _spare(act: Act) -> float:
 # Whether his beam is out and he has his hands free to do something about it.
 func _fiddles(act: Act) -> bool:
 	return _left > 0.0 and _spare(act) > 0.0
+
+
+# Whether his shield has taken a blow for him just now, and he's still busy not being dead.
+func _braces(act: Act) -> bool:
+	return _spared < BRACES and (act == Act.HURT or act in POINTS) and not undead and not _head and not _fences()
 
 
 # Whether his sword takes all of him: a slash, a throw or a clash.

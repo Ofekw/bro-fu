@@ -1363,6 +1363,51 @@ func _tinker(t: float, footing: Footing) -> void:
 	scowl = 0.0
 
 
+# He doesn't. The shield flies to pieces round him, and he stands there.
+func _cringe() -> void:
+	hips(0.0, _by_leg(0.655), -0.06, 0.45)
+	near_foot(-0.13, 0, 0.10)
+	far_foot(0.13, 0, -0.10)
+	torso(-0.04)
+	head(0.0, 0.45)
+	_keep_at(Vector3(0.20, -0.14, 0.20))
+	_gesture(Vector3(-0.06, -0.46, -0.08), Vector3(0.8, 0, -0.6))
+	mouth = FLAT
+
+
+# There's dust on his jacket now. He looks down and brushes it off.
+func _marvel(t: float, footing: Footing) -> void:
+	var at := fposmod(t / 0.30, 1.0)
+	var sweep := smoothstep(0.20, 0.45, at) * (1.0 - smoothstep(0.78, 1.0, at))
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.655), 0.0, 0.45)
+		near_foot(-0.13, 0, 0.10)
+		far_foot(0.13, 0, -0.10)
+		torso(0.0, 0.10)
+	else:
+		dials[BEND] = 0.0
+	var up := smoothstep(0.60, 0.70, t)
+	head(lerpf(0.36, 0.0, up), lerpf(0.80, 0.45, up))
+	_gesture(_off_chest(Vector3(0.15, 0.17, 0.20).lerp(Vector3(0.48, 0.30, 0.02), sweep), -1.0).lerp(Vector3(0, -0.46, -0.06), up), Vector3(0.7, -0.5, -0.4), 1.0)
+	mouth = FLAT
+
+
+# That doesn't add up. He turns to whoever is watching, tilts his head, and scratches it with steel fingers.
+func _fume(t: float, footing: Footing) -> void:
+	var scrapes := 0.05 * sin(t * TAU / 0.24)
+	if footing == Footing.STANDING:
+		hips(0.0, _by_leg(0.640), 0.0, 1.10)
+		near_foot(-0.20, 0, 0.08)
+		far_foot(0.20, 0, -0.08)
+		torso(0.0, 0.0, 0.16)
+	else:
+		dials[BEND] = 0.0
+	head(0.02, 1.00, -0.35)
+	_keep_at(Vector3(0.10, -0.16, 0.24))
+	_gesture(_off_neck(Vector3(0.21 + scrapes, 0.19, 0.02), -1.0), Vector3(1, 0.5, -0.2), 1.0)
+	mouth = FLAT
+
+
 # The steel hand catches it, and its arm gives as far as the shoulder. He doesn't. Then it hands the sword over to the other one, in
 # front of his chest.
 func seize(t: float, to: Vector2, footing: Footing) -> void:

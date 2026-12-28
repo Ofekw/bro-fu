@@ -109,6 +109,7 @@ func _initialize() -> void:
 		_meet(which, problems)
 		_show_at_once(which, problems)
 		_go_out(which, problems)
+		_burst(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
@@ -911,7 +912,7 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 	for press: String in ["slashes", "winds up", "throws", "clashes", "is thrown back"]:
 		var alone := PackedVector2Array()
 		var late := 0.0
-		for before: String in ["idling", "a slash", "picking it up", "a catch", "a clash", "a dash"]:
+		for before: String in ["idling", "a slash", "picking it up", "a catch", "a clash", "a dash", "his shield burst", "somebody's shield"]:
 			var body := Fighter.new(1, 0, arena.spawns[1], arena)
 			body.entry = 0.0
 			body.aim = Vector2.RIGHT
@@ -950,6 +951,12 @@ func _show_at_once(which: int, problems: PackedStringArray) -> void:
 					body.dash = Fighter.DASH_WINDOW
 					_pass(model, body, 3)
 					body.dash = 0.0
+				"his shield burst", "somebody's shield":
+					if before == "his shield burst":
+						model.spare()
+					else:
+						model.deny()
+					_pass(model, body, 14)
 			match press:
 				"slashes":
 					body.sword.slash()
@@ -1039,6 +1046,65 @@ func _go_out(which: int, problems: PackedStringArray) -> void:
 		problems.append("%s has no light, but he holds it %.2f above his head like for a blow" % [name, highest])
 	if after > 0.08:
 		problems.append("%s has his light back, and he's still %.2f from how he waits" % [name, after])
+	model.free()
+
+
+# A shield takes a blow for him, or it takes his. The game stands still on that, so the very next picture has to have all of it. Since he
+# can strike at any moment again, his sword goes on pointing where he aims, whatever the rest of him says about it.
+func _burst(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var model: Node3D = Model.build(1, 0, which)
+	for whose: String in ["his own", "somebody else's"]:
+		var late := 0.0
+		var says := INF
+		var astray := 0.0
+		var after := 0.0
+		for degrees: int in [0, -50, 50]:
+			var way := Vector2.from_angle(deg_to_rad(degrees))
+			var body := Fighter.new(1, 0, arena.spawns[1], arena)
+			var floor := body.ground
+			body.entry = 0.0
+			body.aim = way
+			body.swing = way
+			_pass(model, body, 60)
+			var ready := _limbs(model)
+			if whose == "his own":
+				body.shielded = true
+				body.strike(0, Vector2.LEFT)
+				model.spare()
+			else:
+				model.deny()
+			body.lock_blades(Vector2.LEFT)
+			body.ground = floor
+			var first := PackedVector2Array()
+			var most := 0.0
+			for tick: int in 80:
+				_pass(model, body, 1)
+				if tick == 0:
+					first = _limbs(model)
+				elif tick < 6 and whose == "his own":
+					late = maxf(late, _farthest(first, _limbs(model)))
+				var line: Vector3 = model.hilts()[0].basis.x
+				if whose == "his own" or body.reel <= 0.0 and tick > 26:
+					astray = maxf(astray, absf(Vector2(line.x, -line.y).angle_to(way)))
+					most = maxf(most, ready[1].distance_to(_limbs(model)[1]) if tick > 20 else 0.0)
+				for clock: StringName in [&"lock", &"reel", &"protection"]:
+					body.set(clock, maxf(0.0, body.get(clock) - STEP))
+				body.sword.rest = maxf(0.0, body.sword.rest - STEP)
+			says = minf(says, most)
+			after = maxf(after, _farthest(ready, _limbs(model)))
+		print("%s when a shield bursts, %s: the first picture is %.2f off, his free hand goes %.2f far, his sword is up to %.2f rad off his aim, and in the end he's %.2f off" % [name, whose, late, says, astray, after])
+		if late > 0.12:
+			problems.append("%s's shield bursts, and what the first picture shows is still %.2f from what comes of it" % [name, late])
+		if says < 0.25:
+			problems.append("%s, %s shield has burst: his free hand has nothing to say about it, it moves only %.2f" % [name, whose, says])
+		if astray > 0.45:
+			problems.append("%s, %s shield has burst: his sword points %.2f rad past where he'd strike" % [name, whose, astray])
+		if after > 0.08:
+			problems.append("%s, %s shield has burst: later he's still %.2f from how he waits" % [name, whose, after])
 	model.free()
 
 

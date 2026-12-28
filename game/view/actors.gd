@@ -78,6 +78,10 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_trod[actor] = Vector2.ZERO
 	elif kind == &"clash" and value == 1:
 		_meets.append([actor, target, Fall.moved(series, kind, actor, target, at)])
+	elif kind == &"burst":
+		_models[target].spare()
+		if _models.has(actor):
+			_models[actor].deny()
 
 
 # While the game stands still for a kill nothing ticks, but the boots go on down.

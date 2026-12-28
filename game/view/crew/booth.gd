@@ -51,6 +51,7 @@ extends SceneTree
 # --bro=N puts a bro from roster.gd into the player's place, --bros=N,M one into each of theirs, and --unarmed=1 takes his
 # sword away.
 # --battery=N is how many slashes into nothing put the beam out for --shot=press, and --every=N one picture every so many ticks.
+#          --shielded=N gives one of the two a shield, and --follow=N is whom the camera goes along with.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
 #          --kit=GIANT+SPLIT gives him power-ups (see perks.gd). --shot=kits is all of them: one row per act, one column
@@ -105,6 +106,8 @@ const PRESSES := {
 	"clash+dash": [52, [[-12, 1, Controls.ATTACK], [-12, 0, Controls.ATTACK], [0, 0, Controls.DODGE]]],
 	"throw+punch": [240, [[-10, 0, Controls.THROW], [0, 0, Controls.ATTACK]]],
 	"throw+dash": [240, [[-8, 0, Controls.THROW], [0, 0, Controls.DODGE]]],
+	"burst": [52, [[0, 0, Controls.ATTACK]]],
+	"burst+slash": [52, [[-14, 0, Controls.ATTACK], [0, 1, Controls.ATTACK]]],
 	"vain": [240, [[-54, 0, Controls.ATTACK], [-40, 0, Controls.ATTACK], [-26, 0, Controls.ATTACK], [0, 0, Controls.ATTACK]]],
 	"catch+slash": [240, [[-40, 0, Controls.THROW, 36], [["fetch", 3], 0, Controls.ATTACK]]],
 	"catch+throw": [240, [[-40, 0, Controls.THROW, 12], [["fetch", 3], 0, Controls.THROW]]],
@@ -668,6 +671,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		models.append(_enter(id, 0, bros[id]))
 		loose.append(_sword(Roster.LIST[bros[id]].hilt, Roster.INKS[id]))
 		inputs.seats[id].aim = Vector2(1 - 2 * id, 0)
+		body.shielded = id == int(_text("shielded", "-1"))
 	if apart > 100.0:
 		inputs.seats[0].aim = Vector2.from_angle(-deg_to_rad(float(_text("aim", "0"))))
 	if tape.any(func(press: Array) -> bool: return press[0] is Array):
@@ -677,6 +681,7 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		sword.thrown = true
 		sword.pos = game.fighters[0].center() + Vector2(170, -30)
 		sword.way = Vector2.RIGHT
+	var follow := int(_text("follow", "-1"))
 	var both := apart < 100.0 and not moving
 	var middle := Vector3((0.0 if both else -apart * 0.5) / Model.UNIT, 0.8, 0) + Vector3(float(_text("over", "0")), 0, 0)
 	_aim_at(cell, float(_text("ppu", "72")), middle)
@@ -684,7 +689,11 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 	_wall.visible = false
 	var heard := {}
 	var now := [-60]
-	game.event.connect(func(kind: StringName, _who: int, _whom: int, _at: Vector2, _value: int) -> void: heard.get_or_add(kind, now[0]))
+	game.event.connect(func(kind: StringName, who: int, whom: int, _at: Vector2, _value: int) -> void:
+		heard.get_or_add(kind, now[0])
+		if kind == &"burst":
+			models[whom].spare()
+			models[who].deny())
 	var left := tape.duplicate()
 	var held := []
 	var pictures: Array[Image] = []
@@ -709,7 +718,10 @@ func _duel(apart: float, tape: Array, bros: Array[int], count: int, cell: Vector
 		inputs.end_tick()
 		for id: int in 0 if frozen else 2:
 			_stand(models[id], loose[id], game.fighters[id], stage.MIDDLE)
-		if left or moving:
+		if follow >= 0:
+			var there: Vector2 = game.fighters[follow].pos - stage.MIDDLE
+			_aim_at(cell, float(_text("ppu", "72")), Vector3(there.x / Model.UNIT, 0.8 - there.y / Model.UNIT, 0))
+		elif left or moving:
 			var from: Vector2 = stage.MIDDLE - Vector2(apart * 0.5, 0)
 			var gone := game.fighters[0].pos - from
 			if both:

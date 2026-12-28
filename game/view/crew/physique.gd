@@ -79,6 +79,10 @@ enum {
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
 enum Footing { BUSY, STANDING, RUNNING, ALOFT, WALLED, FLYING }
+# How long after his shield has burst it dawns on somebody that he's still alive, and how long he goes on about it. Then when the one
+# whose blow it took starts to complain, and until when.
+const SPARES := Vector2(0.30, 1.20)
+const DENIES := Vector2(0.10, 1.10)
 
 
 # A chain of points dragged behind a bone: scarves, coat tails, crests, cords. It lives in the
@@ -1652,6 +1656,15 @@ func recoil(_t: float) -> void:
 
 # What he does while his beam is out.
 func fiddle(_t: float, _left: float, _footing: Footing) -> void:
+	pass
+
+
+# His shield has just taken a blow for him, or somebody else's has taken his.
+func spared(_t: float, _free: float, _footing: Footing) -> void:
+	pass
+
+
+func denied(_t: float, _free: float, _footing: Footing) -> void:
 	pass
 
 
