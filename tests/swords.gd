@@ -142,6 +142,7 @@ func _initialize() -> void:
 	_check_company()
 	_check_walled_in()
 	_check_cave()
+	_check_niche()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -2155,6 +2156,19 @@ func _check_cave() -> void:
 			body.sword.plant(Vector2(440, 448))
 			if _fetching(key, skill, roundi(most * 60)) >= most:
 				_fail("%s gets its sword out of a cave within %d seconds, seed %d" % [Rules.SKILL_NAMES[skill], most, key])
+
+
+# Up on a wall there's their sword, but its foot is set back a little. Leaning on it from in there only bumps their head.
+func _check_niche() -> void:
+	for skill: Rules.Skill in [Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		for key: int in 6:
+			_pair(600)
+			for box: Rect2 in [Rect2(184, 536, 128, 112), Rect2(312, 536, 8, 64), Rect2(312, 640, 8, 8)]:
+				Stage.rock(_game.arena, box.position, box.end)
+			_game.fighters[0].center_on(Vector2(318, 624))
+			_game.fighters[0].sword.plant(Vector2(240, 536))
+			if _fetching(key, skill, 135) >= 2.25:
+				_fail("%s gets out from under a wall and up on it within 2.25 seconds, seed %d" % [Rules.SKILL_NAMES[skill], key])
 
 
 # How long a computer takes to get its sword back, with nobody near.

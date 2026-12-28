@@ -17,6 +17,8 @@ const DOUBLE_JUMP_RISE := 265.0
 const LOOK: Array[int] = [16, 12, 9, 6, 4, 3, 2, 1]
 # How far past the middle of a step to steer to push against the wall beside it, which may be set back by half a step.
 const PRESSES := 14.0
+# How far above our head to look for rock that sticks out over the wall beside us, before we lean on that.
+const STICKS_OUT := 48.0
 # How long to go without getting any closer before trying something else.
 const PATIENCE := 1.2
 # And how much longer for every point that it costs to make up for a slip, which is about as long as that takes to climb.
@@ -880,7 +882,8 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 				break
 			if paths.holds[nodes[i]] & Paths.WALL:
 				var side := 1 if paths.tough[line + posmod(column + 1, paths.columns)] else -1
-				if _walled(stage, Vector2(_leg.x, body.center().y), side):
+				var middle := Vector2(_leg.x, body.center().y)
+				if _walled(stage, middle, side) and not _overhung(stage, middle, side):
 					_leg.x += PRESSES * side
 				break
 		_catch_hold(paths, body, here)
@@ -1023,6 +1026,15 @@ func _lean(body: Fighter) -> float:
 # Whether someone in the middle of a step, at this height, would have rock beside their chest.
 func _walled(stage: Arena, middle: Vector2, side: float) -> bool:
 	return stage.ground.hits(Rect2(middle + Vector2(8 if side > 0 else -19, -12 if stage.down > 0 else -8), Vector2(11, 20)))
+
+
+# Whether someone who gets up from the middle of a step would bump their head on the way if they leaned on the rock beside them first.
+func _overhung(stage: Arena, middle: Vector2, side: float) -> bool:
+	# Feet can step over the rest.
+	var box := Rect2(middle - Vector2(Fighter.HALF_WIDTH, 16 if stage.down > 0 else 8), Vector2(Fighter.HALF_WIDTH * 2, 24))
+	var up := -STICKS_OUT * stage.down
+	var leaning := Rect2(box.position + Vector2(stage.ground.reach_x(box, PRESSES * side), 0), box.size)
+	return absf(stage.ground.reach_y(leaning, up)) < absf(stage.ground.reach_y(box, up))
 
 
 # Between decisions, keep steering for the same spot and ease off in time to stop on it. A step
