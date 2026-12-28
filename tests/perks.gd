@@ -854,7 +854,8 @@ func _check_turns() -> void:
 
 
 # Of three or four prizes one is for the canyon, never two in a row, never soon after it has turned and never close to the end. Once
-# somebody has taken one, it doesn't turn by itself any more. None hides anything else that stands about on the map.
+# somebody has taken one, it doesn't turn by itself any more. None hides anything else that stands about on the map, and neither
+# the score nor the edge of the picture hides any of them.
 func _check_share() -> void:
 	var gaps: Array[int] = []
 	var turns := 0
@@ -876,6 +877,10 @@ func _check_share() -> void:
 			var prize := _game.perks.prize
 			if prize and prize != before:
 				shown = 0.0
+				var middle := prize.center(_game.arena.down)
+				var high := (_game.arena.on_screen(middle) + (_game.arena.rise * _game.arena.relief.at(middle) if _game.arena.lies else Vector2.ZERO)).y
+				if high < 60.0 or high > Arena.SCREEN.y - 40.0:
+					_fail("Seed %d: a prize comes up %.0f px down the picture" % [key, high])
 				if _game.arena.world != Rules.World.TILT:
 					for toy: Vector2 in _game.arena.stones + _game.arena.pods + _game.arena.doors:
 						beside += 1

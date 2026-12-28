@@ -108,6 +108,8 @@ const NEAR := 160.0
 const FAR := 420.0
 # How far it keeps from the round stones, the launch pads and whatever else stands about, so that neither hides the other.
 const APART := 64.0
+# Where in the picture one may come up, in screen pixels, so that neither an edge nor the score hides any of it.
+const IN_SIGHT := Rect2(48, 72, 1184, 600)
 # How long before it comes up the search for its place begins, how many steps of everybody's ways it works out in a tick, how
 # many places it weighs in one, and how many it tries where no paths lead.
 const LOOK := 1.0
@@ -1134,9 +1136,16 @@ func _weigh(place: Vector2, costs: Dictionary[int, float], needy: Fighter) -> vo
 	var off := absf(others[0] - mine - _lead_of(needy)) if needy else others[mini(1, others.size() - 1)] - others[0]
 	# Any of the good ones will do, so it isn't always the same.
 	var worth := -off - maxf(0.0, NEAR - closest) * 2.0 - maxf(0.0, closest - FAR) - _dice.randf() * 60.0
-	if closest < Paths.NONE and worth > _best and _stands_clear(place):
+	if closest < Paths.NONE and worth > _best and _stands_clear(place) and _in_sight(place):
 		_best = worth
 		_place = place
+
+
+func _in_sight(place: Vector2) -> bool:
+	var stage := _bout().arena
+	var middle := place - Vector2(0, HOVER * stage.down)
+	var lift := stage.rise * stage.relief.at(middle) if stage.lies else Vector2.ZERO
+	return IN_SIGHT.has_point(stage.on_screen(middle) + lift)
 
 
 func _stands_clear(place: Vector2) -> bool:
