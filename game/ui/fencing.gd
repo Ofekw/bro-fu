@@ -389,9 +389,11 @@ func _hurl(dt: float) -> void:
 		var near := -0.4
 		model.figure.armed = 0.0
 		if beat < CALLS:
-			_bare = _id
+			# The tag waits until they stand still again after throwing.
+			if beat >= FLINGS + FighterModel.HURL:
+				_bare = _id
 		else:
-			# The tag would hide the hand they call it with.
+			# Here it would hide the hand they call it with.
 			var tug := minf(1.0, (beat - CALLS) / Fighter.CALL_TIME)
 			actor.aim = there.normalized()
 			model.beckon(beat - CALLS, there, tug if beat < LOOSE else 0.0, beat - LOOSE if beat >= LOOSE else -1.0)

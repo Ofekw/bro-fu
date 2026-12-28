@@ -193,7 +193,7 @@ func _init() -> void:
 
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = [
-		_stand_up.bind(_pillar, PILLAR * TALL[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * TALL[Move.SLASH] / ONCE, 433),
+		_stand_up.bind(_pillar, PILLAR * TALL[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * TALL[Move.THROW] / ONCE, 433),
 		_build_plank.bind(_plank, SHELF, TALL[Move.DROP] / ONCE), _build_plank.bind(_ledge, LEDGE, TALL[Move.JUMP] / ONCE),
 		_build_wind,
 	]
