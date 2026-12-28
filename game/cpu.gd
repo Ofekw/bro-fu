@@ -870,14 +870,16 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	if chosen != search.goal or not _straight(stage, body, goal):
 		_leg = paths.point(chosen)
 	if paths.rise(here, chosen) > 2:
-		# Lean on the wall, to climb it or come out on top of it.
+		# Lean on the wall, to climb it. As long as it hangs over us, though, that would take us in under it.
 		var column := chosen % paths.columns
 		for i: int in range(nodes.find(chosen), -1, -1):
 			var line := nodes[i] - nodes[i] % paths.columns
 			if nodes[i] != line + column:
 				break
 			if paths.holds[nodes[i]] & Paths.WALL:
-				_leg.x += PRESSES if paths.tough[line + posmod(column + 1, paths.columns)] else -PRESSES
+				var side := 1 if paths.tough[line + posmod(column + 1, paths.columns)] else -1
+				if _walled(stage, Vector2(_leg.x, body.center().y), side):
+					_leg.x += PRESSES * side
 				break
 		_catch_hold(paths, body, here)
 	_find_mouth(paths, here, nodes)
@@ -1006,19 +1008,19 @@ func _lean(body: Fighter) -> float:
 		soon += pace * pace / (2.0 * Fighter.BRAKE)
 	if absf(gap.x) > 12 or below > 48 or soon < -48:
 		return 0.0
-	if below > 16 and not _walled(stage, below):
+	var under := Vector2(0, stage.down)
+	if below > 16 and not _walled(stage, _mouth + under * below, _bend):
 		# Under an overhang, there's nothing to hold on to.
 		return 0.0
 	# Any earlier, and we'd hang above it. Once we do, it's not worth letting go for a few pixels.
 	if body.gripping:
 		soon += 12
-	return 0.0 if soon < 0 and _walled(stage, soon) else _bend
+	return 0.0 if soon < 0 and _walled(stage, _mouth + under * soon, _bend) else _bend
 
 
-# Whether someone this far below the mouth would have rock beside their chest.
-func _walled(stage: Arena, below: float) -> bool:
-	var top := below - 12 if stage.down > 0 else -below - 8
-	return stage.ground.hits(Rect2(_mouth + Vector2(8 if _bend > 0 else -19, top), Vector2(11, 20)))
+# Whether someone in the middle of a step, at this height, would have rock beside their chest.
+func _walled(stage: Arena, middle: Vector2, side: float) -> bool:
+	return stage.ground.hits(Rect2(middle + Vector2(8 if side > 0 else -19, -12 if stage.down > 0 else -8), Vector2(11, 20)))
 
 
 # Between decisions, keep steering for the same spot and ease off in time to stop on it. A step
