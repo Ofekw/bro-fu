@@ -232,6 +232,9 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	if rules.swords and mode == Mode.PAY:
 		# Whoever has the golden sword has no hand free for a second one.
 		rules.perks &= ~(1 << Perks.Perk.TWIN)
+	if rules.swords and not rules.disarms:
+		# There's nobody left to drag.
+		rules.perks &= ~(1 << Perks.Perk.HOOK)
 	if rules.swords and (rules.perks or rules.all_turns):
 		perks = Perks.new(self)
 	_dice.seed = key ^ 0x7117
@@ -1746,7 +1749,7 @@ func _fence(dt: float) -> void:
 		if body.hp <= 0 or not body.slashing():
 			continue
 		for sword: Sword in swords:
-			if sword.hot and side_of(sword.by) != body.side and body.parries(sword) and not (perks and perks.stronger(sword, body.sword) == sword):
+			if sword.hot and side_of(sword.by) != body.side and body.parries(sword) and _stronger(sword, body.sword) != sword:
 				_parry(body, sword)
 		if body.sword.age < Sword.LANDS:
 			continue
@@ -1809,7 +1812,13 @@ func _settle() -> void:
 func _slashes_back(body: Fighter, rival: Fighter) -> bool:
 	return bool(controls.seats[body.id].queued & Controls.ATTACK) and rival.hp > 0 and rival.slashing() \
 		and body.hp > 0 and not body.busy and body.sword.in_hand() and body.sword.rest <= 0.0 \
-		and not (perks and perks.stronger(rival.sword, body.sword) == rival.sword)
+		and _stronger(rival.sword, body.sword) != rival.sword
+
+
+# Which of two swords goes right through the other one, or null if they stop each other. Where one cut is the end, a slash is
+# all that saves anyone, so it stops every sword.
+func _stronger(one: Sword, other: Sword) -> Sword:
+	return perks.stronger(one, other) if perks and only_disarms() else null
 
 
 # Two slashes at each other never kill anyone, whoever started: the swords lock, and then both fly apart.
@@ -1830,7 +1839,7 @@ func _cross_blades() -> void:
 	for pair: Array in meetings:
 		var one: Fighter = pair[0]
 		var other: Fighter = pair[1]
-		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and only_disarms() else null
+		var strong := _stronger(one.sword, other.sword)
 		if strong:
 			# It goes right through the other one and knocks it out of their hand.
 			cut(strong, other if strong == one.sword else one, &"slash")
@@ -1895,7 +1904,7 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 func _holds_on(sword: Sword, rival: Fighter, by: Fighter, means: StringName) -> bool:
 	if rival.firm <= 0.0 or means == &"blast" or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
 		return false
-	if (means == &"slash" and (by.hp <= 0 or not by.slashing())) or (perks and perks.stronger(sword, rival.sword) == sword):
+	if (means == &"slash" and (by.hp <= 0 or not by.slashing())) or _stronger(sword, rival.sword) == sword:
 		return false
 	rival.firm = 0.0
 	if means == &"slash":

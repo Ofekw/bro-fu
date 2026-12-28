@@ -22,7 +22,7 @@ const HINTS: Array[String] = [
 	"ONE THROW IS THREE.",
 	"DRAGS WHOEVER IT HITS TO YOUR FEET.",
 	"BOUNCES THREE TIMES, TOWARDS SOMEBODY.",
-	"NOTHING STOPS IT BUT BLUE ROCK.",
+	"NO WALL STOPS IT BUT BLUE ROCK.",
 	"BLOWS UP WHERE IT STICKS. TAP THROW TO SET IT OFF.",
 ]
 ## The button that shows what each of them does, as its row in Bindings.ACTIONS: 4 is for slashing and 6 for throwing. Two

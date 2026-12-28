@@ -71,7 +71,7 @@ func _play(number: int) -> void:
 		rules.swords = true
 	rules.solo = number % 2 == 0
 	rules.skill = (number / 3 % 3) as Rules.Skill
-	rules.disarms = number % 7 != 6
+	rules.disarms = number % 7 == 6
 	rules.tilt = [rules.tilt, rules.tilt, Rules.Tilt.ALWAYS, Rules.Tilt.FALLS][number / 5 % 4]
 	var inputs := Controls.new()
 	inputs.solo = rules.solo

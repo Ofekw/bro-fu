@@ -1007,6 +1007,7 @@ func _next_cut() -> void:
 func _who_took_it() -> void:
 	_open_air(0, false, true)
 	var bout := game.series
+	bout.rules.disarms = true
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
 	var thief := bout.fighters[1]
@@ -2693,6 +2694,7 @@ func _blade_light() -> void:
 	hunter.pos = near.pos - Vector2(36, 0)
 	hunter.swing = Vector2.RIGHT
 	hunter.sword.slash()
+	bout.rules.disarms = true
 	bout.cut(hunter.sword, near, &"slash")
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var mark := marks._marks[near.id]
@@ -3650,8 +3652,9 @@ func _tried_out_loud() -> void:
 		if turns.size() < 3:
 			_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 		for one: Array in [
-			[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash disarm lost stick slash cut"],
-			[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive boop stick land"],
+			[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash cut"],
+			[_key.bind(KEY_W), "jump flip land jump kick land"], [slashes, "slash slash disarm lost stick slash cut", true],
+			[_key.bind(KEY_S), "jump land land jump dive boop stick land"],
 			[_key.bind(KEY_SPACE), "dash land sling dash dodge"],
 			[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
 		] if swords else [
@@ -3660,19 +3663,21 @@ func _tried_out_loud() -> void:
 			[slashes, "cast dig cast throw windup punch"],
 		]:
 			heard.clear()
+			game.rules.disarms = one.size() > 2
 			one[0].call()
 			_ticks(330)
 			if " ".join(heard) != one[1]:
 				_fail("A move in the guide %s swords must sound like %s, not %s" % ["with" if swords else "without", one[1], " ".join(heard)])
 		if not swords:
 			continue
-		# Whoever hammers a button gets to see all of it, too: no head comes off before the sword, and nobody throws again before
-		# they have it back.
+		# Whoever hammers a button gets to see all of it, too: nobody throws again before they have it back, and as long as a sword
+		# takes the first cut no head comes off before that.
 		for one: Array in [
-			[Drill.Move.SHOOT, slashes, ["disarm", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
-			[Drill.Move.PUNCH, slashes, ["sock"]],
+			[Drill.Move.SHOOT, slashes, ["cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
+			[Drill.Move.SHOOT, slashes, ["disarm", "cut"], true], [Drill.Move.PUNCH, slashes, ["sock"]],
 		]:
 			heard.clear()
+			game.rules.disarms = one.size() > 3
 			_click(_sign_of(one[0]).get_center())
 			for i: int in 30:
 				one[1].call()
@@ -3742,7 +3747,7 @@ func _sword_moves() -> void:
 	_pad(5, JOY_BUTTON_B)
 	shows.call("B while the punch is on show", Drill.Move.PUNCH, second)
 	_key(KEY_H)
-	game.rules.disarms = true
+	game.rules.disarms = false
 	_play()
 	_ticks(110)
 	_key(KEY_ESCAPE)

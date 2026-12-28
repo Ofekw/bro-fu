@@ -87,6 +87,7 @@ const BEAMS := [Icon.SKULL, "THE BEAM KNOCKS THEM OUT"]
 const ROBS := [Icon.SWORD, "FIRST THEY LOSE THEIR SWORD"]
 const SLAYS := [Icon.SKULL, "THEN THEY LOSE THEIR HEAD"]
 const CUTS := [Icon.SKULL, "ONE CUT AND THEY'RE OUT"]
+const STOPS := [Icon.CLASH, "SLASH AT A SWORD TO STOP IT"]
 const FLIES := [[Icon.THROWN, "FLIES WHERE YOU POINT"], [Icon.THROWN, "FLIES WHERE YOU STEER"]]
 const FETCHES := [Icon.HAND, "FETCH IT. ONLY YOU CAN"]
 const PUNCHES := [Icon.FIST, "NO SWORD? YOU PUNCH"]
@@ -221,7 +222,7 @@ static func tips(drill: Drill, rules: Rules) -> Array:
 	if Bindings.swords:
 		match drill.at:
 			Move.SHOOT:
-				return [ROBS, SLAYS] if rules.disarms else [CUTS]
+				return [ROBS, SLAYS] if rules.disarms else [CUTS, STOPS]
 			Move.BRO:
 				return [FLIES[int(drill.using != Drill.DESK)], FETCHES]
 			Move.PUNCH:
@@ -287,7 +288,7 @@ static func _sheet(on: CanvasItem, drill: Drill, seat: Controls.Seat, rules: Rul
 		Type.draw(on, named(list[i]), Vector2(x + 84, box.get_center().y - size * 0.5), size, Look.INK if dark else Look.PAPER)
 		_keys(on, drill, seat, list[i], Rect2(box.position + Vector2(ROW.x - KEYED - 14, 0), Vector2(KEYED, box.size.y)), i == tall)
 	if Bindings.swords:
-		_lines(on, [ROBS, SLAYS, REGAINS] if rules.disarms else [CUTS, REGAINS], LINE)
+		_lines(on, [ROBS, SLAYS, REGAINS] if rules.disarms else [CUTS, STOPS, REGAINS], LINE)
 
 
 # A few hints beside each other.

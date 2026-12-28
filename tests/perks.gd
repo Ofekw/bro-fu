@@ -736,15 +736,20 @@ func _check_prizes() -> void:
 		_ticks(400)
 		if perks.prize:
 			_fail("Seed %d: with somebody out another prize comes" % seed_key)
-	# Everyone together can carry more than there are, so then there's a second of each.
-	_match(108, 4)
-	var dealt := {}
-	for i: int in Perk.size():
-		var perk := _game.perks._deal(null)
-		if dealt.has(perk):
-			_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
-		dealt[perk] = true
-	_game.perks._deal(null)
+	# Everyone together can carry more than there are, so then there's a second of each. Once every cut kills there's nothing for a
+	# hook to do, so that doesn't come up at all.
+	for robs: bool in [true, false]:
+		_disarms = robs
+		_match(108, 4)
+		var dealt := {}
+		for i: int in Perk.size() - int(not robs):
+			var perk := _game.perks._deal(null)
+			if dealt.has(perk):
+				_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
+			dealt[perk] = true
+		if dealt.has(Perk.HOOK) != robs:
+			_fail("A hook must only come up while a sword in the hand takes the first cut (%s)" % robs)
+		_game.perks._deal(null)
 
 
 # From the second round on, everybody who has nothing gets one before it starts.

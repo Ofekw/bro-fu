@@ -972,9 +972,10 @@ func _swords_for_all() -> void:
 			[[], {}], [["swords=1"], {}], [["guns=1"], {&"swords": false}],
 			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}], [["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER}],
 			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
-			[["onecut=1"], {&"disarms": false}], [["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
+			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
+			[["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
-		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": true, &"skill": Main.Rules.Skill.TRY_HARD}
+		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": false, &"skill": Main.Rules.Skill.TRY_HARD}
 		expected.merge(case[1], true)
 		for rule: StringName in expected:
 			if game.rules.get(rule) != expected[rule]:
@@ -1032,7 +1033,7 @@ func _sword_settings() -> void:
 		_fail("Two power-ups are switched off, not %s" % String.num_int64(game.rules.perks, 2))
 
 	# What only the address asks for is never saved, unless it's what they choose themselves.
-	_opened(folder, ["tilt=1", "onecut=1", "skill=0"])
+	_opened(folder, ["tilt=1", "onecut=%d" % int(wanted.disarms), "skill=0"])
 	_key(KEY_O)
 	game.settings.draft.lifts = not game.settings.draft.lifts
 	_key(KEY_ENTER)
@@ -1121,6 +1122,7 @@ func _rows_that_count() -> void:
 		var rules := Rules.new()
 		rules.swords = true
 		rules.perks = 1 << perk
+		rules.disarms = perk == Perks.Perk.HOOK # Once every cut kills that one never comes up.
 		if Fight.new(7, rules).series.perks._deck != [perk]:
 			_fail("Only %s is left, so nothing else can come up" % Perks.NAMES[perk])
 

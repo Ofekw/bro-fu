@@ -262,7 +262,7 @@ func _duel(dt: float) -> void:
 	var kills: float = (CUTS[2] if robs else CUTS[1]) + Sword.LANDS
 	var beside := _put(BESIDE)
 	var other := (_id + 1) % 4
-	drill.extra = int(robs and beat >= CUTS[2] - 0.5)
+	drill.extra = int(beat >= (CUTS[2] - 0.5 if robs else kills + 0.6))
 	if beat < takes:
 		_enter(1, beside.x, 1.0, beat - _ahead + _led, dt)
 	elif beat < kills:

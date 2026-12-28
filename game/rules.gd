@@ -143,8 +143,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var tilt := Tilt.SOMETIMES
 ## Every prize turns the canyon. Only the page's address asks for that, and it's never saved.
 @export var all_turns := false
-## Whoever is cut with their sword in hand only loses hold of it. Without it, one cut is the end.
-@export var disarms := true
+## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
+@export var disarms := false
 ## How well the computer players fight, in a sword fight only.
 @export var skill := Skill.TRY_HARD
 @export var light := Light.MIX
