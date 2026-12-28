@@ -31,6 +31,8 @@ const RARE: Array[Piece] = [Piece.GLASS]
 const SMALL_RARE: Array[Piece] = [Piece.GLASS, Piece.PADS, Piece.SPIKES, Piece.STONE]
 ## How much longer one start's way to the middle can be than another's.
 const EVEN := 110
+## How many pixels nearer another start may be rather than under the lowest roof.
+const STOOP := 200.0
 ## How much to do in one bite, counted in steps of a route search.
 const BITE := 400
 ## Up and sideways speeds a launch pad can throw at, gentlest first.
@@ -55,6 +57,8 @@ class Spot:
 	var node: int
 	var cost: int
 	var indoors := false
+	## How much a roof takes of the room somebody needs there, from 0 under the open sky to nearly 1.
+	var stoop := 0.0
 
 
 class Slab:
@@ -128,6 +132,8 @@ var _spare := 0.04
 # How much shorter distances may be. A tipped side has to fit whatever rock it gets, so there every
 # failed try loosens the rules and brings another slab. At 0 it makes do with anything.
 var _tight := 1.0
+# With this many cells of air above it, a place counts as under the open sky.
+var _sky := 26
 var _extra := 0
 # Steps from everywhere to the nearest rock or slab.
 var _space := PackedInt32Array()
@@ -225,8 +231,9 @@ func _plan(key: int, kind: Canyon.Shape, slack: int) -> void:
 		canyon = Canyon.new(key, kind, ground, _twin)
 	await _rest(BITE)
 	await _level()
+	_sky = mini(26, roundi(ground.rows * 0.32))
 	for flat: Flat in flats:
-		flat.indoors = flat.room < mini(26, roundi(ground.rows * 0.32))
+		flat.indoors = flat.room < _sky
 	var heart: Flat
 	if not _way:
 		heart = _heart(slack)
@@ -704,8 +711,13 @@ func _add_spot(point: Vector2, indoors: bool, way: PackedInt32Array) -> void:
 	spot.indoors = indoors
 	spot.node = paths.node_at(point - Vector2(0, 16))
 	spot.cost = way[spot.node]
-	if spot.cost < Paths.NONE:
-		_spots.append(spot)
+	if spot.cost >= Paths.NONE:
+		return
+	var room := 0
+	while room < _sky and not ground.at(point - Vector2(0, (room + 0.5) * CELL)):
+		room += 1
+	spot.stoop = 1.0 - room / float(_sky)
+	_spots.append(spot)
 
 
 func _clear_of(point: Vector2, distance: float) -> bool:
@@ -735,7 +747,7 @@ func _place_starts(players: int) -> bool:
 		var last := near.cost
 		while picked.size() < players:
 			var next: Spot
-			var most := 0.0
+			var most := -INF
 			for i: int in range(first + 1, pool.size()):
 				var spot: Spot = pool[i]
 				if spot.cost > near.cost + EVEN and not _way:
@@ -743,7 +755,7 @@ func _place_starts(players: int) -> bool:
 				var closest := INF
 				for other: Spot in picked:
 					closest = minf(closest, gap(spot.pos, other.pos).length())
-				var worth := minf(closest, 380) - (spot.cost - near.cost) * 0.7 * race - (60 if spot.indoors else 0)
+				var worth := minf(closest, 380) - (spot.cost - near.cost) * 0.7 * race - STOOP * spot.stoop
 				if worth > most and closest > (90 * minf(1, _tight * 2) if _way else 90.0):
 					most = worth
 					next = spot
@@ -757,7 +769,7 @@ func _place_starts(players: int) -> bool:
 			continue
 		var score := minf(apart, 380) - (last - near.cost) * 0.8 * race - absf((near.cost + last) * 0.5 - RACE * _scale) * 0.2 * race
 		for spot: Spot in picked:
-			score -= 60 if spot.indoors else 0
+			score -= STOOP * spot.stoop
 		if score > best - 90:
 			score -= 45 * _sightlines(picked)
 		if score > best:
