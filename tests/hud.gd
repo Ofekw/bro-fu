@@ -42,6 +42,7 @@ func _run() -> void:
 	_tried_out_loud()
 	await _sword_moves()
 	_sword_scenes()
+	_falls_in_two()
 	_block_pages()
 	await _line_up()
 	await _faces()
@@ -1754,18 +1755,29 @@ func _fenced_out() -> void:
 	screen.index = Settings.SWORD_ROWS[Settings.Page.MATCH].find(&"disarms")
 	for at_once: bool in [false, true]:
 		screen.draft.disarms = not at_once
-		var acts: Array[Array] = []
+		var goes: Array[String] = []
+		var takes := Rect2()
 		for i: int in 200:
 			_ticks(1)
-			if cast.hired(2) and cast.there(2):
-				var rival: Variant = cast.hire(2)
-				var now := [rival.model.figure.armed > 0.0, rival.act == Cast.Act.KO]
-				if not acts or acts.back() != now:
-					acts.append(now)
-		if not acts.slice(0, 3) in ([[[true, false], [true, true]]] if at_once else [[[true, false], [false, false], [false, true]]]):
-			_fail("With one cut %s, somebody with a sword must go through this: %s" % ["enough" if at_once else "too few", acts])
+			if demo._slain or cast.hired(2) and cast.there(2):
+				var now := "halves" if demo._slain else "armed" if cast.hire(2).model.figure.armed > 0.0 else "bare"
+				if not goes or goes.back() != now:
+					goes.append(now)
+			if demo._slain:
+				if not demo._victim.wreck or cast.hire(2).model.visible:
+					_fail("Whoever has been cut in two must be there as two halves, and only as those")
+					break
+				takes = takes.merge(_takes_up(demo._victim)) if takes else _takes_up(demo._victim)
+		if goes != (["armed", "halves"] if at_once else ["armed", "bare", "halves"]):
+			_fail("With one cut %s, somebody with a sword must go through this: %s" % ["enough" if at_once else "too few", goes])
+		if takes.position.x < Options.LEFT + Options.WIDE - 4 or takes.end.x > 1280 or takes.position.y < tabs:
+			_fail("The halves must stay beside the rules, in the picture and below the tabs, not at %s" % takes)
 		if demo._kit:
 			_fail("Only the page of the power-ups may put any on the sword, but it still has %s" % [demo._kit])
+	_key(KEY_DOWN)
+	_ticks(45)
+	if demo._victim.wreck:
+		_fail("Nobody's halves may still lie there half a second after another rule has been chosen")
 
 
 # TILT WORLD shows what it does: the canyon falls onto its back, he runs into the picture and back, and it gets up again, unless
@@ -1894,6 +1906,8 @@ func _every_move() -> void:
 	for part: Node3D in [moves._pillar.node, moves._plank.node, moves._rock.node, moves._gift, moves._wind, moves._beam]:
 		if part and part.visible:
 			_fail("Nothing from the guide may stay once it is closed, but %s does" % part)
+	if moves._victim.wreck:
+		_fail("Whoever was killed in the guide may not lie there once it is closed")
 	if lobby.canyon.sunk > 0.0:
 		_fail("The ledge must come up again once the guide is closed")
 
@@ -1995,9 +2009,9 @@ func _tried_out_loud() -> void:
 	if turns.size() < 3:
 		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 	for one: Array in [
-		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash cut"],
+		[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash clash slash cut"],
 		[_key.bind(KEY_W), "jump flip land jump kick land"], [slashes, "slash slash disarm lost stick slash cut", true],
-		[_key.bind(KEY_S), "jump land land jump dive boop stick land"], [_key.bind(KEY_SPACE), "dash land sling dash dodge"],
+		[_key.bind(KEY_S), "jump land land jump dive stomp land"], [_key.bind(KEY_SPACE), "dash land sling dash dodge"],
 		[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
 	]:
 		heard.clear()
@@ -2006,10 +2020,10 @@ func _tried_out_loud() -> void:
 		_ticks(330)
 		if " ".join(heard) != one[1]:
 			_fail("A move in the guide must sound like %s, not %s" % [one[1], " ".join(heard)])
-	# Whoever hammers a button gets to see all of it, too: nobody throws again before they have it back, and as long as a sword takes
-	# the first cut no head comes off before that.
+	# Whoever hammers a button gets to see all of it, too: nobody throws again before they have it back, and nobody is cut in two
+	# before two swords have met or one has been lost.
 	for one: Array in [
-		[Drill.Move.SHOOT, slashes, ["cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
+		[Drill.Move.SHOOT, slashes, ["clash", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
 		[Drill.Move.SHOOT, slashes, ["disarm", "cut"], true], [Drill.Move.PUNCH, slashes, ["sock"]],
 	]:
 		heard.clear()
@@ -2155,6 +2169,58 @@ func _sword_scenes() -> void:
 			if (swords[id] and swords[id].visible) or cast.hire(id).model.figure.armed < 1.0:
 				_fail("Once the guide is closed everybody must have their sword in their hand, but P%d doesn't as %s" % [id + 1, bro])
 	Lineup.FighterModel.cast.clear()
+
+
+# In the guide a cut leaves two halves and a jump on the head a flat one, like in a match, and nobody stands there any more. All of
+# him stays below the signs, his skull shows who did it, and the next scene finds nothing of him.
+func _falls_in_two() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+		_key(key)
+	_ticks(60)
+	var drill: Drill = game.hud.drill
+	var cast: Variant = game.hud._lobby.cast
+	var victim: Variant = game.hud._lobby.moves._victim
+	var room := Rect2(Vector2(0, _sign_of(Drill.Move.MOVE).end.y), Vector2.ZERO).expand(Arena.SCREEN)
+	for blow: Array in [["A cut", _click.bind(Vector2(640, 300))], ["A jump on the head", _key.bind(KEY_S)]]:
+		blow[1].call()
+		for i: int in 300:
+			_ticks(1)
+			if victim.wreck:
+				break
+		if not victim.wreck:
+			_fail("%s must kill somebody in the guide" % blow[0])
+			continue
+		var out := (drill.who + 1) % 4
+		var takes := _takes_up(victim)
+		for i: int in 75:
+			_ticks(1)
+			takes = takes.merge(_takes_up(victim))
+			if cast.hire(out).model.visible:
+				_fail("%s kills P%d, but he still stands there" % [blow[0], out + 1])
+				break
+		if not room.encloses(takes):
+			_fail("%s: what's left of him must stay in the picture and below the signs, not go as far as %s" % [blow[0], takes])
+		if drill.tagged < 1.0 or not drill.tag.lone or drill.tag.id != out or drill.tag.by != drill.who:
+			_fail("%s must leave P%d's skull with P%d's stone, not P%d's with P%d's (%.1f)" % [
+				blow[0], out + 1, drill.who + 1, drill.tag.id + 1, drill.tag.by + 1, drill.tagged])
+		_key(KEY_ENTER)
+		_ticks(45)
+		if victim.wreck:
+			_fail("%s: half a second into the next move he must be gone" % blow[0])
+
+
+# How much of the screen is taken up by what's left of somebody in the menus.
+func _takes_up(victim: Variant) -> Rect2:
+	var takes := Rect2()
+	for piece: Variant in victim.wreck.pieces if victim.wreck else []:
+		var least := Vector2(piece.reach(Vector3.LEFT), piece.reach(Vector3.UP))
+		var most := Vector2(piece.reach(Vector3.RIGHT), piece.reach(Vector3.DOWN))
+		for corner: Vector2 in [-least, most]:
+			var spot := Vector3(piece.at.x + corner.x, -piece.at.y - corner.y, piece.depth) / Lineup.FighterModel.UNIT
+			var at: Vector2 = game.stage.camera.unproject_position(victim.global_transform * spot)
+			takes = takes.expand(at) if takes.position else Rect2(at, Vector2.ZERO)
+	return takes
 
 
 # On the page that picks a game every block is a choice to click, and the arrows go round.

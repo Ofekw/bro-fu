@@ -1228,6 +1228,15 @@ func swing(since: float) -> void:
 	_spent = maxf(0.0, 1.0 + (Sword.REST - since) / SPENT)
 
 
+# Another blade stops his slash without a simulation behind it: how long ago. Both push for a moment, and then his hands fly up.
+func clash(since: float) -> void:
+	swipe = -1.0
+	if since < Fighter.LOCK_TIME:
+		swipe = (LOCKS_TWO if Perk.DOUBLE in _kit else LOCKS * Sword.LANDS / Sword.SLASH_TIME) + 0.02 * sin(since * 200.0)
+	_spent = 0.0
+	_parted = clampf(since - Fighter.LOCK_TIME, 0.0, PARTED)
+
+
 # His sword leaves his hand without a simulation behind it: how long ago, and with y down which way that pushed him and where
 # the sword has got to. And how long ago one came back.
 func rob(since: float, push := Vector2.ZERO, to := Vector2.UP) -> void:

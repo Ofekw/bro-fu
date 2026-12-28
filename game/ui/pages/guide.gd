@@ -94,7 +94,7 @@ const PUNCHES := [Icon.FIST, "NO SWORD? YOU PUNCH"]
 const DROPS := [Icon.SWORD, "THEY DROP THEIR SWORD"]
 const REGAINS := [Icon.HAND, "TOUCH YOURS TO GET IT BACK"]
 const BLADES := [Icon.DASH, "DASH THROUGH ANY BLADE"]
-const HEADS := [Icon.BOOT, "LAND ON A HEAD TO DAZE THEM"]
+const HEADS := [Icon.BOOT, "LAND ON A HEAD: THEY'RE OUT"]
 const AGAIN := {
 	Drill.Again.HOP: [[Icon.HOP, "HOP BACK TO A TEAMMATE"]],
 	Drill.Again.CLIMB: [
@@ -222,7 +222,7 @@ static func tips(drill: Drill, rules: Rules) -> Array:
 	if Bindings.swords:
 		match drill.at:
 			Move.SHOOT:
-				return [ROBS, SLAYS] if rules.disarms else [CUTS, STOPS]
+				return [ROBS, SLAYS] if rules.disarms else [STOPS, CUTS]
 			Move.BRO:
 				return [FLIES[int(drill.using != Drill.DESK)], FETCHES]
 			Move.PUNCH:

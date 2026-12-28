@@ -590,8 +590,13 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 		&"dash":
 			_soon(kind, at, GUIDE_DB)
 			_soon([&"rush_up", &"rush_level", &"rush_down"][value + 1], at, GUIDE_DB, 1.0, Fighter.LATE_WAY)
+		&"stomp":
+			_soon(kind, at, GUIDE_DB)
+			_soon(&"stomp_pop", at, GUIDE_DB, 1.0, Series.CUT_FREEZE + POP_WAIT)
+		&"clash": _soon(&"clash_bang", at, GUIDE_DB)
+		&"recall": _soon(&"tug", at, GUIDE_DB)
 		&"slash", &"stick", &"fetch", &"lost": _soon(StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]]), at, GUIDE_DB)
-		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"stomp", &"sock", &"boop":
+		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"dodge", &"sling", &"disarm", &"cut", &"sock", &"boop":
 			_soon(kind, at, GUIDE_DB)
 
 

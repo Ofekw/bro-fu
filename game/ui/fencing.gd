@@ -1,19 +1,33 @@
 extends "res://game/ui/moves.gd"
-## The stage of the controls guide in a sword fight. A cut first costs somebody their sword and only then their head, a sword that
-## was thrown has to be fetched, and whoever has none still has their fists.
+## The stage of the controls guide in a sword fight. One cut or a pair of boots on the head is the end of somebody, unless two
+## swords meet. A sword that was thrown has to be fetched, and whoever has none still has their fists.
 
+const Fighter = preload("res://game/fighter.gd")
 const Hilts = preload("res://game/view/crew/hilts.gd")
+const Pancake = preload("res://game/view/crew/pancake.gd")
+const Star = preload("res://game/ui/star.gd")
 const Sword = preload("res://game/sword.gd")
+const Victim = preload("res://game/ui/victim.gd")
 
 # When they slash or punch. The first time is there right away for whoever has just pressed the button, and only meets air if
-# nobody is close yet. The second one counts, and the third one takes a head. And how long all of that takes.
+# nobody is close yet. The second time somebody else swings as well and their swords meet, or they lose theirs. The third one is
+# their end. And how long all of that takes.
 const CUTS := [0.06, 0.8, 2.4]
 const DUEL := 4.0
 # How long before the one that counts it begins, if nobody has asked for it.
 const CALM := 0.35
-# How much closer they come for the last cut, and where somebody stands who has just lost their sword.
+# How much closer they come for the last cut, and where somebody stands who has just been thrown back or lost their sword.
 const CLOSER := 0.6
 const SHOVED := 4.6
+# How far two swords that meet throw whoever pressed the button back, and how long that takes.
+const RECOIL := 0.55
+const BOUNCES := 0.3
+# How long a picture without a skull shows what has just happened to somebody, and where the skull then hangs, seen from the boots
+# of whoever has been cut in two or trodden flat. Halves fly on the way the blade went, so there it keeps to the other side, above
+# the head of whoever has done it.
+const SPLASH := 0.1
+const SKULL := Vector2(-2.3, 4.3)
+const SQUASHED := Vector2(-0.6, 1.0)
 const DUELS := [
 	[CUTS[0], Act.IDLE, Vector2.ZERO, 1.0],
 	[CUTS[1], Act.IDLE, Vector2.ZERO, 1.0, true],
@@ -84,16 +98,25 @@ var _ahead := 0.0
 # Whoever has no sword right now and gets the tag with the fist, or -1, and how high their head is, in units.
 var _bare := -1
 var _top := 0.0
-# How high the head is that they're about to jump on.
+# Whoever is out and gets the skull, or -1, what it hangs above, and whether they've been killed in this scene.
+var _out := -1
+var _head := Vector3.ZERO
+var _slain := false
+# How high the head is that they're about to jump on, and how high their boots still are once he's flat.
 var _lid := 3.2
+var _soles := 0.5
 var _rules: Rules
 # A loose sword for everybody, and whose hilt it has.
 var _swords: Array[Node3D] = [null, null, null, null]
 var _kinds: Array[int] = [-1, -1, -1, -1]
+var _victim := Victim.new()
+var _star := Star.new()
 
 
 func _init() -> void:
 	super()
+	add_child(_victim)
+	add_child(_star)
 	# Bros are wider and taller than the fighters with guns, and nobody jumps behind the signs up there.
 	_grows = 0.86
 	_sizes[Move.JUMP] = 168.0
@@ -109,15 +132,30 @@ func chores() -> Array[Callable]:
 
 func tick(dt: float, still: bool) -> void:
 	_bare = -1
+	_out = -1
 	_put_away()
 	if drill.turn != _turn or not _rules:
 		_rules = options.bared() as Rules
+		_slain = false
+		if still:
+			_victim.clear()
+		else:
+			_victim.sink()
 	options = _rules
 	super(dt, still)
+	if not still:
+		_victim.tick(dt)
+		_star.tick(dt)
+	# Until somebody tries it, the page says what matters most.
+	if drill.at == Move.SHOOT and not options.disarms and not drill.goes():
+		drill.extra = 1
 
 
 func rest(dt: float, still: bool) -> void:
 	_put_away()
+	_victim.clear()
+	_star.clear()
+	_slain = false
 	super(dt, still)
 
 
@@ -130,6 +168,7 @@ func _put_away() -> void:
 func _tidy(model: FighterModel) -> void:
 	super(model)
 	model.figure.armed = 1.0
+	model.clash(INF)
 	model.swing(INF)
 	model.rob(INF)
 	model.regain(INF)
@@ -142,17 +181,14 @@ func _begins(_move: int) -> float:
 func _pose(move: int) -> float:
 	match move:
 		Move.SHOOT:
-			return CUTS[1] + Sword.LANDS + 0.06
+			return CUTS[2] + Sword.LANDS + 0.2
 		Move.BRO:
 			return 0.9
+		Move.DROP:
+			return STRUCK + 0.9
 		Move.PUNCH:
 			return CUTS[1] + WINDS + HITTING + 0.01
 	return super(move)
-
-
-# The dive only ends on a head here.
-func _say(kind: StringName, at: Vector3, value := 0, step := 0) -> void:
-	super(&"boop" if kind == &"thud" else kind, at, value, step)
 
 
 func _start(move: int, rushed: bool) -> void:
@@ -239,14 +275,15 @@ func _chest(spot: Vector2) -> Vector3:
 	return _at(spot + Vector2(0, WAIST * _k))
 
 
-# The first cut takes a sword, and the next one a head. Or the first one does, if that's how they play.
+# When both swing, their swords meet and throw both of them back. Whoever doesn't swing is cut in two, or only loses his sword the
+# first time, if that's how they play.
 func _duel(dt: float) -> void:
 	var robs := options.disarms
-	# Long enough that it's only shown once, because the other one has to come in again.
-	var steps: Array = DUELS if robs else DUELS.slice(0, 2) + [[CUTS[1] + 2.2, Act.IDLE, Vector2.ZERO, 1.0, true]]
-	var beat := _walk(_cut(steps, 1), dt) + _ahead
-	var model := cast.hire(_id).model
-	for cut: float in (CUTS if robs else CUTS.slice(0, 2)):
+	var beat := _walk(_cut(DUELS, 1), dt) + _ahead
+	var actor := cast.hire(_id)
+	var meets: float = CUTS[1] + Sword.LANDS
+	var kills: float = CUTS[2] + Sword.LANDS
+	for cut: float in CUTS:
 		if Demo.passes(cut, beat, dt):
 			_say(&"slash", _chest(_spot))
 		if beat < cut:
@@ -254,34 +291,54 @@ func _duel(dt: float) -> void:
 			if _stands(1):
 				drill.next = cut - _ahead
 			break
-		model.swing(beat - cut)
-		if beat < cut + Sword.LANDS:
+		var since := beat - cut
+		if cut == CUTS[1] and beat >= meets and not robs:
+			actor.model.clash(beat - meets)
+		else:
+			# The blade stands still in whoever it kills, like the rest of the picture.
+			actor.model.swing(maxf(Sword.LANDS, since - Victim.STILL) if beat >= kills else since)
+		if since < Sword.LANDS + (Fighter.LOCK_TIME + BOUNCES if cut == CUTS[1] else 0.0):
 			_carry_on()
 			break
-	var takes: float = CUTS[1] + Sword.LANDS
-	var kills: float = (CUTS[2] if robs else CUTS[1]) + Sword.LANDS
 	var beside := _put(BESIDE)
+	var shoved := _put(SHOVED)
 	var other := (_id + 1) % 4
-	drill.extra = int(beat >= (CUTS[2] - 0.5 if robs else kills + 0.6))
-	if beat < takes:
-		_enter(1, beside.x, 1.0, beat - _ahead + _led, dt)
+	drill.extra = int(beat >= CUTS[2] - 0.5)
+	if robs and beat >= meets and cast.hired(other):
+		cast.hire(other).model.figure.armed = 0.0
+	if beat < meets:
+		_slain = false
+		var rival := _enter(1, beside.x, 1.0, beat - _ahead + _led, dt)
+		if rival and not robs and beat >= CUTS[1]:
+			rival.model.swing(beat - CUTS[1])
 	elif beat < kills:
-		var gone := beat - takes
-		var rival := _other(1, beside.lerp(_put(SHOVED), ease(minf(1.0, gone / 0.3), 0.4)), Act.IDLE, -1.0)
-		if rival:
+		_slain = false
+		var gone := beat - meets
+		# Blade across blade they push for a moment before it throws them back.
+		var back := ease(clampf((gone - (0.0 if robs else Fighter.LOCK_TIME)) / BOUNCES, 0.0, 1.0), 0.4)
+		var rival := _other(1, beside.lerp(shoved, back), Act.IDLE, -1.0)
+		if rival and robs:
 			rival.model.rob(gone, Vector2.RIGHT, Vector2(-0.6, -0.8))
 			_bare = other
+		elif rival:
+			rival.model.clash(gone)
+			# It's no step of its own, because whoever walks to the left turns round.
+			actor.to.x -= RECOIL * _k * back * (1.0 - clampf((beat - CUTS[2] + 0.5) / 0.2, 0.0, 1.0))
 	else:
-		_fly(1, _put(SHOVED) if robs else beside, 1.0, beat - kills)
-	if beat >= takes and cast.hired(other):
-		cast.hire(other).model.figure.armed = 0.0
-	if robs and beat >= takes:
-		_whirl(1, beside, -1.0, AWAY, beat - takes, dt)
-	if robs and Demo.passes(takes, beat, dt):
-		_say(&"disarm", _chest(beside))
-		_say(&"lost", _chest(beside), 0, 1)
+		_slay(1, shoved, -1.0, &"slash", Vector2.RIGHT, beat - kills, Victim.STILL + SPLASH)
+	# It goes with whoever has lost it.
+	if robs and beat >= meets and beat < kills:
+		_whirl(1, beside, -1.0, AWAY, beat - meets, dt)
+	if Demo.passes(meets, beat, dt):
+		if robs:
+			_say(&"disarm", _chest(beside))
+			_say(&"lost", _chest(beside), 0, 1)
+		else:
+			var between := _chest(_spot.lerp(beside, 0.5) + Vector2(0, _k))
+			_say(&"clash", between)
+			_star.clash(between + Vector3(0, 0, BEHIND), Victim.large(actor.model), _id, other)
 	if Demo.passes(kills, beat, dt):
-		_say(&"cut", _chest(beside), 0, 1)
+		_say(&"cut", _chest(shoved), 0, 1)
 
 
 # It flies straight ahead and sticks in the rock, and there it stays until they've fetched it.
@@ -362,33 +419,42 @@ func _box(dt: float) -> void:
 			rival.model.regain(gone - GROGGY - RETURNS)
 
 
-# Down on somebody's head, however high that is, up again and on to the ledge.
+# Down on somebody's head, however high that is, and down with him until he's flat. Then up again and on to the ledge. They stretch
+# as they push off, so they don't go as high as before, or their own head would be behind the signs.
 func _bounce() -> Array:
 	var high := _lid + CLEARS
+	var leaves := STRUCK + Victim.STILL + Pancake.HELD
 	return [
 		[1.5, Act.LEAP, Vector2(UNDER, high), 0.5],
 		[1.64, Act.TUCK, Vector2(UNDER, high), 1.0, true],
-		[STRUCK + 0.02, Act.BOOTS, Vector2(UNDER, _lid - 0.4), 1.0],
-		[1.95, Act.LEAP, Vector2(UNDER * 0.4, high), 0.5],
-		[2.2, Act.FALL, Vector2(SHELVED, SHELF), 2.0],
-		[2.3, Act.LAND, Vector2(SHELVED, SHELF), 1.0],
-		[3.0, Act.IDLE, Vector2(SHELVED, SHELF), 1.0],
+		[STRUCK, Act.BOOTS, Vector2(UNDER, _lid), 1.0],
+		[STRUCK + Pancake.FLATTENS, Act.PERCH, Vector2(UNDER, _soles), 0.5],
+		[leaves, Act.PERCH, Vector2(UNDER, _soles), 1.0],
+		[leaves + 0.27, Act.LAUNCH, Vector2(UNDER * 0.4, high - 0.3), 0.5],
+		[leaves + 0.52, Act.FALL, Vector2(SHELVED, SHELF), 2.0],
+		[leaves + 0.62, Act.LAND, Vector2(SHELVED, SHELF), 1.0],
+		[leaves + 1.32, Act.IDLE, Vector2(SHELVED, SHELF), 1.0],
 	]
 
 
-# A jump on the head folds somebody up, and they drop their sword.
+# Boots on the head are the end of somebody, and whoever jumped bounces off. Once he's out of the way, there's a skull.
 func _stomp(beat: float, dt: float) -> void:
 	drill.extra = int(beat >= DROP[-1][0])
 	var under := _put(UNDER)
-	if beat < STRUCK:
-		var victim := _enter(1, under.x, -1.0, beat - COMES, dt)
-		if victim:
-			_lid = Lineup._crown(victim.model) * victim.model.scale.y / _k
+	if Demo.passes(STRUCK, beat, dt):
+		_say(&"stomp", _at(under + Vector2(0, _lid * _k)))
+	if beat >= STRUCK:
+		var jumper := cast.hire(_id)
+		if jumper.act == Act.PERCH:
+			# The picture stands still for a moment, and so do their knees.
+			jumper.into = maxf(0.0, beat - STRUCK - Victim.STILL)
+		_slay(1, under, 1.0, &"stomp", Vector2.DOWN, beat - STRUCK, 0.5)
 		return
-	var rival := _other(1, under, Act.SQUASH, 1.0)
+	_slain = false
+	var rival := _enter(1, under.x, -1.0, beat - COMES, dt)
 	if rival:
-		rival.model.figure.armed = 0.0
-		_whirl(1, under, 1.0, UNDER - 1.7, beat - STRUCK, dt, 0.35, 0.8)
+		_lid = Lineup._crown(rival.model) * rival.model.scale.y / _k
+		_soles = Victim.treads(rival.model) / _k
 
 
 # Somebody throws their sword at them from the right, and they dash right through it.
@@ -417,22 +483,30 @@ func _catch(beat: float, dt: float) -> void:
 		_say(&"dodge", _chest(_spot))
 
 
-# The tag of whoever has no sword, right above their head.
+# The tag of whoever has no sword, right above their head, or the skull of whoever has just been killed.
 func _count(dt: float) -> void:
-	var on := _bare >= 0 and cast.there(_bare)
+	var out := _out >= 0
+	var who := _out if out else _bare
+	var on := out or who >= 0 and cast.there(who)
 	var tag := drill.tag
-	var fresh := drill.tagged <= 0.0 or on and tag.id != _bare
-	drill.tagged = move_toward(drill.tagged, float(on), dt / 0.2)
+	var fresh := drill.tagged <= 0.0 or on and (tag.id != who or tag.lone != out)
+	# A sword that's back needs no sign any more.
+	drill.tagged = move_toward(drill.tagged, float(on), dt / (0.2 if on or tag.lone else 0.05))
 	if on:
-		tag.id = _bare
+		tag.id = who
+		tag.lone = out
+		tag.by = _id if out else -1
 		tag.gun_left = false
-		tag.holds = Marker.Holds.FISTS
-		tag.exposed = true
-	if drill.tagged <= 0.0 or not cast.there(tag.id):
+		tag.holds = Marker.Holds.SKULL if out else Marker.Holds.FISTS
+		tag.exposed = not out
+	if drill.tagged <= 0.0 or not tag.lone and not cast.there(tag.id):
 		return
 	tag.tick(dt, _still)
 	tag.zoom = TAG
 	tag.measure(dt)
+	if tag.lone:
+		tag.at = canyon.on_screen(_head) - Vector2(0, tag.half.y + 12.0)
+		return
 	var model := cast.hire(tag.id).model
 	var head := Lineup._crown(model) * model.scale.y
 	# It doesn't bob along with every breath, but nobody's head bumps into it either.
@@ -477,3 +551,28 @@ func _blade(id: int) -> Node3D:
 		_swords[id].visible = false
 		add_child(_swords[id])
 	return _swords[id]
+
+
+# Somebody is cut in two or trodden flat where he stands. From then on only his remains are there, and after "late" seconds a
+# skull beside the stone of whoever did it.
+func _slay(step: int, spot: Vector2, side: float, how: StringName, way: Vector2, gone: float, late: float) -> void:
+	var id := (_id + step) % 4
+	if not _slain:
+		var rival := _other(step, spot, Act.IDLE, side)
+		# Without motion he still has to get there.
+		if not rival or _still and absf(rival.model.position.x - spot.x) > 0.1:
+			return
+		var model := rival.model
+		_slain = true
+		var cut := how == &"slash"
+		_head = _at(spot + (SKULL if cut else SQUASHED) * _k)
+		_victim.fall(model, id, how, way)
+		if _still:
+			# The halves have just come apart, and whoever is flat has his face back up.
+			_victim.skip(0.25 if cut else 0.5)
+		else:
+			_star.kill(_chest(spot) + Vector3(0, 0, BEHIND), Victim.large(model), id, way)
+		model.visible = false
+		_came[id] = INF
+	if gone >= late or _still:
+		_out = id

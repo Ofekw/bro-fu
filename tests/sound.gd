@@ -2032,8 +2032,10 @@ func _guide() -> void:
 			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
 			[&"dive", 0, "dive"], [&"thud", 0, "thud"], [&"punch", 0, "punch"], [&"sock", 0, "sock"], [&"boop", 0, "boop"],
 			[&"dash", -1, "dash rush_up"], [&"dash", 1, "dash rush_down"], [&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
-			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"], [&"stomp", 0, "stomp"],
+			[&"slash", 0, "slash_" + Sound.BLADES[id]], [&"disarm", 0, "disarm"], [&"lost", 0, "lost_" + Sound.BLADES[id]], [&"cut", 0, "cut"],
+			[&"stomp", 0, "stomp stomp_pop"],
 			[&"sling", 0, "sling"], [&"stick", 0, "stick_" + Sound.BLADES[id]], [&"fetch", 0, "fetch_" + Sound.BLADES[id]],
+			[&"clash", 0, "clash_bang"], [&"recall", 0, "tug"],
 		]:
 			sound.act(one[0], id, Vector2(640, 400), one[1])
 			for i: int in 26:

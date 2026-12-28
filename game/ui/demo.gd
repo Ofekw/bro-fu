@@ -21,8 +21,10 @@ const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Settings = preload("res://game/settings.gd")
 const Shape = preload("res://game/view/shape.gd")
+const Star = preload("res://game/ui/star.gd")
 const Switch = preload("res://game/ui/switch.gd")
 const Sword = preload("res://game/sword.gd")
+const Victim = preload("res://game/ui/victim.gd")
 const Act = Cast.Act
 
 # Where the fighter stands, how tall it is in pixels, so that what it says fits above its head, and how tall where an act needs
@@ -101,6 +103,10 @@ var _others: Array[int] = []
 var _kit := []
 var _lost: Node3D
 var _whose := -1
+# Somebody who has been cut in two, the rays of that blow, and whether it has come yet.
+var _victim := Victim.new()
+var _star := Star.new()
+var _slain := false
 # How thick the line between two fists is, or 0 without one.
 var _thick := 0.0
 var _pillar := Lineup.Riser.new()
@@ -125,6 +131,8 @@ var _gifts: Array[Vector2] = []
 func _init() -> void:
 	add_child(_gift)
 	add_child(_ingot)
+	add_child(_victim)
+	add_child(_star)
 	_switch.who = 0
 	_switch.letters = 10.0
 
@@ -143,6 +151,7 @@ func tick(dt: float, still: bool, settings: Settings) -> void:
 		place += 1
 		since = 0.0
 		_arrived = false
+		_bury(still)
 	elif _arrived or cast.there(0):
 		_arrived = true
 		since += dt
@@ -154,6 +163,9 @@ func tick(dt: float, still: bool, settings: Settings) -> void:
 		_act(settings, 0.0 if still else dt)
 	_dress()
 	_pillar.tick(dt, still)
+	if not still:
+		_victim.tick(dt)
+		_star.tick(dt)
 
 
 # Another page has the canyon.
@@ -162,6 +174,7 @@ func rest(dt: float, still: bool) -> void:
 		_said = []
 		_tidy()
 		_dress()
+		_bury(true)
 	_pillar.tick(dt, still)
 
 
@@ -405,29 +418,59 @@ func _tip(always: bool, dt: float) -> void:
 func _cut_down(at_once: bool, dt: float) -> void:
 	const CUTS := [0.9, 1.9]
 	const LOOP := 4.0
-	const FALLS := 0.6
-	const ASIDE := Vector3(2.2, 0, 0)
+	# Not as far to the right, because his halves need that room.
+	const RIVAL := HOME + Vector3(1.8, 0, 0)
+	const ASIDE := Vector3(4.4, 0, 0)
 	var beat := fposmod(since, LOOP)
-	var star := _ask(HOME - ASIDE, SMALL, Act.IDLE, 1.0).model
-	var cuts := CUTS.slice(0, 1) if at_once else CUTS
-	for cut: float in cuts:
-		if beat >= cut:
-			star.swing(beat - cut)
+	var star := _ask(RIVAL - ASIDE, SMALL, Act.IDLE, 1.0).model
+	var deadly: float = CUTS[0] if at_once else CUTS[1]
+	var kills := deadly + Sword.LANDS
+	for cut: float in CUTS:
+		if beat >= cut and cut <= deadly:
+			# The blade stands still in whoever it kills, as in a match.
+			star.swing(maxf(Sword.LANDS, beat - cut - Victim.STILL) if beat >= kills else beat - cut)
 	_others = [2]
-	var robbed: float = beat - CUTS[0] - Sword.LANDS
-	var gone: float = (beat - cuts[-1] - Sword.LANDS) / FALLS
-	if robbed >= 0.0 and not at_once:
-		_lose(2, HOME + ASIDE, robbed, dt)
-	if gone >= 1.0:
+	if beat >= kills:
+		_slay(RIVAL, dt <= 0.0)
 		return
-	var spot := HOME + ASIDE
-	if gone >= 0.0:
-		# Right out of the picture.
-		spot += Vector3(9.0 * gone, 3.0 * sin(gone * PI * 0.8), 0)
-	var rival := cast.ask(2, place, spot, SMALL, Act.KO if gone >= 0.0 else Act.IDLE, -1.0).model
-	if robbed >= 0.0 and not at_once:
+	if _slain:
+		_bury(false)
+	var rival := cast.ask(2, place, RIVAL, SMALL, Act.IDLE, -1.0).model
+	var robbed: float = beat - CUTS[0] - Sword.LANDS
+	if robbed >= 0.0:
+		_lose(2, RIVAL, robbed, dt)
 		rival.figure.armed = 0.0
 		rival.rob(robbed, Vector2.RIGHT, Vector2(0.6, -0.8))
+
+
+# He's cut in two where he stands, and until somebody else is sent in there are only his halves.
+func _slay(spot: Vector3, still: bool) -> void:
+	# There's less room for them than anywhere else: from the rules to the end of the picture.
+	const SHORT := Vector2(0.05, 0.5)
+	const ROOM := Vector2(5.5, 20)
+	if _slain:
+		return
+	var rival := cast.ask(2, place, spot, SMALL, Act.IDLE, -1.0).model
+	# Without motion he still has to get there.
+	if still and absf(rival.position.x - spot.x) > 0.1:
+		return
+	_slain = true
+	_victim.fall(rival, 2, &"slash", Vector2.RIGHT, SHORT, ROOM)
+	if still:
+		_victim.skip(0.25)
+	else:
+		_star.kill(spot + Vector3(0, SMALL / Cast.PIXELS * 0.5, -1.0), Victim.large(rival), 2, Vector2.RIGHT)
+	rival.visible = false
+
+
+# What's left of him sinks into the ground, or is gone at once.
+func _bury(at_once: bool) -> void:
+	_slain = false
+	if at_once:
+		_victim.clear()
+		_star.clear()
+	else:
+		_victim.sink()
 
 
 # Somebody's sword whirls out of their hand and sticks in the ground behind them.
