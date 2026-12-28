@@ -69,6 +69,7 @@ func _run() -> void:
 	await _next_cut()
 	await _who_took_it()
 	await _to_their_sword()
+	_beam_in_sight()
 	await _one_hit()
 	_over_their_heads()
 	_under_their_feet()
@@ -484,6 +485,30 @@ func _to_their_sword() -> void:
 		if absf((mark.dart - middle).angle_to(case[0])) > 0.05 or marks._points_aside(body) != case[2]:
 			_fail("P2 points %s with their arm %.1f back, and their arrow is at %s" % [case[0], case[1], mark.dart - middle])
 	body.drawn = 0.0
+
+
+# The beam in somebody's hand is all that says where their next slash goes. So the number over their head never covers any of it,
+# wherever they point, and it still hangs over them.
+func _beam_in_sight() -> void:
+	_open_air()
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	Stage.rock(bout.arena, Vector2(160, 520), Vector2(1120, 560))
+	for way: Vector2 in [Vector2.UP, Vector2(-0.7, -0.7), Vector2.RIGHT, Vector2.UP]:
+		for i: int in 30:
+			for body: Main.Fighter in bout.fighters:
+				body.center_on(Vector2(340 + 200 * body.id, 504))
+				body.velocity = Vector2.ZERO
+				body.find_footing()
+				game.controls.seats[body.id].motion(way, false)
+			_ticks(1)
+		for body: Main.Fighter in bout.fighters:
+			var ends: PackedVector2Array = game.stage.actors.beams(body.id, game.stage.camera)
+			var box := marks._marks[body.id].box()
+			var hidden := range(21).filter(func(k: int) -> bool: return box.grow(2.0).has_point(ends[0].lerp(ends[1], k / 20.0))).size()
+			var off := absf(box.get_center().x - marks.pin(body.center()).x)
+			if ends.size() != 2 or ends[0].distance_to(ends[1]) < 20.0 or hidden or off > 24.0:
+				_fail("Pointing %s, P%d has %d%% of their beam behind their number, which is %.0f px off to the side" % [way, body.id + 1, hidden * 100 / 21, off])
 
 
 # In sudden death even a first cut is the end, and people look at the fight, not at the score. So from the bell on, everybody has a

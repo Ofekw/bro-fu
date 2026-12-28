@@ -140,6 +140,20 @@ func tick(flat: Overlay, dt: float) -> void:
 		model.paint(&"wash", _wash(body, model.bro >= 0) if body.hp > 0 else Color(1, 1, 1, 0))
 
 
+## Where the beams in somebody's hands show in this camera's picture, each from one end to the other. A double one has both on one line.
+func beams(id: int, camera: Camera3D) -> PackedVector2Array:
+	var ends := PackedVector2Array()
+	if not series or id not in _models:
+		return ends
+	var kit: Array = series.fighters[series.players.find(id)].kit
+	var tip := FighterModel.Rays.tip(kit)
+	for hilt: Transform3D in _models[id].hilts():
+		var light := _models[id].global_transform * hilt
+		ends.append(camera.unproject_position(light * (-tip if FighterModel.Perks.Perk.DOUBLE in kit else Vector3.ZERO)))
+		ends.append(camera.unproject_position(light * tip))
+	return ends
+
+
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
 # they find themselves at once, and whoever has the golden sword is, so that it's never in anybody else's hand. Seen from
 # above, whoever is further down the screen is in front.

@@ -145,6 +145,8 @@ const NEWS := 1.5
 const RICH := 1.75
 # What goes beside their skull if whoever or whatever did it may not be there to see.
 const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"roll": Icon.BOULDER, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
+# How much air a marker leaves round the beam in its own fighter's hand, so that everybody sees where the next slash goes.
+const SHINES := 5.0
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -325,6 +327,8 @@ var still := false
 var time := 0.0
 # Where the switch between the next map's guns hangs during a fight.
 var panel := Rect2()
+# Takes a player and returns where the beams in their hands are on the screen, as pairs of ends.
+var beams: Callable
 # How tall everyone is, from their feet to just over their head.
 var _tall := HEAD
 var _marks: Array[Mark] = []
@@ -1209,8 +1213,28 @@ func _hang(mark: Mark) -> Vector2:
 	var box := Rect2(mark.head + beyond - whole, whole * 2.0).grow(10.0 if mark.low else 2.0)
 	mark.low = tip < edge or tip > SCREEN.y - edge or (way.y < -0.5 and box.intersects(panel))
 	if mark.low:
-		return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head
-	return way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
+		return _off_beams(mark, pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head)
+	return _off_beams(mark, way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x)))
+
+
+# From there just far enough to the side that it doesn't cover the beam in their hand. That one is ahead of them when they point up.
+func _off_beams(mark: Mark, hang: Vector2) -> Vector2:
+	var body := _body(mark.id)
+	if not beams.is_valid() or not body.sword or not body.sword.in_hand() or body.slashing():
+		return hang
+	var ends: PackedVector2Array = beams.call(mark.id)
+	for i: int in range(0, ends.size(), 2):
+		var beam := ends[i + 1] - ends[i]
+		var way := beam.normalized()
+		var aside := way.orthogonal()
+		var from := mark.head + hang - ends[i]
+		var along := from.dot(way)
+		var reach := mark.half.dot(way.abs())
+		var off := from.dot(aside)
+		var needs := mark.half.dot(aside.abs()) + SHINES
+		if along + reach > 0.0 and along - reach < beam.length() and absf(off) < needs:
+			hang += aside * ((needs if off >= 0.0 else -needs) - off)
+	return hang
 
 
 # Hangs the marker of everyone still in the fight beyond their head, then keeps those off each other. The

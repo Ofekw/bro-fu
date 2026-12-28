@@ -49,6 +49,7 @@ var stage: Stage:
 		stage = value
 		stage.foyer.add_child(_lobby)
 		_match.enter(stage, stage.overlay, stage.camera)
+		_match.marks.beams = stage.actors.beams.bind(stage.camera)
 var controls: Controls
 var page := Page.TITLE
 var modifier := 0
