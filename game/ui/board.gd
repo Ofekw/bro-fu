@@ -330,12 +330,12 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 
 # How far a player who is out has come towards their return.
 func _back(body: Fighter) -> float:
-	if not series.timed or series.phase != Series.Phase.PLAY or body.return_in <= 0.0:
+	if series.phase != Series.Phase.PLAY or body.return_in <= 0.0:
 		return 0.0
 	# Nobody returns once the map is over.
-	if series.elapsed + body.return_in > series.rules.seconds:
+	if series.timed and series.elapsed + body.return_in > series.rules.seconds:
 		return 0.0
-	return clampf(1.0 - body.return_in / series.out_for, 0.02, 1.0)
+	return clampf(1.0 - body.return_in / (series.out_for if series.timed else series.rules.gets_up), 0.02, 1.0)
 
 
 func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array) -> void:

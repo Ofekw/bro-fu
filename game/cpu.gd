@@ -424,6 +424,8 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
 					_dash_at(body, seat, travel)
 					return
+	elif armed and rival and game.holds_out(body):
+		travel = _trek(stage, body, _pick_haven(game, body), true)
 	elif rival and _habits.spares(rival):
 		# Let them get their sword first.
 		var gap := stage.delta(body.center(), rival.center())

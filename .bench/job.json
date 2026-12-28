@@ -1,0 +1,10 @@
+{
+ "on": "arm",
+ "minutes": 30,
+ "commands": [
+  [
+   "suites:hud,crew,stage"
+  ]
+ ],
+ "revs": {}
+}

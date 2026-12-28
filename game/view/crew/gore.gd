@@ -38,6 +38,8 @@ const BLOTS := 160
 const LATEST := 24
 const LARGEST := 27.0
 const WRECKS := 6
+# In how many seconds somebody who gets up again finds all of himself, just before that.
+const GATHERS := 0.6
 # How many sides a map can have: level, turned to its other face and tipped over.
 const SIDES := 3
 const LIFE := 1.5
@@ -622,7 +624,12 @@ func tick(dt: float, quiet := false) -> void:
 	_take(quiet)
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
-		var alive := wreck.tick(dt)
+		var up := _up(wreck)
+		var alive := up <= 1.0
+		if up > 0.0 and alive:
+			wreck.gather(up, dt)
+		elif alive:
+			alive = wreck.tick(dt)
 		if wreck.laden and not wreck.ways and not wreck.parting():
 			# Not before his blood, and not while he's still coming apart.
 			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down, wreck.over if _lay else NAN)
@@ -645,6 +652,19 @@ func tick(dt: float, quiet := false) -> void:
 		_dribble()
 		_follow()
 	_light()
+
+
+# How far somebody is on their way back up in a match where people do that, from 0 to 1, or 2 once they are.
+func _up(wreck: Wreck) -> float:
+	if not _series or not _series.rules.gets_up or _series.timed:
+		return 0.0
+	for body: Fighter in _series.fighters:
+		if not wreck.is_of(body.id):
+			continue
+		if body.hp > 0:
+			return 2.0
+		return clampf(1.0 - body.return_in / GATHERS, 0.0, 1.0) if body.return_in > 0.0 and _series.teammate(body) else 0.0
+	return 0.0
 
 
 # Whoever has just fallen. While the picture stands still for a cut there's nothing to see but that, and the blood comes when it
