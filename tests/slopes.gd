@@ -953,16 +953,16 @@ func _check_fall() -> void:
 			# Up to then they only come in from the edges of the picture.
 			if arena.tilt < Arena.SLAM and _game.fighters.any(func(body: Fighter) -> bool:
 					var off := arena.delta(arena.turn.hung[body.id], body.center()).abs()
-					return maxf(off.x, off.y) > Arena.WHOLE + 0.01):
+					return not Rect2(Vector2.ZERO, -Arena.ROOM.position).grow(0.01).has_point(off)):
 				_fail("Seed %d: they fly off before it has landed" % key)
 				break
 		for body: Fighter in _game.fighters:
 			var under := arena.relief.at(body.center())
 			if absf(body.height - under - Slopes.DROP) > 0.01 or body.ground:
 				_fail("Seed %d: once it's down P%d is %.0f px above the ground" % [key, body.id + 1, body.height - under])
-			# From above they show 54 px tall and 24 wide.
+			# From above a bro shows 70 px tall and 48 wide.
 			var feet := _shown(body)
-			if not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(Rect2(feet - Vector2(12, 54) * zoom, Vector2(24, 54) * zoom)):
+			if not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(Rect2(feet - Vector2(24, 70) * zoom, Vector2(48, 70) * zoom)):
 				_fail("Seed %d: once it's down the edge of the picture cuts P%d in two at %s" % [key, body.id + 1, feet])
 			for other: Fighter in _game.fighters.slice(0, body.id):
 				var way := arena.delta(other.center(), body.center())

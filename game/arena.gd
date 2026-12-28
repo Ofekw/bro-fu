@@ -68,10 +68,13 @@ const AFTERSHOCK := 0.3
 const DUEL_FALL := Vector2(1.2, 2.5)
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
-# Whoever hangs nearer than NEARLY to an edge of the picture while the canyon turns comes in from there, the nearer the further.
-# They end up at least WHOLE away from it, so it doesn't cut anybody in two.
-const NEARLY := 60.0
-const WHOLE := 36.0
+# How much of the picture somebody takes up round their middle while they hang there, with some air. A bro is a good deal taller than the
+# body that gets hit, and from above he shows this much taller still.
+const ROOM := Rect2(-36, -50, 72, 78)
+const TALLER := 24.0
+# Whoever hangs too near to an edge of the picture for that while the canyon turns comes in from there, so it doesn't cut anybody in
+# two. The others near that edge come in as well, so that they're still this much as far apart as they were.
+const CROWD := 0.4
 ## How long that takes, in seconds.
 const COMES_IN := 0.2
 # How long after a round stone gets going its way is worked out for before that, in seconds.
@@ -763,22 +766,30 @@ func paths() -> Paths:
 	return _paths
 
 
+# The part of the picture that somebody takes up, seen from their middle.
+func _room() -> Rect2:
+	return ROOM.grow_side(SIDE_TOP, TALLER * leant)
+
+
 ## How far somebody who hangs here comes in from the edge of the picture while the canyon turns.
 func inward(place: Vector2) -> Vector2:
 	var shown := view.affine_inverse() * frame()
-	var off := nearest(place) - shown.get_center()
-	var near := ((shown.size * 0.5 - off.abs()) / NEARLY).clamp(Vector2.ZERO, Vector2.ONE)
-	return -off.sign() * WHOLE * (Vector2.ONE - near)
+	var room := _room()
+	var at := nearest(place)
+	var right := (-room.position - (at - shown.position) * (1.0 - CROWD)).max(Vector2.ZERO)
+	var left := (room.end - (shown.end - at) * (1.0 - CROWD)).max(Vector2.ZERO)
+	return right - left
 
 
 ## How high up somebody who hangs here can be, seen from above, before the top of the picture cuts them.
 func headroom(place: Vector2) -> float:
-	return maxf(0.0, nearest(place).y - (view.affine_inverse() * frame()).position.y - WHOLE) / Relief.RISE
+	return maxf(0.0, nearest(place).y + _room().position.y - (view.affine_inverse() * frame()).position.y) / Relief.RISE
 
 
 ## Whether none of the edges of the picture cuts somebody who hangs here in two.
 func shows_whole(place: Vector2) -> bool:
-	return frame().grow(1.0 - WHOLE * view.x.x).has_point(on_screen(place))
+	var room := _room()
+	return frame().grow(1.0).encloses(Rect2(on_screen(place) + room.position * view.x.x, room.size * view.x.x))
 
 
 ## Make room for somebody the rock has turned onto, dig them a way out if they need one, and return

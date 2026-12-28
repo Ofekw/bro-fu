@@ -320,12 +320,19 @@ func _check_edges(effect: Rules.World) -> void:
 				for body: Fighter in game.fighters:
 					# High above the rock they show further up.
 					var place := body.center() - Vector2(0, Relief.RISE * body.height * arena.leant if lifted else 0.0)
-					if not arena.shows_whole(place):
+					if not arena.shows_whole(place) or not arena.frame().encloses(_figure(arena, place)):
 						_fail("Seed %d: %s to %s, P%d hangs at %s in the picture and is cut in two" % [key, Rules.world_name(effect),
 								Rules.world_name(arena.world), body.id + 1, arena.on_screen(place)])
 			while arena.turn:
 				_tick(game)
 			_ticks(game, 5)
+
+
+# The part of the picture that a bro covers who's 62 px tall and 48 wide. From above it's 70 px, and he stands on his middle.
+func _figure(arena: Arena, place: Vector2) -> Rect2:
+	var tall := lerpf(62.0, 70.0, arena.leant)
+	var feet := place + Vector2(0, lerpf(16.0, 0.0, arena.leant))
+	return Rect2(arena.on_screen(feet) - Vector2(24, tall) * arena.view.x.x, Vector2(48, tall) * arena.view.x.x)
 
 
 # How many ticks this turn takes.
