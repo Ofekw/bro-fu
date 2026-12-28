@@ -180,13 +180,9 @@ class Remains:
 	var front := 0.0
 
 
-# When a bro has a band round it in its player's colour. The rest of the time only the sword says whose it is. By day nobody sees
-# that from across the screen, so in a match everybody has a band then, and a wider one. It's this wide on a screen that's 720 high,
-# or this share of a unit up close, and that many times as wide by day.
-enum Band { ALWAYS, DAY, UNARMED, NEVER }
-const WIDTH := Vector2(2.8, 0.022)
-const WIDER := 1.6
-static var band := Band.DAY
+# When a bro has a band round it in its player's colour. The rest of the time only the sword says whose it is.
+enum Band { ALWAYS, UNARMED, NEVER }
+static var band := Band.UNARMED
 # Which bro from roster.gd each player is, or -1 for one of the fighters with guns. For whoever isn't in here, the roster
 # has one in the game with swords.
 static var cast: Array[int] = []
@@ -205,11 +201,6 @@ static var _bared := {}
 
 # Set this from outside: the round's winner celebrates.
 var winner := false
-# Whether it's in a match by day.
-var sunlit := false:
-	set(value):
-		sunlit = value
-		paint(&"band", WIDTH * (WIDER if value else 1.0))
 # And a fist or a pair of boots that can't hurt anyone, because the round was decided before, never burns white.
 var harmless := false
 # Everyone floats while the world turns round them, in a wind, y up and at most 1, that goes the way
@@ -1492,7 +1483,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 # A bro's own colours say nothing about whose it is. The sword does, and its light on whoever holds it, or else the band.
 func _flag() -> void:
 	var lit := figure.armed > 0.5 and not _head
-	var goal := float(band == Band.ALWAYS or band == Band.DAY and sunlit or band != Band.NEVER and not lit)
+	var goal := 0.0 if band == Band.NEVER or band == Band.UNARMED and lit else 1.0
 	if goal != _banded:
 		_banded = goal
 		paint(&"halo", goal)

@@ -151,8 +151,6 @@ func _ready() -> void:
 		for i: int in Rays.LOOKS.size():
 			if _asked_for("gold=" + Rays.LOOKS[i]):
 				Rays.gold = i
-		if _asked_for("outline=0"):
-			FighterModel.band = FighterModel.Band.UNARMED # By day, too, only whoever has lost their sword has a line round them.
 		stage = Stage.new()
 		stage.night_choice = stage_night
 		for i: int in 4:
