@@ -154,7 +154,7 @@ var reach := 52.0:
 	get: return reach if beam == 1.0 else reach * lerpf(HILT, 1.0, beam)
 var arc := 1.2:
 	get: return arc * WIDER if _is_big() else arc
-## How quickly a slash goes by: at half of it the blade takes twice as long to come round.
+## How quickly a slash goes by once the blade has come round: at half of it the rest takes twice as long.
 var pace := 1.0
 ## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
 ## it makes.
@@ -200,7 +200,7 @@ func go(next: State) -> void:
 
 
 func tick(dt: float) -> void:
-	age += dt * (pace if state == State.SLASH else 1.0)
+	age = older(dt) if state == State.SLASH else age + dt
 	rest = maxf(0.0, rest - dt)
 	away = 0.0 if in_hand() else away + dt
 	_since += dt
@@ -231,7 +231,7 @@ func slash() -> void:
 			_presses = 1
 		beam = GROWN[turn]
 		dark = turn == 2
-		rest = SLASH_TIME / pace + OUT_TIME if dark else QUICK
+		rest = goes_on() + OUT_TIME if dark else QUICK
 
 
 ## Whether there's another slash to come in this row, because they've pressed that often.
@@ -239,9 +239,19 @@ func owes() -> bool:
 	return _in_row() and not dark and _presses > turn + 1
 
 
+## How far along this slash is that much later. Even the heaviest sword has come round just as soon as any other.
+func older(dt: float) -> float:
+	return age + dt - maxf(0.0, dt - maxf(0.0, LANDS - age)) * (1.0 - pace)
+
+
+## How long a slash takes from this moment of it on.
+func takes(from := 0.0) -> float:
+	return maxf(0.0, LANDS - from) + (SLASH_TIME - maxf(LANDS, from)) / pace
+
+
 ## How long this slash still goes on.
 func goes_on() -> float:
-	return (SLASH_TIME - age) / pace if state == State.SLASH else 0.0
+	return takes(age) if state == State.SLASH else 0.0
 
 
 ## A slash is over, or something has put an end to it.

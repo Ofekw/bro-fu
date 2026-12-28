@@ -649,7 +649,7 @@ func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) 
 		_draw_on = INF
 	_dare_at = INF
 	if armed:
-		_back_until = _clock + Sword.SLASH_TIME / body.sword.pace + _rng.randf_range(BACK_OFF.x, BACK_OFF.y) * _habits.back_off
+		_back_until = _clock + body.sword.takes() + _rng.randf_range(BACK_OFF.x, BACK_OFF.y) * _habits.back_off
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true

@@ -540,7 +540,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var gap := game.arena.delta(body.center(), rival.center())
 	var armed := body.sword.in_hand()
 	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
-	var lead := LEAD / body.sword.pace if armed else PUNCH_LEAD
+	var lead := LEAD if armed else PUNCH_LEAD
 	var speed := rival.velocity - body.velocity
 	var times := _habits.timing > 0.0
 	# A fist takes a moment to come out, and until then they run on.
