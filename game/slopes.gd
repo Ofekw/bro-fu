@@ -157,7 +157,7 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 		# Whoever is on the way up out of a pit doesn't have to say where to.
 		if pit and not steer and not floored and body.rising > 0.0:
 			steer = body.heading
-		_pace(body, dt, steer)
+		_pace(body, dt, steer, not seat.sprung)
 		var down := body.ground and sunk(body)
 		if not floored and ((down and steer) or (body._queued_jump > 0.0 and (body.ground or body._ledge_grace > 0.0))):
 			body._queued_jump = 0.0
@@ -188,8 +188,8 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 
 
 # Up to speed the way they're steering. Slopes slow them down or carry them along, and in the air a head draws them in.
-static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
-	if steer:
+static func _pace(body: Fighter, dt: float, steer: Vector2, turns := true) -> void:
+	if steer and turns:
 		body.heading = steer.normalized()
 		if absf(steer.x) > 0.2:
 			body.facing = signf(steer.x)

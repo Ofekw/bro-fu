@@ -34,11 +34,15 @@ var totals := {}
 var held := [0, 0, 0, 0]
 var tape := {}
 var headings: Dictionary[Vector2i, Vector2] = {}
+var leads: Dictionary[Vector2i, Vector2] = {}
 # What everyone pressed on each tick, for --record and --replay.
 var record := ""
 var replay := {}
 var _pressed := {}
 var cursor := Vector2(640, 404)
+# For how many more ticks somebody at a gamepad steers the way they slash, and which way that is.
+var _swings: Dictionary[int, int] = {}
+var _swung: Dictionary[int, Vector2] = {}
 # How long each guest who's out has been watching their partner without a sword.
 var _watched := {}
 var captured := false
@@ -697,6 +701,7 @@ func _initialize() -> void:
 func _parse() -> bool:
 	var steps := ""
 	var aims := ""
+	var steers := ""
 	options.swords = true
 	styles = "cpu,cpu,cpu,cpu".split(",")
 	for arg: String in OS.get_cmdline_user_args():
@@ -728,6 +733,7 @@ func _parse() -> bool:
 						return false
 					kits.append(kit)
 			"--aim": aims = value
+			"--steer": steers = value
 			"--record": record = arg.trim_prefix("--record=")
 			"--replay":
 				var file := FileAccess.open_compressed(arg.trim_prefix("--replay="), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
@@ -790,7 +796,10 @@ func _parse() -> bool:
 				return false
 			mask |= 1 << bit
 		tape[Vector2i(tick, id)] = mask
-	for change: String in aims.split(",", false):
+	var pushes := Array(aims.split(",", false))
+	for change: String in pushes + Array(steers.split(",", false)):
+		var steer := pushes.is_empty()
+		pushes.pop_front()
 		var parts := change.split(":")
 		if parts.size() != 4 or not parts[0].is_valid_int() or not parts[1].is_valid_int() or not parts[2].is_valid_float() or not parts[3].is_valid_float():
 			return false
@@ -799,9 +808,10 @@ func _parse() -> bool:
 		if tick < 1 or tick > duration * 60 or id < 0 or id >= styles.size() or styles[id] != "tape":
 			return false
 		var aim := Vector2(parts[2].to_float(), parts[3].to_float())
-		if not aim.is_finite() or (not (mixed and id == 0) and maxf(absf(aim.x), absf(aim.y)) > 1):
+		var desk := mixed and id == 0
+		if not aim.is_finite() or (steer and desk) or (not desk and maxf(absf(aim.x), absf(aim.y)) > 1):
 			return false
-		headings[Vector2i(tick, id)] = aim
+		(leads if steer else headings)[Vector2i(tick, id)] = aim
 	return true
 
 
@@ -812,7 +822,7 @@ func _takes(_arg: String) -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer|pay --seats=2..4 styles %s --rules=tilt:1,skill:2 --kits=HOOK+BLAST,,GIANT. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer|pay --seats=2..4 styles %s --rules=tilt:1,skill:2 --kits=HOOK+BLAST,,GIANT. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y --steer=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if film or not capture.is_empty():
@@ -883,6 +893,9 @@ func _run() -> void:
 			var stamp := Vector2i(frame, id)
 			if headings.has(stamp):
 				_aim(id, headings[stamp])
+			if leads.has(stamp):
+				_axis(id, JOY_AXIS_LEFT_X, leads[stamp].x)
+				_axis(id, JOY_AXIS_LEFT_Y, leads[stamp].y)
 			var next: int = tape.get(stamp, held[id])
 			for bit: int in BUTTONS.size():
 				if (held[id] ^ next) & (1 << bit):
@@ -1074,6 +1087,8 @@ func _pilot(body: Fighter, bout: Series) -> void:
 	if bout.phase != Series.Phase.PLAY:
 		seat.release()
 	elif body.hp > 0:
+		if seat.source >= 0:
+			seat.motion(Vector2.ZERO, false)
 		game._brains[body.id].drive(STEP, bout, body, seat)
 		if styles[body.id] == "guest" and seat.pressed & Controls.DODGE and seat.bearing:
 			# A pad dashes the way it's pushed. Only a computer can say where to without that.
@@ -1081,8 +1096,16 @@ func _pilot(body: Fighter, bout: Series) -> void:
 				seat.button(key, false)
 			seat.motion(seat.bearing, false)
 		if seat.source >= 0:
-			# It points with the right stick. Without that it would only ever slash the way it runs.
+			# It aims a throw with the right stick. A slash goes where it pushes the left one, so for that moment it also runs there.
 			_aim(body.id, seat.aim)
+			if seat.pressed & Controls.ATTACK and seat.has_method(&"point"): # In older versions the right stick aimed everything.
+				_swings[body.id] = 5
+				_swung[body.id] = seat.aim
+			if _swings.get(body.id, 0) > 0:
+				_swings[body.id] -= 1
+				for key: int in [Controls.LEFT, Controls.RIGHT]:
+					seat.button(key, false)
+				seat.motion(_swung[body.id], false)
 	elif styles[body.id] == "guest":
 		_point_out(body, bout, seat)
 

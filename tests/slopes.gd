@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_check_bounce()
 	_check_landings()
 	_check_slash()
+	_check_aiming()
 	_check_parry()
 	_check_disarm()
 	_check_lost()
@@ -71,6 +72,40 @@ func _initialize() -> void:
 	_check_hook()
 	_check_matches()
 	quit(int(_failed))
+
+
+# In here they run in every direction, so with a gamepad they also slash in every direction, and the other stick aims a throw. At rest
+# they slash the way they last ran, even if the stick springs back a little too far.
+func _check_aiming() -> void:
+	for turn: int in [20, 70, 200, -100]:
+		var way := Vector2.from_angle(deg_to_rad(turn))
+		for rests: bool in [false, true]:
+			_pair(Vector2(-200, 0), Vector2(300, 0))
+			_pushes(way * 0.9, -way, 10)
+			if rests:
+				_pushes(way * -0.35, -way, 2)
+				_pushes(Vector2.ZERO, -way, 20)
+			_press(0, Controls.ATTACK)
+			_pushes(Vector2.ZERO if rests else way * 0.9, -way, 1)
+			var body := _game.fighters[0]
+			if not body.slashing() or absf(body.swing.angle_to(way)) > 0.01:
+				_fail("A slash %s goes %.0f degrees, not %d" % ["after a run" if rests else "on the run", rad_to_deg(body.swing.angle()), turn])
+		_pair(Vector2(-200, 0), Vector2(300, 0))
+		_game.controls.seats[0].button(Controls.THROW, true)
+		_pushes(way * 0.9, -way, 15)
+		_game.controls.seats[0].button(Controls.THROW, false)
+		_pushes(way * 0.9, -way, 1)
+		if absf(_game.fighters[0].sword.velocity.angle_to(-way)) > 0.01:
+			_fail("A throw that's aimed %d degrees flies %s" % [turn - 180, _game.fighters[0].sword.velocity])
+
+
+# For this many ticks both sticks of the first one's gamepad are like that.
+func _pushes(left: Vector2, right: Vector2, count: int) -> void:
+	_steer(0, left)
+	_game.controls._right_sticks[0] = right
+	for tick: int in count:
+		_game.controls.sample_sticks(true)
+		_ticks(1)
 
 
 # As fast in every direction, slower up a slope and faster down it.

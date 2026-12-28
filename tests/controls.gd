@@ -510,10 +510,10 @@ func _check_swapped_sticks() -> void:
 	push.call(3, JOY_AXIS_LEFT_X, -0.9)
 	push.call(3, JOY_AXIS_RIGHT_Y, 0.9)
 	inputs.sample_sticks()
-	if usual.move_axis() > -0.9 or usual.aim != Vector2.DOWN:
-		_fail("Nobody else's sticks may be swapped along: %.2f, %s" % [usual.move_axis(), usual.aim])
-	if other.move_axis() < 0.9 or other.heading() != Vector2.RIGHT or other.aim != Vector2.UP:
-		_fail("Swapped, the right stick must move and the left one aim: %.2f, %s, %s" % [other.move_axis(), other.heading(), other.aim])
+	if usual.move_axis() > -0.9 or usual.aim != Vector2.LEFT or usual.pointed != Vector2.DOWN:
+		_fail("Nobody else's sticks may be swapped along: %.2f, %s, %s" % [usual.move_axis(), usual.aim, usual.pointed])
+	if other.move_axis() < 0.9 or other.aim != Vector2.RIGHT or other.pointed != Vector2.UP:
+		_fail("Swapped, the right stick must move and slash and the left one aim a throw: %.2f, %s, %s" % [other.move_axis(), other.aim, other.pointed])
 	# Without the aiming stick they aim where they go, and Jump drops them while they point down.
 	push.call(4, JOY_AXIS_LEFT_Y, 0.0)
 	push.call(4, JOY_AXIS_RIGHT_X, 0.0)
@@ -531,9 +531,9 @@ func _check_swapped_sticks() -> void:
 	next[1].swapped = false
 	inputs.rebind(next)
 	inputs.sample_sticks()
-	if usual.move_axis() or usual.heading() != Vector2.DOWN or usual.aim != Vector2.LEFT:
-		_fail("Sticks swapped in mid-push must do their new jobs right away: %.2f, %s, %s" % [usual.move_axis(), usual.heading(), usual.aim])
-	if other.move_axis() or other.heading() or other.aim != Vector2.DOWN:
+	if usual.move_axis() or usual.aim != Vector2.DOWN or usual.pointed != Vector2.LEFT:
+		_fail("Sticks swapped in mid-push must do their new jobs right away: %.2f, %s, %s" % [usual.move_axis(), usual.aim, usual.pointed])
+	if other.move_axis() or other.heading() or other.pointed != Vector2.DOWN:
 		_fail("Swapped back, the right stick must only aim again")
 	Bindings.swords = false
 

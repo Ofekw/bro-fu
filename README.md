@@ -19,7 +19,9 @@
 | Controls | Move | Jump | Drop through | Aim | Slash | Throw | Dash |
 |---|---|---|---|---|---|---|---|
 | Keyboard + mouse | A / D | W | S | Mouse | Left click | Right click or E | Space (also G or Shift) |
-| Gamepad | Left stick / D-pad | A | Down + A | The way you steer, or right stick | B, LB / L1 or RB / R1 | Y, LT / L2 or RT / R2 | X |
+| Gamepad | Left stick / D-pad | A | Down + A | The way you steer. Right stick while you hold Throw | B, LB / L1 or RB / R1 | Y, LT / L2 or RT / R2 | X |
+
+**You aim where you steer.** On a gamepad you slash and punch the way you push the left stick or the D-pad, one of eight, and at rest the way you're facing. A thumb that's a little off still hits level, and a diagonal has to be meant. The right stick only aims a throw, in any direction, for as long as you hold the button. If you hang on a wall, you hit away from it. While the canyon lies, you slash in whichever direction you run.
 
 These are the defaults. Every player can change their own in **Settings → Controls**, and swap the two sticks there. Pad buttons use Xbox positions: south jumps, east slashes, north throws and west dashes. D-pad Left or Right overrides the stick until released. While everyone uses a gamepad the menus don't show any keys. Press one and they're back.
 
@@ -148,10 +150,10 @@ Use two to four comma-separated seats. `cpu` uses the shipping CPU, including ob
 
 Runs ignore local settings. Override `game\rules.gd` options with `--rules=tilt:1,skill:2`. `solo:true` gives each of four players a side of their own, and `respawn:2` brings people back after two seconds and `seconds:15` ends a map after fifteen, in the modes with a clock. `disarms:true` plays the game where the first cut only takes your sword, like `?onecut=0` at the end of the address, and with `arc:false` swords fly straight the way they used to, like `?throw=flat`. `skill:0`, `1` or `2` makes computer players CHILLER, TRY-HARD or CRACKED. TRY-HARD is the default, and CRACKED is how they played before there were levels. `tilt:0` stops the canyon from falling onto its back, and no card does it either. With `tilt:1` it always lies on it. `restless:false` keeps it from turning by itself, and with `all_turns:true` every prize turns it. `swing:1` and `swing:2` are `?swing=combo` and `?swing=beam`, and `flip:1` and `flip:2` are `?flip=up` and `?flip=over`. The `perks` bit mask says which power-ups can come up, in the order above and then TILT, ROLL and SWING, and `--kits=HOOK+BLAST,,GIANT` gives some to P1 and P3 right away.
 
-For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S B` mean left, right, jump, slash, dash, drop and throw; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: slash diagonally across the arena with P1 and straight up with P2 on the first playable tick.
+For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S B` mean left, right, jump, slash, dash, drop and throw; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad, which only aim a throw. --steer=frame:seat:x:y pushes a pad's left stick, to run and to slash that way. Positive Y points down. Example: slash diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 
 ```powershell
-& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266 --steer=69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
 To compare how two versions feel, give both the same presses. `--record=FILE` writes down what everyone does on each tick, and `--replay=FILE` does it again, on this version or on another one with its own `--path`. Give it the same seed, seats and rules. Both play alike until the first press that leads to something else, and that's the moment to look at. For pictures of it, add `--drive=--replay=FILE` to `tools\capture.py`.

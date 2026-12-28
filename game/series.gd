@@ -109,6 +109,8 @@ const LOOSE := Vector2(24, 26)
 # A throw from a gamepad turns this far towards a rival, in radians, and a slash this much further than it cuts anyway.
 const THROW_HELP := 0.2
 const SLASH_HELP := 1.05
+# Half of the way from one of eight directions to the next.
+const EIGHTH := PI / 8.0
 # In an arc that also makes up for winding up too much or too little. But it gets no further than this much of the way it would go.
 const STRETCH := 1.2
 
@@ -503,6 +505,9 @@ func step(dt: float) -> void:
 		freeze -= dt
 		for body: Fighter in fighters:
 			if body.hp > 0:
+				# Whatever they press goes where they point right now.
+				if body.tracks_aim(controls.seats[body.id]):
+					_aim(body, body.center())
 				_keep_press(controls.seats[body.id])
 		if _touches and freeze <= 0.0001:
 			_settle()
@@ -1034,10 +1039,24 @@ func _return_spot(out: Fighter) -> Fighter:
 func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := _seat(body.id)
 	_point(seat, before, body.center(), arena.rise * (body.height + Slopes.HAND) if arena.lies else Vector2.ZERO)
-	if seat.aim:
+	if body.sword and seat.source >= 0:
+		body.aim = _steered_aim(body, seat)
+	elif seat.aim:
 		body.aim = seat.aim
-	elif body.sword and seat.source >= 0:
-		body.aim = body.heading if arena.lies else Vector2(body.facing, 0)
+
+
+# Whoever plays with a gamepad slashes, punches and throws the way they steer, or at rest the way they're facing. The other stick
+# aims a throw for as long as they hold the button, and still on the tick on which they let go of it.
+func _steered_aim(body: Fighter, seat: Controls.Seat) -> Vector2:
+	if seat.pointed and body.aims_throw():
+		return seat.pointed
+	if arena.lies:
+		return seat.aim if seat.aim else body.heading
+	var way := seat.aim if seat.aim else Vector2(body.facing, 0)
+	if body.gripping:
+		# To hold on to a wall they steer into it, and nobody wants to hit that.
+		way.x = absf(way.x) * (body.wall if body.wall else -body.facing)
+	return way
 
 
 # Whoever plays with the mouse aims at it from where they are now.
@@ -1692,11 +1711,7 @@ func _call_back(body: Fighter, dt: float) -> void:
 func _handle(body: Fighter, dt: float) -> void:
 	match body.wield(dt, controls.seats[body.id]):
 		Fighter.Blade.SLASH:
-			var rival := _help_slash(body)
-			if not rival:
-				rival = nearest_rival(body)
-			if rival and body.cuts(rival.center(), Fighter.STEP_ROOM) and not body.cuts(rival.center()):
-				body.step_in()
+			_reach_for(body)
 			if perks:
 				perks.slash(body)
 			event.emit(&"slash", body.id, -1, body.center(), body.sword.turn)
@@ -1709,6 +1724,18 @@ func _handle(body: Fighter, dt: float) -> void:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
 			_let_go(body)
+		Fighter.Blade.NONE:
+			if controls.seats[body.id].steers and body.turns_slash():
+				_reach_for(body)
+
+
+# Turns a slash that has just begun to whoever it can still get, and takes a step towards somebody who's only just too far away.
+func _reach_for(body: Fighter) -> void:
+	var rival := _help_slash(body)
+	if not rival:
+		rival = nearest_rival(body)
+	if rival and body.cuts(rival.center(), Fighter.STEP_ROOM) and not body.cuts(rival.center()):
+		body.step_in()
 
 
 # The way they run is also the way they slash, and that's hard to get right with a stick when somebody's right beside them. So
@@ -1787,6 +1814,8 @@ func sets_out(body: Fighter, heading: Vector2, wound: float) -> Vector2:
 	var pace := sword.power(wound)
 	var best := THROW_HELP
 	var right := how
+	# With eight ways to aim they're up to this far off at best, and that's not their fault.
+	var off_by := 0.0 if arena.lies or controls.seats[body.id].pointed else EIGHTH
 	for rival: Fighter in fighters:
 		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
 			continue
@@ -1795,7 +1824,8 @@ func sets_out(body: Fighter, heading: Vector2, wound: float) -> Vector2:
 		if gap.length() > sword.reach_of(wound) * STRETCH:
 			continue
 		var there := sword.launch_at(gap, pace)
-		var off := absf(how.angle_to(there)) if there else INF
+		var meant := sword.launch(gap.normalized(), wound) if absf(heading.angle_to(gap)) <= off_by else how
+		var off := absf(meant.angle_to(there)) if there else INF
 		if off < best and sword.clear_to(body.center(), there, gap, body.hand_level()):
 			best = off
 			right = there

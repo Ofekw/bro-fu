@@ -1084,7 +1084,7 @@ func tick(dt: float) -> void:
 	var frozen := series != null and series.freeze > 0.0001
 	var held := series != null and series.holds()
 	if series and not paused:
-		controls.sample_sticks()
+		controls.sample_sticks(series.arena.lies)
 		if frozen:
 			pass
 		elif series.phase == Series.Phase.PLAY:

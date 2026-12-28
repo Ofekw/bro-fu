@@ -1813,6 +1813,7 @@ func _perks() -> void:
 	rumble.series = duel.game
 	rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt.get_or_add(pad, []).append(ears.now)
 	duel.game.event.connect(rumble.event)
+	duel.game.controls.seats[0].pointed = Vector2.RIGHT # Straight ahead, or it would turn to whoever's up there.
 	duel.press(0, Controls.THROW)
 	while not ears.when(&"boom") and ears.now < 90:
 		duel.hold(1, Vector2(520, Stage.FLOOR - 80)) # Over it, and just within reach.

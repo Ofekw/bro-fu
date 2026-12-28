@@ -217,9 +217,10 @@ var heave := 0.0
 ## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held. For a zombie, how far it
 ## has reared up to pounce.
 var windup := 0.0
-## Seconds left of a punch, and which way it goes.
+## Seconds left of a punch, and which way it goes. Then which way they meant their last slash to go, before it got any help.
 var lunge := 0.0
 var swing := Vector2.RIGHT
+var meant := Vector2.RIGHT
 ## Coming down boots first. While hang runs too, they're still curled up in the air.
 var diving := false
 ## Seconds left hanging in the air: before the drop, or on top of someone's head after it.
@@ -850,6 +851,11 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 	return Blade.SLASH
 
 
+## Whether they have their arm back for a throw, and aren't about to slash instead.
+func aims_throw() -> bool:
+	return drawn > 0.0 and _fist_buffer <= 0.0
+
+
 ## How far they've wound up for a throw in an arc, 0 to 1.
 func wound() -> float:
 	return clampf((drawn * WIND_TIME - TAP) / (WIND_TIME - TAP), 0.0, 1.0)
@@ -869,7 +875,17 @@ func _sword_pace() -> float:
 
 func _swing_at_aim() -> void:
 	entry = 0.0
+	meant = aim
 	turn_to(aim)
+
+
+## Nobody turns a stick and presses Slash on the very same tick, so this soon after it another direction still counts, unless the
+## blade has met something by then. Returns whether they've just turned it.
+func turns_slash() -> bool:
+	if not slashing() or sword.age > LATE_WAY or sword.met or aim.dot(meant) > 0.95:
+		return false
+	_swing_at_aim()
+	return true
 
 
 ## The way their slash or punch goes from now on. They look that way as well.
@@ -1422,7 +1438,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		thrown = false
 	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown and not _committed:
 		if axis != 0.0:
-			facing = signf(axis)
+			if not seat.sprung:
+				facing = signf(axis)
 			if velocity.x * axis < 0:
 				velocity.x = 0
 		var accel := 6300.0 if ground else 3650.0

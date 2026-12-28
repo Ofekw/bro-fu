@@ -2187,12 +2187,14 @@ func _fallen_match() -> void:
 	var pilot := bout.fighters[0]
 	var ray := Vector2(45, -65)
 	_click(_screen(pilot.center()) + arena.rise * (pilot.height + Slopes.HAND) + ray)
-	_axis(3, JOY_AXIS_RIGHT_X, 0.4)
-	_axis(3, JOY_AXIS_RIGHT_Y, 0.8)
+	_axis(3, JOY_AXIS_LEFT_X, 0.4)
+	_axis(3, JOY_AXIS_LEFT_Y, 0.8)
 	_pad(3, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
 	if not _slashes_at([ray, Vector2(1, 2)]):
-		_fail("The fall changes what W does, not where the mouse or a stick aims")
+		_fail("The fall changes what W does, not where the mouse aims, and with a stick they slash the way they run")
+	_axis(3, JOY_AXIS_LEFT_X, 0.0)
+	_axis(3, JOY_AXIS_LEFT_Y, 0.0)
 	_ticks(20)
 	var from := pilot.center()
 	_press(KEY_W, true)
@@ -2244,7 +2246,7 @@ func _drawn_view() -> void:
 	var cursor := flat.global_transform * pilot.center() + ray
 	_press(KEY_D, true)
 	_click(cursor)
-	_axis(7, JOY_AXIS_RIGHT_Y, -1)
+	_axis(7, JOY_AXIS_LEFT_Y, -1)
 	_pad(7, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
 	if not _slashes_at([ray, Vector2.UP]):
@@ -2298,7 +2300,7 @@ func _fixed_view() -> void:
 	_ticks(150)
 	var ray := Vector2(102, -57)
 	_click(overview * bout.fighters[0].center() + ray)
-	_axis(7, JOY_AXIS_RIGHT_Y, -1)
+	_axis(7, JOY_AXIS_LEFT_Y, -1)
 	_pad(7, JOY_BUTTON_RIGHT_SHOULDER)
 	_ticks(1)
 	if bout.arena.view != overview or not _slashes_at([ray, Vector2.UP]):

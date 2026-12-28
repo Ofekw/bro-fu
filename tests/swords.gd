@@ -113,6 +113,7 @@ func _initialize() -> void:
 	_check_throws_meet()
 	_check_fists()
 	_check_boots()
+	_check_aiming()
 	_check_partners_head()
 	_check_rock()
 	_check_rockfall()
@@ -1601,10 +1602,138 @@ func _check_buttons() -> void:
 	inputs.sample_sticks()
 	if seat.aim.distance_to(Vector2.LEFT) > 0.01 or seat.move_axis() >= 0:
 		_fail("The left stick aims at %s and walks %.1f" % [seat.aim, seat.move_axis()])
-	inputs.feed(_axis(JOY_AXIS_RIGHT_Y, -1.0), false)
-	inputs.sample_sticks()
-	if seat.aim.distance_to(Vector2.UP) > 0.01:
-		_fail("With both sticks out it aims at %s, not where the right one goes" % seat.aim)
+
+
+# With a gamepad they slash the way they steer, one of eight, and at rest the way they're facing. The other stick only aims a throw, for
+# as long as they hold the button. Its last direction still counts for a moment, because nobody lets go of both at once.
+func _check_aiming() -> void:
+	for case: Array in [[0, 0], [20, 0], [-29, 0], [33, 45], [-57, -45], [62, 90], [100, 90], [160, 180], [225, 225]]:
+		_pad_pair()
+		_sticks(Vector2.from_angle(deg_to_rad(case[0])), Vector2.LEFT, 8)
+		_press(0, Controls.ATTACK)
+		_sticks(Vector2.from_angle(deg_to_rad(case[0])), Vector2.LEFT)
+		_goes("A slash with the thumb %d degrees off and the other stick to the left" % case[0], case[1])
+
+	# What both sticks do before the press and after it, and where the slash goes. The stick often comes a moment later than the thumb
+	# on the button, and it springs back a little too far.
+	var right := Vector2.RIGHT
+	var left := Vector2.LEFT
+	var rest := Vector2.ZERO
+	var back := Vector2(-0.35, 0.05)
+	for case: Array in [
+		["at rest", [[right, 8], [rest, 20]], [], 0],
+		["at rest after the stick has sprung back", [[right, 8], [back, 2], [rest, 20]], [], 0],
+		["just as they let go of the stick", [[Vector2.UP, 8], [rest, 3]], [], -90],
+		["long after they've let go of the stick", [[Vector2.UP, 8], [rest, 12]], [], 0],
+		["walking slowly the other way", [[right, 8], [back, 12]], [], 180],
+		["just before they turn round", [[right, 8]], [[back, 1], [left, 4]], 180],
+		["three ticks before they turn round", [[right, 8]], [[right, 3], [left, 4]], 180],
+		["and turn round later", [[right, 8]], [[right, 5], [left, 4]], 0],
+	]:
+		_pad_pair()
+		for step: Array in case[1]:
+			_sticks(step[0], rest, step[1])
+		_press(0, Controls.ATTACK)
+		for step: Array in case[2] if case[2] else [[case[1][-1][0], 1]]:
+			_sticks(step[0], rest, step[1])
+		_goes("A slash %s" % case[0], case[3])
+
+	# How long they still hold the button after they've let go of the stick that aims, and where the sword goes.
+	for case: Array in [[0, true], [3, true], [5, true], [12, false]]:
+		_pad_pair()
+		_hold(0, Controls.THROW)
+		_sticks(right, Vector2.UP, 20)
+		_sticks(right, rest, case[0])
+		_release(0, Controls.THROW)
+		_sticks(right, rest if case[0] else Vector2.UP)
+		var flies := _game.fighters[0].sword.velocity
+		if not _game.fighters[0].sword.hot or (absf(flies.x) < 1.0 and flies.y < 0.0) != case[1]:
+			_fail("A throw %d ticks after they've let go of the stick that aimed it up flies %s" % [case[0], flies])
+	# A slash calls that off, and the other stick has no say in it.
+	_pad_pair()
+	_hold(0, Controls.THROW)
+	_sticks(right, Vector2.UP, 12)
+	_press(0, Controls.ATTACK)
+	_sticks(right, Vector2.UP)
+	_goes("A slash with the arm back for a throw", 0)
+
+	# Everything stands still, they turn round and slash.
+	_pad_pair()
+	_sticks(right, rest, 8)
+	_game.freeze = 0.05
+	_sticks(left, rest)
+	_press(0, Controls.ATTACK)
+	_sticks(left, rest, 4)
+	_goes("A slash that was pressed while everything stood still", 180)
+
+	# With the D-pad, and with the sticks swapped.
+	_pad_pair()
+	_game.controls.feed(_button(JOY_BUTTON_DPAD_UP, true), false)
+	_game.controls.feed(_button(JOY_BUTTON_DPAD_LEFT, true), false)
+	_sticks(rest, right, 2)
+	_press(0, Controls.ATTACK)
+	_sticks(rest, right)
+	_goes("A slash with up and left on the D-pad", -135)
+	_pad_pair()
+	_game.controls.seats[0].layout.swapped = true
+	_sticks(Vector2.UP, left, 8)
+	_press(0, Controls.ATTACK)
+	_sticks(Vector2.UP, left)
+	_goes("A slash with swapped sticks", 180)
+
+	# Whoever hangs on a wall steers into it. They hit away from that, and only a throw can be aimed at it.
+	for case: Array in [[right, rest, 180], [Vector2(0.7, -0.7), rest, -135], [Vector2(0.3, -0.95), rest, -90], [right, Vector2(0.7, -0.7), 180]]:
+		_pad_pair()
+		var body := _game.fighters[0]
+		Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 240), Vector2(432, Stage.FLOOR))
+		body.center_on(Vector2(393.5, Stage.FLOOR - 120))
+		body.ground = null
+		_sticks(case[0], case[1], 6)
+		if not body.gripping:
+			_fail("They should hang on the wall by now")
+		_press(0, Controls.ATTACK)
+		_sticks(case[0], case[1])
+		_goes("A slash on a wall, steering %s" % case[0], case[2])
+		if not case[1]:
+			continue
+		_sticks(case[0], case[1], 20)
+		_hold(0, Controls.THROW)
+		_sticks(case[0], case[1], 3)
+		if body.aim.distance_to(case[1].normalized()) > 0.01:
+			_fail("On a wall the other stick aims a throw at %s" % body.aim)
+
+	# With eight ways to aim, a throw still gets to somebody in between. With the other stick it goes where they aim.
+	_pad_pair()
+	var one := _game.fighters[0]
+	_game.fighters[1].center_on(one.center() + Vector2.from_angle(-0.35) * 240.0)
+	var gap := _game.arena.delta(one.center(), _game.fighters[1].center())
+	var wound := one.sword.winds(gap.length())
+	for aims: bool in [false, true]:
+		_game.controls.seats[0].pointed = right if aims else rest
+		var off := absf(_game.sets_out(one, right, wound).angle_to(one.sword.launch_at(gap, one.sword.power(wound))))
+		if (off < 0.01) == aims:
+			_fail("A throw at somebody 20 degrees off, aimed with the %s stick, sets out %.2f beside them" % ["other" if aims else "steering", off])
+
+
+# Somebody at a gamepad, and nobody near them.
+func _pad_pair() -> void:
+	_pair(600.0)
+	_game.controls.seats[0].assign(3)
+
+
+# For this many ticks both of their sticks are like that.
+func _sticks(left: Vector2, right: Vector2, count := 1) -> void:
+	for push: Array in [[JOY_AXIS_LEFT_X, left.x], [JOY_AXIS_LEFT_Y, left.y], [JOY_AXIS_RIGHT_X, right.x], [JOY_AXIS_RIGHT_Y, right.y]]:
+		_game.controls.feed(_axis(push[0], push[1]), false)
+	for tick: int in count:
+		_game.controls.sample_sticks(_game.arena.lies)
+		_ticks(1)
+
+
+func _goes(what: String, degrees: float) -> void:
+	var body := _game.fighters[0]
+	if not body.slashing() or body.swing.distance_to(Vector2.from_angle(deg_to_rad(degrees))) > 0.01:
+		_fail("%s goes %.0f degrees, not %.0f" % [what, rad_to_deg(body.swing.angle()), degrees])
 
 
 # Slow eyes show everyone where they were a moment ago, or where they'd be by now if they had gone on like that. Once a

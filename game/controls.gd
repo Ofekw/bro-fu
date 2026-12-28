@@ -57,13 +57,41 @@ const PUSHED := 0.5
 const FLICK := 0.6
 const LETS_GO := 0.3
 
+# The last clear direction of a stick. Nobody lets go of a stick and a button at the very same moment, and the stick springs back
+# first, often a little too far. So its direction still counts for this many ticks.
+class Lately:
+	const TICKS := 6
+
+	var way := Vector2.ZERO
+	var _left := 0
+
+	func recent() -> bool:
+		return _left > 0
+
+	func keep(now: Vector2) -> Vector2:
+		if now:
+			way = now
+			_left = TICKS
+		elif _left > 0:
+			_left -= 1
+		else:
+			way = Vector2.ZERO
+		return way
+
+	func over() -> void:
+		way = Vector2.ZERO
+		_left = 0
+
+
 class Seat:
 	signal pilot_changed
 
 	const DROP_PRESS := 0.65
-	# How far a stick has to go to point somewhere, and how little it can be off for straight ahead, up or down.
+	# How far a stick has to go to point somewhere, and how little it can be off for straight ahead, up or down. For a slash or a
+	# throw it can be further off, 30 degrees.
 	const STEERS := 0.5
 	const LEVEL := 0.38
+	const SQUARE := 0.5
 
 	var source := EMPTY
 	# This player's bindings. It rides along when the card swaps seats.
@@ -79,7 +107,13 @@ class Seat:
 	## leave, for whoever plays this fighter next.
 	var bro := -1
 	var picked := false
+	## Which way they slash and throw, or ZERO for wherever they're facing. On a gamepad that's where they steer or have just steered.
 	var aim := Vector2.ZERO
+	## Whether they steer clearly right now, and whether the stick has only just sprung back, a little too far.
+	var steers := false
+	var sprung := false
+	## Which way the stick points that isn't for moving. In a sword fight it only aims a throw, for as long as they hold the button.
+	var pointed := Vector2.ZERO
 	## Where a CPU wants its next dash to go, or ZERO for wherever it's facing.
 	var bearing := Vector2.ZERO
 	## Up on the D-pad. No action needs it, but a dash can go there.
@@ -88,6 +122,8 @@ class Seat:
 	var lowered := false
 	var _stick := Vector2.ZERO
 	var _stick_down := false
+	var _steered := Lately.new()
+	var _aimed := Lately.new()
 
 	func _init(device := EMPTY) -> void:
 		source = device
@@ -112,6 +148,11 @@ class Seat:
 		lowered = false
 		_stick = Vector2.ZERO
 		_stick_down = false
+		pointed = Vector2.ZERO
+		steers = false
+		sprung = false
+		_steered.over()
+		_aimed.over()
 
 	func label() -> String:
 		match source:
@@ -141,6 +182,23 @@ class Seat:
 		if absf(way.y) < LEVEL:
 			return Vector2(signf(way.x), 0)
 		return Vector2(0, signf(way.y)) if absf(way.x) < LEVEL else way
+
+	# One of eight ways to slash, and a slant only if it's clearly meant.
+	static func _squared(way: Vector2) -> Vector2:
+		if absf(way.y) < SQUARE:
+			return Vector2(signf(way.x), 0)
+		return Vector2(0, signf(way.y)) if absf(way.x) < SQUARE else Vector2(signf(way.x), signf(way.y)).normalized()
+
+	## A sword goes the way they steer, and a throw the way the other stick points, if it does. Where they run in every direction
+	## they also slash in every direction.
+	func point(other: Vector2, freely: bool) -> void:
+		var way := heading()
+		steers = way != Vector2.ZERO
+		if steers:
+			way = lean().normalized() if freely else _squared(way)
+		sprung = not steers and _steered.recent() and _stick.dot(_steered.way) < 0.0
+		aim = _steered.keep(way)
+		pointed = _aimed.keep(other.normalized() if other.length() >= STEERS else Vector2.ZERO)
 
 	## Which way they run and how hard while the canyon lies on its back. Up is up the map there.
 	func lean() -> Vector2:
@@ -1019,15 +1077,16 @@ func clear_actions() -> void:
 		seat.queued = 0
 
 
-func sample_sticks() -> void:
+## What everybody's sticks say on this tick. [param freely] is for a canyon that lies on its back.
+func sample_sticks(freely := false) -> void:
 	for seat: Seat in seats:
 		seat.sample_stick()
 		if seat.source >= 0:
 			var stick := _stick_of(seat, true)
-			if stick.length_squared() >= 0.25 * 0.25:
+			if Bindings.swords:
+				seat.point(stick, freely)
+			elif stick.length_squared() >= 0.25 * 0.25:
 				seat.aim = stick.normalized()
-			elif Bindings.swords:
-				seat.aim = seat.heading()
 
 
 func end_tick() -> void:
