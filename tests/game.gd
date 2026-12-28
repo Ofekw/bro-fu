@@ -1118,6 +1118,8 @@ func _rows_that_count() -> void:
 	var code := _code("res://game")
 	for page: Settings.Page in Settings.ROWS:
 		for key: StringName in Settings.ROWS[page]:
+			if Settings.LABELS[key][2] not in Settings.Icon.CUTS:
+				_fail("%s is a row without a sign" % key)
 			if key in Rules.BARE:
 				_fail("The sword game decides %s by itself, so it can't be in the settings" % key)
 			elif key in [&"to_win", &"handicap", &"still", &"music_volume", &"effects_volume", &"rumble"]:
