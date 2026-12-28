@@ -1538,7 +1538,7 @@ func _hold_back(which: int, problems: PackedStringArray) -> void:
 			early = early.max(_spilt(gore))
 		gap.y = _apart(wreck, series.arena)
 		var stains := Vector2(wreck._material.get_shader_parameter(&"gore"), 0)
-		for tick: int in 3:
+		for tick: int in 5:
 			gore.tick(STEP)
 		stains.y = wreck._material.get_shader_parameter(&"gore")
 		var late := _spilt(gore)
