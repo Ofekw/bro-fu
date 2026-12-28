@@ -67,6 +67,7 @@ const PACES := {
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
 	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO, "flung": Vector2(14, -20),
 	"boast": Vector2.ZERO, "sulk": Vector2.ZERO, "pull": Vector2.ZERO, "daze": Vector2.ZERO, "squash": Vector2.ZERO,
+	"kip": Vector2(8, -16), "stuck": Vector2.ZERO,
 }
 # What happens in a film: the act, how many ticks, units a second, and what else. "slash" is where to, in degrees.
 const STORY: Array[Array] = [

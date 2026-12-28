@@ -1282,7 +1282,7 @@ func _brush() -> void:
 # Whether the ground goes on the way it slopes here. Over the edge of a cliff blood would hang in the air.
 func _fits(at: Vector2, along: Vector2, wide: float) -> bool:
 	var high := surfaces.floor_at(at)
-	var steep := surfaces.arena.relief.slope(at)
+	var steep := surfaces.slope_at(at)
 	var across := along.normalized().orthogonal() * wide
 	for way: Vector2 in [along, -along, across, -across]:
 		if absf(surfaces.floor_at(at + way) - high - steep.dot(way)) > 9.0:
@@ -1293,7 +1293,7 @@ func _fits(at: Vector2, along: Vector2, wide: float) -> bool:
 func _lay_down(slot: int) -> void:
 	var blot := _spots[slot]
 	var high := surfaces.floor_at(blot.at)
-	var steep := surfaces.arena.relief.slope(blot.at).limit_length(1.2)
+	var steep := surfaces.slope_at(blot.at).limit_length(1.2)
 	# The facets of the ground come up to 6 px nearer than the ground they stand for.
 	_blots.set_instance_transform(slot, Transform3D(_slanted(blot.along * blot.long, steep), _slanted(blot.along.orthogonal() * blot.wide, steep),
 		Vector3(blot.born, blot.was, blot.dice), Vector3(blot.at.x, blot.at.y - Relief.RISE * high, 0.15 * high + 9.0)))

@@ -10,6 +10,7 @@ const Physique := preload("res://game/view/crew/physique.gd")
 const Bro := preload("res://game/view/crew/bro.gd")
 const Machine := preload("res://game/view/crew/bros/sunburn.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
+const Encore := preload("res://game/view/crew/encore.gd")
 const Relief := preload("res://game/relief.gd")
 const HALF := preload("res://game/view/crew/bro_cut.gdshader")
 
@@ -51,17 +52,28 @@ const POISED := 0.07
 # Where the cut is, from the hips to the head, for each of the bros. The Officer has next to no waist, so it takes a slice off
 # his chest plate.
 const WAISTLINE := [0.36, 0.5, 0.36, 0.36]
-# How steep it gets at most, and how far each side of it is turned to whoever watches. Seen edge on, it would only be a line.
+# How steep it gets at most.
 const STEEPEST := 0.6
 # How low and how high up his trunk that can be, from his hips to his head. Higher up his arms would be in the way.
 const LOWEST := 0.2
-const HIGHEST := 0.62
+const HIGHEST := 0.54
+# How far each side of it is turned to whoever watches. Seen edge on, it would only be a line. He can't sit on it like that, though.
 const TURNED := 0.6
+const SEATED := 0.3
 # How long its edge glows, and how long legs that stood stay on their feet, in seconds.
 const COOLS := 0.55
 const STANDS := Vector2(0.3, 0.5)
 # How often half of somebody slips off an edge before it stays where it is.
 const SLIPS := 2
+# Halves that go on as if nothing had happened don't fade meanwhile. They're as bright as this many seconds after they came apart,
+# up to that many seconds after the blow.
+const SHOWS := 0.5
+const LATEST := 3.5
+# How far whoever still moves may draw in what he stood on, in one tick, in pixels. Any more, and there's nothing under him.
+const SINKS := 16.0
+# When his legs march off past the rest of him, they do it behind him: from how near, and how far behind, in pixels.
+const PAST := 60.0
+const ASIDE := 26.0
 # In how many seconds the colour runs out of a bro who has lost his head.
 const DRAINS := 0.25
 # What there is to see in there, from the middle to the skin. The Officer and the Bro-800 are steel inside.
@@ -156,9 +168,23 @@ class Piece:
 	var leans := 0.0
 	# How often it has slipped off an edge.
 	var slips := 0
+	# Half of a bro may still be at it, see encore.gd. Its bones move then, and so does what it can touch: the corners of all that's
+	# solid on it, around its middle and in pixels. How much longer it stays in the air, and how fast it moves along by itself, in
+	# pixels a second over the ground.
+	var acts := false
+	var still: Array[Transform3D] = []
+	var corners: PackedVector3Array
+	var hangs := 0.0
+	var tread := Vector2.ZERO
 
 	# How far it sticks out along a direction, in pixels.
 	func reach(way: Vector3) -> float:
+		if corners:
+			way = turn.transposed() * way
+			var most := 0.0
+			for corner: Vector3 in corners:
+				most = maxf(most, corner.dot(way))
+			return most * size
 		if outline:
 			way = turn.transposed() * way
 			var most := 0.0
@@ -266,6 +292,13 @@ var _slips := Vector2.ZERO
 var _slid := 0.0
 var _holding := false
 var _speed := Vector2.ZERO
+# What a bro does then as if nothing had happened, or null for anybody else. What his upper half goes head over heels about, where
+# the cut was on either half (see Piece), and which bones are his trunk and which are cloth or hair.
+var _encore: Encore
+var _over := Vector3.BACK
+var _ends: Array[Vector3] = []
+var _trunk: Array[int] = []
+var _soft: Array[int] = []
 
 
 func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNumberGenerator, how: Style) -> void:
@@ -644,9 +677,6 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 	var steep := clampf(way.dot(up) / maxf(absf(aside), 0.4), -STEEPEST, STEEPEST)
 	var blade := (across * (1.0 if aside >= 0.0 else -1.0) + up * steep).normalized()
 	var out := (up - blade * up.dot(blade)).normalized()
-	var near := blade.cross(out)
-	if near.z < 0.0:
-		near = -near
 	_opens = Vector2(out.x, -out.y)
 	_slips = Vector2(blade.x, -blade.y)
 	# Blood follows the blade, but not straight into the floor he stands on.
@@ -665,6 +695,8 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 	for bone: int in whole.bones:
 		if bone <= Physique.CHEST or bone > Physique.HEAD and _owners[bone] == Physique.RIBS and bone not in soft:
 			trunk.append(bone)
+	_trunk = trunk
+	_soft = soft
 	var wide := 0.0
 	for bone: int in [Physique.HIPS, Physique.WAIST, Physique.CHEST]:
 		var box := _boxes[bone]
@@ -690,10 +722,8 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		one.born = POISED
 		one.full = 1.12
 		one.cut = middle
-		var turned := clampf(TURNED + side * asin(clampf(out.z, -1.0, 1.0)), 0.0, 0.8)
-		one.inward = out * side * cos(turned) - near * sin(turned)
 		one.flush = out * side
-		one.hem = Vector3(out.x, out.y, 0).normalized() * side
+		_show_cut(one, TURNED)
 		var gone := 0
 		for bone: int in whole.bones:
 			var part := _owners[bone]
@@ -719,6 +749,9 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		spouts.append(spout)
 	_holding = true
 	_broke = POISED + 0.35
+	if _figure is Bro:
+		_encore = Encore.new(left, _leant, _still)
+		add_child(_encore)
 	var legs := pieces[1]
 	if _lies:
 		legs.lying = left.grounded
@@ -730,8 +763,8 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 			legs.lying = true
 
 
-# He knows before his legs do: he shouts, and up go his hands. That keeps his arms out of the gap, and since the near one goes
-# up behind his head, his face stays in sight.
+# He knows before his legs do: he shouts, and his hands fly up, or out. That keeps his arms out of the gap, and since the near one
+# goes behind his head, his face stays in sight.
 func _gasp(bro: Bro, up: Vector3, across: Vector3) -> void:
 	var into := _back.basis
 	var bones := bro.bones
@@ -739,9 +772,9 @@ func _gasp(bro: Bro, up: Vector3, across: Vector3) -> void:
 	var side := 1.0 if apart.dot(across) > apart.z * _stance.basis.x.normalized().dot(across) else -1.0
 	for limb: int in [Physique.ARM, Physique.OFF_ARM]:
 		var wrist := limb + 3
-		var aside := side * _dice.randf_range(0.5, 0.8)
+		var aside := side * (bro.startled[0 if limb == Physique.ARM else 1] + _dice.randf_range(-0.12, 0.12))
 		var way := (into * (up * cos(aside) + across * sin(aside))).normalized()
-		_stretch(limb, way, 0.94, into * across * side)
+		_stretch(limb, way, 0.94, into * (across * side * cos(aside) - up * absf(sin(aside))))
 		# Fists open, with the palms towards us.
 		var palm := (into * Vector3.BACK).slide(way).normalized()
 		bones[Bro.SPREAD + (0 if limb == Physique.ARM else 1)] = Transform3D(Basis(palm, way, palm.cross(way)), bones[wrist].origin)
@@ -809,11 +842,12 @@ func _measure(one: Piece, up: Vector3, trunk: Array[int], soft: Array[int]) -> v
 	var weight := 0.0
 	for bone: int in one.bones:
 		var box := _boxes[bone]
-		if bone in soft or not box.has_volume() or _still[bone].basis.x.length() < 0.01:
+		var at := _bone(one, bone)
+		if bone in soft or not box.has_volume() or at.basis.x.length() < 0.01:
 			continue
 		weight += box.get_volume()
 		for corner: int in 8:
-			var point := _still[bone] * box.get_endpoint(corner)
+			var point := at * box.get_endpoint(corner)
 			if bone in trunk:
 				point -= one.inward * minf(0.0, one.inward.dot(point - one.cut))
 			low = low.min(into * point)
@@ -844,6 +878,11 @@ func _measure(one: Piece, up: Vector3, trunk: Array[int], soft: Array[int]) -> v
 	for side: Vector2 in sides:
 		if side.length() < nearest * 1.4:
 			one.rests.append(side.normalized())
+
+
+# Where one of its bones is, in the body as it was when it fell.
+func _bone(piece: Piece, bone: int) -> Transform3D:
+	return piece.still[bone] if piece.still else _still[bone]
 
 
 # Moves the halves apart, so many units away from the cut and along it. Legs that stand stay where they are.
@@ -888,7 +927,8 @@ func _toss() -> void:
 	var top := pieces[0]
 	var legs := pieces[1]
 	legs.toppling = 1.0
-	if legs.lying and legs.frame.y.dot(Surfaces.SKY if _lies else Vector3.UP * _down) > 0.6:
+	# Everybody stands upright in the picture, on the canyon's back too.
+	if legs.lying and legs.frame.y.y * _down > 0.6:
 		legs.stands = _dice.randf_range(STANDS.x, STANDS.y)
 	if _lies:
 		var push := _shove * _dice.randf_range(150, 220)
@@ -915,6 +955,167 @@ func _toss() -> void:
 	else:
 		legs.go = Vector3(_speed.x * 0.35 - toward * 0.2, _speed.y * 0.35, 0)
 		legs.spin = Vector3(0, 0, side * _down * _dice.randf_range(2, 4))
+
+
+# They're apart, and he goes on as if nothing had happened. His legs only do if they still stand.
+func _rouse() -> void:
+	var top := pieces[0]
+	var legs := pieces[1]
+	_ends = [legs.cut, legs.flush, top.flush]
+	_over = top.spin.normalized()
+	top.spin = Vector3.ZERO
+	top.acts = true
+	if _encore.hangs():
+		# Straight up, to where he can see what he left behind.
+		top.hangs = _encore.length()
+		top.go *= Vector3(0.2, 1, 0.2)
+	if legs.stands > 0.0:
+		legs.acts = true
+		legs.stands = _encore.waits()
+	for piece: Piece in pieces:
+		if piece.acts:
+			piece.still = _still.duplicate()
+
+
+# One tick of that.
+func _go_on(dt: float) -> void:
+	var top := pieces[0]
+	var legs := pieces[1]
+	for piece: Piece in pieces:
+		if piece.acts and not piece.lying:
+			piece.stands -= dt
+		if piece.acts and (piece.gone or piece.lying and piece.stands <= 0.0):
+			_finish(piece)
+	if not top.acts and not legs.acts:
+		return
+	_broke = maxf(_broke, minf(clock, LATEST) - SHOWS)
+	_encore.step(dt, Vector2(top.go.x, top.go.z if _lies else top.go.y) * dt / Model.UNIT, _surfaces.down)
+	var ahead := _encore.ahead()
+	var way := Vector2(ahead.x, ahead.dot(Surfaces.SOUTH)).normalized() if _lies else Vector2(signf(ahead.x), 0)
+	way *= _encore.pull() * _ppu
+	var up := Vector3.UP * _down
+	if top.acts:
+		_encore.dress(top.bones, top.still, true)
+		if not laden and bro in SHED:
+			top.still[SHED[bro]].basis *= 0.001
+		if _encore.sits():
+			# The cut levels on the way there, or he'd lie on his side as soon as he sat on it.
+			top.flush = _encore.level(_ends[2], top.still[Physique.HEAD].origin - top.still[Physique.WAIST].origin)
+		top.turn = _encore.turn(top.flush, up if _encore.sits() or not _lies else Surfaces.SKY, _over)
+		_show_cut(top, lerpf(TURNED, SEATED, _encore.righted()) if _encore.sits() else TURNED)
+		top.tread = way * top.size if top.lying and not _encore.marches() else Vector2.ZERO
+		_feel(top)
+	if legs.acts:
+		_encore.dress(legs.bones, legs.still, false)
+		# The cut goes where his waist goes, and the cloth on that side of it only follows. It levels as well: what's left of a jacket
+		# would stick up behind him like a fin.
+		var to := legs.still[Physique.WAIST].orthonormalized() * _still[Physique.WAIST].orthonormalized().affine_inverse()
+		for bone: int in legs.bones:
+			if bone in _soft:
+				legs.still[bone] = to * _still[bone]
+		legs.cut = to * _ends[0]
+		legs.flush = _encore.level(to.basis * _ends[1], -up)
+		_show_cut(legs, TURNED)
+		legs.tread = way * legs.size if _encore.marches() else Vector2.ZERO
+		if _encore.marches() and not _lies:
+			var past := absf(_surfaces.arena.delta(legs.at, top.at).x) < PAST
+			legs.depth = lerpf(legs.depth, -ASIDE if past else 0.0, 1.0 - exp(-12.0 * dt))
+		_feel(legs)
+
+
+# Turns the cut of this half that much to whoever watches, whichever way the half itself is turned by now. Cloth ends at the line
+# that they see.
+func _show_cut(piece: Piece, by: float) -> void:
+	var flush := piece.turn * piece.flush
+	var near := (Vector3.BACK - flush * flush.z).normalized()
+	var turned := clampf(by + asin(clampf(flush.z, -1.0, 1.0)), 0.0, 0.8)
+	piece.inward = (flush * cos(turned) - near * sin(turned)) * piece.turn
+	piece.hem = Vector3(flush.x, flush.y, 0).normalized() * piece.turn
+
+
+# What it can touch, now that it has moved.
+func _feel(piece: Piece) -> void:
+	piece.corners.clear()
+	for bone: int in piece.bones:
+		var box := _boxes[bone]
+		var at := piece.still[bone]
+		if bone in _soft or not box.has_volume() or at.basis.x.length_squared() < 0.0001:
+			continue
+		var cuts := bone in _trunk
+		for corner: int in 8:
+			var point := at * box.get_endpoint(corner)
+			if cuts:
+				point -= piece.inward * minf(0.0, piece.inward.dot(point - piece.cut))
+			piece.corners.append((point - piece.home) * _ppu)
+
+
+# Is there rock right above his head?
+func _under_rock(piece: Piece) -> bool:
+	var ground := _surfaces.arena.ground
+	if _lies or not ground:
+		return false
+	var tall := piece.reach(Vector3.UP * _down) + 8.0
+	return ground.hits(Rect2(piece.at.x - 9.0, piece.at.y - (tall if _down > 0.0 else 0.0), 18.0, tall))
+
+
+# As high as it gets, it stays there for a while. Nobody has told it to fall.
+func _hang(piece: Piece, dt: float) -> void:
+	if not _encore.begun():
+		_encore.begin()
+	piece.go = Vector3.ZERO
+	piece.rising = 0.0
+	piece.hangs -= dt
+
+
+# Somebody who still acts has come down. That's where his upper half begins, unless it did higher up, or in the air.
+func _enter(piece: Piece) -> void:
+	piece.spin = Vector3.ZERO
+	if piece.part == Physique.PELVIS:
+		return
+	if _encore.hangs():
+		_finish(piece)
+		return
+	if _encore.begun():
+		return
+	_encore.begin()
+	piece.stands = _encore.length()
+	piece.toppling = 1.0
+	# Whoever has crawled is lying already, and only settles.
+	piece.leans = _over.z if _encore.sits() else 0.0
+
+
+# It has noticed. From now on it's as stiff as whatever else lies about here, and measured as it is by then. It stays where it is.
+func _finish(piece: Piece) -> void:
+	piece.acts = false
+	piece.tread = Vector2.ZERO
+	piece.hangs = 0.0
+	piece.stands = 0.0
+	var down := -Surfaces.SKY if _lies else Vector3.DOWN * _down
+	var was := piece.reach(down)
+	var home := piece.home
+	var to := Transform3D(piece.turn, home - piece.turn * home)
+	for bone: int in piece.bones:
+		piece.still[bone] = to * piece.still[bone]
+	piece.cut = to * piece.cut
+	piece.inward = to.basis * piece.inward
+	piece.flush = to.basis * piece.flush
+	piece.hem = to.basis * piece.hem
+	piece.turn = Basis.IDENTITY
+	piece.corners.clear()
+	piece.outline.clear()
+	piece.rests.clear()
+	_measure(piece, piece.still[Physique.WAIST].basis.y.normalized(), _trunk, _soft)
+	var moved := (piece.home - home) * piece.size * _ppu
+	var deeper := piece.reach(down) - was
+	if _lies:
+		piece.at += Vector2(moved.x, -moved.y)
+		piece.high += deeper if piece.lying else moved.dot(Surfaces.SKY)
+		piece.over = piece.at.y + Relief.RISE * piece.high
+		return
+	piece.depth += moved.z
+	piece.at = _carry(piece.at, Vector2(moved.x, 0.0 if piece.lying else -moved.y), minf(8.0, piece.core * piece.size))
+	if piece.lying:
+		piece.at.y -= deeper * _down
 
 
 # Half of somebody goes over onto the nearest side it can lie on. It only turns in the picture, so the cut stays in sight.
@@ -1277,7 +1478,7 @@ func tick(dt: float) -> bool:
 	thuds.clear()
 	bursts.clear()
 	slaps.clear()
-	if not _driver:
+	if not _driver and not _encore:
 		_figure.clock += dt
 	var moving := _puppet != null or _holding
 	var stirring := moving or _down_for > _stay
@@ -1285,6 +1486,9 @@ func tick(dt: float) -> bool:
 	if fade != _faded:
 		_fade(fade)
 	if _down != _surfaces.down:
+		for piece: Piece in pieces:
+			if piece.acts:
+				_finish(piece)
 		_down = _surfaces.down
 		for piece: Piece in pieces:
 			if piece.lying:
@@ -1299,6 +1503,10 @@ func tick(dt: float) -> bool:
 			_slide(dt)
 		if _slid >= 1.0 and not ways:
 			_toss()
+			if _encore:
+				_rouse()
+	elif _encore:
+		_go_on(dt)
 	for piece: Piece in pieces:
 		piece.size = lerpf(piece.small, piece.full * lerpf(1.0, 0.8, fade), 1.0 - pow(1.0 - clampf((clock - piece.born) / 0.16, 0.0, 1.0), 2.0))
 		stirring = stirring or clock - piece.born < 0.2
@@ -1349,6 +1557,9 @@ func tick(dt: float) -> bool:
 
 func _fly(piece: Piece, dt: float) -> void:
 	var down := _surfaces.down
+	if piece.hangs > 0.0 and (piece.go.y * down >= 0.0 or _under_rock(piece)):
+		_hang(piece, dt)
+		return
 	var pull := _surfaces.pull * (PLUNGE if piece.go.y * down > 0.0 else 1.0)
 	piece.go.y = down * minf((piece.go.y + pull * dt) * down, FASTEST)
 	if piece.float_down > 0.0:
@@ -1386,11 +1597,13 @@ func _fly(piece: Piece, dt: float) -> void:
 	# The ground catches the lower edge, so it rolls the way it's going.
 	piece.spin = piece.spin * 0.35 + Vector3(0, 0, -piece.go.x * down / piece.girth()) * 0.6
 	var bounce := RESTITUTION * (1.15 if piece.ball > 0.5 else 1.0)
-	if speed * bounce < QUIET or piece.float_down > 0.0 or piece.crushed:
+	if speed * bounce < QUIET or piece.float_down > 0.0 or piece.crushed or piece.acts:
 		piece.go.y = 0.0
 		piece.lying = true
 		piece.flat = false
 		piece.toppling = 1.5
+		if piece.acts:
+			_enter(piece)
 	else:
 		piece.go.y = -down * (speed * bounce - ride)
 
@@ -1415,7 +1628,7 @@ func _lie(piece: Piece, dt: float) -> void:
 	piece.depth *= exp(-1.5 * dt)
 	if not piece.flat:
 		var rolling := piece.ball > 0.5 and absf(piece.go.x) > 26.0
-		piece.go.x = move_toward(piece.go.x, 0.0, (170.0 if rolling else 900.0) * dt)
+		piece.go.x = move_toward(piece.go.x, piece.tread.x, (170.0 if rolling else 3000.0 if piece.tread else 900.0) * dt)
 		if rolling:
 			piece.turn = (Basis(Vector3.BACK, -piece.go.x * down / piece.girth() * dt) * piece.turn).orthonormalized()
 		else:
@@ -1427,15 +1640,18 @@ func _lie(piece: Piece, dt: float) -> void:
 		var step := _surfaces.arena.delta(piece.at, goal)
 		var made := _surfaces.along(piece.at, step, core)
 		if made.x != step.x:
-			piece.go.x *= -0.4
+			piece.go.x *= 0.0 if piece.acts else -0.4
 		piece.at += made
 	elif not piece.flat:
-		piece.at = _surfaces.move(piece.at, Vector2(piece.go.x * dt, 4.0 * down), piece.reach(Vector3.DOWN * _surfaces.down), core)
+		var deep := SINKS if piece.acts else 4.0
+		var to := _surfaces.move(piece.at, Vector2(piece.go.x * dt, deep * down), piece.reach(Vector3.DOWN * _surfaces.down), core)
 		if _surfaces.wall:
-			piece.go.x *= -0.4
+			piece.go.x *= 0.0 if piece.acts else -0.4
 		if _surfaces.landed:
+			piece.at = to
 			piece.ledge = _surfaces.ledge
 		else:
+			piece.at += (to - piece.at).limit_length(4.0)
 			_drop(piece)
 
 
@@ -1501,9 +1717,12 @@ func _drop(piece: Piece) -> void:
 	piece.lying = false
 	piece.flat = false
 	piece.ledge = null
+	piece.go.y = 0.0
+	if piece.acts:
+		# Who hasn't noticed that he's in two doesn't notice a cliff either. He goes on with it all the way down.
+		return
 	piece.stands = 0.0
 	piece.leans = 0.0
-	piece.go.y = 0.0
 	piece.spin = Vector3.ZERO if piece.crushed else Vector3(0, 0, -signf(piece.go.x + 0.01) * 4.0)
 
 
@@ -1596,7 +1815,7 @@ func _show(piece: Piece, dt: float) -> void:
 func _cross(piece: Piece, dt: float) -> void:
 	var here := Vector2(piece.at.x, piece.over)
 	var ground := _surfaces.floor_at(here)
-	var reach := piece.reach(Surfaces.SKY)
+	var reach := piece.reach(-Surfaces.SKY)
 	if piece.flat:
 		# It sinks into any hole that's cut under it.
 		piece.high = move_toward(piece.high, ground + reach, 300.0 * dt)
@@ -1604,6 +1823,10 @@ func _cross(piece: Piece, dt: float) -> void:
 		return
 	var run := Vector2(piece.go.x, piece.go.z)
 	var rolls := piece.ball > 0.5
+	if piece.hangs > 0.0 and piece.rising <= 0.0:
+		_hang(piece, dt)
+		_show(piece, dt)
+		return
 	if not piece.lying:
 		piece.rising = maxf(piece.rising - absf(_surfaces.pull) * (PLUNGE if piece.rising < 0.0 else 1.0) * dt, -FASTEST)
 		if piece.float_down > 0.0:
@@ -1616,32 +1839,32 @@ func _cross(piece: Piece, dt: float) -> void:
 		piece.high += piece.rising * dt
 	elif rolls and run.length() > 26.0:
 		# Downhill it doesn't stop.
-		run -= _surfaces.arena.relief.slope(_surfaces.arena.wrap_point(here)).limit_length(1.0) * 700.0 * dt
+		run -= _surfaces.slope_at(here).limit_length(1.0) * 700.0 * dt
 		run = run.move_toward(Vector2.ZERO, 300.0 * dt)
 		if run:
 			piece.turn = (Basis(_axis(run), run.length() / piece.girth() * dt) * piece.turn).orthonormalized()
 	else:
-		run = run.move_toward(Vector2.ZERO, 900.0 * dt)
+		run = run.move_toward(piece.tread, (3000.0 if piece.tread else 900.0) * dt)
 		piece.flat = _topple(piece, dt) and run.length() < 1.0 and _faded >= 1.0
-		reach = piece.reach(Surfaces.SKY)
+		reach = piece.reach(-Surfaces.SKY)
 	var next := here + run * dt
 	var bed := _surfaces.floor_at(next)
 	var low := piece.high - reach
 	if bed > ground + 5.0 and bed > low + 8.0:
 		if run.length() > 160.0:
 			thuds.append([here, -run.normalized(), null, run.length()])
-		run *= -0.42
+		run *= 0.0 if piece.acts and piece.lying else -0.42
 		piece.spin *= 0.7
 		next = here
 		bed = ground
 	piece.at.x = next.x
 	piece.over = next.y
 	if piece.lying:
-		if bed < low - 10.0:
+		if bed < low - (SINKS if piece.acts else 10.0):
 			# Over the edge of a cliff.
 			piece.lying = false
 			piece.flat = false
-			piece.spin = _axis(run) * 4.0
+			piece.spin = Vector3.ZERO if piece.acts else _axis(run) * 4.0
 		else:
 			piece.high = bed + reach
 	elif piece.rising <= 0.0 and low <= bed:
@@ -1654,10 +1877,12 @@ func _cross(piece: Piece, dt: float) -> void:
 		run *= 0.8 if rolls else 0.66
 		piece.spin = piece.spin * 0.35 + _axis(run) * run.length() / piece.girth() * 0.6
 		piece.rising = speed * RESTITUTION * (1.15 if rolls else 1.0)
-		if piece.rising < QUIET or piece.float_down > 0.0:
+		if piece.rising < QUIET or piece.float_down > 0.0 or piece.acts:
 			piece.rising = 0.0
 			piece.lying = true
 			piece.toppling = 1.5
+			if piece.acts:
+				_enter(piece)
 	piece.go = Vector3(run.x, 0, run.y)
 	_show(piece, dt)
 
@@ -1749,11 +1974,13 @@ func _bearer(spout: Spout) -> Piece:
 
 
 func mouth(spout: Spout) -> Vector3:
-	return _spot(_bearer(spout), _still[spout.bone] * spout.at)
+	var piece := _bearer(spout)
+	return _spot(piece, _bone(piece, spout.bone) * spout.at)
 
 
 func facing(spout: Spout) -> Vector3:
-	return (_bearer(spout).turn * (_still[spout.bone].basis * spout.out)).normalized()
+	var piece := _bearer(spout)
+	return (piece.turn * (_bone(piece, spout.bone).basis * spout.out)).normalized()
 
 
 func drift(spout: Spout) -> Vector3:
@@ -1768,7 +1995,7 @@ func line(spout: Spout) -> float:
 # Whether it's on the part that hasn't noticed yet.
 func pumping(spout: Spout) -> bool:
 	var piece := _bearer(spout)
-	return piece.stands > 0.0 or _puppet != null and piece == _puppet
+	return piece.stands > 0.0 and piece.part == Physique.PELVIS or _puppet != null and piece == _puppet
 
 
 # A body that's flying off a fist, or null.
@@ -1784,7 +2011,7 @@ func skull() -> Vector2:
 		if piece.part == Physique.SKULL:
 			return piece.at
 		if piece.ink and piece.part == Physique.RIBS and not _headless:
-			var at := _spot(piece, _still[Physique.HEAD] * _boxes[Physique.HEAD].get_center())
+			var at := _spot(piece, _bone(piece, Physique.HEAD) * _boxes[Physique.HEAD].get_center())
 			return Vector2(at.x, at.y)
 	return Vector2.INF
 
@@ -1793,7 +2020,8 @@ func skull() -> Vector2:
 func crown() -> Vector2:
 	if _headless:
 		return Vector2.INF
-	var at := _spot(_of[Physique.HEAD], _still[Physique.HEAD] * _boxes[Physique.HEAD].get_center())
+	var piece := _of[Physique.HEAD]
+	var at := _spot(piece, _bone(piece, Physique.HEAD) * _boxes[Physique.HEAD].get_center())
 	return Vector2(at.x, at.y)
 
 
@@ -1854,7 +2082,7 @@ func _pose() -> void:
 # One half has bones of its own, and the shader ends it at the plane that goes through that point. The cut turns to us as it opens.
 func _pose_half(one: Piece, lay: Transform3D, at: Vector3) -> void:
 	for bone: int in one.bones:
-		_ride(bone, lay * _still[bone], one.rows)
+		_ride(bone, lay * _bone(one, bone), one.rows)
 	one.ink.set_shader_parameter(&"slit", _plane(one.turn * one.flush.lerp(one.inward, _opened()).normalized(), at))
 	one.ink.set_shader_parameter(&"hem", _plane(one.turn * one.hem, at))
 	one.ink.set_shader_parameter(&"core", _back * at)

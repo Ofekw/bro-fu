@@ -1197,6 +1197,33 @@ func flip() -> void:
 
 
 # On his knees, like at the end of a guitar solo.
+# Boots first and once round more than it takes, with everything he has stretched out.
+func kip() -> void:
+	var t := clampf(since / 0.46, 0, 1)
+	var star := smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.82, 1.0, t))
+	dials[SPIN] = -(TAU + 2.2) * (1.0 - smoothstep(0.0, 0.95, t))
+	hips(0.0, 0.70, 0.0, lerpf(0.40, 1.10, star))
+	legs(-0.12 - 0.55 * star, 0.12 + 0.55 * star, Vector2.ONE * 0.70, 0.2)
+	dials[TOES] = star
+	torso(0.0, 0.10)
+	head(0.0, 0.40)
+	arms(Vector3(-0.20, 0.10, 0.10), Vector3(-0.5, 1, 0.1), Vector3(0.20, 0.10, -0.10), 1.0, Vector3(-1, 0.1, 0.3), Vector3(1, 0.1, -0.3), 0.0)
+	_roar(star)
+
+
+# Furious. He jumps for the edge with both hands, and lets everybody up there know.
+func stuck() -> void:
+	var hop := absf(sin(since * 11.0))
+	hips(0.0, 0.70 - 0.08 * (1.0 - hop), 0.02, 1.05)
+	near_foot(-0.16, 0.05 * hop, 0.080, 0.6 * hop)
+	far_foot(0.16, 0.05 * hop, -0.080, 0.6 * hop)
+	dials[TOES] = 0.9
+	torso(0.0, 0.10)
+	head(-0.30, 0.45)
+	arms(Vector3(-0.20, 0.20, 0.10), Vector3(-0.3, 1, 0.1), Vector3(0.20, 0.20, -0.10), 1.0, Vector3(-1, 0.1, 0.3), Vector3(1, 0.1, -0.3), 0.0)
+	_roar(1.0)
+
+
 func slide() -> void:
 	var way := 1.0 if speed >= 0 else -1.0
 	var thrill := sin(clock * 30.0) * 0.012
@@ -1308,6 +1335,21 @@ func win() -> void:
 	else:
 		_pop = Vector2.ONE * absf(sin(clock * 9.0))
 	_roar(roar)
+
+
+# His upper half comes down on its cut like a bust on a shelf, and flexes. His legs are planted just as wide.
+func encore() -> void:
+	var t := maxf(0.0, cue)
+	hips(0.0, stands - 0.015, -0.04, 0.95)
+	_plant(0.02)
+	torso(-0.08, 0.54)
+	head(-0.06, 1.20)
+	arms(Vector3.ZERO, Vector3(-0.10, 1, 0.05), Vector3.ZERO, 0.0, Vector3(-1, 0, 0), Vector3(1, 0, 0), 0.0)
+	_guns(1.0, 1.0, 0.5 - 0.5 * cos(t * 11.0))
+	_bow = 0.18
+	_breath = 0.6
+	_pop = Vector2.ONE * absf(sin(t * 9.0))
+	mouth = YELL if t < 0.25 else GRIN
 
 
 # First his line. Then the whole programme: broad, tall, and the one where everything trembles.

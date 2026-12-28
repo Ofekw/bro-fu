@@ -69,6 +69,9 @@ func _init() -> void:
 	fore = 0.220
 	head_size = 0.70
 	stands = 0.770
+	lasts = Vector2(1.1, 1.2)
+	marches = true
+	startled = Vector2(2.0, 2.0)
 	clears = 0.194
 	stoops = 0.095
 	leans = 0.0
@@ -559,6 +562,20 @@ func flip() -> void:
 
 
 # Folded up like a camp chair: the back stays straight, and both fists are out in front of him.
+# Upright again in three clicks, and at attention all the way.
+func kip() -> void:
+	_attention(0.40)
+	dials[SPIN] = -0.5 * PI * (1.0 - (_click(since, 0.04, 0.05) + _click(since, 0.17, 0.05) + _click(since, 0.30, 0.05)) / 3.0)
+
+
+# Requesting permission to get out.
+func stuck() -> void:
+	_attention(1.05)
+	_ease(OFF_X, Vector3(0.06, (arm + fore) * 0.97, -0.05), Vector3(0.6, 0.2, -1), _click(since, 0.03, 0.06))
+	dials[OPEN] = 0.0
+	head(-0.35, 0.80)
+
+
 func slide() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	hips(-0.10 * way, 0.290, 0.0, 0.35)
@@ -603,6 +620,21 @@ func win() -> void:
 	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
 	shown = 2.7
 	_point(Vector3(0.5, 1, -0.2), 1.0, TWIN_X)
+
+
+# Orders are orders: his legs march off, and what's left of him salutes them.
+func encore() -> void:
+	var up := _click(maxf(0.0, cue), 0.10, 0.08)
+	hips(-0.01, 0.705, 0.05, 0.38)
+	pace(STAMP, 1.9 * since, 0.075, -0.075, 0.9)
+	torso(0.03, 0.62)
+	head(-0.12, 1.00)
+	# The other hand is behind his back, elbow and all. The blade went through him right under his arms: whatever hung down
+	# would prop him up, and an arm beside him makes him look as if he were lying down.
+	arms(Vector3(0.12, 0.07, -0.39), Vector3(-0.18, 1, 0.08), Vector3(0.20, -0.10, 0.04), 1.0, Vector3(-1, 0.3, -0.3), Vector3(0.5, -1, -0.5), 0.0)
+	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
+	shown = 2.7
+	tread = 1.75
 
 
 # On the podium he does what goes with his line: a turn of the wrist, another one, another one, the holster, and then "Bro."

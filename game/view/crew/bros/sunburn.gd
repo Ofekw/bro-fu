@@ -94,10 +94,17 @@ var _droop := 0.0
 var _alone := 0.0
 
 
+# How long one pull takes him when he has no legs left, in seconds.
+const HAUL := 0.4
+
+
 func _init() -> void:
 	mitt = STEEL
 	super()
 	stands = 0.775
+	finale = Finale.CRAWLS
+	lasts = Vector2(1.5, 0.9)
+	startled = Vector2(1.9, 0.3)
 	leans = -0.02
 	strides = 0.235
 	magnet = true
@@ -1159,6 +1166,23 @@ func kneel() -> void:
 	_arrive(0.0)
 
 
+# Down in a pit there's one thing to see of him, and it says that everything's fine.
+func stuck() -> void:
+	_stand()
+	head(-0.20, 1.00)
+	_dangle()
+	var up := smoothstep(0.0, 0.10, since)
+	off(Vector3(dials[OFF_X], dials[OFF_Y], dials[OFF_Z]).lerp(Vector3(0.04, (arm + fore) * 0.97, -0.03), up), Vector3(0.3, 0.2, -1))
+	dials[OPEN] = 0.0
+	_thumb = smoothstep(0.04, 0.14, since)
+
+
+# Upright from the first tick, like something on a lift, and with his thumb still up.
+func kip() -> void:
+	leap()
+	_approve(1.0, 1.0)
+
+
 # Like a crate on an axle.
 func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)
@@ -1199,6 +1223,37 @@ func win() -> void:
 	head(0.0, 1.35)
 	_dangle()
 	_approve(smoothstep(0.05, 0.50, since), smoothstep(0.45, 0.70, since))
+
+
+# He can't be stopped. He comes down on his belly and hauls himself along by the bare arm, three times, with his chin up. He's
+# reaching out once more when the light in his eye goes out, and then he drops.
+func encore() -> void:
+	var t := cue / HAUL + 0.35
+	# He lands with that arm stretched out already.
+	var at := 0.35 if cue < 0.0 else fposmod(t, 1.0) if t < 3.0 else minf(t - 3.0, 0.35)
+	var falls := smoothstep(3.80, 4.10, t)
+	var by := clampf((at - 0.35) / 0.6, 0.0, 1.0)
+	var bent := smoothstep(0.35, 0.95, at) if at >= 0.35 else 1.0 - smoothstep(0.0, 0.35, at)
+	hips(0.0, stands, leans, 0.25)
+	near_foot(-strides, 0, 0.090)
+	far_foot(strides, 0, -0.060)
+	dials[TOES] = 0.30
+	dials[SPLAY] = 0.45
+	torso(-0.12, 0.10)
+	rears = lerpf(0.38 + 0.14 * sin(PI * by), 0.0, falls)
+	head(lerpf(-1.15, -0.45, falls), lerpf(0.35, 0.60, falls))
+	# The hands stay on the ground, which is further below his shoulders while he has them up.
+	var ground := lerpf(-0.10, -0.04, falls)
+	arms(_prone(-0.30, ground - 0.22, -0.02), along(Vector3(-0.35, -1, 0.1), 0.3), _prone(lerpf(0.40, -0.02, bent), ground, lerpf(-0.14, 0.02, bent)), 1.0, _prone(0.3, -1, 0.5), _prone(-0.6, 0.2, -0.8), 0.0)
+	shown = 0.9
+	if cue >= 0.0 and t < 3.0:
+		tread = 0.50 * 6.0 * by * (1.0 - by) / (0.6 * HAUL)
+	_dark = smoothstep(3.65, 3.80, t)
+
+
+# Lying on his belly with his front up that far, what's up for him is ahead, and what's in front of him is the ground.
+func _prone(ahead: float, up: float, side: float) -> Vector3:
+	return Vector3(ahead * sin(rears) - up * cos(rears), ahead * cos(rears) + up * sin(rears), side)
 
 
 # His one word, with the thumb held out to us. Then the pressure comes off in one long hydraulic breath. Later he does the thumb

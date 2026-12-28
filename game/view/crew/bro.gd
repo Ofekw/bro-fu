@@ -17,6 +17,8 @@ const FREE := 55
 const FANNED := 56
 const ALL := 64
 enum { FLAT, GRIN, YELL }
+# Cut in two, his upper half comes down on the cut and stays upright, or it stops in the air, or it comes down on its belly.
+enum Finale { STANDS, HANGS, CRAWLS }
 
 const TEETH := [Color("fffdf2"), Color("e8e2ea"), Color("a9a3cc")]
 const MAW := [Color("7a1030"), Color("4c0a2c"), Color("260620")]
@@ -84,6 +86,17 @@ var averts := -0.85
 # Whether it's always the far arm that does it, and whether that hand still has the sword it has caught for the near one.
 var magnet := false
 var lent := false
+# What his halves do then, see encore(). How many seconds the upper one is at it and the other one stays on its feet, and whether
+# that walks off meanwhile. And how far from straight up his arms go when he's cut, the one with the sword first.
+var finale := Finale.STANDS
+var lasts := Vector2(1.0, 0.6)
+var marches := false
+var startled := Vector2(0.65, 0.65)
+# Seconds since his upper half got to where it does that, and less than 0 before. How fast it takes him along, in units, and how far
+# up his front is if he lies on his belly.
+var cue := -1.0
+var tread := 0.0
+var rears := 0.0
 # How surely he has his sword.
 var _has := 1.0
 # How far he had thrown himself at somebody the last time his bones moved.
