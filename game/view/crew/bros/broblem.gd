@@ -1272,6 +1272,24 @@ func cling() -> void:
 	drowsy = 0.35
 
 
+# A leg as high as it goes, like a pitcher in the last inning.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
+	if footing == Footing.STANDING:
+		var on := _drawn(strain)
+		var kick := on.x * on.x * (1.0 - on.y)
+		dials[FAR_X] += 0.14 * kick
+		dials[FAR_Y] += 0.32 * kick
+		dials[FAR_PITCH] -= 0.9 * kick
+
+
+# And at the end of it he can't keep quiet any longer.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	super(by, strain, footing)
+	if armed > 0.5 and by > 0.4 and strain > 0.8:
+		mouth = YELL
+
+
 # Both arms up and everything he has in his lungs. Somewhere a flock of birds takes off.
 func _roar(by: float) -> void:
 	if by <= 0.0:

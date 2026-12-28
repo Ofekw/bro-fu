@@ -26,12 +26,15 @@ extends SceneTree
 #          folder --frames, and --out is a sheet with one of them every --every ticks.
 #          press: two of them under the rules of a match, one row per scene in --scenes (see PRESSES) and bro in --bros,
 #          one column per picture. The first is the one before the press that counts.
+#          winds: how far they draw back for a throw, one row per bro in --bros and act, one column for each of --strains
+#          (from 0 to 1), and then one for each of --after, in ticks since they let go.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --zoom enlarges the finished sheet that many times, pixel by pixel
 # --dense=2 is the look in a window with twice as many pixels as 720 from top to bottom: ask for twice the --ppu too
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
+# --strain from 0 to 1: how far a throw is wound up in a canyon where swords fly in an arc, with --windup=1.
 # --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
 #          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
 # --air=1 catches a shot off the ground, for the act "catch". --left=SECONDS is how much longer it is held, or how long
@@ -207,6 +210,7 @@ func _shoot() -> void:
 		"hilts": sheet = await _hilts()
 		"kits": sheet = await _kits()
 		"press": sheet = await _presses()
+		"winds": sheet = await _winds()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
@@ -284,6 +288,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.gust.x = float(_text("gust", "0"))
 	model.veer = model.gust.x * 0.6
 	model.windup = float(_text("windup", "0"))
+	model.strain = float(_text("strain", "-1"))
+	model._charge = maxf(0.0, model.strain)
 	if _args.has("blow"):
 		model.blow = Vector2.from_angle(-deg_to_rad(float(_args["blow"])))
 	model.hum = float(_text("hum", "0"))
@@ -444,6 +450,35 @@ func _strip() -> Image:
 				var at := Vector2i(cell.x * moment, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 				_play(model, acts[line], int(_text("every", "2")))
+		model.free()
+	return sheet
+
+
+# How far they draw back for a throw. The columns are how much of that is behind them, from 0 to 1, and after those come the
+# ticks since they let go.
+func _winds() -> Image:
+	var acts := _text("acts", "idle").split(",")
+	var who := _numbers("who", "0,1,2,3")
+	var strains := _numbers("strains", "0,0.15,0.3,0.5,0.75,1")
+	var after := _numbers("after", "1,3,6,12")
+	var cell := _size("cell", "190x180")
+	var sheet := Image.create(cell.x * (strains.size() + after.size()), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "80")), Vector3(0, 0.75, 0))
+	for row: int in who.size() * acts.size():
+		var model := _enter(int(who[floori(row / float(acts.size()))]))
+		var act := acts[row % acts.size()]
+		_args.merge({"windup": "0", "strain": "-1"}, true)
+		_play(model, act, 30)
+		for column: int in strains.size() + after.size():
+			var left := column - strains.size()
+			if left < 0:
+				_args.merge({"windup": "1", "strain": str(strains[column])}, true)
+			elif left == 0:
+				_args.merge({"windup": "0", "strain": "-1"}, true)
+				model.throw()
+				model.figure.armed = 0.0
+			_play(model, act, 5 if left < 0 else int(after[left] - (after[left - 1] if left else 0.0)))
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * row))
 		model.free()
 	return sheet
 

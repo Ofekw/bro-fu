@@ -669,6 +669,9 @@ func fire() -> void:
 # Throws the empty gun. Somebody with a gun for an arm fires the end of it off.
 func throw() -> void:
 	_throw_time = 0.0
+	if bro >= 0:
+		# The arm has come over with it, so there's nothing left to lower.
+		_raised = 0.0
 	if figure.puncher == Physique.OFF_HAND and bro < 0:
 		fire()
 
@@ -715,6 +718,9 @@ func pose(body: Fighter, dt: float) -> void:
 			_regrow()
 		_body = body
 		_join(body)
+		# Whoever he was slashing at when the last round ended isn't there any more.
+		_struck.clear()
+		swipe = -1.0
 		soaked.erase(body.id)
 		if body.undead:
 			soaked[body.id] = figure.stained
@@ -1528,7 +1534,7 @@ func _swoosh(dt: float) -> void:
 	_swept = swipe if cuts else -1.0
 	if cuts and (_struck or not _cut):
 		_lingers = 1.0
-	elif _parted <= 0.0 or not _lights[0].visible:
+	elif _parted <= 0.0 or windup > 0.0 or not _lights[0].visible:
 		_lingers = 0.0
 	else:
 		_lingers = maxf(0.0, _lingers - dt / SWOOSH)
@@ -1839,7 +1845,9 @@ func _play(act: Act) -> void:
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
-		figure.cock(_raised, windup if strain < 0.0 else strain, _footing(act))
+		# Where a sword always flies the same way, that's a throw and not all he has.
+		var fenced := bro >= 0 and figure.armed > 0.5
+		figure.cock(_raised, windup * (0.5 if fenced else 1.0) if strain < 0.0 else strain, _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()

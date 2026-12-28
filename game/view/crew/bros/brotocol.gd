@@ -668,6 +668,17 @@ func slash(t: float, by := 1.0) -> void:
 	super(t, by)
 
 
+# Drawn back like a ratchet, in four clicks. Each of them comes when he's halfway there, so nobody gets a wrong idea of how far he's
+# going to throw.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	if strain >= 1.0 or armed < 0.5:
+		super(by, strain, footing)
+		return
+	var at := strain * 4.0 + 0.5
+	var tooth := floorf(at)
+	super(by, clampf((tooth - 1.0 + _click(at - tooth, 0.0, 0.36)) / 4.0, 0.0, 1.0), footing)
+
+
 # A straight arm on a shoulder like that would get further than the rules let it.
 func _outstretched(cut: float) -> float:
 	return super(cut) * (0.92 - 0.17 * maxf(0.0, aim.y))

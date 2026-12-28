@@ -1094,6 +1094,25 @@ func slash(t: float, by := 1.0) -> void:
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 
+# Bending is for others. He tips over backwards in one piece with a leg straight out in front, and at the end of it he stands on his
+# heels like a plank that somebody forgot to let go of.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
+	if footing != Footing.STANDING:
+		return
+	var on := _drawn(strain)
+	var tips := 1.0 - 0.6 * smoothstep(0.1, 0.8, -flat.y)
+	var tilt := lerpf(lerpf(0.06, 0.36, on.x), 0.88, on.y) * tips
+	var heel := lerpf(lerpf(-0.04, 0.16, on.x), 0.50, on.y) * tips
+	var leg := stands * 0.985
+	var at := Vector2(heel - sin(tilt) * leg, cos(tilt) * leg)
+	hips(at.x, at.y, -tilt, 0.40)
+	torso(0.0, 0.0)
+	near_foot(heel, 0, 0.09, -0.8 * tilt)
+	var up := lerpf(lerpf(0.16, 0.95, on.x), tilt + 0.10, on.y)
+	far_foot(at.x + sin(up) * leg, maxf(0.0, at.y - cos(up) * leg), -0.06, -0.8 * up)
+
+
 # A freight train. Nothing above the belt knows about it, except for the arms. He keeps his chest to us and the steel arm in
 # front of it, so it's never lost behind the jacket.
 func run() -> void:
