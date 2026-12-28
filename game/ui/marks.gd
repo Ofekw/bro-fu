@@ -1843,6 +1843,9 @@ func _arrival(body: Fighter) -> void:
 		share = series.clock / series.queue_opens_at()
 	elif body.entry > 0.0:
 		share = 1.0 - body.entry / Fighter.ENTRY_TIME
+		if not series.timed:
+			# They're getting up where everybody has seen them fall.
+			from = 90.0
 	elif series.phase == Series.Phase.PLAY and series.elapsed < 0.25:
 		share = 1.0 + series.elapsed
 	if share < 0.0 or share > 1.25 or still:

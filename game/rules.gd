@@ -162,6 +162,9 @@ var swords: bool:
 @export var arc := true
 ## What becomes of somebody who slashes again and again. Only the page's address asks for that as well.
 @export var swing := Swing.FREE
+## In teams, how many seconds after a cut somebody gets up again as long as their partner stands, or 0 to be out for the round. Then
+## there's also twice as long to slash back. Only the page's address asks for that, and it's never saved.
+@export var gets_up := 0
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
 @export var disarms := false
 ## How well the computer players fight, in a sword fight only.

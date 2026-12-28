@@ -182,6 +182,8 @@ class Piece:
 	var corners: PackedVector3Array
 	var hangs := 0.0
 	var tread := Vector2.ZERO
+	# How its bones have been moved for good since it came off, because it has stopped being at it.
+	var baked := Transform3D.IDENTITY
 
 	# How far it sticks out along a direction, in pixels.
 	func reach(way: Vector3) -> float:
@@ -307,6 +309,8 @@ var _over := Vector3.BACK
 var _ends: Array[Vector3] = []
 var _trunk: Array[int] = []
 var _soft: Array[int] = []
+# How every piece lay when they started to find each other: where, how near, how it was turned, how big and how squashed.
+var _strewn: Array[Array] = []
 
 
 func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNumberGenerator, how: Style) -> void:
@@ -1110,6 +1114,7 @@ func _finish(piece: Piece) -> void:
 	var was := piece.reach(down)
 	var home := piece.home
 	var to := Transform3D(piece.turn, home - piece.turn * home)
+	piece.baked = to * piece.baked
 	for bone: int in piece.bones:
 		piece.still[bone] = to * piece.still[bone]
 	piece.cut = to * piece.cut
@@ -1510,11 +1515,65 @@ func bury(who: int) -> void:
 	_wanted = _wanted or who == _id
 
 
+# --- Getting up again ---------------------------------------------------------------------------
+
+
+func whose() -> int:
+	return _id
+
+
+# Instead of a tick: all of him goes back to where it was on him, from 0, where it lies, to 1, slowly at first.
+# He'll stand this far from where he was cut. Somebody who's flat stays that way until he's up.
+func gather(share: float, dt: float, aside: Vector2) -> void:
+	clock += dt
+	thuds.clear()
+	bursts.clear()
+	slaps.clear()
+	_down_for = 0.0
+	if _pancake:
+		return
+	if _puppet:
+		_collapse(0.4, 0.0)
+	if not _strewn:
+		for piece: Piece in pieces:
+			_strewn.append([piece.at, piece.depth, Quaternion(piece.turn.orthonormalized()), piece.size, piece.press, piece.lag])
+	var arena := _surfaces.arena
+	# For the last moment he's whole again, and only the cut still glows.
+	var near := pow(minf(1.0, share / 0.92), 1.6)
+	for i: int in pieces.size():
+		var piece := pieces[i]
+		var was := _strewn[i]
+		var whole := piece.baked.affine_inverse()
+		var goal := whole * piece.home
+		piece.at = arena.wrap_point(was[0] + arena.delta(was[0], root + aside + Vector2(goal.x, -goal.y) * _ppu) * near)
+		piece.depth = lerpf(was[1], goal.z * _ppu, near)
+		piece.turn = Basis((was[2] as Quaternion).slerp(Quaternion(whole.basis.orthonormalized()), near))
+		piece.size = lerpf(was[3], 1.0, near)
+		piece.press = (was[4] as Vector3).lerp(Vector3.ONE, near)
+		piece.lag = lerpf(was[5], 0.0, near)
+	_fade(minf(_faded, 1.0 - share))
+	if style == Style.CUT:
+		# The cut closes, and glows as it did when it was made.
+		_slid = 1.0 - near
+		paint(&"sear", share)
+	_pose()
+
+
+# Nobody's there for him any more, so he falls apart again.
+func _let_go() -> void:
+	_strewn.clear()
+	_slid = 1.0
+	for piece: Piece in pieces:
+		_drop(piece)
+
+
 # --- Every tick ---------------------------------------------------------------------------------
 
 
 # False once there's nothing left to see.
 func tick(dt: float) -> bool:
+	if _strewn:
+		_let_go()
 	clock += dt
 	thuds.clear()
 	bursts.clear()

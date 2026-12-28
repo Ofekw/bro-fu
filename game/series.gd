@@ -98,6 +98,11 @@ const DISARM_FREEZE := 0.05
 # A slash that gets to somebody stands still there for this long, and only then does it do anything. So everybody sees who has
 # met whom, and whoever slashes back by then has met the sword after all. It's a part of the time above, not on top of it.
 const LAST_MOMENT := 0.05
+# Where people get up again they have twice as long for that, and then it stands still for this much longer, so that a cut can be seen.
+const LONG_MOMENT := 0.1
+const CUT_SHOWS := 0.05
+## This long before somebody gets up again, all that's left of them goes to where they're going to stand.
+const GATHERS := 0.7
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
 # With nobody this close, anybody who's digging can hammer on Slash as fast as they like.
@@ -574,7 +579,7 @@ func step(dt: float) -> void:
 	_hang(dt)
 	if charging and prize.cooldown <= 0:
 		event.emit(&"gong", -1, -1, pinata.pos if pinata else prize.pos, prize.world)
-	if timed:
+	if timed or rules.gets_up:
 		_returns(dt)
 	var pointer_pilot := _run(dt)
 	# Heads and graves wait until it stands again.
@@ -988,11 +993,51 @@ func _turn(dt: float) -> void:
 func _returns(dt: float) -> void:
 	for i: int in fighters.size():
 		var out := fighters[i]
-		if out.hp > 0:
+		if out.hp > 0 or (not timed and out.return_in <= 0.0):
 			continue
-		out.return_in = maxf(0.0, out.return_in - dt)
+		var before := out.return_in
+		out.return_in = maxf(0.0, before - dt)
+		if not timed and before > GATHERS and out.return_in <= GATHERS:
+			_find_place(out)
 		if out.return_in <= 0.00001:
-			_bring_back(i, _return_spot(out))
+			_bring_back(i, _return_spot(out) if timed else _up_again(out))
+
+
+# Whether somebody who has just been cut gets up again: in teams, as long as the other one stands and it's not sudden death yet.
+func _gets_up(out: Fighter) -> bool:
+	return rules.gets_up > 0 and pairs and not timed and elapsed < walls_from and teammate(out) != null
+
+
+## Whether all that somebody has to do is stay alive until their partner is up again, with more than one rival after them.
+func holds_out(body: Fighter) -> bool:
+	if not rules.gets_up or timed:
+		return false
+	var rivals := 0
+	var coming := false
+	for other: Fighter in fighters:
+		if other.side != body.side:
+			rivals += int(other.hp > 0)
+		elif other != body:
+			coming = other.hp <= 0 and other.return_in > 0.0
+	return coming and rivals > 1
+
+
+# They get up on the ground under where they were cut, because that's where they've fallen, and never in a pit.
+func _find_place(out: Fighter) -> void:
+	var spot := arena.relief.beside(out.center(), Slopes.LIP) if arena.lies else out.floor_below(out.center())
+	if spot.is_finite() and spot != out.center():
+		out.center_on(spot)
+
+
+func _up_again(out: Fighter) -> Fighter:
+	var back := Fighter.new(out.id, out.side, out.pos, arena)
+	if arena.lies:
+		back.height = arena.relief.at(back.center())
+	elif arena.ground.hits(back.box()):
+		return _return_spot(out)
+	back.facing = out.facing
+	back.aim = Vector2(back.facing, 0)
+	return back
 
 
 # Someone who was knocked out takes their place in the fight again.
@@ -1881,7 +1926,7 @@ func _fence(dt: float) -> void:
 		sword.mark(rival.id)
 		var kills := not only_disarms() or not rival.sword.in_hand()
 		_touches.append([sword, rival, kills])
-		freeze = LAST_MOMENT
+		freeze = _moment()
 		event.emit(&"touch", sword.by, rival.id, rival.center(), int(kills))
 	_fly_swords(dt, true)
 	_fetch()
@@ -1919,7 +1964,11 @@ func _settle() -> void:
 			_lock(rival, by)
 	if not timed:
 		_check_survivors()
-	freeze = maxf(0.0, freeze - LAST_MOMENT)
+	freeze = maxf(minf(freeze, CUT_SHOWS if rules.gets_up else 0.0), freeze - _moment())
+
+
+func _moment() -> float:
+	return LONG_MOMENT if rules.gets_up else LAST_MOMENT
 
 
 # Whether they've pressed Slash since this one's sword has got to them, and have one that can stop it.
@@ -2434,6 +2483,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			target.ko_how = way
 			if timed:
 				target.return_in = out_for
+			elif _gets_up(target):
+				target.return_in = rules.gets_up
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1

@@ -113,6 +113,8 @@ def tell(events):
                 text = f"{name(who)} knocks themselves out {means}"
             else:
                 text = f"{name(who)} knocks {name(whom)} out {means}"
+        elif kind == "return":
+            text = f"{name(who)} gets up again"
         elif kind == "prize" and row["perk"] in WORLDS:
             text = "a card that turns the canyon for everybody is up for grabs"
         elif kind == "prize":

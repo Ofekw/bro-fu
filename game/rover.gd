@@ -354,7 +354,7 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
 	worth += TRAP * _sends(at)
-	return worth - absf(arena.delta(at, _rival.center()).length() - _keep * (HOARD if body.sword.golden else 1.0)) / 50.0 \
+	return worth - absf(arena.delta(at, _rival.center()).length() - _keep * (HOARD if body.sword.golden or game.holds_out(body) else 1.0)) / 50.0 \
 		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
 
 

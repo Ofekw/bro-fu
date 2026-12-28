@@ -29,6 +29,8 @@ var _failed := false
 var _disarms := false
 # What comes of hammering on Slash.
 var _swing := Rules.Swing.FREE
+# After how many seconds somebody gets up again.
+var _gets_up := 0
 
 
 # Writes down what the match asks it, and answers however the check wants.
@@ -110,6 +112,7 @@ func _initialize() -> void:
 	_check_call_gold()
 	_check_freeze()
 	_check_last_moment()
+	_check_getting_up()
 	_check_sent_back()
 	_check_throws_meet()
 	_check_fists()
@@ -717,31 +720,9 @@ func _check_freeze() -> void:
 # A slash that gets to somebody makes everything stand still first, and only then does it take their sword or their life. If they
 # slash back in that moment, it's still a clash, unless their own sword has only just come to rest or has gone.
 func _check_last_moment() -> void:
+	_check_slashing_back(Series.LONG_MOMENT, [false])
+	_check_slashing_back(Series.LAST_MOMENT, [true, false])
 	var hold := roundi(Series.LAST_MOMENT / STEP)
-	for disarms: bool in [true, false]:
-		var worst := "disarm 0>1" if disarms else "ko 0>1 slash"
-		for late: int in hold + 1:
-			_disarms = disarms
-			_pair(50)
-			_slash_at(0)
-			_ticks(LANDS + 1)
-			if not _game.holds():
-				_fail("A slash gets to somebody and nothing stands still")
-			_ticks(late)
-			var so_far: Array[String] = ["slash 0"]
-			if late == hold:
-				so_far.append(worst)
-			_expect("A slash that got to somebody %d ticks ago" % late, so_far)
-			_slash_at(1)
-			_ticks(24)
-			if late == hold:
-				if "clash 0>1" in _said:
-					_fail("Slashing back %d ticks after a slash has got to them is still a clash: %s" % [late, _said])
-				continue
-			_expect("Slashing back %d ticks after a slash has got to them" % late, ["slash 0", "slash 1", "clash 0>1"])
-			if _dead() or not _game.fighters[1].sword.in_hand():
-				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
-
 	for why: String in ["has only just slashed", "has no sword", "loses it to somebody else just then"]:
 		_disarms = true
 		_pair(50)
@@ -779,6 +760,93 @@ func _check_last_moment() -> void:
 		if still != roundi(long / STEP):
 			_fail("A slash stops everything for %d ticks, not for %.2f s: %s" % [still, long, _said])
 	_disarms = false
+
+
+# On every tick of this moment somebody can still slash back, and on none after it.
+func _check_slashing_back(moment: float, ways: Array[bool]) -> void:
+	var hold := roundi(moment / STEP)
+	_gets_up = 2 if moment == Series.LONG_MOMENT else 0
+	for disarms: bool in ways:
+		var worst := "disarm 0>1" if disarms else "ko 0>1 slash"
+		for late: int in hold + 1:
+			_disarms = disarms
+			_pair(50)
+			_slash_at(0)
+			_ticks(LANDS + 1)
+			if not _game.holds():
+				_fail("A slash gets to somebody and nothing stands still")
+			_ticks(late)
+			var so_far: Array[String] = ["slash 0"]
+			if late == hold:
+				so_far.append(worst)
+			_expect("A slash that got to somebody %d ticks ago" % late, so_far)
+			_slash_at(1)
+			_ticks(24)
+			if late == hold:
+				if "clash 0>1" in _said:
+					_fail("Slashing back %d ticks after a slash has got to them is still a clash: %s" % [late, _said])
+				continue
+			_expect("Slashing back %d ticks after a slash has got to them" % late, ["slash 0", "slash 1", "clash 0>1"])
+			if _dead() or not _game.fighters[1].sword.in_hand():
+				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
+	_gets_up = 0
+
+
+# In teams whoever is cut gets up again right there, as long as their partner stands and it isn't sudden death yet. The round is
+# over once both of them are down.
+func _check_getting_up() -> void:
+	for after: int in [0, 2]:
+		_gets_up = after
+		_teams()
+		var fell := _game.fighters[1].pos
+		_slash_at(0)
+		_ticks(20)
+		var waits := 0
+		while _game.fighters[1].hp <= 0 and waits < 200:
+			_ticks(1)
+			waits += 1
+		var back := _game.fighters[1]
+		if after == 0:
+			if back.hp > 0 or _game.phase != Series.Phase.PLAY:
+				_fail("Whoever is cut gets up again, though nobody asked for that")
+			continue
+		if absf(waits * STEP - after) > 0.35:
+			_fail("Whoever is cut gets up after %.2f s, not after %d" % [waits * STEP, after])
+		if back.pos.distance_to(fell) > 4.0 or back.entry <= 0.0 or not back.sword.in_hand() or _game.swords.count(back.sword) != 1:
+			_fail("They get up %d px from where they fell, safe for %.1f s, with %d swords" % [
+				roundi(back.pos.distance_to(fell)), back.entry, _game.swords.count(back.sword)])
+		if not _game.swords.all(func(sword: Sword) -> bool: return sword in _game.fighters.map(func(body: Fighter) -> Sword: return body.sword)):
+			_fail("Their old sword is still there")
+
+	_gets_up = 2
+	_teams()
+	_game.fighters[2].strike(0, Vector2.UP)
+	_game.fighters[2].return_in = 1.0
+	_slash_at(0)
+	_ticks(20)
+	_game.fighters[3].strike(0, Vector2.UP)
+	_ticks(1)
+	if _game.phase != Series.Phase.RESULT or _game.round_winner != 0:
+		_fail("Both of a side are down, and the round goes on")
+	_ticks(75)
+	if _dead() != 3:
+		_fail("Once the round is over nobody gets up any more")
+
+	_teams()
+	_game.fighters[1].center_on(Stage.MIDDLE + Vector2(90, -170))
+	_game.fighters[1].strike(0, Vector2.UP)
+	_game.fighters[1].return_in = 1.0
+	_ticks(62)
+	if _game.fighters[1].hp <= 0 or _game.fighters[1].pos.distance_to(Stage.MIDDLE + Vector2(90, 0)) > 1.0:
+		_fail("Whoever is cut in the air should get up on the ground below, not at %s" % _game.fighters[1].pos)
+
+	_teams()
+	_game.elapsed = _game.walls_from
+	_slash_at(0)
+	_ticks(180)
+	if _game.fighters[1].hp > 0:
+		_fail("Whoever is cut in sudden death gets up again")
+	_gets_up = 0
 
 
 # There's a comfortable moment for it, and it goes back to whoever threw it, every time.
@@ -2104,18 +2172,37 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	rules.swords = true
 	rules.disarms = _disarms
 	rules.swing = _swing
+	rules.gets_up = _gets_up
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0
-	_game = Series.new(inputs, 57, mode, rules)
+	_place(Series.new(inputs, 57, mode, rules), [-0.5 * apart, 0.5 * apart])
+
+
+# Two sides on that floor: 0 and 1 are face to face, and their partners 2 and 3 far behind them.
+func _teams() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.gets_up = _gets_up
+	rules.worlds = 0
+	rules.tilt = Arena.Rules.Tilt.NEVER
+	rules.perks = 0
+	_place(Series.new(inputs, 57, Series.Mode.LAST, rules), [-25.0, 25.0, -330.0, 330.0])
+
+
+# The round is on, and everybody stands this far from the middle of the floor.
+func _place(game: Series, places: Array[float]) -> void:
+	_game = game
 	var stage := Stage.room(_game.arena)
 	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
 	_ticks(68)
 	if _game.phase != Series.Phase.PLAY:
 		_fail("The round isn't on yet")
 	_game.swords.clear()
-	for id: int in 2:
-		var body := Fighter.new(id, _game.side_of(id), Stage.MIDDLE + Vector2((id - 0.5) * apart, 0), stage)
+	for id: int in places.size():
+		var body := Fighter.new(id, _game.side_of(id), Stage.MIDDLE + Vector2(places[id], 0), stage)
 		_game.fighters[id] = body
 		_game.swords.append(body.sword)
 	_said.clear()

@@ -326,6 +326,8 @@ var _series: Series
 var _froze := 0.0
 # The power of the shot that got each player.
 var _causes := {}
+# Where the middle of everyone was who has been cut.
+var _places := {}
 # By fighter: where they last left a print, and how many more their feet are good for.
 var _prints := {}
 
@@ -509,7 +511,9 @@ func show_match(series: Series) -> void:
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"ko": _causes[target] = value
+		&"ko":
+			_causes[target] = value
+			_places[target] = at
 		&"hand":
 			for wreck: Wreck in wrecks:
 				wreck.bury(actor)
@@ -541,6 +545,7 @@ func _clear() -> void:
 		wreck.queue_free()
 	wrecks.clear()
 	_causes.clear()
+	_places.clear()
 	_prints.clear()
 	Model.fallen.clear()
 	Model.wounds.clear()
@@ -622,7 +627,13 @@ func tick(dt: float, quiet := false) -> void:
 	_take(quiet)
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
-		var alive := wreck.tick(dt)
+		var up := _up(wreck)
+		var alive := up <= 1.0
+		if up > 0.0 and alive:
+			var body := _series.fighters[_series.players.find(wreck.whose())]
+			wreck.gather(up, dt, Vector2.ZERO if _lay else surfaces.arena.delta(_places.get(body.id, body.center()), body.center()))
+		elif alive:
+			alive = wreck.tick(dt)
 		if wreck.laden and not wreck.ways and not wreck.parting():
 			# Not before his blood, and not while he's still coming apart.
 			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down, wreck.over if _lay else NAN)
@@ -645,6 +656,16 @@ func tick(dt: float, quiet := false) -> void:
 		_dribble()
 		_follow()
 	_light()
+
+
+# How far somebody is on their way back up in a match where people do that, from 0 to 1, or 2 once they are.
+func _up(wreck: Wreck) -> float:
+	if not _series or not _series.rules.gets_up or _series.timed:
+		return 0.0
+	var body := _series.fighters[_series.players.find(wreck.whose())]
+	if body.hp > 0:
+		return 2.0
+	return clampf(1.0 - body.return_in / Series.GATHERS, 0.0, 1.0) if body.return_in > 0.0 and _series.phase == Series.Phase.PLAY else 0.0
 
 
 # Whoever has just fallen. While the picture stands still for a cut there's nothing to see but that, and the blood comes when it
