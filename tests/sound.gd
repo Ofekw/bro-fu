@@ -2015,13 +2015,13 @@ func _perks() -> void:
 			_fail("A throw that is three sounds like %s" % duel.ears.told)
 	duel.ears.free()
 
-	# Whoever has a hook strains at their sword like anybody who calls theirs. Then the line goes tight and takes them along until it's in
-	# their palm, or it snaps because they've let go. After a tap it comes to them like any other. Rock on the way is one crash and not
-	# one on every tick, and whoever is there goes down like a set of pins.
+	# Whoever has a hook strains at their sword like anybody who calls theirs. Then the line goes tight and takes them along until they
+	# can pick it up, or it snaps because they've let go. After a tap it comes to them like any other, right into their palm. Rock on the
+	# way is one crash and not one on every tick, and whoever is there goes down like a set of pins.
 	var flights := {
-		"holds": {&"hook": 1, &"reel": 1, &"hook_home": 1, &"palm_deep": 1},
-		"crashes through rock": {&"hook": 1, &"reel": 1, &"dig_usual": 1, &"hook_home": 1, &"palm_deep": 1},
-		"runs somebody over": {&"hook": 1, &"reel": 1, &"strike": 1, &"hook_home": 1, &"palm_deep": 1},
+		"holds": {&"hook": 1, &"reel": 1, &"hook_home": 1, &"fetch_deep": 1},
+		"crashes through rock": {&"hook": 1, &"reel": 1, &"dig_usual": 1, &"hook_home": 1, &"fetch_deep": 1},
+		"runs somebody over": {&"hook": 1, &"reel": 1, &"strike": 1, &"hook_home": 1, &"fetch_deep": 1},
 		"lets go": {&"hook": 1, &"reel": 1, &"hook_lost": 1},
 		"taps": {&"tug": 1, &"come_deep": 1, &"palm_deep": 1},
 	}

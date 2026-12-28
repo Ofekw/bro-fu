@@ -2,7 +2,7 @@
 // cliff: a chain that takes the strain, runs out and drops it flat, and a winch that hauls it up until the latch
 // catches. Everyone hangs in the air meanwhile and nothing else can happen, so there's room for all of it.
 import {
-  RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing, turning,
+  add, blank, blend, convolve, drive, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing, turning,
 } from "../dsp.mjs";
 import { clunk, crack, lump, outdoors, slap, snaps, takes, thump } from "../parts.mjs";
 import { WARNING, closer, pebbles } from "./worlds.mjs";

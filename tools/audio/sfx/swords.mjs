@@ -263,18 +263,19 @@ function whoosh(random, i) {
 
 // --- When there's no beam for a moment ---
 
-/** Somebody blows out a candle. The blade takes one step down and is cut off, and all that's left is a tick or two as it cools. */
-const snuff = (blade, [first, second]) => random => {
-  const out = blank(0.42), breath = new Filter(), lips = new Filter();
-  add(out, shape(blade(random, 0.1, { up: first, long: 0.4 }), t => fall(t, 0.026)), 0, 0.75);
-  add(out, shape(blade(random, 0.12, { up: second, long: 0.5 }), t => fall(t, 0.03) * rise(0.07 - t, 0.012)), 0.05, 0.9);
-  add(out, make(0.26, t => {
-    const x = random.noise();
-    return (breath.step(x, mix(380, 5600, fall(t, 0.05)), 1.1).band + 0.5 * lips.step(x, 760, 1.4).band) * rise(t, 0.003) * fall(t, 0.052);
-  }), 0, 1.7);
-  add(out, thump(0.1, { floor: 130, drop: 120, sag: 40, hold: 0.004, tau: 0.018, push: 2, lean: 0.3 }), 0.05, 0.35);
-  for (const [at, loud] of [[0.19, 0.3], [0.27, 0.2], [0.37, 0.12]]) add(out, crack(random, { low: 2400, high: 7000, tau: 0.001, click: 0.3 }), at + 0.01 * random(), loud);
-  return out;
+const STAIR = 0.058; // From one step of the stairs to the next. The beam goes down them when it goes out, and back up when it's back.
+
+/** The light runs back into the handle, down the stairs, and with every step it's darker and there's less of it. The handle clicks
+ *  shut, and that's all. */
+const snuff = (blade, steps) => random => {
+  const out = blank(0.3), shut = steps.length * STAIR;
+  steps.forEach((up, n) => {
+    const step = shape(blade(random, STAIR + 0.01, { up, long: 0.6 }), t => rise(STAIR - 0.004 - t, 0.006));
+    add(out, filter(step, "low", [9000, 3800, 1700][n]), n * STAIR, [0.95, 0.75, 0.6][n]);
+    add(out, crack(random, { low: 1800, high: 6400, tau: 0.0012, click: 0.4 }), n * STAIR, 0.75 * 0.6 ** n);
+  });
+  add(out, crack(random, { low: 900, high: 4200, tau: 0.0026, click: 0.9 }), shut, 0.5);
+  return add(out, thump(0.1, { floor: 118, drop: 170, sag: 30, hold: 0.003, tau: 0.016, push: 2.4, lean: 0.4 }), shut, 0.36);
 };
 
 /** Flint. Whoever presses while there's no beam gets that far and no further. */
@@ -286,14 +287,19 @@ function flint(random, i) {
   return add(out, crack(random, FLINT), 0.012, 0.8);
 }
 
-/** Flint, and it catches: a soft whoomp, and the blade is back, two steps further up than where it went out. */
-const relight = (blade, climb, { long = 1 } = {}) => random => {
-  const out = blank(0.44), flame = new Filter();
-  add(out, crack(random, FLINT), 0, 0.9);
-  add(out, make(0.24, t => flame.step(random.noise(), mix(320, 5200, rise(t, 0.022) * fall(t, 0.06)), 0.9).band * rise(t, 0.007) * fall(t, 0.055)), 0.014, 1.7);
-  add(out, thump(0.18, { floor: 92, drop: 130, sag: 30, hold: 0.008, tau: 0.034, push: 2, lean: 0.4 }), 0.014, 0.5);
-  climb.forEach((up, n) => add(out, shape(blade(random, 0.36, { up, long: long * [0.3, 0.7][n] }), t => rise(0.34 - t, 0.12)), 0.016 + n * 0.05, [0.6, 1][n]));
-  return out;
+/** Flint, and it catches: the blade runs back up the stairs and brighter with every step. At the top the light is out, with a
+ *  soft whoomp, and it stays. */
+const relight = (blade, steps, { long = 1 } = {}) => random => {
+  const out = blank(0.52), flame = new Filter(), top = 2 * STAIR;
+  add(out, crack(random, FLINT), 0, 1.4);
+  steps.slice(0, 2).forEach((up, n) => {
+    const step = shape(blade(random, STAIR + 0.01, { up, long: 0.6 }), t => rise(STAIR - 0.004 - t, 0.006));
+    add(out, filter(step, "low", [2200, 5200][n]), n * STAIR, [0.85, 0.95][n]);
+    if (n) add(out, crack(random, { low: 1800, high: 6400, tau: 0.0012, click: 0.4 }), n * STAIR, 0.5);
+  });
+  add(out, shape(blade(random, 0.38, { up: steps[2], long: long * 0.7 }), t => rise(0.36 - t, 0.12)), top, 1.15);
+  add(out, make(0.2, t => flame.step(random.noise(), mix(320, 5200, rise(t, 0.012) * fall(t, 0.045)), 0.9).band * rise(t, 0.003) * fall(t, 0.04)), top, 1.2);
+  return add(out, thump(0.16, { floor: 92, drop: 130, sag: 30, hold: 0.006, tau: 0.028, push: 2, lean: 0.4 }), top, 0.35);
 };
 
 /** One, two, and this. It goes on top of the third slash: the air of a door slammed shut, and a floor under it. */
@@ -355,10 +361,10 @@ export default [
   ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
   ...takes("lost_deep", 1, lost(deep, [2, 1.5, 1, 0.75], { long: 1.7 }), { dull }), ...takes("lost_glass", 1, lost(glass, [1.5, 1, 0.75, 0.5])),
   ...takes("lost_steel", 1, lost(steel, [2, 1.5, 1, 0.75])), ...takes("lost_hot", 1, lost(hot, [2, 1.5, 1, 0.75], { long: 1.6 })),
-  ...takes("snuff_deep", 1, snuff(deep, [1, 0.75]), { dull }), ...takes("snuff_glass", 1, snuff(glass, [0.75, 0.5]), { dull }),
-  ...takes("snuff_steel", 1, snuff(steel, [1, 0.75]), { dull }), ...takes("snuff_hot", 1, snuff(hot, [1, 0.5]), { dull }), ...takes("snuff_gold", 1, snuff(gold, [1, 0.75]), { dull }),
-  ...takes("relight_deep", 1, relight(deep, [1, 2], { long: 1.5 }), { dull }), ...takes("relight_glass", 1, relight(glass, [0.5, 1])),
-  ...takes("relight_steel", 1, relight(steel, [1, 1.5])), ...takes("relight_hot", 1, relight(hot, [1, 2], { long: 1.4 })), ...takes("relight_gold", 1, relight(gold, [1, 2])),
+  ...takes("snuff_deep", 1, snuff(deep, [3, 2, 1]), { dull }), ...takes("snuff_glass", 1, snuff(glass, [1, 0.6674, 0.5]), { dull }),
+  ...takes("snuff_steel", 1, snuff(steel, [1, 0.6674, 0.5]), { dull }), ...takes("snuff_hot", 1, snuff(hot, [2, 1.4983, 1]), { dull }), ...takes("snuff_gold", 1, snuff(gold, [2, 1, 0.5]), { dull }),
+  ...takes("relight_deep", 1, relight(deep, [1, 2, 3], { long: 1.5 }), { dull }), ...takes("relight_glass", 1, relight(glass, [0.5, 0.6674, 1])),
+  ...takes("relight_steel", 1, relight(steel, [0.5, 0.6674, 1])), ...takes("relight_hot", 1, relight(hot, [1, 1.4983, 2], { long: 1.4 })), ...takes("relight_gold", 1, relight(gold, [0.5, 1, 2])),
   ...takes("flint", 3, flint), ...takes("third", 2, third, { dull }),
   ...takes("slash_gold", 3, slash_gold), ...takes("fly_gold", 1, fly_gold),
   ...takes("stick_gold", 1, stick(gold, { rock: 470, shiver: 11, long: 1.2 })), ...takes("here_gold", 1, here(gold)),

@@ -12,9 +12,9 @@
 //   comes out at the sides. Once the boots are gone the face pops back up out of all that.
 // - Whoever flies to their hook runs people over. That's wood: a set of pins, and they all go. It's in hook.mjs.
 import {
-  TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, shape, sum, tape, turning,
+  TAU, add, blank, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, shape, tape, turning,
 } from "../dsp.mjs";
-import { crack, mush, slap, snaps, splat, squelch, takes, thump } from "../parts.mjs";
+import { crack, mush, slap, splat, squelch, takes, thump } from "../parts.mjs";
 import { along, horn, shake, throat } from "../voices.mjs";
 
 // --- The blade ---

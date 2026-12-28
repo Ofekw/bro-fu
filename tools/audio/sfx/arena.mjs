@@ -1,23 +1,26 @@
 // The arena, and people getting about in it. Players set most of these off themselves, several times a
 // second, so those are short and dry and stay under everything else. Only the things that can hurt
 // somebody are built to be noticed.
-import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, pink, ring, rise, scale, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, convolve, drive, fall, Filter, make, mix, pink, ring, rise, scale, turning } from "../dsp.mjs";
 import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
 // --- Getting about ---
 
-// How long the sole takes, where its scuff starts and ends, and how low and how loud the cloth is.
-const JUMPS = [[0.045, 900, 2600, 480, 1.2], [0.053, 1300, 3300, 620, 0.8], [0.036, 700, 2100, 390, 1.6], [0.066, 1000, 2300, 560, 1.4], [0.041, 1900, 2900, 440, 1]];
+/** Air that somebody goes up through: a breath that only ever rises, `long` seconds from one note to the other. */
+const lifts = (random, { from, to, long, q = 2.4 }) => {
+  const cloth = new Filter();
+  return make(long, t => cloth.step(random.noise(), from * (to / from) ** (t / long), q).band * (0.35 + 0.65 * t / long) * rise(t, 0.008) * rise(long - t, 0.022));
+};
 
-/** A sole scuffs off sandstone, and the cloth follows it up. */
+// How long the sole takes and how bright it is, and how low the breath starts, how high it gets and how long that takes.
+const JUMPS = [[0.03, 1500, 430, 2700, 0.13], [0.038, 1900, 520, 3300, 0.145], [0.026, 1200, 360, 2200, 0.12], [0.045, 1700, 470, 2500, 0.155], [0.022, 2300, 400, 3000, 0.115]];
+
+/** A sole scuffs off sandstone, and up they go. */
 function jump(random, i) {
-  const [long, from, to, low, loud] = JUMPS[i], sole = new Filter(), cloth = new Filter(), grit = shake(random, 420);
-  return make(0.15, t => {
-    const x = random.noise();
-    return sole.step(x, mix(from, to, clamp(t / long, 0, 1)), 1.1).band * (0.5 + 0.7 * Math.abs(grit())) * rise(t, 0.003) * rise(long - t, 0.012) * 1.4
-      + cloth.step(x, low, 1).band * Math.sin(Math.PI * clamp((t - 0.6 * long) / 0.09, 0, 1)) ** 2 * loud;
-  });
+  const [scuff, bright, from, to, long] = JUMPS[i], sole = new Filter(), grit = shake(random, 420), out = blank(0.17);
+  add(out, make(scuff, t => sole.step(random.noise(), bright, 1.1).band * (0.5 + 0.7 * Math.abs(grit())) * rise(t, 0.0015) * rise(scuff - t, 0.012)), 0, 1);
+  return add(out, lifts(random, { from, to, long }), 0.004, 1.5);
 }
 
 /** Nothing to push off up there, so it's only the jacket, flapping twice as they go over. */
@@ -52,14 +55,16 @@ function scrape(random, i) {
   return add(out, snaps(random, { count: 4, spread: 0.22, low: 900, high: 2600, dry: 0.003 }), 0.03, 0.3);
 }
 
-/** Both boots shove off a wall. It takes all they've got: the jacket cracks open, and a bit of the wall comes too. */
+/** Both boots shove off a wall, and up they go with all they've got. A few bits of the wall come down behind them. */
 function kick(random, i) {
-  const out = blank(0.3), cloth = new Filter(), long = 0.16;
-  add(out, thump(0.16, { floor: 92, drop: 230, sag: 40, hold: 0.006, tau: 0.024, push: 2.6, lean: 0.3 }), 0, 0.42);
-  add(out, slap(random, { low: 420, high: 6000, tau: 0.011 }), 0, 1.2);
-  add(out, clunk(random, 210 + 14 * i, { tau: 0.012, bright: 0.3 }), 0, 0.5);
-  add(out, make(long, t => cloth.step(random.noise(), mix(700, 2100, t / long), 1.2).band * Math.sin(Math.PI * t / long) ** 1.5), 0.012, 1.3);
-  return add(out, snaps(random, { count: 10, spread: 0.16, low: 1200, high: 4200, dry: 0.0025 }), 0.04, 0.3);
+  const out = blank(0.5), other = 0.028 + 0.005 * i;
+  for (const [at, gain] of [[0, 1], [other, 0.85]]) {
+    add(out, slap(random, { low: 420, high: 6000, tau: 0.008 }), at, 1.2 * gain);
+    add(out, clunk(random, (196 + 14 * i) * (at ? 1.19 : 1), { tau: 0.011, bright: 0.3 }), at, 0.6 * gain);
+  }
+  add(out, lifts(random, { from: 520, to: 4200, long: 0.2 }), other, 1.7);
+  for (let n = 0, at = 0.2; n < 6; n++, at += random.between(0.03, 0.065)) add(out, clunk(random, random.octaves(1100, 2900), { tau: 0.005, bright: 0.6 }), at, 0.6 * 0.84 ** n);
+  return out;
 }
 
 // How far the second foot is behind, how loud it is, and what the ground under them sounds like.

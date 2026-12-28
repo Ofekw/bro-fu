@@ -117,12 +117,13 @@ function strike(random, i) {
   return out;
 }
 
-/** Pling! The line snaps and whips away, and the reel spins out. */
+/** Snap! The line lets go with a crack, what's left of it twangs and flaps, and the reel spins out. */
 function snapped(random, i) {
   const out = blank(0.5), up = [1, 1.08][i];
-  add(out, crack(random, { low: 2600, high: 12000, tau: 0.0014, click: 0.5 }), 0, 1.1);
-  add(out, pluck(0.34, t => up * 392 * (1 + 1.6 * rise(t, 0.03) + 0.07 * Math.sin(2 * Math.PI * 17 * t) * fall(t, 0.1)), 0.075), 0.001, 1);
-  add(out, air(random, { low: 1300, high: 7800, q: 2, fast: 0.03, after: 0.025 }), 0.01, 0.7);
+  add(out, crack(random, { low: 1100, high: 9500, tau: 0.0036, click: 1 }), 0, 2.4);
+  add(out, crack(random, { low: 1700, high: 12000, tau: 0.0018, click: 0.6 }), 0.006, 1.3);
+  add(out, pluck(0.2, t => up * 330 * (1 + 1.3 * fall(t, 0.028) + 0.16 * Math.sin(2 * Math.PI * 23 * t)), 0.05), 0.002, 0.9);
+  for (let n = 0, at = 0.06; n < 4; at += 0.042 * 1.25 ** n++) add(out, slap(random, { low: 420, high: 3200, tau: 0.006 }), at, 0.75 * 0.72 ** n);
   return add(out, reel(random, 0.36, t => mix(95, 9, rise(t, 0.36)), t => fall(t, 0.16)), 0.05, 0.55);
 }
 

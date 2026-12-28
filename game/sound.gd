@@ -107,7 +107,7 @@ const MIX := {
 	# Whoever is in their way goes down like a set of pins.
 	&"hook": [&"duel", -9.0, 0.02],
 	&"reel": [&"flight", -9.0, 0.0],
-	&"hook_home": [&"duel", -11.0, 0.03],
+	&"hook_home": [&"duel", -7.5, 0.03],
 	&"hook_lost": [&"duel", -11.0, 0.03],
 	&"strike": [&"duel", -4.0, 0.03],
 	&"bore": [&"rock", -10.0, 0.04],
@@ -850,7 +850,13 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_drop(_blade("here", body.own))
 			_soon(kind, at)
 			_hold(&"reel", at, func() -> bool: return body.tow != null, _soft, 1.0, body.center)
-		&"unhook": _soon(&"hook_home" if value else &"hook_lost", at)
+		&"unhook" when value:
+			# It hasn't come to them, they've come to it. So they pick it up, and nothing bangs into their palm.
+			var caught := _newest("palm")
+			if caught:
+				caught.name = _blade("fetch", _fighter(actor).own)
+			_soon(&"hook_home", at)
+		&"unhook": _soon(&"hook_lost", at)
 		# The clock has been saying so for three seconds: see _count.
 		&"sudden":
 			_warn(&"toll", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)
