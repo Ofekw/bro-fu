@@ -1,0 +1,10 @@
+{
+ "on": "linux",
+ "minutes": 18,
+ "commands": [
+  [
+   "suites:arenas,terrain,ground,routes,controls,movement,rockfall,tilt,turn,outline,slopes,odds,perks,throws"
+  ]
+ ],
+ "revs": {}
+}
