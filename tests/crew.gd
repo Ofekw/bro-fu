@@ -797,6 +797,11 @@ func _cross(which: int, problems: PackedStringArray) -> void:
 				if tick == 3:
 					body.sword.mark(2)
 				model.pose(body, STEP)
+				if tick == 2 and Perk.DOUBLE in kit:
+					var line: Vector3 = model.hilts()[0].basis.x
+					var astray := absf(Vector2(line.x, -line.y).angle_to(way))
+					if minf(astray, PI - astray) > 0.25:
+						problems.append("%s with a double cuts at %d degrees, but it's %.2f rad off that by then" % [name, angle, minf(astray, PI - astray)])
 			var hit: float = model.swipe
 			body.lock_blades(-way)
 			while body.lock > 0.0:

@@ -1106,9 +1106,10 @@ func _propel(t: float, by: float) -> void:
 
 
 # Which way the propeller's upper end points in the picture, and where its middle is from the one of his chest. It goes round
-# evenly enough that you can follow it from one picture to the next.
+# evenly enough that you can follow it from one picture to the next, and it lies on the aim just when it begins to cut.
 func _spun(t: float) -> Vector3:
-	var gone := lerpf(0.2, 1.0, clampf(t / 0.7, 0.0, 1.0))
+	var lands := Sword.LANDS / Sword.SLASH_TIME
+	var gone := lerpf(0.2, 0.5, t / lands) if t < lands else lerpf(0.5, 1.0, clampf((t - lands) / (0.7 - lands), 0.0, 1.0))
 	var turned := flat.angle() + PI * (1.0 - gone - smoothstep(0.0, 1.0, gone))
 	return Vector3(cos(turned), sin(turned), 0.06).normalized()
 
