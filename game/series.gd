@@ -53,19 +53,29 @@ const JOB_MAPS := 3
 # The canyon doesn't turn by itself in this many last seconds of a timed map.
 const PHOTO := 5
 const SOLO_STARTS := [[0, 2, 1, 3], [0, 1, 2, 3], [0, 1, 3, 2]]
-const INTERMISSION := 1.48
+const INTERMISSION := 1.38
 const RESULT_GUARD := 0.38
 # Nobody has won the round yet, and it isn't a draw either.
 const UNDECIDED := -2
 # Rock has to come at someone faster than this to hurt.
 const CRUSH_SPEED := 60.0
-## How long everything stands still when a sword gets somebody, and when that decides the round.
+## How long everything stands still when a sword gets somebody.
 const CUT_FREEZE := 0.1
-const LAST_FREEZE := 0.25
 const DISARM_FREEZE := 0.05
 # A slash that gets to somebody stands still there for this long, and only then does it do anything. So everybody sees who has
 # met whom, and whoever slashes back by then has met the sword after all. It's a part of the time above, not on top of it.
 const LAST_MOMENT := 0.05
+## The cut that decides a round goes on in slow motion for this many seconds, and the one that decides the match for longer.
+const SLOW := 0.6
+const SLOW_FINAL := 0.9
+# How fast everything goes then, as a share, and how much of that time has passed when it picks up speed again.
+const SLOWEST := 0.18
+const PICKS_UP := 0.6
+# How long it takes to get close to it, in seconds, and to get back, and how close that is.
+const GOES_IN := 0.2
+const GOES_BACK := 0.22
+const CLOSER := 1.5
+const CLOSER_FINAL := 1.8
 ## This long before somebody gets up again, all that's left of them goes to where they're going to stand.
 const GATHERS := 0.7
 ## How close to where somebody lies their partner has to be to stand on them, to the side and up or down. On a narrow ledge it's only as
@@ -118,6 +128,9 @@ var perks: Perks
 var freeze := 0.0
 # The slashes that have just got to somebody: whose sword, whom, and whether it's going to kill them.
 var _touches: Array[Array] = []
+# Who has been cut since everything last moved, and who did each of those.
+var _felled: Array[Fighter] = []
+var _fellers: Array[Fighter] = []
 # Whose beam is out, one bit each.
 var _doused := 0
 # What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), blast (a power-up), ram (on a hook), punch, stomp,
@@ -154,6 +167,9 @@ var phase := Phase.READY
 var clock := 0.0
 # How long the break after this map lasts.
 var intermission := INTERMISSION
+# How long the cut that has decided this map goes on in slow motion, or 0 if no cut did. The clock of the break starts that much before
+# RESULT_GUARD.
+var slows := 0.0
 var elapsed := 0.0
 var round_winner := -1
 var winner := -1
@@ -272,6 +288,9 @@ func _open_map() -> void:
 	fighters.clear()
 	swords.clear()
 	_touches.clear()
+	_felled.clear()
+	_fellers.clear()
+	slows = 0.0
 	_doused = 0
 	freeze = 0.0
 	map_kos.fill(0)
@@ -379,6 +398,30 @@ func holds() -> bool:
 	return not _touches.is_empty()
 
 
+## How fast everything goes, as a share: 0 while it stands still, and less than 1 only right after the cut that decides a round.
+func pace() -> float:
+	if freeze > 0.0001:
+		return 0.0
+	return lerpf(SLOWEST, 1.0, smoothstep(PICKS_UP, 1.0, _slowed() / slows)) if slows and phase == Phase.RESULT else 1.0
+
+
+## How many seconds it is until that's over, with the moment in which everything stands still.
+func slow_left() -> float:
+	return maxf(freeze, 0.0) + maxf(0.0, slows - _slowed()) if slows and phase == Phase.RESULT else 0.0
+
+
+## How close everybody is to look at that cut: from 0 to 1 and back, and always 0 without one.
+func closeness() -> float:
+	if not slows or phase != Phase.RESULT:
+		return 0.0
+	return smoothstep(0.0, GOES_IN, _slowed()) * (1.0 - smoothstep(slows - GOES_BACK, slows, _slowed()))
+
+
+# How many seconds of the slow motion have passed.
+func _slowed() -> float:
+	return clock - (RESULT_GUARD - slows)
+
+
 func step(dt: float) -> void:
 	if freeze > 0.0001:
 		freeze -= dt
@@ -391,12 +434,14 @@ func step(dt: float) -> void:
 		if _touches and freeze <= 0.0001:
 			_settle()
 		return
+	_felled.clear()
+	_fellers.clear()
 	clock += dt
 	if phase == Phase.RESULT and clock >= intermission:
 		advance_result()
 		return
 	if phase in [Phase.RESULT, Phase.DONE]:
-		_wind_down(dt)
+		_wind_down(dt * pace())
 		return
 	if phase == Phase.READY:
 		_wait(dt, clock >= queue_opens_at())
@@ -563,6 +608,7 @@ func _wind_down(dt: float) -> void:
 	if perks:
 		perks.step(dt)
 	if _framing:
+		_framing.near = 0.0 if rules.still else closeness()
 		_framing.advance(dt, arena, fighters, INF, false)
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
@@ -1433,6 +1479,9 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
 	if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 		freeze = CUT_FREEZE
+	if hit == Fighter.Hit.KO:
+		_felled.append(rival)
+		_fellers.append(by)
 	if hit == Fighter.Hit.HURT and means == &"slash":
 		# A shield throws them apart as if two swords had met.
 		var apart := arena.delta(by.center(), rival.center())
@@ -1799,8 +1848,11 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 		_impact(hit, rival, body, 0, &"ram" if body.tow else &"stomp")
 		if hit in [Fighter.Hit.KO, Fighter.Hit.HURT]:
 			freeze = CUT_FREEZE
-		if hit == Fighter.Hit.KO and perks:
-			perks.stomp(body, rival)
+		if hit == Fighter.Hit.KO:
+			_felled.append(rival)
+			_fellers.append(body)
+			if perks:
+				perks.stomp(body, rival)
 	if body.tow:
 		# On through whoever that was.
 		body.landed_on(rival.id)
@@ -2091,9 +2143,11 @@ func _over() -> bool:
 func _end_map(side: int) -> void:
 	round_winner = side
 	phase = Phase.RESULT
-	clock = 0.0
-	if freeze > 0.0:
-		freeze = LAST_FREEZE
+	if _felled and not timed:
+		slows = SLOW_FINAL if _over() else SLOW
+		if _framing:
+			_framing.close_in(arena, _felled, _fellers, CLOSER_FINAL if _over() else CLOSER)
+	clock = RESULT_GUARD - slows if slows else 0.0
 	# Lifts stop, still pointing the way they were going.
 	for panel: Arena.Platform in arena.platforms:
 		panel.last_y = lerpf(panel.pos.y, panel.last_y, 0.001)

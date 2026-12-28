@@ -1,7 +1,8 @@
 extends RefCounted
-## The camera that follows the fight round the edges of the map. It never zooms. While the canyon stands it only slides from
-## side to side, because the map's full height always shows. On its back people run past the top and the bottom all the
-## time, so there it goes up and down as well, but only with whoever is at the controls.
+## The camera that follows the fight round the edges of the map. While the canyon stands it only slides from side to side, because
+## the map's full height always shows. On its back people run past the top and the bottom all the time, so there it goes up
+## and down as well, but only with whoever is at the controls. It never zooms during a fight. It only goes closer for a
+## moment to look at the cut that decides it.
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
@@ -44,12 +45,24 @@ const RETURN := 1.0
 # it takes the camera to get up there. The scores lie over what's above that.
 const CEILING := 84.0
 const CLIMB := 0.8
+# How much room there has to be around everybody once it has gone closer, in map pixels, and how far off the middle of the picture
+# whoever has been cut can be then to make room for whoever did it, as a share of the way to the edge.
+const AROUND := 70.0
+const BESIDE := 0.6
+# On the canyon's back everybody stands up from where they are, so their middle shows this much further up.
+const UPRIGHT := 35.0
 
 var _zoom: float
 var _across: Track
 var _down: Track
 # Tells who's at the controls. Without it, everybody counts the same.
 var _controls: Controls
+## How much of the way closer it has gone, from 0 to 1. See close_in.
+var near := 0.0
+# What it goes closer to, how far that was from the middle of the picture when it set off, and how many times closer it gets.
+var _subject := Vector2.ZERO
+var _off := Vector2.ZERO
+var _closer := 1.0
 
 
 # One way over the map, from side to side or from top to bottom. The map repeats, so it's a ring.
@@ -269,6 +282,34 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, 
 	_show(arena)
 
 
+## From now on "near" takes it closer to whoever has just been cut. Whoever did it is in the picture as well, unless they threw their
+## sword from too far away.
+func close_in(arena: Arena, felled: Array[Fighter], fellers: Array[Fighter], times: float) -> void:
+	_closer = times
+	var half := Arena.SCREEN * 0.5 / (_zoom * times)
+	var area := Rect2(_shows(arena, felled[-1]), Vector2.ZERO)
+	for body: Fighter in felled:
+		var all := area.expand(area.position + arena.delta(area.position, _shows(arena, body)))
+		if all.size.x * 0.5 + AROUND <= half.x and all.size.y * 0.5 + AROUND <= half.y:
+			area = all
+	_subject = area.get_center()
+	for body: Fighter in fellers:
+		var way := arena.delta(_subject, _shows(arena, body))
+		var aside := _subject + way.sign() * (way.abs() + Vector2.ONE * AROUND - half).max(Vector2.ZERO)
+		var off := (aside - area.get_center()).abs() / half
+		if body.hp > 0 and maxf(off.x, off.y) <= BESIDE:
+			_subject = aside
+	_off = _subject - Vector2(_across.focus, _down.focus)
+	_off.x = wrapf(_off.x, -_across.span * 0.5, _across.span * 0.5)
+	if _lies(arena):
+		_off.y = wrapf(_off.y, -_down.span * 0.5, _down.span * 0.5)
+
+
+# Where the middle of somebody shows on the map.
+func _shows(arena: Arena, body: Fighter) -> Vector2:
+	return body.center() - Vector2(0, UPRIGHT + Relief.RISE * body.height if _lies(arena) else 0.0)
+
+
 # It falls and gets up about the lower edge of the map, so all of that has to happen right at the bottom of the picture.
 func _lies(arena: Arena) -> bool:
 	return arena.lies and not arena.turn
@@ -314,5 +355,18 @@ func _only(fighters: Array[Fighter], dear: Array[Vector2]) -> Vector2:
 
 func _show(arena: Arena) -> void:
 	var middle := Vector2(_across.focus, _down.focus)
+	var zoom := _zoom
 	arena.slid = _down.focus - _down.home
-	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, Arena.SCREEN * 0.5 - middle * _zoom)
+	if near > 0.0:
+		zoom *= pow(_closer, near)
+		# It stays with the copy it set off for, and that glides to the middle of the picture.
+		var off := _subject - middle - _off
+		off = _off + Vector2(wrapf(off.x, -_across.span * 0.5, _across.span * 0.5), wrapf(off.y, -_down.span * 0.5, _down.span * 0.5))
+		middle += off * (1.0 - (1.0 - near) * _zoom / zoom)
+		if _lies(arena):
+			arena.slid = middle.y - _down.home
+		else:
+			# Nothing shows above or below the map while it stands.
+			var room := arena.height * 0.5 * (1.0 - _zoom / zoom)
+			middle.y = clampf(middle.y, _down.focus - room, _down.focus + room)
+	arena.view = Transform2D(0, Vector2.ONE * zoom, 0, Arena.SCREEN * 0.5 - middle * zoom)

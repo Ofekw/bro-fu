@@ -57,6 +57,8 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		herald.visible = visible
 	if not visible:
 		return
+	# Nothing lies over the cut that decides a round while everybody looks at it.
+	modulate.a = 1.0 if paused else 1.0 - series.closeness()
 	marks.still = still
 	board.still = still
 	if _arena != series.arena:

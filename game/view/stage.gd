@@ -12,6 +12,7 @@ const Blows = preload("res://game/view/blows.gd")
 const Beds = preload("res://game/view/beds.gd")
 const Bubbles = preload("res://game/view/bubbles.gd")
 const Calm = preload("res://game/view/calm.gd")
+const Dim = preload("res://game/view/dim.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Heat = preload("res://game/view/heat.gd")
@@ -60,6 +61,7 @@ var land := Node3D.new()
 # Holds that, and takes it up out of sight as the eye climbs over the canyon.
 var brow := Node3D.new()
 var calm := Calm.new(1)
+var dim := Dim.new(1)
 var world := World.new()
 # What burns lights up the rock.
 var lamps := Lamps.new()
@@ -107,6 +109,7 @@ func _ready() -> void:
 	weather.canyon = backdrop
 	backdrop.add_child(weather)
 	add_child(calm)
+	add_child(dim)
 	add_child(world)
 	add_child(traces)
 	add_child(blows)
@@ -245,6 +248,7 @@ func _line_up(dt := 0.0) -> void:
 	verdict.tick(dt, camera.position)
 	beacons.tick(dt, camera.position)
 	calm.tick(overlay, world.hush, world.close)
+	dim.tick(overlay)
 	actors.line_up(camera.position)
 	gore.line_up(camera.position)
 

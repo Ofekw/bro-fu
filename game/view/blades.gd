@@ -155,6 +155,8 @@ func meet(one: int, other: int, at: Vector2, ways: PackedVector2Array) -> void:
 func _process(dt: float) -> void:
 	if not series:
 		return
+	if series.freeze <= 0.0001:
+		dt *= series.pace()
 	_clock += dt
 	for i: int in _flash.size():
 		_flash[i] = maxf(0.0, _flash[i] - dt)
