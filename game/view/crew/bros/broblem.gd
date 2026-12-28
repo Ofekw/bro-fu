@@ -134,6 +134,9 @@ func _init() -> void:
 	crouches = 0.670
 	stoops = 0.140
 	hip = 0.068
+	looms = Vector4(-0.16, -0.34, 0.30, 0.30)
+	spare = [Vector3(-0.22, -0.24, -0.08), Vector3(-0.34, 0.20, -0.12)]
+	nods = 0.75
 	toe = 0.150
 	heel = 0.084
 	sole = Vector3(0.160, 0.092, 0.144)
@@ -1081,6 +1084,21 @@ func _at_rest(give := 0.0) -> void:
 	_roll = 0.0 if _double or _giant else 1.0
 
 
+# He points with all he has. The sky gets to hear about it, and so does the floor.
+func peer(way: Vector2, by: float, footing: Footing) -> void:
+	super(way, by, footing)
+	_pop *= 1.0 - by
+	_flex *= 1.0 - by
+	_yearn *= 1.0 - by
+	_bow *= 1.0 - by
+	if by > 0.5:
+		_lips = PLAIN
+		mouth = YELL
+	if footing == Footing.STANDING:
+		_straddle(by)
+		dials[HIP_Y] -= 0.06 * maxf(0.0, -way.y) * by
+
+
 # Look at these.
 func _guns(near: float, far: float, squeeze := 0.0) -> void:
 	_ease(GUN_X, Vector3(-0.19 + 0.03 * squeeze, 0.235, 0.06), Vector3(-1, -0.15 + 0.2 * squeeze, 0.3), near)
@@ -1254,6 +1272,24 @@ func cling() -> void:
 		_slack = true
 	_bow = 0.16
 	drowsy = 0.35
+
+
+# A leg as high as it goes, like a pitcher in the last inning.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
+	if footing == Footing.STANDING:
+		var on := _drawn(strain)
+		var kick := on.x * on.x * (1.0 - on.y)
+		dials[FAR_X] += 0.14 * kick
+		dials[FAR_Y] += 0.32 * kick
+		dials[FAR_PITCH] -= 0.9 * kick
+
+
+# And at the end of it he can't keep quiet any longer.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	super(by, strain, footing)
+	if armed > 0.5 and by > 0.4 and strain > 0.8:
+		mouth = YELL
 
 
 # Both arms up and everything he has in his lungs. Somewhere a flock of birds takes off.

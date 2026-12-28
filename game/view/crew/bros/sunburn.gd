@@ -110,6 +110,11 @@ func _init() -> void:
 	magnet = true
 	stoops = 0.155
 	clears = 0.217
+	# An arm like a gun turret's. Nothing else of him moves for it.
+	looms = Vector4(0.0, 0.0, 0.04, 0.0)
+	spare = [Vector3(0.05, -0.474, 0.06), Vector3(0.05, -0.474, 0.06)]
+	opens = 1.0
+	nods = 0.80
 	thigh = 0.372
 	shin = 0.372
 	hip = 0.098
@@ -1090,6 +1095,25 @@ func slash(t: float, by := 1.0) -> void:
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 
+# Bending is for others. He tips over backwards in one piece with a leg straight out in front, and at the end of it he stands on his
+# heels like a plank that somebody forgot to let go of.
+func poise(footing: Footing, strain: float) -> void:
+	super(footing, strain)
+	if footing != Footing.STANDING:
+		return
+	var on := _drawn(strain)
+	var tips := 1.0 - 0.6 * smoothstep(0.1, 0.8, -flat.y)
+	var tilt := lerpf(lerpf(0.06, 0.36, on.x), 0.88, on.y) * tips
+	var heel := lerpf(lerpf(-0.04, 0.16, on.x), 0.50, on.y) * tips
+	var leg := stands * 0.985
+	var at := Vector2(heel - sin(tilt) * leg, cos(tilt) * leg)
+	hips(at.x, at.y, -tilt, 0.40)
+	torso(0.0, 0.0)
+	near_foot(heel, 0, 0.09, -0.8 * tilt)
+	var up := lerpf(lerpf(0.16, 0.95, on.x), tilt + 0.10, on.y)
+	far_foot(at.x + sin(up) * leg, maxf(0.0, at.y - cos(up) * leg), -0.06, -0.8 * up)
+
+
 # A freight train. Nothing above the belt knows about it, except for the arms. He keeps his chest to us and the steel arm in
 # front of it, so it's never lost behind the jacket.
 func run() -> void:
@@ -1260,6 +1284,13 @@ func boast() -> void:
 		maxf(_during(line, -0.30, -0.06, 0.95, 1.05), _during(t, 1.7, 2.1, 4.0, 4.3)))
 	dials[OFF_X] += 0.08 * said
 	dials[OFF_Z] += 0.10 * said
+
+
+# He has no thumb and no lamp to spare for anything while he points.
+func peer(way: Vector2, by: float, footing: Footing) -> void:
+	super(way, by, footing)
+	_thumb *= 1.0 - by
+	_flare *= 1.0 - by
 
 
 # The steel fist goes up beside his head, and then the thumb.

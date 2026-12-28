@@ -110,6 +110,10 @@ const TURNS := 21.0
 const BUSY := [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH, Act.FLUNG, Act.HANG, Act.HURT, Act.PERCH, Act.BOOTS]
 # What the undead do in their own way. One that wins still dances.
 const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
+# Where a bro points his sword at whatever isn't on a level with him, and how far off level that is for whoever does it already
+# and for whoever doesn't. A stick is either level or a good deal more than that.
+const POINTS := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.FLIP, Act.CLING, Act.KICK, Act.DROP, Act.LAUNCH, Act.LAND]
+const STEEP := Vector2(0.2, 0.3)
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
 const BLAST := 16.0
@@ -350,6 +354,8 @@ var pixel := Basis.from_scale(Vector3.ONE / (UNIT * 1.35))
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
 # open hand and the boot that grow around them, and how far those have grown.
 var _raised := 0.0
+# Where he points with his sword, y down like his aim: nothing while he aims level.
+var _points := Vector2.ZERO
 var _bare := 0.5
 var _bare_palm := 0.5
 var _barefoot := 0.5
@@ -657,6 +663,9 @@ func fire() -> void:
 # Throws the empty gun. Somebody with a gun for an arm fires the end of it off.
 func throw() -> void:
 	_throw_time = 0.0
+	if bro >= 0:
+		# The arm has come over with it, so there's nothing left to lower.
+		_raised = 0.0
 	if figure.puncher == Physique.OFF_HAND and bro < 0:
 		fire()
 
@@ -702,6 +711,9 @@ func pose(body: Fighter, dt: float) -> void:
 			_regrow()
 		_body = body
 		_join(body)
+		# Whoever he was slashing at when the last round ended isn't there any more.
+		_struck.clear()
+		swipe = -1.0
 		soaked.erase(body.id)
 		if body.undead:
 			soaked[body.id] = figure.stained
@@ -715,6 +727,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_shot_time = 1.0
 		_throw_time = 1.0
 		_raised = 0.0
+		_points = Vector2.ZERO
 		_balled = 0.0
 		_open = 0.0
 		_soled = 0.0
@@ -1336,9 +1349,10 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if _robbed <= 0.0:
 		# The game stands still on this very moment, so he has to be all the way there.
 		_carry_left = 0.0
-	if swipe >= 0.0:
-		# The blade is where it cuts, whatever he was doing a moment ago.
-		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two else 0)):
+	var pointing := _points.length() > 0.5 and _spare(act) > 0.5
+	if swipe >= 0.0 or pointing:
+		# The blade is where it cuts, whatever he was doing a moment ago. And on a keyboard the same key jumps and points up.
+		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two or pointing else 0)):
 			_carry[i] = 0.0
 		for i: int in 6 if _two else 3:
 			_carry[Physique.BLADE_X + i] = 0.0
@@ -1452,7 +1466,7 @@ func _swoosh(dt: float) -> void:
 	_swept = swipe if cuts else -1.0
 	if cuts and (_struck or not _cut):
 		_lingers = 1.0
-	elif _parted <= 0.0 or not _lights[0].visible:
+	elif _parted <= 0.0 or windup > 0.0 or not _lights[0].visible:
 		_lingers = 0.0
 	else:
 		_lingers = maxf(0.0, _lingers - dt / SWOOSH)
@@ -1748,6 +1762,7 @@ func _play(act: Act) -> void:
 			figure.lengthen(0.32 * exp(-figure.since * 9.0))
 	if bro >= 0:
 		figure.bear(_footing(act))
+		figure.point_out(_spare(act), _footing(act), 1.0 if act == Act.FLIP else lain * _upright)
 	if undead:
 		if act == Act.DASH:
 			figure.pounce()
@@ -1760,7 +1775,9 @@ func _play(act: Act) -> void:
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
-		figure.cock(_raised, windup if strain < 0.0 else strain, _footing(act))
+		# Where a sword always flies the same way, that's a throw and not all he has.
+		var fenced := bro >= 0 and figure.armed > 0.5
+		figure.cock(_raised, windup * (0.5 if fenced else 1.0) if strain < 0.0 else strain, _footing(act))
 	if swipe >= 0.0:
 		if _struck:
 			_meet()
@@ -1803,6 +1820,16 @@ func _footing(act: Act) -> Physique.Footing:
 	return Physique.Footing.BUSY
 
 
+# How much of a bro isn't busy with a sword, and can point.
+func _spare(act: Act) -> float:
+	if undead or _head or _hailed > 0.0 or hefts or swipe >= 0.0 or act not in POINTS or _robbed < ROBBED:
+		return 0.0
+	var free := (1.0 - minf(1.0, _raised)) * (1.0 - smoothstep(0.0, 1.0, _spent)) * (1.0 - minf(1.0, _begs))
+	for left: float in [_parted / PARTED, _seized / SEIZED, _regained / REGAINED]:
+		free *= smoothstep(0.5, 1.0, left)
+	return free
+
+
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
@@ -1819,6 +1846,12 @@ func _face(act: Act, dt: float) -> void:
 	upright = upright.rotated(-keel)
 	figure.flat = Vector2(upright.x * hand, upright.y).normalized()
 	figure.aim = figure.flat
+	# There in the very next picture, or nearly, whichever way it was before.
+	var level := act not in POINTS or absf(figure.flat.y) < (STEEP.x if _points != Vector2.ZERO else STEEP.y)
+	_points = _points.lerp(Vector2.ZERO if level else aim.normalized(), 1.0 - exp(-dt / 0.012))
+	if level and _points.length() < 0.02:
+		_points = Vector2.ZERO
+	figure.points = _seen(_points)
 	figure.bearing = 0.0
 	figure.swerve = 0.0
 	if lain > 0.0:

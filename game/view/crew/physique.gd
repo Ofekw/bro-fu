@@ -290,6 +290,8 @@ var bearing := 0.0
 # round something is that's straight ahead of them.
 var swerve := 0.0
 var flat := Vector2.RIGHT
+# Where he points when he doesn't aim level, in the same picture as "flat": nothing at first, and as long as 1 once he's there.
+var points := Vector2.ZERO
 var jolt := 0.0
 var armed := 1.0
 # How far the sword in his hand has gone out: 0 while it's lit, and at 1 there's only the hilt.
@@ -1680,6 +1682,12 @@ func wield(_double_ended: bool, _huge: bool, _both: bool, _light: Vector3) -> vo
 
 # How he carries one of those while the rest of him does what it always does.
 func bear(_footing: Footing) -> void:
+	pass
+
+
+# How he points it at what isn't on a level with him. "free" is how much of him has time for that, and "lying" how much of it he
+# leaves to the sword alone.
+func point_out(_free: float, _footing: Footing, _lying: float) -> void:
 	pass
 
 

@@ -73,6 +73,10 @@ func _init() -> void:
 	marches = true
 	startled = Vector2(2.0, 2.0)
 	clears = 0.194
+	# He's a plank: his back doesn't bend for anybody.
+	looms = Vector4(-0.06, 0.0, 0.34, 0.0)
+	spare = [Vector3(0.06, -0.40, -0.02), Vector3(-0.12, -0.38, -0.02)]
+	nods = 0.60
 	stoops = 0.095
 	leans = 0.0
 	strides = 0.205
@@ -661,6 +665,17 @@ func slash(t: float, by := 1.0) -> void:
 	_stowed *= 1.0 - by
 	_out *= 1.0 - by
 	super(t, by)
+
+
+# Drawn back like a ratchet, in four clicks. Each of them comes when he's halfway there, so nobody gets a wrong idea of how far he's
+# going to throw.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	if strain >= 1.0 or armed < 0.5:
+		super(by, strain, footing)
+		return
+	var at := strain * 4.0 + 0.5
+	var tooth := floorf(at)
+	super(by, clampf((tooth - 1.0 + _click(at - tooth, 0.0, 0.36)) / 4.0, 0.0, 1.0), footing)
 
 
 # A straight arm on a shoulder like that would get further than the rules let it.
