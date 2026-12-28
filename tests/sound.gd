@@ -59,14 +59,15 @@ class Ears extends "res://game/sound.gd":
 		return told.get(cue, [])
 
 
-# Two people with swords on an empty floor, this far apart, and what there is to hear of them. The first one carries these.
+# Two people with swords on an empty floor, this far apart, and what there is to hear of them. The first one carries these. Two
+# more are their partners, a good way behind them.
 class Duel:
 	var game: Series
 	var ears := Ears.new()
 
-	func _init(root: Node, apart: float, kit: Array = [], mode := Series.Mode.LAST) -> void:
+	func _init(root: Node, apart: float, kit: Array = [], mode := Series.Mode.LAST, people := 2) -> void:
 		var inputs := Controls.new()
-		for i: int in 2:
+		for i: int in people:
 			inputs.seats[i].assign(i)
 		var rules := Rules.new()
 		rules.swords = true
@@ -76,8 +77,9 @@ class Duel:
 		var arena := Stage.room(game.arena)
 		Stage.rock(arena, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
 		game.swords.clear()
-		for i: int in 2:
-			var body := Fighter.new(i, game.side_of(i), Stage.MIDDLE + Vector2((i - 0.5) * apart, 0), arena)
+		for i: int in people:
+			var out := apart if i < 2 else apart + 600.0
+			var body := Fighter.new(i, game.side_of(i), Stage.MIDDLE + Vector2((i % 2 - 0.5) * out, 0), arena)
 			game.fighters[i] = body
 			game.swords.append(body.sword)
 		for perk: int in kit:
@@ -162,6 +164,7 @@ func _run() -> void:
 	_winds()
 	_beams()
 	_walls()
+	_mends()
 	_calls()
 	_cuts()
 	_boops()
@@ -248,7 +251,7 @@ func _clips() -> void:
 
 
 # Whatever answers a button or a hit comes on that very tick, and it's nearly at its loudest at once. If it had to swell first,
-# the whole game would feel late.
+# the whole game would feel late. A rope answers with its bite, and the flight on it swells in behind that.
 func _at_once() -> void:
 	const PIECE := 0.002
 	var duel := Duel.new(root, 600)
@@ -260,7 +263,7 @@ func _at_once() -> void:
 	var sound := _sound()
 	var takes: Dictionary = sound.get(&"_takes")
 	for cue: StringName in takes:
-		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "reel", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko", "heft"]:
+		if cue.get_slice("_", 0) not in ["slash", "third", "snuff", "flint", "draw", "wind", "full", "sling", "whoosh", "hook", "strike", "punch", "kick", "cling", "jump", "land", "dash", "clash", "parry", "cut", "stomp", "disarm", "sock", "ko", "heft"]:
 			continue
 		var due: float = Sword.LANDS if cue == &"heft" else 0.005 # A giant's weight comes with the blade.
 		for i: int in takes[cue]:
@@ -1011,6 +1014,14 @@ func _winds() -> void:
 	var heard := (hard + toss).map(func(lifts: Array) -> int: return lifts.size())
 	if heard != [1, 1, 1, 1, 0, 1] or hard[0][0] <= toss[0][0] or hard[2][0] <= toss[2][0]:
 		_fail("A throw with everything they've got and a toss sound like %s and %s" % [hard, toss])
+	var both := Duel.new(root, 600)
+	for i: int in 2:
+		both.game.controls.seats[i].button(Controls.THROW, true)
+	both.run(40)
+	var clicks := [&"wind_deep", &"wind_glass"].map(func(cue: StringName) -> Array: return both.ears.lifts.get(cue, []))
+	if clicks[0].size() != STEPS.size() or clicks[0] != clicks[1] or absf(clicks[0][-1] + 3.0) > 0.1:
+		_fail("Two wind up at once, and that's this much louder than one: %s" % [clicks])
+	both.ears.free()
 
 
 # One, two, big: the second of three slashes in a row is higher, and the last one lower and wider than the first. Or slashes at
@@ -1146,6 +1157,31 @@ func _walls() -> void:
 	if rubs[0] < 0.0 or rubs[-1] > Sound.WORN_DB or late.size() < 3 or late.size() > 6:
 		_fail("Somebody slides down a wall for four seconds, this loud %s, and still scrapes on %s" % [rubs, late])
 	long.ears.free()
+
+
+# In teams whoever is cut gets up again, and first there's all of them to be heard coming back together. If their partner goes
+# down, too, that breaks off at once.
+func _mends() -> void:
+	for falls: bool in [false, true]:
+		var duel := Duel.new(root, 50, [], Series.Mode.LAST, 4)
+		duel.game.rules.gets_up = 2
+		duel.press(1, Controls.ATTACK)
+		while not duel.ears.when(&"mend") and duel.ears.now < 200:
+			duel.run(1)
+		var from := duel.ears.now
+		duel.run(20)
+		if falls:
+			duel.game.fighters[2].strike(1, Vector2.UP)
+			duel.run(12)
+			if duel.game.phase != Series.Phase.RESULT or "mend" in _heard(duel.ears, &"pad"):
+				_fail("Somebody's partner falls while they're getting up, and that doesn't break off: %s" % duel.ears.told)
+		duel.run(60)
+		var ups := duel.ears.when(&"return")
+		var due := from + roundi(Series.GATHERS / STEP)
+		if duel.ears.when(&"mend") != [from] or ups.size() != int(not falls) or ups.any(func(tick: int) -> bool: return absi(tick - due) > 1):
+			_fail("Somebody is cut, their partner %s, they come back together on %s and get up on %s, not on %d" % [
+				"falls, too" if falls else "stands", duel.ears.when(&"mend"), ups, due])
+		duel.ears.free()
 
 
 # Somebody keeps calling the sword they've thrown, whether it's stuck or still flies, and even once they've won. They strain at

@@ -55,7 +55,8 @@ function scrape(random, i) {
   return add(out, snaps(random, { count: 4, spread: 0.22, low: 900, high: 2600, dry: 0.003 }), 0.03, 0.3);
 }
 
-/** Both boots shove off a wall, and up they go with all they've got. A few bits of the wall come down behind them. */
+/** Both boots shove off a wall, and up they go with all they've got. A bit of the wall comes down behind them and bounces, with a
+ *  handful of crumbs. */
 function kick(random, i) {
   const out = blank(0.5), other = 0.028 + 0.005 * i;
   for (const [at, gain] of [[0, 1], [other, 0.85]]) {
@@ -63,8 +64,12 @@ function kick(random, i) {
     add(out, clunk(random, (196 + 14 * i) * (at ? 1.19 : 1), { tau: 0.011, bright: 0.3 }), at, 0.6 * gain);
   }
   add(out, lifts(random, { from: 520, to: 4200, long: 0.2 }), other, 1.7);
-  for (let n = 0, at = 0.2; n < 6; n++, at += random.between(0.03, 0.065)) add(out, clunk(random, random.octaves(1100, 2900), { tau: 0.005, bright: 0.6 }), at, 0.6 * 0.84 ** n);
-  return out;
+  const hz = [420, 340, 510][i];
+  for (let n = 0, at = 0.215, gap = 0.085; n < 4; n++, at += gap, gap *= 0.62) {
+    add(out, clunk(random, hz * random.between(0.94, 1.1), { tau: 0.007, bright: 0.2 }), at, 0.8 * 0.6 ** n);
+    add(out, crack(random, { low: 600, high: 3800, tau: 0.0024, click: 0.4 }), at, 1.1 * 0.6 ** n);
+  }
+  return add(out, snaps(random, { count: 16, spread: 0.27, low: 600, high: 2600, dry: 0.0028 }), 0.18, 0.5);
 }
 
 // How far the second foot is behind, how loud it is, and what the ground under them sounds like.

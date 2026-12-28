@@ -3,8 +3,8 @@
 //
 // The blow and the burst are separate clips. The game plays one of each, so 6 and 6 of them make 36
 // kills, and it can send the burst to one side while the bass stays in the middle.
-import { add, blank, bubble, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
-import { clunk, crack, gurgle, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
+import { RATE, add, blank, bubble, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
+import { clunk, crack, gurgle, mush, slap, snaps, splat, spray, squelch, takes, thump } from "../parts.mjs";
 
 const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037, ribs: [196, 297, 440, 641] };
 const BLOWS = [
@@ -115,10 +115,33 @@ function head(random, i) {
   return [out];
 }
 
+// Series.GATHERS, and Wreck.gather: how long all of him takes to get back to where it was, and how slowly it starts.
+const GATHERS = 0.7, WHOLE = 0.92 * GATHERS, SLOWLY = 1.6, BITS = 8;
+
+/**
+ * And back again, where people get up once more: the same burst, back to front. Everything that came out is sucked in, and each
+ * bit of him smacks into its place, faster and faster and a little higher every time. With the last one he's whole.
+ */
+function mend(random, i) {
+  const out = blank(GATHERS + 0.06);
+  const [came] = burst(random, BURSTS[[2, 4, 3][i]]);
+  add(out, shape(came.slice(0, WHOLE * RATE).reverse(), t => (0.2 + 0.8 * t / WHOLE) * rise(WHOLE - t, 0.012)), 0, 0.42);
+  add(out, squelch(random, { seconds: 0.12, slip: 210, start: 380, end: 760 }), 0, 0.5);
+  for (let bit = 1; bit <= BITS; bit++) {
+    const at = WHOLE * (bit / BITS) ** (1 / SLOWLY), big = 0.35 + 0.4 * bit / BITS;
+    add(out, slap(random, { low: 420 + 90 * bit, high: 5200, tau: 0.004 }), at, big);
+    add(out, bubble(5.4 - 0.45 * bit, 0.5), at, 1.1 * big);
+  }
+  add(out, slap(random, { low: 300, high: 6400, tau: 0.013 }), WHOLE, 2);
+  add(out, thump(0.06, { floor: 110, drop: 150, sag: 20, hold: 0.004, tau: 0.014, push: 1.8, lean: 0.4 }), WHOLE, 0.6);
+  return drive(out, 1.2, 0.15);
+}
+
 export default [
   ...BLOWS.map((take, i) => ({ name: `ko_blow_${i + 1}`, make: random => blow(random, take), dull: true })),
   ...BURSTS.map((take, i) => ({ name: `ko_burst_${i + 1}`, make: random => burst(random, take) })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true })),
   ...[0, 1, 2].map(i => ({ name: `ko_head_${i + 1}`, make: random => head(random, i), dull: true })),
+  ...takes("mend", 3, mend),
 ];

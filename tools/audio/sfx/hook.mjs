@@ -69,26 +69,37 @@ function yoink(up) {
   });
 }
 
+/** Clank! Two claws of iron snap shut on something hard, one right after the other. */
+function claws(random, up) {
+  const out = blank(0.2);
+  for (const [at, gain, high] of [[0, 1, 1], [0.021, 0.8, 1.26]]) {
+    const hz = up * high;
+    add(out, ring(0.15, [[640 * hz, 0.042, 1], [1090 * hz, 0.038, 1, 1], [1730 * hz, 0.032, 1, 2], [2870 * hz, 0.024, 0.9, 1], [4390 * hz, 0.014, 0.7]]), at, gain);
+    add(out, crack(random, { low: 1200, high: 7600, tau: 0.0022, click: 0.9 }), at, 1.3 * gain);
+  }
+  return out;
+}
+
 /** It bites! They're yanked off their feet, and that's over in no time: some are there after a tenth of a second. */
 function bites(random, i) {
-  const out = blank(0.3);
-  add(out, yoink([1, 1.12][i]), 0, 1);
-  add(out, crack(random, { low: 1200, high: 5200, tau: 0.002, click: 0.5 }), 0, 0.6);
-  return add(out, jingle(random, [[0, 0.8], [0.045, 0.45, 1.02]]), 0.004, 0.3);
+  const out = blank(0.3), up = [1, 1.12][i];
+  add(out, claws(random, up), 0, 1.1);
+  return add(out, yoink(up), 0.045, 0.6);
 }
 
 /** Zip! That's how fast they go: from less than half to full speed in a fifth of a second. See PULLS in perks.gd. */
 const pace = t => Math.min(1, 0.41 + 3 * t);
 
-/** Their line runs through the reel, and the air past their ears. It's all there from the first moment on. */
+/** The reel winds them in, tooth by tooth and faster and faster, and the air goes past their ears. It leaves the bite the first
+ *  moment to itself. */
 function reels(random) {
   const long = 0.62, wind = new Filter(), deep = new Filter();
-  const out = blank(long);
-  add(out, reel(random, long - 0.03, t => 230 * pace(t), t => mix(0.9, 1, pace(t)) * rise(long - 0.03 - t, 0.05), 0.62), 0, 1);
+  const out = blank(long), comes = t => mix(0.2, 1, Math.min(1, t / 0.1) ** 1.5);
+  add(out, reel(random, long - 0.03, t => mix(34, 120, rise(t, 0.4)), t => mix(0.5, 1, comes(t)) * rise(long - 0.03 - t, 0.05), 0.5), 0, 1.6);
   return add(out, make(long, t => {
     const s = pace(t), x = random.noise();
-    return (wind.step(x, mix(380, 1700, s ** 1.6), 1.6).band + 0.9 * deep.step(x, mix(190, 520, s), 1.2).band) * mix(0.7, 1, s) * rise(t, 0.004) * rise(long - t, 0.05);
-  }), 0, 2.1);
+    return (wind.step(x, mix(380, 1700, s ** 1.6), 1.6).band + 0.9 * deep.step(x, mix(190, 520, s), 1.2).band) * mix(0.7, 1, s) * comes(t) * rise(t, 0.004) * rise(long - t, 0.05);
+  }), 0, 0.7);
 }
 
 /** Ding! The bell at the end of the line, as when somebody hits the thing at the fair hard enough. The end of the line flicks

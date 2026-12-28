@@ -136,6 +136,8 @@ const MIX := {
 	&"launch": [&"pad", -9.0, 0.02],
 	&"warp": [&"pad", -7.0, 0.03],
 	&"return": [&"pad", -7.0, 0.04],
+	# In teams whoever has been cut gets up again, once all of them is back together. The picture takes just as long for that.
+	&"mend": [&"pad", -11.0, 0.0],
 	# What can hurt them. A roof of rock cracks with the first hit. Whatever comes loose shakes until it drops, and breaks
 	# up where it lands.
 	&"split": [&"hazard", -4.0, 0.02],
@@ -424,6 +426,8 @@ var _dashes: Array[int] = []
 var _clicks: Dictionary[int, int] = {}
 # How long until it scrapes again under everyone who has hold of a wall.
 var _grips: Dictionary[int, float] = {}
+# Whoever is about to get up again.
+var _mending: Array[int] = []
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -1218,6 +1222,7 @@ func _forget() -> void:
 	_dashes.clear()
 	_clicks.clear()
 	_grips.clear()
+	_mending.clear()
 	_tries.clear()
 	_awe = 0.0
 	_quiet = false
@@ -1286,17 +1291,25 @@ func _rush(dt: float) -> void:
 			play(&"rush_up" if climb > LEAN else &"rush_down" if climb < -LEAN else &"rush_level", _spot(body.center()))
 
 
-# Winding up for a throw clicks from step to step, until it won't go any further. Most are thrown long before that.
+# Winding up for a throw clicks from step to step, until it won't go any further. Most are thrown long before that. However many of
+# them do that at once, all of it together is as loud as one.
 func _wind() -> void:
+	var shared := _shared(_series.fighters.filter(func(body: Fighter) -> bool:
+		return body.clicks() > 0 and not _among_computers(body.id, -1, body.center())).size())
 	for body: Fighter in _series.fighters:
 		var clicks := body.clicks()
 		if clicks > _clicks.get(body.id, 0) and not _among_computers(body.id, -1, body.center()):
 			if clicks == Fighter.CLICKS:
-				play(_blade("full", body.sword), _spot(body.center()), 0.0, _size(body.id))
+				play(_blade("full", body.sword), _spot(body.center()), shared, _size(body.id))
 			else:
 				var climbs := pow(2.0, WINDS[clicks - 1] / 12.0)
-				play(_blade("wind", body.sword), _spot(body.center()), WIND_DB * (clicks - WINDS.size()), climbs * _size(body.id))
+				play(_blade("wind", body.sword), _spot(body.center()), WIND_DB * (clicks - WINDS.size()) + shared, climbs * _size(body.id))
 		_clicks[body.id] = clicks
+
+
+# What this many of a kind have to be turned down by to be as loud as one of them.
+func _shared(many: int) -> float:
+	return linear_to_db(pow(maxi(many, 1), -0.5))
 
 
 # Whoever has no beam to slash with hears that they've pressed all the same.
@@ -1325,8 +1338,19 @@ func _walls(dt: float) -> void:
 			_grips[body.id] -= dt
 			if _grips[body.id] <= 0.0:
 				var worn := smoothstep(WEARS.x, WEARS.y, body.grip_time)
-				_hold(&"scrape", body.center(), slides.bind(body), WORN_DB * worn + linear_to_db(pow(heard.size(), -0.5)), 1.0, body.center)
+				_hold(&"scrape", body.center(), slides.bind(body), WORN_DB * worn + _shared(heard.size()), 1.0, body.center)
 				_grips[body.id] = RUBS * (1.0 + worn) * _rng.randf_range(0.8, 1.2)
+
+
+# All that's left of whoever gets up again goes back to where it was on them, and falls apart again if their partner goes down, too.
+func _mend() -> void:
+	for body: Fighter in _series.fighters:
+		if _series.timed or body.hp > 0 or body.return_in <= 0.0 or body.return_in > Series.GATHERS:
+			_mending.erase(body.id)
+		elif body.id not in _mending:
+			_mending.append(body.id)
+			var lift := AMONG_DB if _among_computers(body.id, -1, body.center()) else 0.0
+			_hold(&"mend", body.center(), func() -> bool: return body.return_in > 0.0, lift)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
@@ -1453,6 +1477,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_rush(dt)
 			_wind()
 			_walls(moved)
+			_mend()
 			_get_up()
 		if series or _tries:
 			_let_go()
