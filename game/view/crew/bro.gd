@@ -38,7 +38,7 @@ const ACROSS := 0.56
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
 # How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
-const LUNGES := 0.36
+const LUNGES := 0.6
 # How much bigger than usual the open hand gets that he holds out for his sword.
 const BEGS := 0.60
 # Nothing, for a part that isn't there right now.

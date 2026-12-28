@@ -266,7 +266,7 @@ func _carry_on(who: Fighter, wait: float) -> void:
 func _fly_on(sword: Sword, wait: float) -> void:
 	sword.rest = maxf(0.0, sword.rest - wait)
 	if sword.state == Sword.State.SLASH:
-		sword.age += wait * sword.pace
+		sword.age = sword.older(wait)
 		if sword.age >= Sword.SLASH_TIME:
 			sword.state = Sword.State.HAND
 	if not sword.hot:

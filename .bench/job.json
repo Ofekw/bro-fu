@@ -1,0 +1,19 @@
+{
+ "on": "arm",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tests/zz_shots.py",
+   "OUT",
+   "k4-lying:613:duel:0:2230:16:1",
+   "k5-lying:618:duel:0:1078:16:2",
+   "k6-split:608:four:0:1950:16:1",
+   "k7-giant:611:four:0:1020:16:2",
+   "k8-twin:601:four:0:1478:16:2",
+   "k9-double:606:four:0:786:16:2",
+   "k10-lying:613:four:0:806:16:2"
+  ]
+ ],
+ "revs": {}
+}

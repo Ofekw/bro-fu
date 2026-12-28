@@ -128,23 +128,28 @@ func _check_twin() -> void:
 		_fail("Whoever is knocked down with two swords only loses one")
 
 
-# It gets further, and that takes longer.
+# It gets further, and just as soon as any other. Only the rest of the way takes it longer.
 func _check_giant() -> void:
-	for kit: Array in [[], [Perk.GIANT]]:
-		_pair(84, kit)
+	var lands: Array[int] = []
+	var ends: Array[int] = []
+	for case: Array in [[50, []], [84, []], [84, [Perk.GIANT]], [300, []], [300, [Perk.GIANT]]]:
+		_pair(case[0], case[1])
 		_aim(0, Vector2.RIGHT)
 		_press(0, Controls.ATTACK)
-		var landed := -1
-		for tick: int in 30:
-			_hold_up(1, Vector2(682, Stage.FLOOR - 16))
-			_hold_up(0, Vector2(598, Stage.FLOOR - 16))
+		lands.append(0)
+		ends.append(0)
+		for tick: int in range(1, 40):
+			for id: int in 2:
+				_hold_up(id, Vector2(640 + case[0] * (id - 0.5), Stage.FLOOR - 16))
 			_ticks(1)
-			if landed < 0 and "ko 0>1 slash" in _said:
-				landed = tick
-		if kit.is_empty() and landed >= 0:
-			_fail("An ordinary slash gets somebody 84 px away")
-		if kit and (landed < 5 or landed > 12):
-			_fail("A giant slash lands after %d ticks" % landed)
+			if not lands[-1] and "ko 0>1 slash" in _said:
+				lands[-1] = tick
+			if not ends[-1] and not _game.fighters[0].slashing():
+				ends[-1] = tick
+	if not lands[0] or lands != [lands[0], 0, lands[0], 0, 0]:
+		_fail("Slashes 50 and 84 px away, a giant one that far, and two into nothing kill after these ticks: %s" % [lands])
+	if ends[4] < ends[3] + 4:
+		_fail("A slash into nothing takes %d ticks, and a giant one %d" % [ends[3], ends[4]])
 
 
 # All three can hit, and only one is there to be fetched.

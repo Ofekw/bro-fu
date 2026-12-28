@@ -82,8 +82,9 @@ const STRAY := 2.0
 const DRIFT := 140.0
 # How close two in the air have to come to knock each other down.
 const CROSS := 26.0
-# Half the part of a body it can hit, like the ones in Fighter.
-const SPINE := Vector2(0, 10)
+# The part of somebody it can hit in the air, from their middle: how far up and how far down, and how far to each side. Everybody
+# looks much taller than the box they stand in.
+const SPINE := Vector2(-32, 4)
 const BODY := 6.0
 
 var stage: Arena
@@ -150,11 +151,11 @@ var left := Vector2.ZERO
 var hung: Vector2
 var aside := Vector2.ZERO
 ## How far a slash gets from the middle of the body, and how far to either side in radians.
-var reach := 52.0:
+var reach := 56.0:
 	get: return reach if beam == 1.0 else reach * lerpf(HILT, 1.0, beam)
 var arc := 1.2:
 	get: return arc * WIDER if _is_big() else arc
-## How quickly a slash goes by: at half of it the blade takes twice as long to come round.
+## How quickly a slash goes by once the blade has come round: at half of it the rest takes twice as long.
 var pace := 1.0
 ## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
 ## it makes.
@@ -200,7 +201,7 @@ func go(next: State) -> void:
 
 
 func tick(dt: float) -> void:
-	age += dt * (pace if state == State.SLASH else 1.0)
+	age = older(dt) if state == State.SLASH else age + dt
 	rest = maxf(0.0, rest - dt)
 	away = 0.0 if in_hand() else away + dt
 	_since += dt
@@ -231,7 +232,7 @@ func slash() -> void:
 			_presses = 1
 		beam = GROWN[turn]
 		dark = turn == 2
-		rest = SLASH_TIME / pace + OUT_TIME if dark else QUICK
+		rest = goes_on() + OUT_TIME if dark else QUICK
 
 
 ## Whether there's another slash to come in this row, because they've pressed that often.
@@ -239,9 +240,19 @@ func owes() -> bool:
 	return _in_row() and not dark and _presses > turn + 1
 
 
+## How far along this slash is that much later. Even the heaviest sword has come round just as soon as any other.
+func older(dt: float) -> float:
+	return age + dt - maxf(0.0, dt - maxf(0.0, LANDS - age)) * (1.0 - pace)
+
+
+## How long a slash takes from this moment of it on.
+func takes(from := 0.0) -> float:
+	return maxf(0.0, LANDS - from) + (SLASH_TIME - maxf(LANDS, from)) / pace
+
+
 ## How long this slash still goes on.
 func goes_on() -> float:
-	return (SLASH_TIME - age) / pace if state == State.SLASH else 0.0
+	return takes(age) if state == State.SLASH else 0.0
 
 
 ## A slash is over, or something has put an end to it.
@@ -760,8 +771,8 @@ func _front() -> Vector2:
 func touches(middle: Vector2) -> bool:
 	var to := stage.delta(last, middle)
 	var path := stage.delta(last, pos) + _front()
-	var spine := Vector2.ZERO if stage.lies else SPINE
-	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - spine, to + spine)
+	var spine := Vector2(-Slopes.TALL, Slopes.TALL) if stage.lies else SPINE * stage.down
+	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to + Vector2(0, spine.x), to + Vector2(0, spine.y))
 	return near[0].distance_to(near[1]) <= edge + (Slopes.GIRTH if stage.lies else BODY)
 
 

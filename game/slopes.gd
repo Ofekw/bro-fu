@@ -18,6 +18,10 @@ const CLEAR := 14.0
 const GRASP := 44.0
 ## From above everyone is round. This is how far it is from their middle to the outside.
 const GIRTH := 11.0
+## In the picture they stand up though, bigger than usual, and so is their sword. So a slash gets this many times as far, and what a
+## blade can hit of somebody goes on for this far above and below their middle.
+const LONGER := 1.25
+const TALL := 22.0
 ## How close to somebody's middle boots have to come down to land on their head, and how far above it that already counts.
 const TREAD := 24.0
 const CROWN := 8.0
