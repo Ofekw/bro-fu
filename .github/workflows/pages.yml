@@ -1,0 +1,98 @@
+name: Publish web game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: '4.8'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Godot and the single-threaded Web template
+        working-directory: ${{ runner.temp }}
+        run: |
+          release="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable"
+          curl -fsSL --retry 3 "${release}_linux.x86_64.zip" -o editor.zip
+          curl -fsSL --retry 3 "${release}_export_templates.tpz" -o templates.tpz
+          sha256sum --check <<'SHA256'
+          df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  editor.zip
+          b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz
+          SHA256
+          unzip -q editor.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$templates"
+          unzip -qj templates.tpz templates/web_nothreads_release.zip -d "$templates"
+
+      - name: Export WebAssembly release
+        run: |
+          mkdir -p dist/web
+          "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless --export-release Web dist/web/index.html
+          for ext in html js wasm pck; do
+            test -s "dist/web/index.$ext"
+          done
+          # Godot's license ships with the game. It's kept here, so a failed download can't stop a release.
+          cp licenses/GODOT-LICENSE.txt dist/web/
+
+      # The game with guns stays at /guns/ the way it was on its last day. Its tag never moves, so it's exported once and comes out of
+      # the cache from then on. This has to wait until the export above is done, or that would take the old game's pictures along.
+      - name: Look for the game with guns
+        id: guns
+        uses: actions/cache@v6
+        with:
+          path: dist/web/guns
+          key: gun-game-${{ env.GODOT_VERSION }}-${{ hashFiles('.github/guns.js') }}
+
+      - name: Get the game with guns
+        if: steps.guns.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: gun-game
+          path: gun-game
+          persist-credentials: false
+
+      - name: Export the game with guns
+        if: steps.guns.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p dist/web/guns
+          "$RUNNER_TEMP/godot" --headless --path gun-game --import
+          "$RUNNER_TEMP/godot" --headless --path gun-game --export-release Web "$PWD/dist/web/guns/index.html"
+          for ext in html js wasm pck; do
+            test -s "dist/web/guns/index.$ext"
+          done
+          cp gun-game/licenses/GODOT-LICENSE.txt .github/guns.js dist/web/guns/
+          sed -i 's|<head>|<head><script src="guns.js"></script>|' dist/web/guns/index.html
+          grep -q 'src="guns.js"' dist/web/guns/index.html
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

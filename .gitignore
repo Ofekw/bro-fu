@@ -1,0 +1,7 @@
+.godot/
+/dist/
+*.exe
+*.pck
+*.zip
+*.log
+__pycache__/

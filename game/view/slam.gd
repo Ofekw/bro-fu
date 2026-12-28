@@ -1,0 +1,220 @@
+extends Node3D
+## What flies up as the canyon lands on its back: two crowns of dust behind the line where the ground ends for now. And what
+## comes off it as it gets up again: a bank of dust along that line, and sand.
+## Every piece has a place on the map and a height above it, so it goes along with the canyon however that leans.
+
+const Arena = preload("res://game/arena.gd")
+const Look = preload("res://game/view/look.gd")
+const Models = preload("res://game/view/blow_models.gd")
+const Part = preload("res://game/view/props/part.gd")
+
+const UNIT := 32.0
+const SCREEN := Vector2(1280, 720)
+# The heaps of the bank, one row behind the other: how many there are, how far they go to either side, how high they are at
+# least and at most, and how much paler they are. The second to the fourth are shares of how tall the map is.
+const ROWS := [[11, 0.22, 0.14, 0.2, 0.0], [15, 0.15, 0.06, 0.1, 0.22]]
+# How far the bank goes to either side, as the same kind of share, and how much larger it gets for every map it's further
+# away, so that it stays as large on the screen.
+const BROAD := 1.5
+const GROWS := 0.22
+# Where the crowns stand from the middle of the line, as the same kind of share.
+const BEHIND := Vector3(0, -0.04, -0.22)
+# How much faster sand runs after a second, in pixels.
+const SLIDE := 900.0
+# How long running sand is for every pixel it goes in a second, and at least and at most.
+const POUR := 0.1
+const LENGTH := Vector2(8, 110)
+# How wide and how thick a small heap is next to how high it is.
+const FLAT := Vector3(2.4, 1.0, 1.2)
+# Seconds from one trickle to the next while it creaks.
+const CREAK := 0.08
+# The dust that somebody's feet throw up to either side at the bottom of a pit: how far out every lump of it starts and how far
+# out it ends up, how big it is, all in pixels, and how long it lasts. It goes up by as much as it goes out.
+const THUD: Array[Vector4] = [Vector4(5, 12, 5.5, 0.26), Vector4(8, 19, 8.0, 0.34), Vector4(12, 26, 5.0, 0.3)]
+
+
+class Piece:
+	var part: Part
+	# Across the map, down it and up from it, in pixels.
+	var at: Vector3
+	var speed: Vector3
+	var pull := Vector3.ZERO
+	var size: float
+	var life: float
+	# Less than 0 until it sets off.
+	var age: float
+	# How a heap of dust differs from the others.
+	var own := 0.0
+	var inks: Array
+	# How low a lump can get, and which share of its life it takes to shrink.
+	var low := 0.0
+	var goes := 0.17
+
+
+var _pieces: Array[Piece] = []
+var _wave := Part.new(Models.surge(), 1, Look.burst(), true)
+var _dust := Part.new(Models.heap(), 40, Look.puffs(), true)
+var _sand := Part.new(Models.stream(), 120, Look.blow(), true)
+var _drops := Part.new(Models.puff(), 100, Look.blow(), true)
+var _dice := RandomNumberGenerator.new()
+var _next := 0.0
+
+
+func _init() -> void:
+	for part: Part in [_wave, _dust, _sand, _drops]:
+		add_child(part)
+
+
+## It's all gone at once.
+func clear() -> void:
+	# So that a match looks the same every time it's played again.
+	_dice.seed = 7
+	_pieces.clear()
+	_finish()
+
+
+## The canyon is about to go. "soon" goes from 0 to 1.
+func creak(arena: Arena, soon: float, dt: float) -> void:
+	_next -= dt * soon
+	if _next <= 0.0:
+		_next += CREAK
+		_trickle(arena, _map(arena))
+
+
+## Once a tick while the crowns of dust run away from it, along the line where the ground ends, so many maps from the near edge.
+## "frame" is how the ground lies there, "since" how many seconds ago it landed, and "gone" how much of them has settled.
+func wave(arena: Arena, frame: Transform3D, laps: float, since: float, gone: float) -> void:
+	var box := _map(arena)
+	var tall := box.size.y * (1.0 + GROWS * (laps - 1.0)) / UNIT
+	var foot := frame * (Vector3(box.get_center().x, box.size.y * laps - box.end.y, 0) / UNIT)
+	_wave.put(Transform3D(Basis.from_scale(Vector3.ONE * tall), foot + BEHIND * tall), Color.WHITE, Color(gone, since, 0, 0))
+
+
+## Once a tick while there's a bank of dust there instead. "up" is how much of it has come up, and "gone" how much of it has
+## settled.
+func bank(arena: Arena, frame: Transform3D, laps: float, up: float, gone: float) -> void:
+	var box := _map(arena)
+	var grown := box.size.y * (1.0 + GROWS * (laps - 1.0))
+	# The same heaps every time.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for row: Array in ROWS:
+		var count: int = row[0]
+		for i: int in count:
+			var side := (i + dice.randf_range(0.2, 0.8)) / count * 2.0 - 1.0
+			var wide: float = row[1] * dice.randf_range(0.85, 1.2) * grown
+			var high := dice.randf_range(row[2], row[3]) * lerpf(1.25, 0.7, absf(side)) * grown
+			var own := dice.randf()
+			var come := 1.0 - pow(1.0 - clampf(up * 1.4 - own * 0.4, 0.0, 1.0), 3.0)
+			# They stand upright right behind the edge, whichever way the ground leans.
+			var foot := frame * (Vector3(box.get_center().x + side * BROAD * grown, box.size.y * laps - box.end.y, 0) / UNIT)
+			foot += Vector3(0, -0.08 * high, -0.36 * wide) / UNIT
+			_dust.put(Transform3D(Basis.from_scale(Vector3(wide, high, wide * 0.5) / UNIT), foot), Color.WHITE,
+					Color(gone, come, row[4], own + laps * 0.35))
+
+
+## It starts to get up, and everything loose slides off.
+func shed(arena: Arena) -> void:
+	var box := _map(arena)
+	for i: int in 8:
+		_trickle(arena, box, _dice.randf_range(0.0, 0.35))
+
+
+## It stands again.
+func lock(arena: Arena) -> void:
+	var box := _map(arena)
+	for i: int in 9:
+		var foot := Vector2(box.position.x + box.size.x * (i + _dice.randf()) / 9.0, box.end.y)
+		_piece(_dust, foot, Vector3.ZERO, _dice.randf_range(14, 38), _dice.randf_range(0.4, 0.5)).own = _dice.randf()
+	for i: int in 6:
+		_trickle(arena, box)
+
+
+## Somebody's foot comes down in the river.
+func splash(at: Vector2) -> void:
+	for i: int in 5:
+		var drop := _piece(_drops, at + Vector2(_dice.randf_range(-9, 9), _dice.randf_range(-4, 4)),
+				Vector3(_dice.randf_range(-75, 75), _dice.randf_range(-35, 35), _dice.randf_range(130, 270)), _dice.randf_range(2.2, 4.0), 0.6)
+		drop.inks = [Look.hour.lying.glint, Look.hour.lying.shallow]
+		drop.pull.z = -1000.0
+
+
+## Somebody has come down at the bottom of a pit, which is this high.
+func thud(at: Vector2, low: float) -> void:
+	var wall: Color = Look.hour.lying.chasm[0]
+	for side: int in [-1, 1]:
+		for one: Vector4 in THUD:
+			var way := 2.0 * (one.y - one.x) / one.w
+			var lump := _piece(_drops, at + Vector2(one.x * side, 3.0), Vector3(way * side, 0, way), one.z * _dice.randf_range(0.85, 1.15), one.w)
+			# They shoot out and slow down until they're there.
+			lump.pull = -lump.speed / one.w
+			lump.low = low
+			lump.at.z = low + lump.size * 0.6
+			lump.goes = 0.7
+			lump.inks = [Color(wall.lerp(Look.hour.lying.brink, 0.35), 1.0), Color(wall, 1.0)]
+
+
+## Once a tick. "frame" is how the canyon leans, and "rise" and "nearer" are how far a pixel of height shows up the map
+## and towards the eye.
+func tick(dt: float, frame: Transform3D, rise := 0.0, nearer := 1.0) -> void:
+	for piece: Piece in _pieces:
+		piece.age += dt
+		if piece.age <= 0.0 or piece.age >= piece.life:
+			continue
+		piece.speed += piece.pull * dt
+		piece.at += piece.speed * dt
+		var share := piece.age / piece.life
+		var place := frame * (Vector3(piece.at.x, rise * piece.at.z - piece.at.y, nearer * piece.at.z) / UNIT)
+		if piece.part == _dust:
+			_dust.put(Transform3D(Basis.from_scale(FLAT * piece.size / UNIT), place), Color.WHITE, Color(share, smoothstep(0.0, 0.25, share), 0.1, piece.own))
+		elif piece.part == _sand:
+			var along := frame.basis * Vector3.DOWN * clampf(piece.speed.y * POUR, LENGTH.x, LENGTH.y) / UNIT
+			var across := Vector3.RIGHT * piece.size * minf(1.0, (1.0 - share) * 3.0) / UNIT
+			_sand.put(Transform3D(Basis(along, across, along.cross(across).normalized()), place), piece.inks[0], piece.inks[1])
+		elif piece.at.z < piece.low:
+			piece.age = piece.life
+		else:
+			var size := piece.size * minf(1.0, (1.0 - share) / piece.goes) / UNIT
+			_drops.put(Transform3D(Basis.from_scale(Vector3.ONE * size), place), piece.inks[0], piece.inks[1])
+	_pieces = _pieces.filter(func(piece: Piece) -> bool: return piece.age < piece.life)
+	_finish()
+
+
+func _finish() -> void:
+	for part: Part in [_wave, _dust, _sand, _drops]:
+		part.finish()
+
+
+# The lap of the map in the middle of the view.
+func _map(arena: Arena) -> Rect2:
+	var middle := arena.view.affine_inverse() * (SCREEN * 0.5)
+	return Rect2(middle.x - arena.width * 0.5, Arena.TOP, arena.width, arena.height)
+
+
+# A little sand runs down from under a ledge, in one stream or a few that aren't alike.
+func _trickle(arena: Arena, box: Rect2, late := 0.0) -> void:
+	for i: int in 12:
+		var at := box.position + box.size * Vector2(_dice.randf(), _dice.randf())
+		if arena.ground.at(at) == Arena.Ground.AIR or arena.ground.at(at + Vector2(0, 16)) != Arena.Ground.AIR:
+			continue
+		var aside := 0.0
+		for k: int in _dice.randi_range(1, 3):
+			var stream := _piece(_sand, at + Vector2(aside, _dice.randf_range(6, 14)), Vector3(0, _dice.randf_range(20, 150), 0),
+					_dice.randf_range(1.6, 5.4), _dice.randf_range(0.25, 0.6), late + _dice.randf_range(0.0, 0.14))
+			aside = _dice.randf_range(4, 13) * (1 if k else -1)
+			stream.at.z = 3.0
+			stream.pull.y = SLIDE
+			stream.inks = [Look.hour.slam.dust[0].lerp(Look.hour.slam.dust[1], 0.6), Look.hour.slam.dust[1]]
+		return
+
+
+func _piece(part: Part, at: Vector2, speed: Vector3, size: float, life: float, late := 0.0) -> Piece:
+	var piece := Piece.new()
+	piece.part = part
+	piece.at = Vector3(at.x, at.y, 0.0)
+	piece.speed = speed
+	piece.size = size
+	piece.life = life
+	piece.age = -late
+	_pieces.append(piece)
+	return piece
