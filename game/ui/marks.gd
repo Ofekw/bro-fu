@@ -20,6 +20,7 @@ const Objective = preload("res://game/objective.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Series = preload("res://game/series.gd")
 const Spread = preload("res://game/ui/spread.gd")
 const Sword = preload("res://game/sword.gd")
@@ -1836,7 +1837,7 @@ func _signs() -> void:
 	match series.mode:
 		Series.Mode.PAY:
 			if not job.carrier and not (job.gold and job.gold.hot) and not (job.sword and job.sword.hot):
-				_goal(job.cash, Icon.SWORD if job.sword else Icon.GOLD, Look.GOLD[1])
+				_goal(job.cash, Icon.GOLD if not job.sword else Icon.CROWN if Rays.gold == Rays.CROWNED else Icon.SWORD, Look.GOLD[1])
 		Series.Mode.RUN:
 			_goal(job.target, Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)

@@ -6,6 +6,7 @@ extends "res://game/view/air.gd"
 const Fall = preload("res://game/view/fall.gd")
 const Forms = preload("res://game/view/shot_models.gd")
 const Perks = preload("res://game/perks.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Shots = preload("res://game/view/shots.gd")
 const Sword = preload("res://game/sword.gd")
@@ -22,6 +23,8 @@ const RISES := 0.18
 # The golden sword's light, and how far that reaches round whoever has it.
 const GOLDEN := Color("ffb01c")
 const GILDS := 64.0
+# What it lies in when it's metal, which has no light of its own.
+const PALE := Color("fff0c4")
 
 var _front := Node3D.new()
 var _glows := Part.new(Forms.disc(), 32, Look.glow())
@@ -50,7 +53,7 @@ func tick(dt: float, eye: Vector3) -> void:
 				_shine(sword, lost[sword])
 		_lost = lost
 		for body: Fighter in _series.fighters:
-			if body.hp > 0 and body.sword and body.sword.golden and body.sword.in_hand():
+			if Rays.gold == Rays.BEAM and body.hp > 0 and body.sword and body.sword.golden and body.sword.in_hand():
 				_gild(body)
 	for part: Part in _parts:
 		part.finish()
@@ -70,5 +73,7 @@ func _shine(sword: Sword, since: float) -> void:
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
 	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
+	var gold := PALE if Rays.gold == Rays.METAL else GOLDEN
+	var ink := gold if sword.golden else Roster.INKS[sword.owner]
 	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
-		_glows.put(Shots._at(along, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))
+		_glows.put(Shots._at(along, size, at), Color(ink, 1.0))

@@ -307,8 +307,9 @@ var _lights: Array[Node3D] = []
 var _kit: Array = []
 var _look := -1
 var _two := false
-# Whether the one in his hand is the golden one.
+# Whether the one in his hand is the golden one, and for how long.
 var _gilt := false
+var _shone := 0.0
 # Where the ends of the lights were in the last moment: the upper and the lower one of his sword, then of the other one.
 var _arcs: Array[Array] = [[], [], [], []]
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
@@ -760,6 +761,7 @@ func pose(body: Fighter, dt: float) -> void:
 			gild(body.sword.golden)
 	_robbed += dt
 	_seized += dt
+	_shone += dt
 	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
 		_rob(body)
 	elif (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
@@ -1193,8 +1195,26 @@ func seize(since: float, from: Vector2) -> void:
 func gild(golden: bool) -> void:
 	if golden != _gilt:
 		_gilt = golden
+		_shone = 0.0
 		for light: Node3D in _lights:
 			Rays.gild(light, golden, Roster.INKS[player])
+		_show_gold()
+
+
+# Whether he holds metal instead of light.
+func _solid() -> bool:
+	return _gilt and Rays.gold == Rays.METAL
+
+
+# The golden sword takes the place of his light and of the hilt that it comes out of.
+func _show_gold() -> void:
+	_parts[2].visible = not _solid()
+	var all := _lights.slice(0, 2)
+	for copy: Node3D in _echoes:
+		all.append_array([copy.get_child(_parts.size()), copy.get_child(_parts.size() + 1)])
+	for light: Node3D in all:
+		for i: int in light.get_child_count():
+			light.get_child(i).visible = not _solid() if i < 3 else _solid() if i < 5 else _gilt and Rays.gold == Rays.CROWNED
 
 
 # Plays an act without a simulation behind it. Menus use this directly.
@@ -1336,17 +1356,27 @@ func _flag() -> void:
 		_banded = goal
 		paint(&"halo", goal)
 	paint(&"beam_on", 1.0 - figure.doused if lit else 0.0)
-	_lights[0].visible = lit and figure.doused < 1.0
+	_lights[0].visible = lit and (figure.doused < 1.0 or _solid())
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
-		# It goes back into the hilt.
-		var left := Transform3D(Basis.from_scale(Vector3(1.0 - figure.doused, 1, 1)), Vector3.ZERO)
+		# It goes back into the hilt. Metal has nowhere to go.
+		var left := Transform3D(Basis.from_scale(Vector3(1.0 if _solid() else 1.0 - figure.doused, 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
 		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * left * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
 		paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
 		paint(&"beam_to", grip * _beam_end())
+		if _gilt and Rays.gold != Rays.BEAM:
+			# However he's turned, it has its flat side to whoever's watching.
+			var held := transform.basis * _inner.transform.basis * grip.basis
+			var flat := _straight(Transform3D(held, Vector3.ZERO)).basis * held.x.length()
+			var turn := Transform3D(held.inverse() * flat, Vector3.ZERO)
+			for copy: Node3D in [_inner] + _echoes:
+				var light := copy.get_child(_parts.size())
+				light.get_child(3).transform = turn
+				light.get_child(4).transform = turn * Hilts.glint(_shone)
+				light.get_child(5).transform = turn
 
 
 # Where the light ends, from where it starts. A double sword has a lower one as well.

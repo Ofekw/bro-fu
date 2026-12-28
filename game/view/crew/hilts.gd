@@ -23,7 +23,7 @@ const LOWER := 0.29
 const GAP := LOWER + 2.0 * MOUTH
 # What a giant beam comes out of, next to the ordinary hilt: longer, and a good deal thicker.
 const HEFTY := Vector3(1.3, 1.7, 1.7)
-enum { LACQUER, JUNGLE, PATROL, ENGINE }
+enum { LACQUER, JUNGLE, PATROL, ENGINE, ROYAL }
 
 const SILVER := [Color("ffffff"), Color("b4bedc"), Color("5c66a0")]
 const LACQUERED := [Color("5c5a78"), Color("221f33"), Color("100d1e")]
@@ -37,10 +37,20 @@ const GOLD := [Color("ffe07a"), Color("e8a83a"), Color("a8642e")]
 const CHROME := [Color("ffffff"), Color("a8b4d4"), Color("56609c")]
 const BRASS := [Color("ffe08a"), Color("d99a36"), Color("8a5230")]
 const STEEL := [Color("5a6088"), Color("343a62"), Color("1c1f42")]
+# The golden sword, blade and crown.
+const GILDED := [Color("fff3b4"), Color("f7b21e"), Color("b0560c")]
+const CROWN := [Color("ffe07a"), Color("e08a12"), Color("8a3a0c")]
+# Its blade: half as wide at the hand as where the point begins, half as thick, and how far out both ends of that are. Then how
+# long a glint takes from the hand to the point, and how long it's between two of them.
+const BROAD := Vector2(0.112, 0.094)
+const RIDGE := Vector2(0.068, 0.057)
+const LONG := Vector2(0.56, 0.80)
+const GLINTS := Vector2(0.28, 1.5)
 
 static var _made := {}
 # What the plain one of each kind is made of.
 static var _plain := {}
+static var _solid: ShaderMaterial
 
 
 static func mesh(kind: int, double := false, pair := false) -> ArrayMesh:
@@ -113,6 +123,8 @@ static func _forge(kit: Facet, kind: int) -> void:
 			_jungle(kit)
 		PATROL:
 			_patrol(kit)
+		ROYAL:
+			_royal(kit)
 		_:
 			_engine(kit)
 
@@ -134,14 +146,19 @@ static func gap(kit: Array) -> float:
 static func build(kind: int) -> MeshInstance3D:
 	var made := MeshInstance3D.new()
 	made.mesh = mesh(kind)
+	made.material_override = _alone()
+	return made
+
+
+# What something is made of that isn't on anybody's bones.
+static func _alone() -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
 	var rows := PackedVector4Array()
 	for bone: int in BONES:
 		rows.append_array([Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 0, 1, 0)])
 	material.set_shader_parameter(&"bones", rows)
-	made.material_override = material
-	return made
+	return material
 
 
 # Rings round the hilt, each given as (how far along, how thick), in one colour.
@@ -225,6 +242,113 @@ static func _engine(kit: Facet) -> void:
 	_tube(kit, CHROME, [Vector2(0.126, 0.031), Vector2(0.144, 0.034), Vector2(0.150, 0.028)])
 
 
-# The light, for somebody with these power-ups. It starts at zero and goes along +X.
+# The golden sword is metal from its point to its pommel. It lies where a light would, so the fist closes round -MOUTH. Its blade
+# has a ridge, which leaves one side of it in the light and the other in the shade however it's held. A crown guards the hand.
+static func _royal(kit: Facet) -> void:
+	kit.gloom = 0.0
+	kit.on(0, Vector3.ZERO, Vector3(0, 0, -PI / 2))
+	kit.paint(GILDED)
+	var neck := kit.ring(LONG.x, BROAD.y, BROAD.y, RIDGE.y, 4)
+	kit.skin([kit.ring(0.0, BROAD.x, BROAD.x, RIDGE.x, 4), neck], true, false)
+	kit.spike(neck, Vector3(0, LONG.y, 0))
+	for part: Array in [[WRAP, [Vector2(-0.27, 0.036), Vector2(-0.05, 0.036)]],
+			[CROWN, [Vector2(-0.345, 0.030), Vector2(-0.325, 0.056), Vector2(-0.285, 0.056), Vector2(-0.262, 0.036)]]]:
+		kit.paint(part[0])
+		var rings := []
+		for cut: Vector2 in part[1]:
+			rings.append(kit.ring(cut.x, cut.y, cut.y, cut.y, 6, PI / 6))
+		kit.skin(rings)
+	kit.on(0)
+	kit.paint(CROWN)
+	var points := PackedVector2Array([Vector2(-0.06, 0.22), Vector2(0.17, 0.31), Vector2(0.05, 0.205), Vector2(0.15, 0.17), Vector2(0.04, 0.105)])
+	var rim := PackedVector2Array()
+	for point: Vector2 in points:
+		rim.append(point)
+	for i: int in range(points.size() - 1, -1, -1):
+		rim.append(points[i] * Vector2(1, -1))
+	rim.reverse()
+	kit.plate(rim, 0.17, 0.82)
+
+
+static func _gold() -> ShaderMaterial:
+	if not _solid:
+		_solid = _alone()
+		_solid.set_shader_parameter(&"glint", Vector4(1, 1, 0.92, 0.85))
+		_solid.set_shader_parameter(&"spark", 0.86)
+	return _solid
+
+
+# The light, for somebody with these power-ups. It starts at zero and goes along +X. Behind its three layers are the parts of the
+# golden sword, which nobody sees until it's in their hand: the solid one, the glint that runs along that, and the rays of a
+# beam that's worth a crown.
 static func beam(ink: Color, kit := []) -> Node3D:
-	return Rays.build(ink, kit, gap(kit))
+	var made := Rays.build(ink, kit, gap(kit))
+	var solid := MeshInstance3D.new()
+	solid.mesh = mesh(ROYAL)
+	solid.material_override = _gold()
+	var glint := MeshInstance3D.new()
+	glint.mesh = _shape([[Vector2(-0.07, -1), Vector2(0, -1), Vector2(0.07, 1), Vector2(0, 1)]], [0.9, 0.9, 0.9, 0.9])
+	glint.material_override = Rays.paint(Color.WHITE, [Vector3.ZERO, Vector2.ZERO, 0.0], 3)
+	var rays := MeshInstance3D.new()
+	rays.mesh = _halo()
+	rays.material_override = Rays.paint(Color("fff3c8"), [Vector3.ZERO, Vector2.ZERO, 0.0], -1)
+	for part: MeshInstance3D in [solid, glint, rays]:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.visible = false
+		made.add_child(part)
+	return made
+
+
+# Flat shapes with four corners each that light.gdshader draws, and how much of each corner can be seen. The shader only draws the
+# far side of things, so they go round the way they do on paper.
+static func _shape(shapes: Array, seen: Array, z := 0.0) -> ArrayMesh:
+	var spots := PackedVector3Array()
+	var ways := PackedVector3Array()
+	var tints := PackedColorArray()
+	var corners := PackedInt32Array()
+	for shape: Array in shapes:
+		var first := spots.size()
+		for i: int in 4:
+			spots.append(Vector3(shape[i].x, shape[i].y, z))
+			ways.append(Vector3.BACK)
+			tints.append(Color(1, 1, 1, seen[i]))
+		corners.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = spots
+	arrays[Mesh.ARRAY_NORMAL] = ways
+	arrays[Mesh.ARRAY_COLOR] = tints
+	arrays[Mesh.ARRAY_INDEX] = corners
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made
+
+
+# Rays all round a beam, as they'd stand round something precious: from its root to beyond its tip, long and short in turn.
+static func _halo() -> ArrayMesh:
+	var shapes := []
+	var spikes := []
+	for i: int in 5:
+		var along := 0.14 + 0.15 * i
+		for side: float in [-1.0, 1.0]:
+			spikes.append([Vector2(along, 0.075 * side), Vector2(0.45, side).normalized(), 0.20 if i % 2 else 0.30])
+	for i: int in 5:
+		spikes.append([Vector2(0.74, 0), Vector2.from_angle((i - 2) * 0.55), 0.20 if i % 2 else 0.34])
+	for spike: Array in spikes:
+		var from: Vector2 = spike[0]
+		var way: Vector2 = spike[1]
+		var aside := way.orthogonal() * 0.028
+		var tip := from + way * float(spike[2])
+		shapes.append([from - aside, from + aside, tip + aside * 0.12, tip - aside * 0.12])
+	return _shape(shapes, [0.85, 0.85, 0.0, 0.0], -0.15)
+
+
+# Where the glint on the solid one is this long after somebody has taken it. It's as wide as the blade there, and in between it's
+# too small to see.
+static func glint(since: float) -> Transform3D:
+	var share := fmod(since, GLINTS.y) / GLINTS.x
+	if share >= 1.0:
+		return Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO)
+	var along := lerpf(0.02, LONG.y - 0.08, share)
+	var wide := remap(along, 0.0, LONG.x, BROAD.x, BROAD.y) if along < LONG.x else remap(along, LONG.x, LONG.y, BROAD.y, 0.0)
+	return Transform3D(Basis.from_scale(Vector3(1, wide, 1)), Vector3(along, 0, 0.08))

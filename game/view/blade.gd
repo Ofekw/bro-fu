@@ -64,6 +64,12 @@ const STEEL := [
 ]
 
 
+# The golden sword as metal: in the light, its own tone and in the shade. And the dark line round it.
+const GILDED: Array[Color] = [Color("fff2b0"), Color("ffc93a"), Color("e98a14")]
+const OUTLINE := Color("1b0b33")
+const RIM := 0.055
+
+
 ## The beam of one sword with these power-ups, the oldest first. Whoever has TWIN holds two like this, the one in their left
 ## hand as a mirror image.
 static func strokes(kit: Array) -> Array[PackedVector3Array]:
@@ -132,6 +138,32 @@ static func beam(kit: Array, tint: Color) -> ArrayMesh:
 	for point: Vector3 in strokes(kit)[0]:
 		line.append(point * Vector3(Perks.PRONG, 1, PRONG_THICK))
 	return _mesh([line], false, tint, true)
+
+
+## The golden sword on its own, as metal: a broad blade with a ridge, one side of it in the light, and a crown over the hand. The side
+## with less y is the bright one.
+static func metal() -> ArrayMesh:
+	var paint := Paint.new()
+	var half := PackedVector2Array([Vector2(-0.083, 0.306), Vector2(0.236, 0.431), Vector2(0.069, 0.285), Vector2(0.208, 0.236), Vector2(0.056, 0.146)])
+	var crown := PackedVector2Array(half)
+	for i: int in range(half.size() - 1, -1, -1):
+		crown.append(half[i] * Vector2(1, -1))
+	var knob := PackedVector2Array()
+	for i: int in 8:
+		knob.append(Vector2(-0.42, 0) + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 0.09)
+	var bright := PackedVector2Array([Vector2(0, -0.156), Vector2(0.78, -0.131), Vector2(1.11, 0), Vector2(0, 0)])
+	var deep := PackedVector2Array([Vector2(0, 0), Vector2(1.11, 0), Vector2(0.78, 0.131), Vector2(0, 0.156)])
+	var grip := PackedVector2Array([Vector2(-0.39, -0.055), Vector2(-0.05, -0.055), Vector2(-0.05, 0.055), Vector2(-0.39, 0.055)])
+	var whole := PackedVector2Array([bright[0], bright[1], bright[2], deep[2], deep[3]])
+	# All the dark lines first, so that none of them cuts into what lies beside it.
+	for shape: PackedVector2Array in [whole, grip, knob, crown]:
+		paint.edge(shape, RIM, OUTLINE, OUTLINE)
+	paint.fill(bright, GILDED[0])
+	paint.fill(deep, GILDED[2])
+	paint.fill(grip, Color("2f2e3a"))
+	paint.fill(knob, GILDED[1])
+	paint.fill(crown, GILDED[1])
+	return paint.done()
 
 
 # Beams and maybe a hilt as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilt.

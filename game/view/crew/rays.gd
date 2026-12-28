@@ -35,6 +35,12 @@ const BANDS := [[0.0, 0.42, 0.55, 1.0], [0.42, 1.0, 0.10, 0.45]]
 const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
 # After this many seconds it has its own colour.
 const COOLS := 0.045
+# What the golden sword is: a beam like everybody's, solid gold, or a beam whose holder wears a crown. And what a slash with the
+# solid one leaves in the air.
+enum { BEAM, METAL, CROWNED }
+const LOOKS: Array[String] = ["beam", "metal", "crown"]
+const SHEEN := Color("fff2c8")
+static var gold := BEAM
 
 static var _made := {}
 static var _tips := {}
@@ -99,8 +105,10 @@ static func _inks(ink: Color) -> Array:
 static func gild(light: Node3D, golden: bool, ink: Color) -> void:
 	var inks: Array = GILT if golden else _inks(ink)
 	if light is MeshInstance3D:
-		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[1])
-	for i: int in light.get_child_count():
+		var trail: Color = SHEEN if golden and gold == METAL else inks[1]
+		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", trail)
+		return
+	for i: int in LAYERS.size():
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
 
 
@@ -174,8 +182,8 @@ static func paint(ink: Color, layer: Array, order: int) -> ShaderMaterial:
 
 # Gives a light that build() has made the shape of other power-ups.
 static func dress(light: Node3D, kit: Array, gap: float) -> void:
-	for part: Node in light.get_children():
-		(part as MeshInstance3D).mesh = mesh(kit, gap)
+	for i: int in LAYERS.size():
+		(light.get_child(i) as MeshInstance3D).mesh = mesh(kit, gap)
 
 
 static func _round(lines: Array[PackedVector3Array]) -> ArrayMesh:

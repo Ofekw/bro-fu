@@ -9,6 +9,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
+const Rays = preload("res://game/view/crew/rays.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
@@ -49,6 +50,9 @@ const GOLD := 4
 const GOLDEN := Color("ffe996")
 const SHINE := Color("ffb01c")
 const GRAND := 1.25
+# As metal it needs no light of its own, only rays in this tone, and a glint that takes this long along the blade and comes this often.
+const PALE := Color("fff6dc")
+const GLINTS := Vector2(0.28, 1.5)
 # One that its owner calls shakes this fast and this far before it sets out. At the end of its way it comes up this much to
 # their hand, which is higher than their middle, over this many pixels.
 const SHAKES := 90.0
@@ -68,6 +72,7 @@ var _blasts: Array[Array] = []
 var _pings: Dictionary[Sword, float] = {}
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is.
 var _swords: Dictionary[int, ArrayMesh] = {}
+var _metal: ArrayMesh
 # What flies beside one that splits, by whose it is and whether it's giant.
 var _beams: Dictionary[int, ArrayMesh] = {}
 var _clock := 0.0
@@ -255,8 +260,25 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
 	if sword.golden:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
+		if Rays.gold == Rays.METAL:
+			_solid(way, size, _show(stage, _place(stage, sword), sword.height) - way * from * size)
+			return
 	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
 		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, _place(stage, sword), sword.height) - way * from * size))
+
+
+# The golden sword as metal, from the upper end of its hilt. The light comes from up left, so whichever side faces that is bright.
+func _solid(way: Vector2, size: float, root: Vector2) -> void:
+	if not _metal:
+		_metal = Blade.metal()
+	var lit := 1.0 if way.orthogonal().dot(Vector2(-0.35, -0.65)) > 0.0 else -1.0
+	draw_set_transform_matrix(Transform2D(way * size, way.orthogonal() * -size * lit, root))
+	draw_mesh(_metal, null)
+	var share := fmod(_clock, GLINTS.y) / GLINTS.x
+	if share < 1.0:
+		var x := lerpf(0.0, 0.72, share)
+		draw_colored_polygon([Vector2(x, 0.135), Vector2(x + 0.08, 0.135), Vector2(x + 0.17, -0.135), Vector2(x + 0.09, -0.135)], Color.WHITE)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 # Where one that's out of their hand shows on the map, if its owner is calling it.
@@ -285,14 +307,16 @@ func _point_out(stage: Arena, sword: Sword, since: float) -> void:
 # Everybody has to see where the golden one is: it glows, and rays turn slowly round it.
 func _shine(middle: Vector2, zoom: float) -> void:
 	var swell := 1.0 + 0.12 * sin(_clock * 5.0)
-	for far: float in [34.0, 25.0, 17.0]:
+	var solid := Rays.gold == Rays.METAL
+	for far: float in [] if solid else [34.0, 25.0, 17.0]:
 		draw_circle(middle, far * swell * zoom, Color(SHINE, 0.2))
+	var tone := PALE if solid else GOLDEN
 	for i: int in 8:
 		var way := Vector2.from_angle(_clock * 0.7 + TAU * i / 8.0)
 		var far := (44.0 if i % 2 else 34.0) * swell * zoom
 		var side := way.orthogonal() * 4.0 * zoom
 		draw_primitive(PackedVector2Array([middle + side, middle + way * far, middle - side]),
-			[Color(GOLDEN, 0.7), Color(GOLDEN, 0.0), Color(GOLDEN, 0.7)], [])
+			[Color(tone, 0.7), Color(tone, 0.0), Color(tone, 0.7)], [])
 
 
 static func _length(kit: Array) -> float:
