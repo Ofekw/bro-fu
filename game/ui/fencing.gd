@@ -62,7 +62,7 @@ const DEEP := 0.8
 # all of it takes.
 const CALLS := 2.2
 const LOOSE: float = CALLS + Fighter.CALL_TIME
-const KILLS: float = LOOSE + 0.28
+const KILLS: float = LOOSE + 0.24
 const HAS: float = LOOSE + 0.5
 const HURLS := 4.3
 const HURLING := [[CUTS[0], Act.IDLE, Vector2.ZERO, 1.0], [HURLS, Act.IDLE, Vector2.ZERO, 1.0]]
