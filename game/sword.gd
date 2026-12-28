@@ -106,6 +106,9 @@ var dark := false
 var met := false
 var dug := false
 var hasty := 0
+## How much longer the blade guards after a slash, and whether that one was fresh.
+var guard := 0.0
+var _ripe := false
 ## How long until there's a beam again, or 0 while there is one.
 var out: float:
 	get: return rest if dark and state != State.SLASH else 0.0
@@ -202,6 +205,7 @@ func go(next: State) -> void:
 func tick(dt: float) -> void:
 	age += dt * (pace if state == State.SLASH else 1.0)
 	rest = maxf(0.0, rest - dt)
+	guard = maxf(0.0, guard - dt) if state == State.HAND else 0.0
 	away = 0.0 if in_hand() else away + dt
 	_since += dt
 	if state == State.SLASH:
@@ -221,6 +225,7 @@ func slash() -> void:
 	go(State.SLASH)
 	rest = REST
 	_cut = 0
+	_ripe = _since >= stage.rules.fresh / 60.0 if stage else false
 	_since = 0.0
 	met = false
 	dug = false
@@ -257,6 +262,8 @@ func finish() -> void:
 		elif _swing() == Swing.COMBO:
 			# So everyone can see what the next one is going to be.
 			beam = GROWN[turn + 1]
+		if _ripe and stage:
+			guard = stage.rules.guard / 60.0
 	go(State.HAND)
 
 
@@ -321,6 +328,12 @@ func _shorten(times: int) -> void:
 	beam -= COST * times
 	if beam < 0.05:
 		_douse()
+
+
+## It has killed somebody, and the beam goes out for this long.
+func spend(time: float) -> void:
+	dark = true
+	rest = maxf(rest, time)
 
 
 func _douse() -> void:

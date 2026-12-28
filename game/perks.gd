@@ -316,10 +316,11 @@ func outfit(body: Fighter) -> void:
 	body.kit = kit
 	if not body.sword:
 		return
-	if Perk.TWIN in kit and not body.other:
+	var two := Perk.TWIN in kit or body.heir
+	if two and not body.other:
 		body.other = Sword.new(body.id, bout.arena)
 		bout.swords.append(body.other)
-	elif Perk.TWIN not in kit and body.other:
+	elif not two and body.other:
 		# They keep the one in their hand.
 		if body.other.in_hand() and not body.sword.in_hand():
 			_swap(body)
@@ -328,6 +329,8 @@ func outfit(body: Fighter) -> void:
 	for sword: Sword in bout.swords:
 		if sword.owner == body.id:
 			_fit(sword, kit)
+			if body.heir and bout.rules.heir > 1:
+				sword.arc = TAU
 
 
 # All as factors of an ordinary sword's own values.

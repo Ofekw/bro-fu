@@ -162,6 +162,25 @@ var swords: bool:
 @export var arc := true
 ## What becomes of somebody who slashes again and again. Only the page's address asks for that as well.
 @export var swing := Swing.FREE
+## Trial: ticks to slash back after a touch, ticks the blade guards on after a fresh slash, how many ticks since the last one make it
+## fresh, and ticks to stand by a partner until they're back.
+@export var late_block := 3
+@export var guard := 0
+@export var fresh := 30
+@export var revive := 0
+## Trial: how often a round somebody comes back when their partner cuts a rival.
+@export var avenge := 0
+## Trial: whoever is out gets up again after this many ticks if their partner still stands, this often a round.
+@export var gets_up := 0
+@export var again := 1
+## Trial: 1 for computers to run away for that long.
+@export var hold := 0
+## Trial: for how many ticks the beam is out after a slash that has killed somebody. One that was thrown drops there.
+@export var spent := 0
+## Trial: 1 to come back where they fell instead of where it's safest. And whoever's left gets their partner's sword: 1 as a second
+## one, 2 to hit all round with both.
+@export var here := 0
+@export var heir := 0
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.
 @export var disarms := false
 ## How well the computer players fight, in a sword fight only.

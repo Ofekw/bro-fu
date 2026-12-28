@@ -81,6 +81,8 @@ const LURK_GAP := 58.0
 # Two people with a sword each feel each other out first: from how far off, how far apart they stay, for how long before one
 # of them dares to go in, and for how long they keep back after a slash.
 const DUEL := 190.0
+# Trial: how far away a rival with a sword has to be for us to go and help our partner.
+const HELPS := 150.0
 const DUEL_GAP := Vector2(80, 104)
 const PATIENT := Vector2(0.6, 2.0)
 const BACK_OFF := Vector2(0.35, 0.8)
@@ -402,6 +404,13 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = _trek(stage, body, stage.heart, armed)
 	elif _habits.puzzled <= 0.0 and Habits.covets(game, body):
 		travel = _trek(stage, body, _hilt(stage, game.job.sword), armed)
+	elif game.fallen and _helps(game, body, rival):
+		var there := game.calls_for(body)
+		if stage.delta(body.center(), there).length() < Series.BESIDE - 8.0:
+			_leg = Vector2.INF
+			_steer(game, body, seat, Vector2.ZERO, false, false)
+			return
+		travel = _trek(stage, body, there + Vector2(0, Fighter.HALF_HEIGHT * stage.down), armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
 	elif _habits.puzzled > 0.0 and not _comes_back(body):
@@ -424,6 +433,8 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
 					_dash_at(body, seat, travel)
 					return
+	elif armed and rival and game.holds_out(body):
+		travel = _trek(stage, body, _pick_haven(game, body), true)
 	elif rival and _habits.spares(rival):
 		# Let them get their sword first.
 		var gap := stage.delta(body.center(), rival.center())
@@ -461,6 +472,13 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_keeps_clear(stage, body, seat, 0.0)
 		return
 	_steer(game, body, seat, travel, true, fleeing)
+
+
+# Whether to go and stand by our partner. Not with a rival right beside us who can slash: then they come first.
+func _helps(game: Series, body: Fighter, rival: Fighter) -> bool:
+	if game.calls_for(body) == Vector2.INF:
+		return false
+	return not rival or not rival.sword.in_hand() or rival.daze > 0.0 or game.arena.delta(body.center(), rival.center()).length() > HELPS
 
 
 # Whether our sword is on its way back, or about to be.

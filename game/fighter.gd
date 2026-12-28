@@ -289,6 +289,8 @@ var ko_how := &""
 var head: Head
 ## Brought back once already this round.
 var rescued := false
+## Trial: they have their fallen partner's sword in their other hand.
+var heir := false
 ## Where they lie on a night map until they come back up.
 var grave: Grave
 ## Back as a zombie. It's slow and has neither gun nor dash, but whoever it bites takes its place.
@@ -965,6 +967,11 @@ func slashing() -> bool:
 	return sword != null and sword.state == Sword.State.SLASH and dash <= 0.0
 
 
+## Whether their blade still guards after a slash that's over.
+func on_guard() -> bool:
+	return sword != null and sword.state == Sword.State.HAND and sword.guard > 0.0 and dash <= 0.0 and daze <= 0.0
+
+
 ## Whether their slash gets to someone whose middle is here, or would with this much more reach.
 func cuts(at: Vector2, room := 0.0) -> bool:
 	var bit := in_reach(at, room)
@@ -983,7 +990,7 @@ func in_reach(at: Vector2, room := 0.0) -> Vector2:
 
 ## Whether their slash is in the way of someone whose middle is here.
 func fends(at: Vector2) -> bool:
-	return slashing() and _ahead(_nearest_bit(at), sword.arc)
+	return (slashing() or on_guard()) and _ahead(_nearest_bit(at), sword.arc)
 
 
 ## Whether they're slashing at whoever is about to come down on their head: upwards, which is also where somebody in a hop
@@ -997,7 +1004,7 @@ func wards(other: Fighter) -> bool:
 
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
-	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
+	return (slashing() or on_guard()) and other.passes(center()).length() <= sword.reach + other.edge \
 		and _ahead(stage.delta(center(), other.last), sword.arc)
 
 

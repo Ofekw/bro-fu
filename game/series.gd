@@ -100,6 +100,8 @@ const DISARM_FREEZE := 0.05
 const LAST_MOMENT := 0.05
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
+# Trial: how close somebody has to stand to bring their partner back.
+const BESIDE := 30.0
 # With nobody this close, anybody who's digging can hammer on Slash as fast as they like.
 const PEACE := 240.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
@@ -385,6 +387,11 @@ func _open_map() -> void:
 	closing = false
 	walls_from = DUEL_ENDS if rules.swords and players.size() == 2 else SHRINK
 	_next_surge = walls_from
+	fallen.clear()
+	_cutters.clear()
+	_came_back.clear()
+	_lain.clear()
+	_lay_in = arena.world
 	_spiked = 0
 	coming = Rules.World.NORMAL
 	coming_in = 0.0
@@ -615,6 +622,7 @@ func step(dt: float) -> void:
 			_hurry(dt)
 		return
 	_standoff(dt)
+	_lifts(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
 	_check_survivors()
 
@@ -981,6 +989,126 @@ func _returns(dt: float) -> void:
 		out.return_in = maxf(0.0, out.return_in - dt)
 		if out.return_in <= 0.00001:
 			_bring_back(i, _return_spot(out))
+
+
+# Trial: whoever has been cut lies where they fell, and comes back once a round if their partner stands beside them for long enough.
+class Fallen:
+	extends Arena.Drop
+
+	var done := 0.0
+
+	func _init(point: Vector2) -> void:
+		pos = point
+
+
+var fallen: Dictionary[int, Fallen] = {}
+# Who has cut somebody in this tick, and how often everyone has been brought back in this round.
+var _cutters: Array[int] = []
+var _came_back: Dictionary[int, int] = {}
+# How long everyone who's out has been lying there.
+var _lain: Dictionary[int, float] = {}
+var _lay_in := Rules.World.NORMAL
+
+
+# Trial: as in dodgeball, whoever cuts a rival gets their partner back.
+func _avenges() -> void:
+	for id: int in _cutters:
+		for i: int in fighters.size():
+			var out := fighters[i]
+			if out.id == id or out.side != side_of(id) or out.hp > 0 or _came_back.get(out.id, 0) >= rules.avenge:
+				continue
+			_stand_up(i, fighters[players.find(id)])
+	_cutters.clear()
+
+
+# Trial: as long as one of them stands, the other one gets up again.
+func _get_up(dt: float) -> void:
+	if not rules.gets_up or not pairs or timed or elapsed >= walls_from:
+		return
+	for i: int in fighters.size():
+		var out := fighters[i]
+		if out.hp > 0:
+			_lain.erase(out.id)
+			continue
+		var mate := teammate(out)
+		if not mate or _came_back.get(out.id, 0) >= rules.again:
+			continue
+		_lain[out.id] = _lain.get(out.id, 0.0) + dt
+		if _lain[out.id] >= rules.gets_up / 60.0:
+			_stand_up(i, mate)
+
+
+## Whether somebody only has to stay alive until their partner is up again, with more than one rival after them.
+func holds_out(body: Fighter) -> bool:
+	if not rules.gets_up or not rules.hold or not pairs or timed or elapsed >= walls_from:
+		return false
+	var rivals := 0
+	var coming := false
+	for other: Fighter in fighters:
+		if other.side != body.side:
+			rivals += int(other.hp > 0)
+		elif other != body:
+			coming = other.hp <= 0 and _came_back.get(other.id, 0) < rules.again
+	return coming and rivals > 1
+
+
+func _stand_up(i: int, mate: Fighter) -> void:
+	var out := fighters[i]
+	_came_back[out.id] = _came_back.get(out.id, 0) + 1
+	_lain.erase(out.id)
+	var back := _return_spot(out)
+	if rules.here:
+		var there := Fighter.new(out.id, out.side, out.pos, arena)
+		if arena.lies:
+			there.height = arena.relief.at(there.center())
+		if arena.lies or not arena.ground.hits(there.box()):
+			back = there
+	event.emit(&"rescue", mate.id, out.id, back.center(), 0)
+	_bring_back(i, back)
+	if mate.heir and perks:
+		mate.heir = false
+		perks.outfit(mate)
+
+
+func _lifts(dt: float) -> void:
+	_avenges()
+	_get_up(dt)
+	var turned := _lay_in != arena.world
+	_lay_in = arena.world
+	for id: int in fallen.keys():
+		var i := players.find(id)
+		var out := fighters[i]
+		var spot := fallen[id]
+		var mate := teammate(out)
+		if not mate or out.hp > 0:
+			fallen.erase(id)
+			continue
+		if turned:
+			spot.pos = out.center()
+			spot.air = 0.0
+		if not arena.lies:
+			arena.settle(spot, dt)
+		var near: bool = mate.gap(spot.pos) <= BESIDE and mate.daze <= 0.0 and mate.dash <= 0.0 and mate.entry <= 0.0
+		spot.done = spot.done + dt if near else maxf(0.0, spot.done - dt * 0.5)
+		if spot.done < rules.revive / 60.0:
+			continue
+		fallen.erase(id)
+		var back := Fighter.new(id, out.side, arena.wrap_point(spot.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down)), arena)
+		if not arena.lies and arena.ground.hits(back.box()):
+			back = Fighter.new(id, out.side, mate.pos, arena)
+		back.rescued = true
+		if arena.lies:
+			back.height = arena.relief.at(back.center())
+		event.emit(&"rescue", mate.id, id, back.center(), 0)
+		_bring_back(i, back)
+
+
+## Where this one's partner lies and can still be brought back, or INF.
+func calls_for(body: Fighter) -> Vector2:
+	for id: int in fallen:
+		if side_of(id) == body.side and id != body.id:
+			return fallen[id].pos
+	return Vector2.INF
 
 
 # Someone who was knocked out takes their place in the fight again.
@@ -1842,12 +1970,12 @@ func _fence(dt: float) -> void:
 	_cross_blades()
 	var hits: Array[Array] = []
 	for body: Fighter in fighters:
-		if body.hp <= 0 or not body.slashing():
+		if body.hp <= 0 or not (body.slashing() or body.on_guard()):
 			continue
 		for sword: Sword in swords:
 			if sword.hot and side_of(sword.by) != body.side and body.parries(sword) and _stronger(sword, body.sword) != sword:
 				_parry(body, sword)
-		if body.sword.age < Sword.LANDS:
+		if not body.slashing() or body.sword.age < Sword.LANDS:
 			continue
 		for rival: Fighter in fighters:
 			if rival.hp > 0 and rival.side != body.side and not body.sword.has_cut(rival.id) and body.cuts(rival.center()):
@@ -1869,7 +1997,7 @@ func _fence(dt: float) -> void:
 		sword.mark(rival.id)
 		var kills := not only_disarms() or not rival.sword.in_hand()
 		_touches.append([sword, rival, kills])
-		freeze = LAST_MOMENT
+		freeze = rules.late_block / 60.0
 		event.emit(&"touch", sword.by, rival.id, rival.center(), int(kills))
 	_fly_swords(dt, true)
 	_fetch()
@@ -1907,7 +2035,7 @@ func _settle() -> void:
 			_lock(rival, by)
 	if not timed:
 		_check_survivors()
-	freeze = maxf(0.0, freeze - LAST_MOMENT)
+	freeze = maxf(0.0, freeze - rules.late_block / 60.0)
 
 
 # Whether they've pressed Slash since this one's sword has got to them, and have one that can stop it.
@@ -1932,9 +2060,9 @@ func _cross_blades() -> void:
 			var other := fighters[j]
 			if one.hp <= 0 or other.hp <= 0 or one.side == other.side:
 				continue
-			if not one.fends(other.center()) or not other.fends(one.center()):
+			if not one.fends(other.center()) or not other.fends(one.center()) or not (one.slashing() or other.slashing()):
 				continue
-			if maxf(one.sword.age, other.sword.age) < Sword.LANDS:
+			if maxf(one.sword.age if one.slashing() else 0.0, other.sword.age if other.slashing() else 0.0) < Sword.LANDS:
 				continue
 			if one.cuts(other.center(), Fighter.CLASH_ROOM) or other.cuts(one.center(), Fighter.CLASH_ROOM):
 				meetings.append([one, other])
@@ -1952,6 +2080,8 @@ func _cross_blades() -> void:
 func _lock(one: Fighter, other: Fighter) -> void:
 	var apart := arena.delta(one.center(), other.center())
 	var away := apart.normalized() if apart.length_squared() > 1.0 else Vector2(one.facing, 0)
+	one.sword.guard = 0.0
+	other.sword.guard = 0.0
 	one.lock_blades(-away)
 	other.lock_blades(away)
 	event.emit(&"clash", one.id, other.id, arena.wrap_point(one.center() + apart * 0.5), 1)
@@ -2020,6 +2150,10 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
 	if hit == Fighter.Hit.KO:
 		freeze = CUT_FREEZE
+		if rules.spent and means == &"slash":
+			sword.spend(rules.spent / 60.0)
+		elif rules.spent and means == &"sword" and sword.hot and not sword.called:
+			sword.drop(sword.pos, sword.velocity * 0.15)
 	return hit
 
 
@@ -2434,6 +2568,13 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			for sword: Sword in [target.sword, target.other]:
 				if sword and (not sword.hot or sword.called):
 					swords.erase(sword)
+			if rules.revive and pairs and not timed and not target.rescued and elapsed < walls_from and teammate(target):
+				fallen[target.id] = Fallen.new(target.center())
+			if rules.avenge and attacker and pairs and not timed and elapsed < walls_from:
+				_cutters.append(source)
+			if rules.heir and perks and pairs and not timed and teammate(target):
+				teammate(target).heir = true
+				perks.outfit(teammate(target))
 			if rules.zombies and arena.night and not timed:
 				_bury(target, source)
 			elif rules.hop_home:

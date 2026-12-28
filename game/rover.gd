@@ -256,7 +256,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			# The last few steps are straight there.
 			var rest := game.arena.delta(body.center(), _goal)
 			if rest.length() < NEXT:
-				_way = rest.normalized()
+				_way = rest.normalized() if rest.length() > 12.0 or not game.fallen else Vector2.ZERO
 	if _habits.dives < 1.0 and _move != Move.LEAP and body.prey >= 0:
 		# It doesn't mean to come down on anybody's head.
 		_way = -body.swoop.normalized()
@@ -300,6 +300,8 @@ func _find_goal(game: Series, body: Fighter) -> Vector2:
 		return game.job.sword.pos
 	if not body.sword.in_hand():
 		return body.sword.pos if _habits.puzzled <= 0.0 and not _comes_back(body) else Vector2.INF
+	if game.fallen and game.calls_for(body) != Vector2.INF:
+		return game.calls_for(body)
 	var prize := game.perks.prize if game.perks else null
 	if prize and (prize.world or body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
 		return prize.center()
@@ -354,7 +356,7 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
 	worth += TRAP * _sends(at)
-	return worth - absf(arena.delta(at, _rival.center()).length() - _keep * (HOARD if body.sword.golden else 1.0)) / 50.0 \
+	return worth - absf(arena.delta(at, _rival.center()).length() - _keep * (HOARD if body.sword.golden or game.holds_out(body) else 1.0)) / 50.0 \
 		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
 
 

@@ -1045,7 +1045,8 @@ func tick(dt: float) -> void:
 	var held := series != null and series.holds()
 	if series and not paused:
 		controls.sample_sticks(series.arena.lies)
-		if frozen:
+		# While it's still open what comes of a slash, computers carry on with what they were about to do.
+		if frozen and not (held and rules.late_block > 3):
 			pass
 		elif series.phase == Series.Phase.PLAY:
 			_played += dt
