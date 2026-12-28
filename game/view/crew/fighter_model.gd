@@ -125,8 +125,8 @@ const SCRAP := 3
 const NOWHERE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0, 0.16))
 # How long the old pose lingers when an act begins.
 const EASE := {
-	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
-	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
+	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.04,
+	Act.KICK: 0.0, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
 	Act.BOAST: 0.20, Act.SULK: 0.22, Act.PULL: 0.08, Act.DAZE: 0.06, Act.SQUASH: 0.02, Act.ENCORE: 0.12,
@@ -256,6 +256,8 @@ var _carry_time := 0.1
 var _carry_left := 0.0
 var _side := 1.0
 var _turn := 1.0
+# The side of whatever threw them up last, or 0 for the wall they hang on.
+var _kicked := 0.0
 # Which way on the map they face, how much of a turn that is for what they're doing, and how far they turn to the camera anyway.
 var _front := 0.0
 # While they turn half way round: 1 or -1, for which way.
@@ -960,6 +962,8 @@ func _read(body: Fighter, dt: float) -> Act:
 		elif leapt and _hurt_time > 0.05:
 			_air = Act.LAUNCH if _act == Act.PERCH else Act.KICK
 			_air_time = 0.0
+			# The next wall may be close, and other things than a wall can throw them up as well.
+			_kicked = -signf(body.facing)
 	figure.airtime = -1.0
 	if hanging:
 		if not _lies(body) or body.stage.tilt < body.stage.SLAM:
@@ -1900,16 +1904,34 @@ func _spare(act: Act) -> float:
 	return free
 
 
+# Whether his sword takes all of him: a slash, a throw or a clash.
+func _fences() -> bool:
+	return swipe >= 0.0 or _spent > 0.0 or windup > 0.0 or _throw_time < HURL or _parted < PARTED
+
+
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
 	var upright := Vector2(aim.x, -aim.y).rotated(-_tip)
+	if bro >= 0 and act == Act.CLING and not wary and aim.x:
+		# Nobody tells a menu's fighters where the rock is, but they look at it.
+		wall = signf(aim.x)
+	var rock := (_kicked if act == Act.KICK and _kicked else wall) * (1.0 if cos(_tip) >= 0.0 else -1.0)
 	if lain > 0.0:
 		_turn_to(act, dt)
+	elif bro >= 0 and act == Act.KICK:
+		# Off the rock, and with his face to where he's going, whatever he points at.
+		_side = -rock
+	elif bro >= 0 and act == Act.CLING and not _fences():
+		# It takes him a hand and both boots, so he's turned to it. Only his sword and his eyes aren't.
+		if _side != rock:
+			_side = rock
+			_turn = 1.0 - _turn
 	elif upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = 1.0 if lain > 0.0 or swipe >= 0.0 or windup > 0.0 and bro >= 0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
+	var at_once := swipe >= 0.0 or windup > 0.0 or act == Act.KICK if bro >= 0 else swipe >= 0.0
+	_turn = 1.0 if lain > 0.0 or at_once or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side

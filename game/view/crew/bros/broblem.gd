@@ -1174,9 +1174,8 @@ func leap() -> void:
 
 # Off the wall, and he's an archer: one fist far out in front and the other behind his ear.
 func kick() -> void:
-	var t := clampf(since / 0.22, 0, 1)
 	hips(0.02, 0.725, 0.42, 0.45)
-	near_foot(lerpf(-0.74, -0.58, t), lerpf(0.26, 0.14, t), 0.060, 1.35)
+	near_foot(-_off_the_rock(), lerpf(0.30, 0.14, minf(since / 0.2, 1.0)), 0.060, 1.35)
 	far_foot(0.27, 0.46, -0.050, 1.0)
 	torso(-0.10, 0.30)
 	head(-0.20 - aim.angle() * 0.40, 0.75)
@@ -1242,34 +1241,37 @@ func land() -> void:
 	drowsy = 0.28
 
 
-# One hand is plenty. He's here for the view.
 func cling() -> void:
-	var step := sin(climb * 34.0) if climb < 0.28 else 0.0
-	var wall := (0.1875 - ankle) * grip
-	var sway := sin(clock * 1.9)
-	if grip > 0.0:
-		hips(-0.09, 0.640, -0.05, 0.95)
-		near_foot(-0.11 + 0.03 * sway, -0.02 + 0.10 * step, 0.120, 0.85)
-		far_foot(wall, 0.29 - 0.10 * step, -0.060, -PI / 2)
-		torso(0.02, 0.20, -0.06)
-		head(0.02 - aim.angle() * 0.20, 1.20, 0.08)
-		arms(Vector3(-0.10, -0.115, 0.19), Vector3(-0.60, 0.80, 0.10), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.9, -0.6, 0.3), Vector3(0.6, -0.2, -0.8), 0.0)
-		grab(-1, Vector3(0.160, 1.26 - 0.10 * step, -0.11), Vector3(0.6, -0.2, -0.8))
-	else:
-		# Back against it with one sole up, as if he were waiting for a bus. He holds on over his head, so that we get to
-		# see that arm.
-		hips(0.060, 0.630, -0.02, 0.60)
-		near_foot(wall, 0.24 + 0.08 * step, 0.085, PI / 2)
-		far_foot(0.11 + 0.03 * sway, -0.03 + 0.05 * step, -0.080, 0.75)
-		torso(0.0, 0.20, 0.30)
-		head(0.04 - aim.angle() * 0.20, 1.15, -0.16)
-		arms(Vector3(0.26, -0.14, 0.12), Vector3(0.75, 0.70, 0.10), Vector3(-0.2, 0.2, 0), 0.0, Vector3(-0.3, -1, 0.4), Vector3(0.7, 0.7, -0.3), 0.0)
-		# Without a sword he has that thumb behind his belt.
-		_ease(GUN_X, Vector3(0.11, -0.35, 0.04), Vector3(-1, -0.3, 0.5), 1.0 - _has)
-		grab(-1, Vector3(-0.060, 1.34 - 0.10 * step, -0.12), Vector3(0.7, 0.7, -0.3))
-		_slack = true
+	super()
 	_bow = 0.16
 	drowsy = 0.35
+
+
+# One hand is plenty, so he does pull-ups with it.
+func _holds(wall: float) -> void:
+	var up := 0.5 - 0.5 * cos(clock * 3.6)
+	hips(-0.12, 0.620 + 0.13 * up, -0.05, 0.95)
+	near_foot(-0.16, 0.10 + 0.13 * up, 0.110, 1.25)
+	far_foot(wall, 0.16 + 0.05 * up + _scrapes(0.0), -0.060, -1.40)
+	torso(0.02, 0.35, -0.06)
+	head(-0.04 + 0.40 * aim.y, 2.3, 0.08)
+	arms(Vector3(-0.10, -0.30, 0.12), Vector3(-0.60, 0.80, 0.10), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.3, -1, 0.3), Vector3(0.8, -0.2, -0.5), 0.0)
+	grab(-1, Vector3(0.175, 1.44, -0.11), Vector3(0.8, -0.2, -0.5))
+	mouth = GRIN
+
+
+# Back against it with one sole up, as if he were waiting for a bus. He holds on over his head, so that we get to see that arm.
+func _backed(wall: float) -> void:
+	hips(0.060, 0.630, -0.02, 0.60)
+	near_foot(wall, 0.24, 0.085, PI / 2)
+	far_foot(0.11 + 0.03 * sin(clock * 1.9), -0.03, -0.080, 0.75)
+	torso(0.0, 0.20, 0.30)
+	head(0.04 - aim.angle() * 0.20, 1.15, -0.16)
+	arms(Vector3(0.26, -0.14, 0.12), Vector3(0.75, 0.70, 0.10), Vector3(-0.2, 0.2, 0), 0.0, Vector3(-0.3, -1, 0.4), Vector3(0.7, 0.7, -0.3), 0.0)
+	# Without a sword he has that thumb behind his belt.
+	_ease(GUN_X, Vector3(0.11, -0.35, 0.04), Vector3(-1, -0.3, 0.5), 1.0 - _has)
+	grab(-1, Vector3(-0.060, 1.34, -0.12), Vector3(0.7, 0.7, -0.3))
+	_slack = true
 
 
 # A leg as high as it goes, like a pitcher in the last inning.

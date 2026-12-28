@@ -315,6 +315,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	_wall.visible = act in ["cling", "kick"]
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
 		_left_wall = 0.0
+	if act in ["cling", "kick"]:
+		model.wall = -signf(float(_text("side", "1")))
 	if act == "land" and model._act != Model.Act.LAND:
 		model.figure.thud = 1.0
 	_left_wall += pace.x * STEP * ticks if act == "kick" else 0.0

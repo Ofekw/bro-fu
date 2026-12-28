@@ -1210,15 +1210,23 @@ func slide() -> void:
 	arms(Vector3(0.24 * way, -0.10, 0.12), along(Vector3(0.45 * way, 1, 0.1), 0.35), Vector3(-0.30 * way, -0.20, -0.10), 1.0, Vector3(-0.2 * way, -1, 0.4), Vector3(-0.8 * way, 0, -0.8), 0.0)
 
 
-# Steel fingers go into rock like into butter.
-func cling() -> void:
-	super()
-	dials[GAZE] = 1.0
-	dials[NOD] = -aim.angle() * 0.40
-	if grip < 0:
-		# Empty-handed he hangs there just the same. He doesn't box.
-		arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
-	dials[OPEN] = 0.0
+# Steel fingers go into rock like into butter, and below them he hangs like a plumb line.
+func _holds(wall: float) -> void:
+	var swings := 0.015 * sin(clock * 1.5)
+	hips(-0.13 + swings, 0.715, 0.0, 0.90)
+	near_foot(-0.12 + 2.0 * swings, -0.07, 0.100, 0.90)
+	far_foot(wall, 0.13 + _scrapes(0.0), -0.090, -1.40)
+	torso(0.0, 0.45)
+	head(0.40 * aim.y, 0.90 + _scan())
+	arms(Vector3(-0.10, -0.32, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.2, -1, 0.2), Vector3(0.8, -0.2, -0.5), 0.0)
+	grab(-1, Vector3(0.180, 1.50, -0.10), Vector3(0.8, -0.2, -0.5))
+
+
+# Empty-handed he hangs there just the same. He doesn't box.
+func _backed(wall: float) -> void:
+	super(wall)
+	head(-aim.angle() * 0.40, 1.0)
+	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 0.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
 
 
 # Somebody has shown him how people do it. He does it once, and gets it right.

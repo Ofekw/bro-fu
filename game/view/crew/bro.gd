@@ -831,14 +831,19 @@ func point_out(free: float, footing: Footing, lying: float) -> void:
 		_lay(way, grounded, lying, by)
 		return
 	var at := _waits_at(way, footing)
+	var bent := tucks
 	if walled:
 		at.x = -absf(at.x) * signf(grip)
-	_hold_along(GUN_X, BLADE_X, at, way, 1.0, grounded, lying, by)
+	if walled and grip > 0.0:
+		# Out over the canyon, beside him, and that elbow hangs.
+		at = Vector3(-shoulder.z - 0.09, lerpf(-0.15, -0.02 if way.y > 0.0 else -0.14, absf(way.y)), 0.17)
+		bent = Vector3(-0.1, -1, 0.1)
+	_hold_along(GUN_X, BLADE_X, at, way, 1.0, grounded, lying, by, bent)
 	if _pair and not walled:
 		# Side by side. On its way from below to above, the other one passes behind this one.
 		var turn := lerpf(1.0, -1.0, smoothstep(0.05, 0.35, way.y)) * 0.20
 		at += Vector3(0.20 * absf(way.x) - way.y * turn, way.x * turn, -0.05)
-		_hold_along(OFF_X, TWIN_X, at, way, -1.0, grounded, lying, by)
+		_hold_along(OFF_X, TWIN_X, at, way, -1.0, grounded, lying, by, tucks)
 
 
 # His head looks there. For whatever is above or below him his chest comes round as well, as far as it can without hiding his face,
@@ -846,6 +851,10 @@ func point_out(free: float, footing: Footing, lying: float) -> void:
 func peer(way: Vector2, by: float, footing: Footing) -> void:
 	var steep := absf(way.y)
 	var looks := by * smoothstep(0.1, 0.6, steep)
+	if footing == Footing.WALLED and grip > 0.0:
+		# He looks over his shoulder, and that way round a nod goes the other way.
+		dials[NOD] = lerpf(dials[NOD], nods * asin(way.y), looks)
+		return
 	dials[NOD] = lerpf(dials[NOD], -nods * asin(way.y), looks)
 	dials[GAZE] = lerpf(dials[GAZE], clampf(dials[GAZE], 0.6, 0.85), looks)
 	dials[COCK] *= 1.0 - looks
@@ -876,7 +885,7 @@ func _waits_at(way: Vector2, footing: Footing) -> Vector3:
 # One fist and its sword along a line in the picture. Up or down, his elbow hangs, as if he was leaning on a stick. On the canyon's
 # back he shows us his front or his back if that goes down or up, and then it's beside him, or his own legs or his head would be in
 # front of it.
-func _hold_along(hand: int, blade: int, at: Vector3, way: Vector2, side: float, grounded: bool, lying: float, by: float) -> void:
+func _hold_along(hand: int, blade: int, at: Vector3, way: Vector2, side: float, grounded: bool, lying: float, by: float, bent: Vector3) -> void:
 	var whole := (arm + fore) * 0.97
 	var from := shoulder * Vector3(1, 1, side)
 	var fist := pictured(at) - _bend(1.0) * from
@@ -892,7 +901,7 @@ func _hold_along(hand: int, blade: int, at: Vector3, way: Vector2, side: float, 
 			way.y = -maxf(0.0, high + fist.y) / length
 			way.x = sqrt(1.0 - way.y * way.y)
 	var hangs := Vector3(-0.45, -1, 0.25).lerp(Vector3(-1, 0.3, 0.45), lying * maxf(0.0, -way.y))
-	_ease(hand, fist, tucks.lerp(hangs, absf(way.y)) * Vector3(1, 1, side), by)
+	_ease(hand, fist, bent.lerp(hangs, absf(way.y)) * Vector3(1, 1, side), by)
 	_point(pictured(Vector3(way.x, way.y, 0)), by, blade)
 
 
@@ -1667,35 +1676,55 @@ func flip() -> void:
 	mouth = GRIN
 
 
+# Nobody falls off a wall by looking at it, so he's turned to it with a hand and his boots, and to everybody else with his eyes
+# and his sword. For a slash or a throw he has the rock at his back.
 func cling() -> void:
-	var step := sin(climb * 34.0) if climb < 0.28 else 0.0
 	var wall := (0.1875 - ankle) * grip
-	if grip > 0:
-		hips(-0.11, _by_leg(0.575), -0.12, 0.30)
-		near_foot(wall, 0.05 + 0.10 * step, 0.075, -PI / 2)
-		far_foot(wall, 0.34 - 0.10 * step, -0.070, -PI / 2)
-		torso(0.10, 0.25)
-		head(-0.06 - aim.angle() * 0.40, 0.55)
-		arms(Vector3(-0.14, -0.20, 0.14), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.8, -0.4, 0.6), Vector3(-0.5, -1, -0.4), 0.0)
-		grab(-1, Vector3(0.160, 1.10 - 0.10 * step, -0.11), Vector3(-0.5, -0.8, -0.4))
+	if grip > 0.0:
+		_holds(wall)
 	else:
-		hips(0.045, _by_leg(0.610), -0.08, 0.50)
-		near_foot(wall, 0.26 + 0.08 * step, 0.075, PI / 2)
-		far_foot(0.17, -0.04 + 0.05 * step, -0.060, 0.6)
-		torso(0.02, 0.15)
-		head(0.0 - aim.angle() * 0.40, 0.45)
-		arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 1.0)
+		_backed(wall)
 
 
+# The hand that isn't busy holds on above his head, and one boot brakes.
+func _holds(wall: float) -> void:
+	hips(-0.15, _by_leg(0.590), -0.08, 0.85)
+	near_foot(wall, 0.03 + _scrapes(0.0), 0.080, -1.35)
+	far_foot(wall, 0.22 + _scrapes(2.0), -0.070, -1.45)
+	torso(0.08, 0.50)
+	head(0.40 * aim.y, 2.3)
+	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
+	grab(-1, Vector3(0.170, 1.27, -0.10), Vector3(0.6, -0.5, -0.6))
+
+
+func _backed(wall: float) -> void:
+	hips(0.045, _by_leg(0.610), -0.08, 0.50)
+	near_foot(wall, 0.26, 0.075, PI / 2)
+	far_foot(0.17, -0.04, -0.060, 0.6)
+	torso(0.02, 0.15)
+	head(0.0 - aim.angle() * 0.40, 0.45)
+	arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 1.0)
+
+
+# How rock shakes whatever is slowing him down on it.
+func _scrapes(at: float) -> float:
+	return 0.012 * sin(clock * 70.0 + at)
+
+
+# Pushing off, with that boot still on the rock in the first picture.
 func kick() -> void:
-	var t := clampf(since / 0.22, 0, 1)
 	hips(0.02, _by_leg(0.610), 0.50, 0.20)
-	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
+	near_foot(-_off_the_rock(), lerpf(0.26, 0.12, minf(since / 0.2, 1.0)), 0.060, 1.35)
 	far_foot(0.24, 0.40, -0.050, 1.0)
 	torso(-0.05, 0.10)
 	head(-0.12 - aim.angle() * 0.40, 0.40)
 	arms(Vector3(0.24, 0.12, 0.10), along(Vector3(1.0, 0.5, 0.1)), Vector3(-0.24, -0.02, -0.14), 1.0, Vector3(-0.3, -0.8, 0.6), Vector3(-0.8, -0.3, -0.5))
 	mouth = GRIN
+
+
+# How far behind him the rock is by now, up to where his leg ends.
+func _off_the_rock() -> float:
+	return minf(0.30 + 9.8 * since, 0.64)
 
 
 func dash() -> void:

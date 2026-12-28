@@ -748,6 +748,18 @@ func leap() -> void:
 	shown = 1.2
 
 
+# He leans out from it at arm's length, as if it was a lamp post, and his coat hangs clear of him.
+func _holds(wall: float) -> void:
+	var sway := 0.02 * sin(clock * 1.7)
+	hips(-0.20 + sway, 0.720, -0.12, 0.85)
+	near_foot(wall, -0.03 + _scrapes(0.0), 0.070, -1.20)
+	far_foot(wall, 0.12 + _scrapes(2.0), -0.060, -1.40)
+	torso(0.22, 0.45)
+	head(0.10 + 0.40 * aim.y, 2.45)
+	arms(Vector3(-0.10, -0.25, 0.10), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 1.0, Vector3(-0.2, -1, 0.2), Vector3(0.5, -0.6, -0.6), 0.0)
+	grab(-1, Vector3(0.170, 1.27, -0.08), Vector3(0.6, -0.5, -0.6))
+
+
 # He isn't falling. He leans back as if something were flying past him, the floor's coming to him, and his coat opens.
 func fall() -> void:
 	var sway := 0.015 * sin(clock * 5.0)
