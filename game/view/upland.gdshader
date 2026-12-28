@@ -72,8 +72,9 @@ const float FLOOR = 0.7; // how high the floor of a hole is, as a share of how h
 const float BACK = 0.25; // how much further from the eye all the ground is, so it hides nobody who stands in a hole
 const float CELL = 8.0;
 const float LEAN = 0.32; // how far the wall of a hole goes in for every pixel it goes down
-const float RAMP = 1.2; // and how far a side does that faces away from the viewer. The rock in front of it would hide a wall there
-const float REST = 0.35; // how much of the light line there is along one of those
+const float RAMP = 1.6; // and how far a side does that faces away from the viewer. The rock in front of it would hide a wall there
+const float CHIP = 64.0; // how wide the facets of a ramp are, and how much of the colour of rock in the sun they have
+const float TINT = 0.3;
 const float REACHES = 0.6; // how long the shadow of a wall is for every pixel it goes down, and what that leaves of the light
 const float DUSK = 0.6;
 const float PANELS = 10.0; // the rock behind a hole gets so many flat sides
@@ -285,7 +286,7 @@ void fragment() {
 	// How far away the edge of a hole is, how far it goes down there, and how much of a light line there may be along it.
 	float brow = cut.x * (cut.x < 0.0 ? verge.w : 1.0);
 	float drop = own.y - FLOOR * cut.y;
-	float shows = mix(1.0, REST, smoothstep(-0.3, 0.3, verge.z));
+	float shows = 1.0 - smoothstep(0.2, 0.5, verge.z);
 	// How high it would be with nothing cut away.
 	float peak = own.y;
 	bool dug = false;
@@ -371,7 +372,7 @@ void fragment() {
 			about = vec4(turned_by(way * cliff), tall / 96.0, about.a);
 			brow = cut.x;
 			drop = tall - FLOOR * cut.y;
-			shows = mix(1.0, REST, smoothstep(-0.3, 0.3, verge.z));
+			shows = 1.0 - smoothstep(0.2, 0.5, verge.z);
 		} else {
 			// The floor is one more of them. Where two of them meet a bit of both shows, or that line would have steps.
 			sides[4] = vec4(bottom, 0.0, 0.0, 1.0);
@@ -383,6 +384,8 @@ void fragment() {
 			float nears = 1.0 + dot(climb, along);
 			// One that's hardly any lower than the rock is no wall and no ramp.
 			float stands = smoothstep(2.0, 6.0, -bottom);
+			// The facets of a low ramp would be so small that they'd only make it look ragged.
+			float big = smoothstep(8.0, 20.0, -bottom);
 			float sum = 0.0;
 			float walls = 0.0;
 			cliff = 0.0;
@@ -407,10 +410,16 @@ void fragment() {
 				sloped += upright || i > 3 ? 0.0 : much;
 				walls += counts;
 				cliff += much * wall;
-				tone += much * tone_of(way);
 				face += much * normalize(vec3(way.x, -way.y, mix(sides[i].w, 1.0, wall)));
 				about.rg += counts * turned_by(way);
-				about.b += much * mix(tall, full + 0.5 * bottom, slide) * 0.4 / 96.0;
+				// A ramp is made of big facets, and each has a shade of its own. They're as long as the deepest one can be, so that all
+				// their edges are straight.
+				float run = dot(spot, vec2(-way.y, way.x)) / CHIP;
+				float lower = mix(0.5, smoothstep(-blur, blur, (-sides[i].x / 40.0 - abs(fract(run) * 2.0 - 1.0)) * CHIP * 0.4), big);
+				float chip = (mix(dice(vec2(floor(run + 0.5), 0.0), vec2(512.0)), dice(vec2(floor(run), 1.0), vec2(512.0)), lower) - 0.5) * big;
+				float below = mix(0.3, 0.75, lower) + chip * 0.2;
+				tone += much * mix(tone_of(way), chip, slide);
+				about.b += much * mix(tall * 0.4, mix(min(full, 29.0), (full + bottom) * 0.4, below), slide) / 96.0;
 			}
 			cliff /= sum;
 			sloped *= stands / sum;
@@ -466,8 +475,8 @@ void fragment() {
 	float soft = min(fwidth(tall), most) * 0.7 + 0.001;
 	vec3 level = mix(low, top, smoothstep(5.0, 29.0, about.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
-	// The ramp that leads out of a hole has the colour of rock in the sun, or nobody could tell it from the floor.
-	level = mix(level, side, sloped);
+	// The ramp that leads out of a hole is a bit more like rock in the sun, or nobody could tell it from the floor.
+	level = mix(level, side, sloped * TINT);
 	float high = tall + hill;
 	float fine = soft;
 	if (hills == 1) {
@@ -495,7 +504,9 @@ void fragment() {
 
 	float river = textureLod(banks, spot / extent + 0.5 / vec2(textureSize(banks, 0)), 0.0).r;
 	float edge = min(fwidth(river), 0.08 * fwidth(place.y)) * 0.7 + 0.001;
+	// The river stays in its bed, however deep somebody cuts into its bank.
 	float dry = sunken ? 1.0 : max(smoothstep(9.0, 12.0, tall), smoothstep(18.0, 24.0, place.z - own.y + tall));
+	dry = max(dry, dug ? smoothstep(4.0, 5.0, cut.z) : 0.0);
 	level *= mix(0.9, 1.0, max(smoothstep(1.32 - edge, 1.32 + edge, river), dry));
 	float flood = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, river)) * (1.0 - dry);
 	vec3 wet = water;
@@ -555,7 +566,7 @@ void fragment() {
 	// Where a bit of both shows, each has its own light.
 	float facing = hills > 0 ? 1.0 : mix(sunlit(front + nick, steep), sunlit(slant + nick, float(what & 1)), still);
 	// Whatever cliff is higher than the way to the light is in it. A hole only has the shadow of its own walls, or its floor would
-	// be half light and half dark.
+	// be half light and half dark. At night it has none, because the floor is dark enough.
 	float hidden = -8.0;
 	if (!sunken && hills != 2) {
 		for (int i = 1; i <= 7; i++) {
@@ -563,7 +574,7 @@ void fragment() {
 			hidden = max(hidden, cut_at(spot + shady.xy * ahead).x - peak - ahead * shady.z);
 		}
 	}
-	facing *= min(mix(1.0, 0.36, smoothstep(4.0, 6.0, hidden)), mix(1.0, DUSK, dusky * (1.0 - still)));
+	facing *= min(mix(1.0, 0.36, smoothstep(4.0, 6.0, hidden)), mix(1.0, mix(DUSK, 1.0, hem), dusky * (1.0 - still)));
 	float brim = sunken ? ASIDE : min(about.a * ASIDE, rim);
 	float hard = min(fwidth(brim), most) * 0.7 + 0.001;
 	color = mix(color, brink.rgb, (1.0 - smoothstep(brink.a - hard, brink.a + hard, brim)) * smoothstep(0.2, 0.7, swell));

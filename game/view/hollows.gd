@@ -39,24 +39,41 @@ const SPECK := 900.0
 # face away would be hidden behind the rock in front of them, so they're ramps that everybody can see: the more they face away,
 # the closer to the second of these. The shader has the same two numbers.
 const STEEP := 0.32
-const RAMP := 1.2
+const RAMP := 1.6
 # On the side towards the viewer a hole goes this much further out than the rock has really gone, because the ramp there would
 # leave nothing of the floor. The less a side of it looks that way, the less it does so.
-const APRON := 12.0
+const APRON := 22.0
+# That side is one broad ramp. The ones next to it would face the viewer as well, so they're turned away from it: by a right
+# angle, by the first of these and by up to the second of them. So the hole gets wider towards the viewer. What's beside the ramp
+# is also this much further out than the rock has really gone, as a share of how far that is.
+const LEAST := 0.15
+const FLARE := 0.3
+const WIDER := 0.15
+# A hole on its own is turned so that its ramp lies up to so far to the left or right. That and the first two are in radians.
+const TILT := 0.35
+# Unless it's in a row with others, it isn't straight either: it has two halves that are each turned so far, and they meet up to
+# this far from its middle, as a share of the radius.
+const BEND := 0.22
+const ASTRAY := 0.4
 # Whatever goes down more than this for every pixel looks like a wall. A ramp that's shorter than the second of these is one as
-# well if it meets a wall in a corner of the rock, or it would stand there like a wedge.
+# well if it meets a wall in a corner of the rock, or it would stand there like a wedge. And so is one where the rock ended
+# anyway this far behind it, because only a ragged bit of it would show. The floor shows there without a ramp.
 const LEVEL := 1.0 / 0.75
 const BRIEF := 48.0
+const CLOSE := 52.0
 # A side can matter this far to its left and right, this far up the map from it, and this far down. No further along than the
 # fourth of these, either way, and it's written down how far away it is up to these two: into the hole, and out of it.
 const BESIDE := 50.0
-const BEYOND := 62.0
+const BEYOND := 66.0
 const BEFORE := 36.0
 const SIDEWAYS := 72.0
 const DEEP := 66.0
 const AWAY := 16.0
-# A cell in the rock only has to know of sides that are nearer than this.
+# A cell in the rock only has to know of sides that are nearer than this. While it looks for them they count from the second of
+# these down, so that they come before all that only show in one of its corners. That's as far away as the third.
 const NEAR := 9.0
+const FIRST := 100.0
+const CORNER := CELL * 0.71
 # A side is written down as which way it looks, times how far it is from the middle of the cell. The first of these comes on top
 # of that, so it's never 0. For the second one of a pair that meets in a corner of the rock it's so many times as much: of those
 # two the lower one counts, and everywhere else it's the higher one. And it's so many times as much for a wall that looks the way
@@ -171,7 +188,7 @@ func mop(area: Rect2i) -> void:
 			var half := Vector2(size) * CELL * 0.5
 			# The foot of a cliff is no rock, so nothing goes down from there.
 			var front := half.y + (APRON if whole[posmod(y, _grid.y) * _grid.x + posmod(x, _grid.x)] else 0.0)
-			_join(_hew(Vector2(x, y) * CELL + half, Vector2.ZERO, PackedVector3Array([Vector3(0, -1, half.y), Vector3(1, 0, half.x), Vector3(0, 1, front), Vector3(-1, 0, half.x)]), 4))
+			_join(_hew(Vector2(x, y) * CELL + half, Vector2.ZERO, PackedVector3Array([Vector3(0, -1, half.y), Vector3(1, 0, half.x), Vector3(0, 1, front), Vector3(-1, 0, half.x)]), 4, -1, 0.0))
 
 
 # Whether so many cells in a row have gone and no hole has said so.
@@ -241,28 +258,53 @@ func _shape(hole: Ground.Hole) -> PackedVector2Array:
 		ends = int(front > 1) + int(back > 1)
 		if back > 1 and front < 2:
 			axis = -axis
+	var straight := true
+	var number := hash(Vector2i(hole.at.round()))
 	if not ends:
 		axis = _line_up(hole)
 		if not axis:
-			var number := hash(Vector2i(hole.at.round()))
-			axis = Vector2.from_angle((number & 1023) / 1024.0 * TAU)
+			axis = Vector2.from_angle(((number & 1023) / 512.0 - 1.0) * TILT)
+			if number & 2048:
+				axis = -axis
 			flip = 1.0 if number & 1024 else -1.0
+			straight = false
 	var across := Vector2(-axis.y, axis.x) * flip
 	var heart := Vector2.ZERO
 	for off: Vector2 in gone:
 		heart += off / gone.size()
-	var sides := PackedVector3Array()
+	var shape: Array = []
 	for one: Vector3 in SHAPES[0 if radius < 16.0 else 1 if radius < 30.0 else 2]:
-		if ends > 0 and one.x > 0.1 or ends > 1 and one.x < -0.1:
-			continue
+		if not (ends > 0 and one.x > 0.1 or ends > 1 and one.x < -0.1):
+			shape.append(one)
+	# Which side is the ramp: the one that faces the viewer most, or one of the two that have to stay straight. A hole that opens
+	# towards the viewer has none.
+	var ramp := Vector2.ZERO
+	var best := 0.5
+	for one: Vector3 in shape:
 		var way := axis * one.x + across * one.y
-		var far := one.z * radius
+		var faces := way.y + float(straight and not one.x and way.y > 0.5)
+		if faces > best:
+			best = faces
+			ramp = way
+	var sides := PackedVector3Array()
+	var bent := -1
+	for one: Vector3 in shape:
+		var way := axis * one.x + across * one.y
+		var turn := ramp.angle_to(way) if ramp else 0.0
+		if one.x and turn:
+			var least := PI * 0.5 + LEAST + (number >> (14 if turn > 0.0 else 20) & 63) / 63.0 * FLARE
+			if absf(turn) < least:
+				way = ramp.rotated(least * signf(turn))
+		var far := one.z * radius * (1.0 + WIDER * absf(sin(turn)))
 		var most := _furthest(gone, way) if stuck else INF
-		sides.append(Vector3(way.x, way.y, most if most < far - CELL * 0.5 else far + APRON * maxf(way.y, 0.0)))
+		far = most if most < far - CELL * 0.5 else far + APRON * maxf(way.y, 0.0)
+		if ramp and not turn and not (straight and not one.x):
+			bent = sides.size()
+		sides.append(Vector3(way.x, way.y, far))
 	for i: int in ends:
 		var way := -axis if i else axis
 		sides.append(Vector3(way.x, way.y, _furthest(gone, way)))
-	return _hew(at, heart, sides, sides.size() - ends)
+	return _hew(at, heart, sides, sides.size() - ends, bent, radius * ASTRAY * ((number >> 26 & 31) / 15.5 - 1.0))
 
 
 # Which way it is to one of the last holes, if that's right beside this one and about as big, or nothing.
@@ -285,8 +327,9 @@ func _furthest(gone: PackedVector2Array, way: Vector2) -> float:
 
 
 # A shape with these sides round a point: which way each of them looks, and how far away it is. All but the first few are open,
-# and so are those that have only a thin bit of rock behind them, right behind the heart of what has gone.
-func _hew(at: Vector2, heart: Vector2, sides: PackedVector3Array, shut: int) -> PackedVector2Array:
+# and so are those that have only a thin bit of rock behind them, right behind the heart of what has gone. One of them can have a
+# corner, that far from its middle.
+func _hew(at: Vector2, heart: Vector2, sides: PackedVector3Array, shut: int, bent: int, astray: float) -> PackedVector2Array:
 	var points := PackedVector2Array([at + Vector2(-600, -600), at + Vector2(600, -600), at + Vector2(600, 600), at + Vector2(-600, 600)])
 	for i: int in sides.size():
 		var way := Vector2(sides[i].x, sides[i].y)
@@ -296,6 +339,14 @@ func _hew(at: Vector2, heart: Vector2, sides: PackedVector3Array, shut: int) -> 
 		var behind := from + way * (far + THIN)
 		if i >= shut or not (_is_rock(behind) or _is_rock(behind + beside) or _is_rock(behind - beside)):
 			far = _mouth(from, way, beside, far)
+		elif i == bent:
+			var tip := at + way * far + way.orthogonal() * astray
+			for bend: float in [-BEND, BEND]:
+				var half := way.rotated(bend)
+				points = _trim(points, half, half.dot(tip)) if points else points
+			if points:
+				continue
+			break
 		points = _trim(points, way, way.dot(at) + far)
 		if not points:
 			break
@@ -397,15 +448,16 @@ func _join(points: PackedVector2Array) -> void:
 	if not _settled:
 		return
 	# A short side goes by the ones next to it as well, so all of it could be different now.
-	var changed := _fresh.grow(1.0)
 	var rings: Array[PackedVector2Array] = [hollow.edge]
 	rings.append_array(islands)
-	for ring: PackedVector2Array in rings:
-		var a := ring[-1]
-		for b: Vector2 in ring:
-			if changed.has_point(a) != changed.has_point(b) and a.distance_squared_to(b) < BRIEF * BRIEF:
-				_fresh = _fresh.expand(a).expand(b)
-			a = b
+	for i: int in 2:
+		var changed := _fresh.grow(1.0)
+		for ring: PackedVector2Array in rings:
+			var a := ring[-1]
+			for b: Vector2 in ring:
+				if changed.has_point(a) != changed.has_point(b) and a.distance_squared_to(b) < BRIEF * BRIEF:
+					_fresh = _fresh.expand(a).expand(b)
+				a = b
 	_stale.append(_fresh.grow_individual(BESIDE, BEYOND, BESIDE, BEFORE))
 
 
@@ -649,7 +701,7 @@ func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depth
 		for cell: int in range(y * size.x + 1, (y + 1) * size.x):
 			inside[cell] ^= inside[cell - 1]
 	# Each gets a list of all the sides that it might belong to. In the hole it goes by how high each of those is there, and
-	# everywhere else by how near, as less than 0.
+	# everywhere else by how near. One that's not so near can still be the highest where a corner of the cell is in the hole.
 	var heads := PackedInt32Array()
 	heads.resize(count)
 	heads.fill(-1)
@@ -745,8 +797,10 @@ func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depth
 							continue
 					else:
 						var along := past + (y * line.x - x * line.y) * CELL
-						level = -Vector2(off, minf(along, 0.0) + maxf(along - long, 0.0)).length()
-						if level < -NEAR:
+						var span := Vector2(off, minf(along, 0.0) + maxf(along - long, 0.0)).length()
+						if span < NEAR:
+							level = FIRST - span
+						elif off > -CORNER:
 							continue
 					nexts.append(heads[cell])
 					heads[cell] = whose.size()
@@ -761,8 +815,12 @@ func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depth
 				continue
 			var spot := row + posmod(from.x + x, _grid.x)
 			var to := 8 * (row + spot)
+			# There's room for four of them. Two that meet in a corner of the rock have to stay together.
+			var room := 4
+			var singles := 0
+			var pairs := 0
 			if not inside[cell]:
-				var least := -depths[cell]
+				var least := FIRST - depths[cell]
 				var first := -1
 				var i := heads[cell]
 				while i >= 0:
@@ -772,11 +830,11 @@ func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depth
 					i = nexts[i]
 				if first < 0:
 					continue
-				depths[cell] = -least
+				depths[cell] = FIRST - least
 				# The one after that matters if the two meet in a corner, or if the rock is so thin that this is behind both.
 				var second := first
 				var times := 1.0
-				least = -INF
+				least = 0.0
 				i = heads[cell]
 				while i >= 0:
 					var other := whose[i]
@@ -790,11 +848,18 @@ func _sink(hollow: Hollow, shift: Vector2, from: Vector2i, size: Vector2i, depth
 				_put(to, lines[first], x, y, 1.0)
 				_put(to + 4, lines[second], x, y, times)
 				rims.encode_u64(to + wide, FLOOR)
-				continue
-			# There's room for four of them. Two that meet in a corner of the rock have to stay together.
-			var room := 4
-			var singles := 0
-			var pairs := 0
+				if depths[cell] > CORNER:
+					continue
+				# One of its corners is in the hole. All the others that are in front of the whole cell count there.
+				i = heads[cell]
+				while i >= 0:
+					if highs[i] > 0.0:
+						var line := lines[whose[i]]
+						var level := _height(line, x, y)
+						highs[i] = level if whose[i] != first and whose[i] != second and level < -CORNER * line.w else -1000.0
+					i = nexts[i]
+				room = 2
+				singles = 2
 			while room:
 				var most := -999.0
 				var best := -1
@@ -855,17 +920,30 @@ static func _line(a: Vector2, b: Vector2, from: Vector2) -> Vector4:
 	return Vector4(turned.x, turned.y, (from - a).dot(turned), 1.0 / lerpf(STEEP, RAMP, _slant(turned.y)))
 
 
-# The same for one side of a ring. A short ramp that meets a wall in a corner of the rock is a wall too.
-static func _side(ring: PackedVector2Array, which: int, from: Vector2) -> Vector4:
+# The same for one side of a ring. A short ramp that meets a wall in a corner of the rock is a wall too, where any sides next to
+# it that are ramps as well belong to it. So is one near the far edge of the rock.
+func _side(ring: PackedVector2Array, which: int, from: Vector2) -> Vector4:
 	var sides := ring.size()
-	var a := ring[which]
-	var b := ring[(which + 1) % sides]
-	var line := _line(a, b, from)
-	if line.w > LEVEL or a.distance_squared_to(b) > BRIEF * BRIEF:
+	var line := _line(ring[which], ring[(which + 1) % sides], from)
+	if line.w > LEVEL:
 		return line
-	var before := _line(ring[which - 1], a, from)
-	var after := _line(b, ring[(which + 2) % sides], from)
-	if before.w > LEVEL and before.x * line.y < before.y * line.x or after.w > LEVEL and line.x * after.y < line.y * after.x:
+	if not _is_rock((ring[which] + ring[(which + 1) % sides]) * 0.5 - Vector2(line.x, line.y) * CLOSE):
+		line.w = 1.0 / STEEP
+		return line
+	var long := ring[which].distance_to(ring[(which + 1) % sides])
+	var steep := false
+	for step: int in [-1, 1]:
+		var last := line
+		var i := which
+		while long < BRIEF:
+			i = posmod(i + step, sides)
+			var next := _line(ring[i], ring[(i + 1) % sides], from)
+			if next.w > LEVEL:
+				steep = steep or (last.x * next.y - last.y * next.x) * step < 0.0
+				break
+			long += ring[i].distance_to(ring[(i + 1) % sides])
+			last = next
+	if steep and long < BRIEF:
 		line.w = 1.0 / STEEP
 	return line
 
