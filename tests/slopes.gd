@@ -951,7 +951,9 @@ func _check_fall() -> void:
 		var zoom := arena.view.x.x
 		while arena.turn:
 			_ticks(1)
-			if arena.tilt < Arena.SLAM and _game.fighters.any(func(body: Fighter) -> bool: return body.center() != arena.turn.hung[body.id]):
+			# Up to then they only come in from the side of the picture.
+			if arena.tilt < Arena.SLAM and _game.fighters.any(func(body: Fighter) -> bool:
+					return arena.delta(arena.turn.hung[body.id], body.center()).length() > Arena.WHOLE + 0.01):
 				_fail("Seed %d: they fly off before it has landed" % key)
 				break
 		for body: Fighter in _game.fighters:

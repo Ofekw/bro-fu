@@ -657,8 +657,10 @@ func _uproot() -> void:
 		_lie_still(body)
 		if turn.kind == Rules.World.TILT:
 			Slopes.let_go(body)
+		var inward := arena.inward(body.center()) if body.hp > 0 else Vector2.ZERO
 		turn.hung.append(body.center())
-		turn.aside.append(arena.let_out(body.box()) if not falls and (body.hp > 0 or waits(body)) else Vector2.ZERO)
+		turn.inward.append(inward)
+		turn.aside.append(inward + arena.let_out(body.box(inward)) if not falls and (body.hp > 0 or waits(body)) else Vector2.ZERO)
 		body.berth = 0.0
 	for sword: Sword in swords:
 		if not sword.in_hand():
@@ -676,8 +678,8 @@ func _uproot() -> void:
 		job.turn()
 
 
-# Everyone hangs where they are while the rock goes round. Anyone it would land on is moved clear
-# of it on the way. When it falls onto its back, the landing throws them.
+# Everyone hangs where they are while the rock goes round. Anyone the side of the picture would cut in two comes in from there
+# first, and anyone the rock would land on is moved clear of it on the way. When it falls onto its back, the landing throws them.
 func _turn(dt: float) -> void:
 	var turn := arena.turn
 	var before := turn.progress
@@ -688,10 +690,11 @@ func _turn(dt: float) -> void:
 		event.emit(&"bang", -1, -1, turn.pivot, arena.world)
 	var falls := arena.world == Rules.World.TILT
 	var share := arena.thrown if falls else smoothstep(0.35, 0.85, turn.progress)
+	var comes := smoothstep(0.0, Arena.COMES_IN, turn.progress)
 	for i: int in fighters.size():
-		if not turn.aside[i]:
+		if not turn.aside[i] and not turn.inward[i]:
 			continue
-		fighters[i].center_on(turn.hung[i] + turn.aside[i] * share)
+		fighters[i].center_on(turn.hung[i] + turn.inward[i] * comes + (turn.aside[i] - turn.inward[i]) * share)
 		if falls:
 			Slopes.hang(fighters[i])
 	for sword: Sword in swords:

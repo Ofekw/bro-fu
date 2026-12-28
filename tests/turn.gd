@@ -36,10 +36,12 @@ func _initialize() -> void:
 		_check_handover(effect)
 		_check_landing(effect)
 		_check_marks(effect)
+		_check_sides(effect)
 		_check_freeze(effect)
 		if effect != SWING:
 			_check_holes(effect)
 			_check_camera(effect)
+	_check_sides(TILT)
 	_check_both()
 	_check_leaks()
 	for flip: Rules.Flip in [Rules.Flip.UP, Rules.Flip.OVER]:
@@ -272,6 +274,53 @@ func _check_marks(effect: Rules.World) -> void:
 	print("%s: %d people came down on their mark" % [Rules.WORLD_NAMES[effect], landed])
 	if landed < 12:
 		_fail("Too few people came down on their mark")
+
+
+# Whoever hangs at the side of the picture when it turns, there or back, comes in from there at once, so it doesn't cut them in two.
+func _check_sides(effect: Rules.World) -> void:
+	# How far to the right of the left side each of them hangs. That's where the right side is, too.
+	var spots := [1.0, 24.0, -6.0, -40.0]
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 21
+	for key: int in 6:
+		var rules := _rules(key % 2 == 0)
+		# In the other turns the camera carries on as it likes.
+		rules.dynamic_camera = effect == ROLL or effect == FLIP
+		var game := _match(key, rules, 4)
+		var arena := game.arena
+		arena.other_side(effect)
+		for back: bool in [false, true]:
+			game.turn_over(game.fighters[0], effect)
+			var waited := 0
+			while not arena.turn and waited < 70:
+				var side := (arena.view.affine_inverse() * arena.frame()).position.x
+				for body: Fighter in game.fighters:
+					if waited == 58:
+						var at := Vector2(side + spots[body.id], 0)
+						for tries: int in 60:
+							at.y = dice.randf_range(Arena.TOP + 20, arena.bottom - 20)
+							if arena.lies or not arena.ground.hits(Rect2(at - Vector2(6, 16), Vector2(12, 32))):
+								break
+						body.center_on(at)
+						body.ground = null
+						body.velocity = Vector2.ZERO
+					body.protection = 5.0
+				_tick(game)
+				waited += 1
+			if not arena.turn:
+				_fail("Seed %d: the canyon didn't turn" % key)
+				return
+			while arena.turn and arena.turn.progress < Arena.COMES_IN:
+				_tick(game)
+			for body: Fighter in game.fighters:
+				var off := arena.nearest(body.center()).x - (arena.view.affine_inverse() * arena.frame()).position.x
+				if minf(off, arena.width - off) < Arena.WHOLE - 1.0:
+					_fail("Seed %d: %s to %s, the side of the picture is %.0f px from P%d, who was %.0f px from it" % [key,
+							Rules.world_name(effect), Rules.world_name(arena.world), minf(off, arena.width - off), body.id + 1,
+							absf(spots[body.id])])
+			while arena.turn:
+				_tick(game)
+			_ticks(game, 5)
 
 
 # How many ticks this turn takes.

@@ -35,7 +35,8 @@ static func middle(side: Arena.Slice, series: Series, index: int) -> Vector2:
 	var turn := series.arena.turn
 	if turn:
 		return turn.hung[index] + turn.aside[index]
-	var box := series.fighters[index].box()
+	var body := series.fighters[index]
+	var box := body.box(series.arena.inward(body.center()))
 	return box.get_center() + Arena.clearing(side.ground, box)
 
 
