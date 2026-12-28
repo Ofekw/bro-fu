@@ -101,6 +101,8 @@ const DISARM_FREEZE := 0.05
 const LAST_MOMENT := 0.05
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
+# With nobody this close, anybody who's digging can hammer on Slash as fast as they like.
+const PEACE := 240.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
 const LOSS := Vector2(280, 460)
 const DISARM_LOSS := Vector2(280, 720)
@@ -1848,7 +1850,11 @@ func _fence(dt: float) -> void:
 				hits.append([body.sword, rival])
 		var rock := body.carve()
 		if rock.is_finite() and arena.dig(rock, body.sword.bite, Arena.Ground.YIELD, body.id):
-			body.sword.met = true
+			var rival := nearest_rival(body)
+			if rival and arena.delta(body.center(), rival.center()).length() < PEACE:
+				body.sword.dug = true
+			else:
+				body.sword.met = true
 			event.emit(&"dig", body.id, -1, rock, roundi(body.sword.bite))
 	for hit: Array in hits:
 		var sword: Sword = hit[0]

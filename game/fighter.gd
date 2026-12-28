@@ -807,7 +807,7 @@ func gust() -> float:
 ## there it flies as soon as the button is let go. Slashing or dashing calls that off.
 func wield(dt: float, seat: Controls.Seat) -> Blade:
 	# A press that comes too early counts as soon as it can.
-	if dry:
+	if dry and sword.press():
 		_fist_buffer = maxf(_fist_buffer, minf(maxf(sword.rest, dash) + dt, 0.3))
 	if seat.pressed & Controls.THROW:
 		_throw_buffer = maxf(_throw_buffer, minf(maxf(dash, Sword.SLASH_TIME) + dt, 0.3))
@@ -824,7 +824,7 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 		if _throw_buffer > 0.0 and seat.held & Controls.THROW:
 			_throw_buffer = 2.0 * dt
 		return Blade.NONE
-	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
+	var slashes := (_fist_buffer > 0.0 or sword.owes()) and sword.rest <= 0.0
 	var full := WIND_TIME if stage.rules.arc else DRAW_TIME
 	if drawn > 0.0 and not slashes:
 		var far := wound()

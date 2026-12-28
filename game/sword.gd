@@ -14,19 +14,23 @@ const SLASH_TIME := 0.15
 const LANDS := 0.03
 ## From the start of one slash to the next.
 const REST := 0.3
-# With COMBO: how soon after the start of a slash the next one still belongs to the same row, how soon it can come, how long the
-# beam is for each of the three, how much wider the third one goes, and how long there's no beam after that.
+# Pressing Slash again before anybody could have seen whether the last one hits is hammering, and so is pressing it while the beam is
+# out. How shortly before they can slash again a press simply counts for the next one, and how long the beam stays out after the
+# last press that came too early.
+const SOON := 0.12
+const OUT_TIME := 1.0
+# With COMBO only the fourth press in a row is hammering. How soon after the start of a slash the next one still belongs to the same
+# row, how soon it can come, how long the beam is for each of the three, and how much wider the third one goes. After that one the
+# beam is out for just as long.
 const ROW := 0.55
 const QUICK := 0.21
 const GROWN: Array[float] = [1.0, 1.15, 1.41]
 const WIDER := 1.3
-const BURNT := 0.7
 # With BEAM: how much of it a slash into nothing costs, how much grows back in a second and how long after the start of the last
-# slash, and how long it takes to light up again once it's all gone.
-const COST := 0.4
+# slash. Once there's nothing left, it's out.
+const COST := 0.5
 const GROWS := 1.1
 const GROWS_AFTER := 0.35
-const USED_UP := 1.0
 # How much of the reach is arm and hilt.
 const HILT := 0.15
 ## Somebody this close gets hit whichever way the slash goes, and so does any sword.
@@ -97,8 +101,11 @@ var beam := 1.0
 var turn := 0
 ## The beam goes out as soon as this slash is over, or it's out already and comes back once they can slash again.
 var dark := false
-## Whether this slash has met anything.
+## Whether this slash has met anybody or another sword, whether it has gone into rock with somebody close, and how often they've
+## pressed Slash again too early since it began.
 var met := false
+var dug := false
+var hasty := 0
 ## How long until there's a beam again, or 0 while there is one.
 var out: float:
 	get: return rest if dark and state != State.SLASH else 0.0
@@ -163,8 +170,9 @@ var airtime := 0.0
 # Everyone this slash or throw has already hit, one bit each.
 var _cut := 0
 var _fresh := false
-# How long ago the last slash began.
+# How long ago the last slash began, and how often they've pressed Slash in this row.
 var _since := INF
+var _presses := 0
 # The roof or lift it's stuck in, and where that was a tick ago.
 var _seat: Arena.Platform
 var _seat_at: Vector2
@@ -215,26 +223,40 @@ func slash() -> void:
 	_cut = 0
 	_since = 0.0
 	met = false
+	dug = false
+	hasty = 0
 	if _swing() == Swing.COMBO:
 		turn = turn + 1 if follows else 0
+		if turn == 0:
+			_presses = 1
 		beam = GROWN[turn]
 		dark = turn == 2
-		rest = SLASH_TIME / pace + BURNT if dark else QUICK
+		rest = SLASH_TIME / pace + OUT_TIME if dark else QUICK
+
+
+## Whether there's another slash to come in this row, because they've pressed that often.
+func owes() -> bool:
+	return _in_row() and not dark and _presses > turn + 1
+
+
+## How long this slash still goes on.
+func goes_on() -> float:
+	return (SLASH_TIME - age) / pace if state == State.SLASH else 0.0
 
 
 ## A slash is over, or something has put an end to it.
 func finish() -> void:
 	if state == State.SLASH:
-		if _swing() == Swing.COMBO and not dark:
-			# So everyone can see what the next one is going to be.
-			beam = GROWN[turn + 1]
-		elif _swing() == Swing.BEAM and not met:
-			beam -= COST
-			if beam < 0.05:
-				dark = true
-				rest = USED_UP
+		if not _found():
+			if _swing() == Swing.BEAM:
+				_shorten(1 + hasty)
+			elif hasty:
+				_douse()
 		if dark:
 			beam = 1.0
+		elif _swing() == Swing.COMBO:
+			# So everyone can see what the next one is going to be.
+			beam = GROWN[turn + 1]
 	go(State.HAND)
 
 
@@ -243,6 +265,30 @@ func meet() -> void:
 	met = true
 	if _swing() == Swing.BEAM:
 		beam = 1.0
+
+
+## They've pressed Slash. Says whether that's for the next slash, or only hammering.
+func press() -> bool:
+	if _swing() == Swing.FREE or (out > 0.0 and out <= SOON):
+		return true
+	if out > 0.0:
+		rest = maxf(rest, OUT_TIME)
+		return false
+	if _swing() == Swing.COMBO:
+		_presses += 1
+		hasty = int(_in_row() and _presses > GROWN.size())
+	elif state == State.SLASH or rest > SOON:
+		hasty += 1
+	else:
+		return true
+	if state == State.SLASH or not hasty or _found():
+		# As long as it's going on it may still meet something.
+		return true
+	if _swing() == Swing.BEAM:
+		_shorten(1)
+	else:
+		_douse()
+	return not dark
 
 
 ## The whole beam is there, and the next slash is the first of a row.
@@ -259,6 +305,28 @@ func _swing() -> Swing:
 
 func _is_big() -> bool:
 	return turn == 2 and state == State.SLASH
+
+
+# Whether the next slash would still belong to the same row.
+func _in_row() -> bool:
+	return _swing() == Swing.COMBO and _since < ROW
+
+
+# Whether this slash has met anything. Rock doesn't excuse any hammering.
+func _found() -> bool:
+	return met or (dug and not hasty)
+
+
+func _shorten(times: int) -> void:
+	beam -= COST * times
+	if beam < 0.05:
+		_douse()
+
+
+func _douse() -> void:
+	dark = true
+	beam = 1.0
+	rest = maxf(rest, OUT_TIME)
 
 
 ## Fly off this way, from the middle of whoever throws it. In an arc it goes further the more they've wound it up, from 0 to 1.

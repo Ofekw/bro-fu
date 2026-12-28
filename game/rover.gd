@@ -91,6 +91,8 @@ const RIM := 14.0
 const NERVE := Vector2(0.9, 2.6)
 const EAGER := 3.0
 const TIMID := 0.5
+# How much sooner than somebody can slash again it has to get to them to go for them at once.
+const SPENT := 0.12
 const LOWER := 20.0
 # Nobody makes a move this early in a round, or this soon after the canyon has come down.
 const OPENING := Vector2(1.2, 2.2)
@@ -397,8 +399,10 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		var sends := _sends(body.center()) > LIKELY
 		var open := down or sends or _rival.daze > 0.0 or _rival.sword.rest > 0.1
 		var above := body.height - _rival.height
+		var helpless := _helpless(body, far)
 		_nerve -= dt * (EAGER if open or _rival.sword.golden else TIMID if above < -LOWER else 1.0)
-		if _nerve > 0.0:
+		if not helpless and (_nerve > 0.0 or _rival.sword.rest > 0.0):
+			# Nobody runs into a blade that's on its way.
 			return
 		_nerve = _among(NERVE) * _habits.patience
 		# From higher up a throw is faster and not so easy to stop.
@@ -406,7 +410,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		if body.other and body.other.in_hand():
 			odds += CAREFREE
 		# With the golden one it would only give it away.
-		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
+		if not helpless and far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
 				and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 			_tosses(body, seat, _flight(body, far))
 			return
@@ -425,6 +429,12 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 			_dashes(body, seat, _way)
 	else:
 		_leaps(body, seat)
+
+
+# Whether it gets to them before they have a beam again.
+func _helpless(body: Fighter, far: float) -> bool:
+	return body.sword.in_hand() and _rival.sword.in_hand() and far < RUSH \
+			and _rival.sword.out > SPENT + maxf(0.0, far - body.sword.reach - Slopes.GIRTH) / Fighter.SPEED
 
 
 # At them, to where they'll be this much later. If there's a pit near them, it comes from the other side.
@@ -547,7 +557,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 		_draw = INF
 		soon = INF
 	if times:
-		if not _habits.swings(maxf(soon, rival.protection - lead)):
+		if not _habits.swings(maxf(soon, rival.protection - lead), rival.sword.out > 0.0):
 			return false
 	elif soon == INF:
 		return false

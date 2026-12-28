@@ -10,9 +10,9 @@ enum First { MIX, SUIT, WORLD }
 enum Tilt { NEVER, ALWAYS, SOMETIMES, FALLS }
 ## How well computer players fight with a sword.
 enum Skill { CHILLER, TRY_HARD, CRACKED }
-## What becomes of whoever hammers on Slash: nothing. Or the third in a row is a big one, and then the beam is out for a moment.
-## Or each slash into nothing makes the beam shorter, until it goes out.
-enum Swing { FREE, COMBO, BEAM }
+## What becomes of whoever hammers on Slash: nothing, or their beam goes out. With COMBO three presses belong together, the third is a
+## big one, and after that it's out as well. With BEAM each slash into nothing makes it shorter, until it goes out.
+enum Swing { FREE, COMBO, BEAM, STEADY }
 ## What the canyon does in every round while both ways of a flip are being tried out: nothing of the kind, everybody falls up, or
 ## it turns onto its head with everybody still the right way up.
 enum Flip { OFF, UP, OVER }

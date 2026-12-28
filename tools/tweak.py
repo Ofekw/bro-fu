@@ -12,7 +12,7 @@ for change in sys.argv[1:]:
         path = pathlib.Path("tests") / (file + ".gd")
     text = path.read_bytes().decode("utf-8")
     # A line of a table keeps the comma at its end.
-    text, found = re.subn(r'^((?:\t*const|var|@export var) %s := |\t&"%s": )[^\r\n]*?(?=,?\r?$)' % (name, name),
+    text, found = re.subn(r'^((?:\t*const|var|@export var) %s(?: := |: [^=\r\n]+ = )|\t&"%s": )[^\r\n]*?(?=,?\r?$)' % (name, name),
                           lambda m: m[1] + value, text, flags=re.M)
     if found != 1:
         sys.exit("%s: found %d times" % (change, found))

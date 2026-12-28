@@ -167,8 +167,9 @@ const HUNT := 0.4
 # How often daring means a dash right through them, and how often to dash through a flying sword.
 const THROUGH := 0.3
 const NIMBLE := 0.25
-# How far a slash that has just missed has to be from the next one for us to go in.
+# How much sooner we have to get to somebody than they can slash again for us to go in, and how far a dash takes us.
 const SPENT := 0.12
+const DASHES := Fighter.DASH_SPEED * Fighter.DASH_WINDOW
 # How far to stay from the walls at the end, while they close in and while they stand still.
 const WALLS := 40.0
 const STANDING := 24.0
@@ -771,11 +772,11 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	elif not armed and not (rival and _comes_back(body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
-		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and body.sword.away < BOUT and _sees(stage, body, rival):
+		if rival and _open(body, rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and body.sword.away < BOUT and _sees(stage, body, rival):
 			travel = _trek(stage, body, rival.pos)
 		else:
 			travel = _fetches(stage, body)
-			if rival and not _open(rival) and gap.length() < ESCAPE:
+			if rival and not _open(body, rival) and gap.length() < ESCAPE:
 				# Past them in a dash, or away from them until we can.
 				if body.recharge > 0.0 and travel.x * gap.x > 0.0 and not _roped(game, body, -signf(gap.x)):
 					travel = Vector2(-signf(gap.x) * 106.0, travel.y)
@@ -794,7 +795,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	elif rival and _duels(stage, body, rival):
 		var gap := stage.delta(body.center(), rival.center())
 		var side := signf(gap.x) if gap.x else body.facing
-		if _clock < _back_until or absf(gap.x) < DUEL_GAP.x:
+		if _clock < _back_until or body.sword.out > 0.0 or absf(gap.x) < DUEL_GAP.x:
 			travel = Vector2.ZERO if _roped(game, body, -side) else Vector2(-side * 106.0, 0)
 		elif absf(gap.x) > DUEL_GAP.y:
 			travel = Vector2(side * 106.0, 0)
@@ -808,6 +809,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	elif rival:
 		var gap := stage.delta(body.center(), rival.center())
+		if armed and _open(body, rival) and _lands_at(body, gap.length()) and _rng.randf() < _habits.through and _straight(stage, body, rival.center()):
+			_dash_at(body, seat, gap)
+			return
 		if _through and _dare_at < INF and body.recharge <= 0.0 and absf(gap.x) > 50.0 and absf(gap.x) < 130.0 and absf(gap.y) < 24.0:
 			_dare_at = INF
 			_dash_at(body, seat, gap)
@@ -899,24 +903,36 @@ func _just_short(stage: Arena, middle: Vector2, off: Vector2) -> Vector2:
 	return stage.wrap_point(middle + off - off.limit_length(NEARLY))
 
 
-# Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once.
+# Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once, and whoever
+# is in the middle of slashing isn't.
 func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	var gap := _on_foot(stage, body.center(), rival.center())
-	if _open(rival) or gap.length() > DUEL or absf(gap.y) > 48.0 or not _sees(stage, body, rival):
+	if _open(body, rival) or gap.length() > DUEL or absf(gap.y) > 48.0 or not _sees(stage, body, rival):
 		_dare_at = INF
 		return false
-	if _clock < _back_until:
+	if _clock < _back_until or body.sword.out > 0.0:
 		return true
 	if _dare_at == INF:
 		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y) * _habits.patience * (HUNT if rival.sword.golden else 1.0)
 		_through = _rng.randf() < THROUGH * _habits.through
 		_vaults = not _through and _rng.randf() < VAULTS * _habits.dives
-	return _clock < _dare_at
+	return _clock < _dare_at or rival.sword.rest > 0.0
 
 
-# Whether they couldn't slash back right now.
-func _open(rival: Fighter) -> bool:
-	return rival.daze > 0.0 or not rival.sword.in_hand() or rival.sword.rest > SPENT
+# Whether we can get to them before they can slash back.
+func _open(body: Fighter, rival: Fighter) -> bool:
+	if rival.daze > 0.0 or not rival.sword.in_hand():
+		return true
+	var far := body.stage.delta(body.center(), rival.center()).length()
+	var reach := body.sword.reach + Fighter.HALF_WIDTH if body.sword.in_hand() else JAB_RANGE
+	var takes := Fighter.DASH_WINDOW if _lands_at(body, far) else maxf(0.0, far - reach) / Fighter.SPEED
+	return rival.sword.rest > SPENT + takes and takes >= rival.sword.goes_on()
+
+
+# Whether a dash would take us close enough for a slash to somebody this far away, and running wouldn't be quicker.
+func _lands_at(body: Fighter, far: float) -> bool:
+	var reach := body.sword.reach + Fighter.HALF_WIDTH
+	return body.sword.in_hand() and body.recharge <= 0.0 and absf(far - DASHES) < reach - 8.0 and far > reach + Fighter.SPEED * Fighter.DASH_WINDOW
 
 
 func _dash_at(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
@@ -935,7 +951,7 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 		var far := _on_foot(game.arena, body.center(), other.center()).length()
 		if other.daze > 0.0:
 			far *= 0.5
-		elif not other.sword.in_hand():
+		elif not other.sword.in_hand() or other.sword.out > 0.0:
 			far *= 0.75
 		if _habits.spares(other):
 			far *= SPARED
@@ -978,7 +994,7 @@ func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) 
 	var soon := _meets(stage, body, rival, gap) if _habits.timing > 0.0 else INF
 	gap += rival.estimated_travel(SLASH_LEAD, Fighter.SPEED) - body.estimated_travel(SLASH_LEAD, Fighter.SPEED)
 	if _habits.timing > 0.0:
-		if not _habits.swings(soon):
+		if not _habits.swings(soon, rival.sword.out > 0.0):
 			return false
 	else:
 		var reach := body.sword.reach + SLASH_ROOM if armed else JAB_RANGE
@@ -1015,7 +1031,7 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	var far := gap.length()
 	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR or _habits.spares(rival):
 		return false
-	if body.sword.golden and not _open(rival):
+	if body.sword.golden and not _open(body, rival):
 		# They'd only give it away.
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS

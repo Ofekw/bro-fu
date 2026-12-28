@@ -1,0 +1,13 @@
+{
+ "on": "linux",
+ "minutes": 20,
+ "commands": [
+  [
+   "suites:swords,perks,slopes,tilt"
+  ],
+  [
+   "suites:controls,movement,bindings"
+  ]
+ ],
+ "revs": {}
+}
