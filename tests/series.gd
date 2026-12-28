@@ -94,9 +94,9 @@ func _check_starts() -> void:
 		_fail("Which of three starts where must depend on the match, too")
 
 
-# The round goes on until one is left, and the point is theirs alone. Four times makes the match.
+# The round goes on until one is left, and the point is theirs alone. Four times makes the match here.
 func _solo_match() -> void:
-	var game := _start(Series.Mode.LAST, 4, {&"solo": true})
+	var game := _start(Series.Mode.LAST, 4, {&"solo": true, &"to_win": 4})
 	for map: int in 4:
 		_room(game)
 		_ticks(game, 68)
@@ -113,26 +113,30 @@ func _solo_match() -> void:
 		_fail("Four rounds must win P4 the match, not phase %d with winner %d" % [game.phase, game.winner])
 
 
-# Last Man Standing ends with the fourth round somebody wins, Slayer after seven maps, also if nobody ever gets anybody.
+# Last Man Standing ends as soon as somebody has won as many rounds as the rules say, Slayer after seven maps, also if nobody ever
+# gets anybody.
 func _whole_matches() -> void:
-	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
-		var game := _start(mode, 2, {&"seconds": 15})
+	for wins: int in [4, 7, 10, 0]:
+		var mode := Series.Mode.LAST if wins else Series.Mode.SLAYER
+		var game := _start(mode, 2, {&"seconds": 15, &"to_win": wins if wins else 4})
 		var seeds := {}
-		var maps := 4 if mode == Series.Mode.LAST else 7
+		var maps := wins if wins else 7
+		# P1 is better on this many of them, and P2 on the rest.
+		var led := wins if wins else 4
 		for map: int in maps:
 			seeds[game.arena.map_seed] = true
 			_until(game, Series.Phase.PLAY)
-			_knock_out(game, 1 if map < 4 else 0)
+			_knock_out(game, 1 if map < led else 0)
 			if mode == Series.Mode.SLAYER:
 				if game.phase != Series.Phase.PLAY:
 					_fail("A knockout must not end a map of Slayer")
 				_until(game, Series.Phase.RESULT)
-				if game.map_kos != ([1, 0, 0, 0] if map < 4 else [0, 1, 0, 0]):
+				if game.map_kos != ([1, 0, 0, 0] if map < led else [0, 1, 0, 0]):
 					_fail("Between two maps only the last one's knockouts show, not %s" % [game.map_kos])
-			if game.phase != Series.Phase.RESULT or game.round_winner != (0 if map < 4 else 1):
+			if game.phase != Series.Phase.RESULT or game.round_winner != (0 if map < led else 1):
 				_fail("Map %d in mode %d ends in phase %d with winner %d" % [map + 1, mode, game.phase, game.round_winner])
 			_until(game, Series.Phase.DONE if map == maps - 1 else Series.Phase.READY)
-		if seeds.size() != maps or game.phase != Series.Phase.DONE or game.winner != 0 or game.scores != [4, maps - 4, 0, 0]:
+		if seeds.size() != maps or game.phase != Series.Phase.DONE or game.winner != 0 or game.scores != [led, maps - led, 0, 0]:
 			_fail("Mode %d ends in phase %d after %d different maps, %s, winner %d" % [mode, game.phase, seeds.size(), game.scores, game.winner])
 	var calm := _start(Series.Mode.SLAYER, 2, {&"seconds": 15})
 	_ticks(calm, 7 * (68 + 900 + 100))
@@ -167,7 +171,7 @@ func _last_moves() -> void:
 		stage.set_world(world)
 		for body: Fighter in game.fighters:
 			body.align_gravity()
-		game.scores[1] = Series.TO_WIN - 1
+		game.scores[1] = game.to_win - 1
 		var seats := game.controls.seats
 		seats[3].assign(Controls.CPU)
 		var runner := game.fighters[1]

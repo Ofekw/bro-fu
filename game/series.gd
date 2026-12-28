@@ -79,7 +79,6 @@ const BITE := Vector2(18, 30)
 const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
-const TO_WIN := 4
 # With Photo Finish on: how many maps win a match of one of the jobs, how many seconds at the end of each pay double, and
 # how long a map that's level can go on for after that.
 const JOB_WIN := 2
@@ -176,7 +175,7 @@ var by_map: bool:
 	get: return job != null and rules.photo_finish
 # How many maps win the match, or 0 where the points do.
 var to_win: int:
-	get: return TO_WIN if mode == Mode.LAST else JOB_WIN if by_map else 0
+	get: return rules.to_win if mode == Mode.LAST else JOB_WIN if by_map else 0
 # Where nobody can win two maps before the others all have one, there's one more.
 var map_limit: int:
 	get: return sides.size() + 1 if by_map else JOB_MAPS if job else MAPS
@@ -253,7 +252,7 @@ func side_of(id: int) -> int:
 # Until a side is halfway to winning, or for the first half of the maps. "ahead" asks about a later map, as if the
 # leaders won every one until then.
 func early(ahead := 0) -> bool:
-	return (scores.max() + ahead) * 2 < TO_WIN if mode == Mode.LAST else (map + ahead) * 2 <= map_limit
+	return (scores.max() + ahead) * 2 < to_win if mode == Mode.LAST else (map + ahead) * 2 <= map_limit
 
 
 func nearest_rival(actor: Fighter) -> Fighter:
@@ -1782,7 +1781,7 @@ func _sends_back(body: Fighter) -> bool:
 	for sword: Sword in swords:
 		var gap := arena.delta(sword.pos, body.center())
 		if sword.hot and side_of(sword.by) != body.side and sword.velocity.dot(gap) > 0.0 \
-				and gap.length() <= body.sword.reach + sword.velocity.length() * Sword.SLASH_TIME \
+				and gap.length() <= body.slash_reach() + sword.velocity.length() * Sword.SLASH_TIME \
 				and absf(body.swing.angle_to(-gap)) <= body.sword.arc:
 			return true
 	return false

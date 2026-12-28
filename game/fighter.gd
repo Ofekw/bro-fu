@@ -949,6 +949,11 @@ func slashing() -> bool:
 	return sword != null and sword.state == Sword.State.SLASH and dash <= 0.0
 
 
+## How far their slash gets from their middle.
+func slash_reach() -> float:
+	return sword.reach * (Slopes.LONGER if stage.lies else 1.0)
+
+
 ## Whether their slash gets to someone whose middle is here, or would with this much more reach.
 func cuts(at: Vector2, room := 0.0) -> bool:
 	var bit := in_reach(at, room)
@@ -959,10 +964,16 @@ func cuts(at: Vector2, room := 0.0) -> bool:
 ## it with this much more reach. INF if not.
 func in_reach(at: Vector2, room := 0.0) -> Vector2:
 	var bit := _nearest_bit(at)
-	if bit.length() > sword.reach + room + _girth() \
-			or stage.shot_cover(center(), bit, 0.0, false, false, hand_level()).fraction <= 1:
-		return Vector2.INF
-	return bit
+	return bit if bit.length() <= slash_reach() + room + _girth() and _is_open(at) else Vector2.INF
+
+
+# Whether there's a way without rock to someone whose middle is here: straight there, or from one head to the other.
+func _is_open(at: Vector2) -> bool:
+	var gap := stage.delta(center(), at)
+	var half := HALF_HEIGHT - HALF_WIDTH
+	var level := hand_level()
+	return stage.shot_cover(center(), Vector2(gap.x, clampf(0.0, gap.y - half, gap.y + half)), 0.0, false, false, level).fraction > 1 \
+		or stage.shot_cover(center() + Vector2(0, -half * down), gap, 0.0, false, false, level).fraction > 1
 
 
 ## Whether their slash is in the way of someone whose middle is here.
@@ -981,7 +992,7 @@ func wards(other: Fighter) -> bool:
 
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
-	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
+	return slashing() and other.passes(center()).length() <= slash_reach() + other.edge \
 		and _ahead(stage.delta(center(), other.last), sword.arc)
 
 
@@ -989,13 +1000,13 @@ func parries(other: Sword) -> bool:
 func carve() -> Vector2:
 	if not slashing() or _smashed or sword.age < Sword.LANDS:
 		return Vector2.INF
-	return _smash(swing * sword.reach)
+	return _smash(swing * slash_reach())
 
 
-# The part of someone whose middle is here that's closest, as seen from their own middle.
+# The part of someone whose middle is here that's closest to their blade, as seen from their own middle.
 func _nearest_bit(at: Vector2) -> Vector2:
 	var gap := stage.delta(center(), at)
-	var spine := _spine()
+	var spine := Vector2(0, Slopes.TALL)
 	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap - spine, gap + spine)
 
 

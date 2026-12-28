@@ -2184,11 +2184,12 @@ func _songs() -> void:
 func _soundtrack() -> void:
 	var sound := _sound()
 	var music: Node = sound.get(&"_music")
+	var last := Rules.new().to_win - 1
 	for opening: Array in [
 		[Series.Mode.LAST, 1, 0, [0, 1]],
-		[Series.Mode.LAST, 2, Series.TO_WIN - 2, [0, 1]],
-		[Series.Mode.LAST, 5, Series.TO_WIN - 1, [0, 0]],
-		[Series.Mode.SLAYER, 5, Series.TO_WIN - 1, [0, 1]],
+		[Series.Mode.LAST, 2, last - 1, [0, 1]],
+		[Series.Mode.LAST, 5, last, [0, 0]],
+		[Series.Mode.SLAYER, 5, last, [0, 1]],
 		[Series.Mode.SLAYER, Series.MAPS, 0, [0, 1]],
 		[Series.Mode.PAY, 2, 0, [0, 0]],
 		[Series.Mode.PAY, 2, 1, [0, 0]],

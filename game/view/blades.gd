@@ -56,6 +56,13 @@ const DOT_FIRST := 2
 const DOT_SHARE := 0.55
 const DOTS := Vector2(5.6, 3.2)
 const DOT_EDGE := 1.8
+# Everything stands still on the picture on which it cuts somebody, and there its light goes through them, from their hips to their
+# neck. So it's drawn up to this far from where it is, and it's back on its way this much later. How high above their middle those are,
+# or above their feet while the canyon lies.
+const FURTHER := 48.0
+const FLIES_ON := 0.1
+const HIPS := Vector2(2.0, 22.0)
+const NECK := Vector2(17.0, 42.0)
 
 var series: Series
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
@@ -67,6 +74,10 @@ var _rings: Array[Vector4] = []
 var _blasts: Array[Array] = []
 # The swords somebody has just pointed out to their partner, and how long ago.
 var _pings: Dictionary[Sword, float] = {}
+# The ones that have just cut somebody: how far from its place each is drawn and how much of that is left, and how much further a
+# double one has turned.
+var _thrusts: Dictionary[Sword, Vector3] = {}
+var _turned: Dictionary[Sword, float] = {}
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is.
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _metal: Dictionary[int, ArrayMesh] = {}
@@ -82,6 +93,8 @@ func show_match(bout: Series) -> void:
 	_rings.clear()
 	_blasts.clear()
 	_pings.clear()
+	_thrusts.clear()
+	_turned.clear()
 	if series and not series.event.is_connected(_event):
 		series.event.connect(_event)
 	queue_redraw()
@@ -96,6 +109,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"disarm":
 			var lost := series.fighters[series.players.find(target)].sword
 			_rings.append(Vector4(lost.pos.x, lost.pos.y, lost.height, SPARK))
+		&"ko":
+			if series.how == &"sword":
+				for sword: Sword in series.swords:
+					if sword.hot and sword.by == actor and sword.has_cut(target):
+						_run_through(sword, series.fighters[series.players.find(target)])
 		&"boom":
 			_blasts.append([Vector3(at.x, at.y, value), actor, 0.0])
 		&"ping":
@@ -131,6 +149,14 @@ func _process(dt: float) -> void:
 		_pings[sword] += dt
 		if _pings[sword] >= RUNS + LATER or sword.in_hand():
 			_pings.erase(sword)
+	for sword: Sword in _thrusts.keys():
+		if series.freeze <= 0.0:
+			_thrusts[sword].z -= dt / FLIES_ON
+		if _thrusts[sword].z <= 0.0 or sword.in_hand():
+			_thrusts.erase(sword)
+	for sword: Sword in _turned.keys():
+		if not sword.hot:
+			_turned.erase(sword)
 	queue_redraw()
 
 
@@ -227,11 +253,11 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	var kit: Array = series.perks.looks(sword) if series.perks and sword.owner >= 0 else []
 	var zoom := stage.view.get_scale().y
 	if sword.spare:
-		var tail := _show(stage, sword.pos, sword.height) - sword.way * _length(kit) * Perks.PRONG * 0.5 * LIGHT * zoom
+		var tail := _spot(stage, sword) - sword.way * _length(kit) * Perks.PRONG * 0.5 * LIGHT * zoom
 		draw_mesh(_beam(kit, sword.owner), null, Transform2D(sword.way.angle(), Vector2.ONE * LIGHT * zoom, 0, tail))
 		return
 	var spins := sword.hot and Perk.DOUBLE in kit
-	var way := sword.way.rotated(sword.age * SPIN) if spins else sword.way
+	var way := sword.way.rotated(sword.age * SPIN + _turned.get(sword, 0.0)) if spins else sword.way
 	var size := LIGHT * zoom * (GRAND if sword.golden else 1.0 + _flash[sword.owner])
 	# Its middle is halfway along everything there is of it.
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
@@ -264,9 +290,38 @@ func _solid(kit: Array, place: Transform2D) -> void:
 		draw_colored_polygon(place * Transform2D(0, Vector2.ONE * gleam.z, 0, Vector2(gleam.x, gleam.y)) * Blade.star(), Color.WHITE)
 
 
-# Where one that's out of their hand shows, if its owner is calling it.
+# It has just cut them. The rules only ask whether it came close enough, so its light may still be in front of them or beside them.
+func _run_through(sword: Sword, body: Fighter) -> void:
+	var stage := series.arena
+	var zoom := stage.view.get_scale().y
+	_thrusts.erase(sword)
+	var spot := _spot(stage, sword)
+	var middle := _show(stage, sword.pos + stage.delta(sword.pos, body.center()), body.height)
+	var hips := middle - Vector2(0, lerpf(HIPS.x * body.down, HIPS.y, stage.leant)) * zoom
+	var neck := middle - Vector2(0, lerpf(NECK.x * body.down, NECK.y, stage.leant)) * zoom
+	var kit: Array = series.perks.looks(sword) if series.perks and sword.owner >= 0 else []
+	var long := _length(kit)
+	var ends := Vector2(Blade.HILT - long, Blade.HILT + long) * 0.5
+	var way := sword.way
+	if sword.spare:
+		ends = Vector2(-long, long) * Perks.PRONG * 0.5
+	elif Perk.DOUBLE in kit:
+		way = spot.direction_to((hips + neck) * 0.5)
+		ends = Vector2(-1, 1) * (long + Blade.HILT * 0.5)
+		_turned[sword] = way.angle() - sword.way.angle() - sword.age * SPIN
+	var light := way * LIGHT * zoom
+	var near := Geometry2D.get_closest_points_between_segments(spot + light * ends.x, spot + light * ends.y, hips, neck)
+	var off := (near[1] - near[0]) / zoom
+	if off.length() < FURTHER:
+		_thrusts[sword] = Vector3(off.x, off.y, 1.0)
+
+
+# Where one that's out of their hand shows: it shakes if its owner is calling it, and it's in whoever it has just cut.
 func _spot(stage: Arena, sword: Sword) -> Vector2:
 	var spot := _show(stage, sword.pos + sword.way.orthogonal() * sin(_clock * SHAKES) * SHAKE * sword.tug, sword.height)
+	if sword in _thrusts:
+		var thrust := _thrusts[sword]
+		spot += Vector2(thrust.x, thrust.y) * smoothstep(0.0, 1.0, thrust.z) * stage.view.get_scale().y
 	if sword.called and sword.hot:
 		var body := series.fighters[series.players.find(sword.owner)]
 		var left := stage.delta(sword.pos, body.center()).length() - sword.length * 0.5 - Sword.PALM
