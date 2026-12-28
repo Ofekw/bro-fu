@@ -47,7 +47,7 @@ const SPIN_SPEED := 0.8
 const GIANT_REACH := 1.55
 const GIANT_SIZE := 1.7
 const GIANT_PACE := 0.55
-const GIANT_REST := 1.6
+const GIANT_REST := 2.4
 const GIANT_SPEED := 0.85
 # How far apart three fly, and how much wider and further all of them slash. The two on the sides are this short.
 const SPREAD := 0.16
