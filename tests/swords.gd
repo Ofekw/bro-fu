@@ -110,6 +110,8 @@ func _initialize() -> void:
 	_check_last_moment()
 	_check_revive()
 	_check_revive_on_ledges()
+	_check_crawl()
+	_check_crawl_lying()
 	_check_revive_after_a_turn()
 	_check_revived_by_computers()
 	_check_shield()
@@ -877,6 +879,87 @@ func _check_revive_on_ledges() -> void:
 		_ticks(12)
 		if absf(out.pos.x - case[4]) > 3.0 or absf(out.berth - case[5]) > 3.0 or absf(out.pos.y - high) > 0.1:
 			_fail("Somebody is cut at %d on a ledge from %d to %d, and the place is at %s and goes %.0f px from there" % [case[3], case[0], case[1], out.pos, out.berth])
+	_revive = 0
+
+
+# Whoever waits for their partner drags themselves along with the stick, once everything has come down: over small steps, up to a wall,
+# and off the end of a ledge if there's a floor below. Each case is where they're cut and which way they push, where they've got to
+# after a little over two seconds of that, and for how long they fall on the way.
+func _check_crawl() -> void:
+	_revive = 1
+	var high := Stage.FLOOR - 160
+	for case: Array in [
+		["the floor", Vector2(500, Stage.FLOOR), 1, Vector2(684, Stage.FLOOR), 0], ["a step", Vector2(500, Stage.FLOOR), -1, Vector2(316, Stage.FLOOR - 16), 0],
+		["a wall", Vector2(860, Stage.FLOOR), 1, Vector2(914, Stage.FLOOR), 0], ["the end of the last floor", Vector2(980, Stage.FLOOR), 1, Vector2(1045, Stage.FLOOR), 0],
+		["the end of a ledge", Vector2(640, high), 1, Vector2(792, Stage.FLOOR), 23],
+	]:
+		_teams()
+		_game.rules.crawl = true
+		for box: Array in [[Vector2(240, Stage.FLOOR - 16), Vector2(328, Stage.FLOOR)], [Vector2(920, Stage.FLOOR - 64), Vector2(936, Stage.FLOOR)],
+				[Vector2(560, high), Vector2(704, high + 16)], [Vector2(400, 200), Vector2(480, 216)]]:
+			Stage.rock(_game.arena, box[0], box[1])
+		Stage.rock(_game.arena, Vector2(1040, Stage.FLOOR), Vector2(1200, Stage.FLOOR + 24), Arena.Ground.AIR)
+		_game.fighters[3].center_on(Vector2(440, 200 - Fighter.HALF_HEIGHT))
+		var out := _game.fighters[1]
+		out.center_on(case[1] - Vector2(0, Fighter.HALF_HEIGHT))
+		_game.cut(_game.fighters[0].sword, out, &"slash")
+		_game.controls.seats[1].motion(Vector2(case[2], 0), false)
+		var still := 0
+		var falls := 0
+		for tick: int in roundi((Series.CUT_FREEZE + Series.LIES_STILL + 2.3) / STEP):
+			var was := out.pos
+			_ticks(1)
+			still += int(not out.crept)
+			falls += int(out.drops > 0.0)
+			if out.crawls and (signf(out.crawls.x) != case[2] or absf(out.pos.x - was.x) > Series.CRAWL * STEP + 0.01):
+				_fail("On %s somebody drags themselves %.1f px along in a tick, at %v" % [case[0], out.pos.x - was.x, out.crawls])
+		if absi(still - roundi((Series.CUT_FREEZE + Series.LIES_STILL) / STEP)) > 1 or absi(falls - case[4]) > 1 or out.pos.distance_to(case[3]) > 4.0:
+			_fail("On %s somebody lies still for %d ticks, falls for %d and gets to %v" % [case[0], still, falls, out.pos])
+		# As soon as they let go they lie where all of the place has ground under it.
+		_game.controls.seats[1].motion(Vector2.ZERO, false)
+		_ticks(40)
+		if out.crawls or out.berth < Series.BESIDE.x - 3.0 or not _game._carries(out, out.berth - 1.0) or not _game._carries(out, 1.0 - out.berth):
+			_fail("On %s somebody lets go and lies at %v, and the place goes %.0f px from there" % [case[0], out.pos, out.berth])
+		# They can't drag themselves out from under their partner.
+		_game.controls.seats[1].motion(Vector2(case[2], 0), false)
+		_game.fighters[3].center_on(out.center())
+		_game.fighters[3].ground = null
+		_ticks(2)
+		var place := out.pos
+		_ticks(30)
+		if out.pos != place or out.crawls or not out.lifted:
+			_fail("On %s somebody's partner stands on them, and they move %v" % [case[0], out.pos - place])
+	_revive = 0
+
+
+# Lying on its back they get everywhere except into a pit, and just as fast in every direction.
+func _check_crawl_lying() -> void:
+	_revive = 1
+	for key: int in range(320, 326):
+		_company(key, Rules.Skill.TRY_HARD, Series.Mode.LAST, true)
+		_game.rules.crawl = true
+		while _game.phase != Series.Phase.PLAY:
+			_ticks(1)
+		var out := _game.fighters[1]
+		var seat := _game.controls.seats[1]
+		seat.source = 1
+		_game.cut(_game.fighters[0].sword, out, &"slash")
+		_ticks(60)
+		for way: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2(-1, 1).normalized()]:
+			seat.motion(way, false)
+			var from := out.center()
+			_ticks(60)
+			var gone := _game.arena.delta(from, out.center())
+			if gone.length() > Series.CRAWL + 1.0 or gone.dot(way) < Series.CRAWL * 0.6:
+				_fail("Seed %d: somebody pushes %v for a second and drags themselves %v along" % [key, way, gone])
+		for pit: Arena.Relief.Pit in _game.arena.relief.pits:
+			out.center_on(pit.at + Vector2(-pit.radius - 20.0, 3.0))
+			seat.motion(Vector2.RIGHT, false)
+			for tick: int in 90:
+				_ticks(1)
+				if _game.arena.relief.pit_at(out.center()):
+					_fail("Seed %d: somebody drags themselves into a pit at %v" % [key, pit.at])
+					break
 	_revive = 0
 
 

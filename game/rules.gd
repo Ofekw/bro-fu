@@ -153,6 +153,9 @@ var swords: bool:
 @export var handicap := 3
 ## In teams somebody who's out there is back once their partner has stood on them for this many seconds, or never with 0.
 @export var revive := 1
+## Whoever waits for that drags themselves along with the stick. Only the page's address asks for it until it looks like that, and it's
+## never saved.
+@export var crawl := false
 ## How many slashes into nothing a sword's battery is good for before the beam goes out for a while, or 0 if it never does.
 @export var battery := 3
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.

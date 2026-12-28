@@ -78,6 +78,13 @@ const BESIDE := Vector2(40, 26)
 const NARROW := 12.0
 # And how far to the other side they get up, clear of each other.
 const ASIDE := 44.0
+## How long whoever is down lies still, until all that's left of them has come down too, how fast they drag themselves along after that,
+## which is a quarter as fast as everybody runs, and how fast they fall at most.
+const LIES_STILL := 0.7
+const CRAWL := 80.0
+const FALLS := 920.0
+# A computer drags itself to within this much of its partner.
+const NEAR_ENOUGH := 20.0
 # A lift can go this far in a tick and still take along whoever lies on it.
 const HOLDS_ON := 8.0
 # How often the ground they lie on is measured, in seconds, because somebody may dig there, and how finely, in pixels.
@@ -647,6 +654,7 @@ func _uproot() -> void:
 		perks.uproot()
 	for body: Fighter in fighters:
 		body.uproot()
+		_lie_still(body)
 		if turn.kind == Rules.World.TILT:
 			Slopes.let_go(body)
 		turn.hung.append(body.center())
@@ -731,7 +739,10 @@ func _revive(i: int, dt: float) -> void:
 	if not mate or _walled_in(out.pos.x):
 		out.return_in = 0.0
 		out.lifted = false
+		_lie_still(out)
 		return
+	if rules.crawl:
+		_crawl(out, mate, dt)
 	_find_place(out, dt)
 	var stands := _stands_on(mate, out)
 	if stands and (not out.lifted or arena.delta(mate.pos, out.pos + out.rises).length() < ASIDE * 0.6):
@@ -742,6 +753,66 @@ func _revive(i: int, dt: float) -> void:
 		out.return_in = maxf(0.0, out.return_in - dt)
 		if out.return_in <= 0.00001:
 			_bring_back(i, _up_again(out), mate.id)
+
+
+# Whoever lies there drags themselves along with the stick, but not out from under their partner. If they let go of it right beside a
+# wall or the end of a ledge, they come back from there until all of the place fits.
+func _crawl(out: Fighter, mate: Fighter, dt: float) -> void:
+	out.lies_for += dt
+	out.crawls = Vector2.ZERO
+	if out.lies_for < LIES_STILL or out.drops > 0.0 or _stands_on(mate, out):
+		return
+	var seat := controls.seats[out.id]
+	var way := seat.lean() if arena.lies else Vector2(seat.move_axis(), 0)
+	if seat.source == Controls.CPU:
+		way = _creeps(out, arena.delta(out.pos, mate.pos))
+	if not way and absf(out.short) >= FINE and not arena.lies:
+		way = Vector2(signf(out.short), 0)
+	if way and _drag(out, way * CRAWL * dt):
+		out.crawls = way * CRAWL
+		out.crept = true
+
+
+# Which way a computer drags itself to get closer to its partner. It only goes over the end of a ledge if they're further down, and
+# otherwise it leaves room for all of the place.
+func _creeps(out: Fighter, gap: Vector2) -> Vector2:
+	if arena.lies:
+		return gap.normalized()
+	var way := Vector2(signf(gap.x), 0)
+	if absf(gap.x) < NEAR_ENOUGH or (gap.y * out.down < Fighter.HALF_HEIGHT and not _ground_beside(out, way.x * BESIDE.x).is_finite()):
+		return Vector2.ZERO
+	return way
+
+
+# This far along the ground, and over the end of a ledge if there's a floor below that. Whoever lies on the canyon's back gets anywhere
+# but into a pit. Returns whether there's a way.
+func _drag(out: Fighter, step: Vector2) -> bool:
+	if _walled_in(arena.wrap_point(out.pos + step).x):
+		return false
+	if arena.lies:
+		out.center_on(out.center() + step)
+		return true
+	var along := _ground_beside(out, step.x)
+	if along.is_finite():
+		step = along
+	elif arena.ground.hits(out.box(step)) or out.room_below(arena.height, step) >= arena.height:
+		return false
+	out.pos = arena.wrap_point(out.pos + step)
+	return true
+
+
+# The way along the ground to a place this far beside them, at most a step up or down. INF if there's none.
+func _ground_beside(out: Fighter, far: float) -> Vector2:
+	var step := Vector2(far, -Fighter.STEP * out.down)
+	var room := out.room_below(2.0 * Fighter.STEP, step)
+	return step + Vector2(0, room * out.down) if room < 2.0 * Fighter.STEP and not arena.ground.hits(out.box(step)) else Vector2.INF
+
+
+func _lie_still(body: Fighter) -> void:
+	body.crawls = Vector2.ZERO
+	body.drops = 0.0
+	body.crept = false
+	body.short = 0.0
 
 
 func _stands_on(body: Fighter, out: Fighter) -> bool:
@@ -761,10 +832,9 @@ func _room_beside(out: Fighter, mate: Fighter) -> Vector2:
 			if not arena.relief.pit_at(out.center() + Vector2(far, 0), Slopes.LIP):
 				return Vector2(far, 0)
 			continue
-		var step := Vector2(far, -Fighter.STEP * out.down)
-		var room := out.room_below(2.0 * Fighter.STEP, step)
-		if room < 2.0 * Fighter.STEP and not arena.ground.hits(out.box(step)):
-			return step + Vector2(0, room * out.down)
+		var there := _ground_beside(out, far)
+		if there.is_finite():
+			return there
 	# On the edge of a narrow ledge it's off that.
 	for far: float in [side * ASIDE, -side * ASIDE]:
 		if not arena.lies and not arena.ground.hits(out.box(Vector2(far, 0))):
@@ -785,18 +855,26 @@ func fallen(body: Fighter) -> Fighter:
 	return null
 
 
-# It's on the ground under where they were cut, because that's where they've fallen, and never in a pit.
+# It's on the ground under where they were cut, because that's where they've fallen, and never in a pit. If the ground there goes, or
+# they've dragged themselves off it, they fall.
 func _find_place(out: Fighter, dt: float) -> void:
 	if arena.lies:
 		out.center_on(arena.relief.beside(out.center(), Slopes.LIP))
 		out.height = arena.relief.at(out.center())
 		return
-	if not _rides(out):
+	if _rides(out):
+		out.drops = 0.0
+	else:
 		var spot := out.floor_below(out.center())
-		if spot.is_finite() and spot != out.center():
-			out.center_on(spot)
+		var fall := arena.delta(out.center(), spot) if spot.is_finite() else Vector2.ZERO
+		var falls := out.lies_for > LIES_STILL and absf(fall.y) > 1.0 and absf(fall.x) < 1.0
+		out.drops = minf(out.drops + Fighter.GRAVITY * arena.gravity * dt, FALLS) if falls else 0.0
+		if out.drops * dt >= absf(fall.y):
+			out.drops = 0.0
+		if fall:
+			out.center_on(out.center() + (Vector2(0, out.drops * dt * out.down) if out.drops else fall))
 			out.berth = 0.0
-	if not out.berth or fposmod(elapsed, LOOKS) < dt:
+	if not out.drops and (not out.berth or fposmod(elapsed, LOOKS * (0.25 if out.crawls else 1.0)) < dt):
 		_make_room(out)
 
 
@@ -811,7 +889,7 @@ func _rides(out: Fighter) -> bool:
 
 
 # All of the place has ground under it where somebody can stand: near the end of a ledge or a wall it's further in, and on a narrow
-# ledge it's narrower.
+# ledge it's narrower. Once they've dragged themselves along it's right where they are, even if it doesn't all fit there.
 func _make_room(out: Fighter) -> void:
 	var from := 0.0
 	for off: float in [0.0, FINE, -FINE, FINE * 2.0, -FINE * 2.0]:
@@ -826,7 +904,10 @@ func _make_room(out: Fighter) -> void:
 			ends[i] += step
 	out.berth = clampf((ends[1] - ends[0]) * 0.5, NARROW, BESIDE.x)
 	var off := clampf(0.0, minf(ends[0] + out.berth, 0.5 * (ends[0] + ends[1])), maxf(ends[1] - out.berth, 0.5 * (ends[0] + ends[1])))
-	if off:
+	if out.crept:
+		out.short = off
+		out.berth = clampf(minf(ends[1], -ends[0]), NARROW, out.berth)
+	elif off:
 		out.pos = arena.wrap_point(out.pos + Vector2(off, -Fighter.LIP * out.down))
 		out.pos.y += out.room_below(Fighter.LIP * 2.0) * out.down
 
@@ -2027,6 +2108,7 @@ func _end_map(side: int) -> void:
 	for body: Fighter in fighters:
 		body.windup = 0.0
 		body.drawn = 0.0
+		_lie_still(body)
 		if body.sword and body.sword.in_hand():
 			body.sword.go(Sword.State.HAND)
 			body.sword.light()

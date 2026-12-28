@@ -196,6 +196,14 @@ var lifted := false
 var rises := Vector2.ZERO
 ## How far to both sides of there somebody can stand on them.
 var berth := 0.0
+## For how long they've been lying there, which way and how fast they drag themselves along right now, and how fast they're falling if
+## that has taken them over the end of a ledge.
+var lies_for := 0.0
+var crawls := Vector2.ZERO
+var drops := 0.0
+## Whether they've dragged themselves along at all, and how far it is from where they are to where all of the place fits.
+var crept := false
+var short := 0.0
 ## How long they've been on this map without a break, in seconds.
 var here := 0.0
 var entry := 0.0

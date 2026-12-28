@@ -751,7 +751,7 @@ func _parse() -> bool:
 						option = int(option)
 					# Only the page's address asks for these, so they aren't on the list of rules somebody can save. And swords:true is
 					# in many a command from when that was a choice.
-					if setting not in [&"all_turns", &"flip", &"swords"] and not options.accepts(setting, option):
+					if setting not in [&"all_turns", &"flip", &"swords", &"crawl"] and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 					if setting == &"tilt" and options.tilt == Main.Rules.Tilt.NEVER:
@@ -1130,11 +1130,14 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		_point_out(body, bout, seat)
 
 
-# Someone who's out lets go of everything. When their partner's sword has been gone for a moment, they show them where it is, and
-# again a little later.
+# Someone who's out lets go of everything. If they can crawl, they do that towards their partner. When their partner's sword has been gone
+# for a moment, they show them where it is, and again a little later.
 func _point_out(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
 	seat.release()
 	var partner := bout.teammate(body)
+	if partner and bout.rules.get(&"crawl") and bout.waits(body):
+		var gap := bout.arena.delta(body.pos, partner.pos)
+		seat.motion(gap.normalized() if bout.arena.lies else Vector2(signf(gap.x) if absf(gap.x) > 20.0 else 0.0, 0), false)
 	var gone := partner != null and not partner.sword.in_hand()
 	_watched[body.id] = _watched.get(body.id, 0.0) + STEP if gone else 0.0
 	if _watched[body.id] > 0.7:
