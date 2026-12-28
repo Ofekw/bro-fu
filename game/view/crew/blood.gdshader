@@ -19,6 +19,9 @@ uniform float snap = 0.2;
 // And how much of that a hasty one does.
 uniform float hasty = 0.42;
 uniform float clock;
+// Whatever was born before this has had its moment, because somebody else has been hit since. How far it has gone thin and dark.
+uniform float hush = -10.0;
+uniform float hushed = 0.0;
 uniform float pull;
 // The middle of the picture and the size of the map. The world wraps, so draw whichever copy is
 // nearest the middle, and the one on the other side in the second pass.
@@ -87,7 +90,8 @@ void vertex() {
 	vec3 go = MODEL_MATRIX[0].xyz;
 	float age = clock - MODEL_MATRIX[1].x;
 	float life = abs(MODEL_MATRIX[1].y);
-	float wide = MODEL_MATRIX[1].z;
+	float old = MODEL_MATRIX[1].x < hush ? hushed : 0.0;
+	float wide = MODEL_MATRIX[1].z * mix(1.0, 0.4, old);
 	vec3 traits = MODEL_MATRIX[2].xyz;
 	float dice = fract(traits.x);
 	line = UV.x;
@@ -171,7 +175,7 @@ void vertex() {
 		round = normalize(out_from + up * lean);
 		hue = fract(dice * 31.7);
 		hewn = quick ? 0.0 : step(9.0, wide);
-		dim = 0.0;
+		dim = old;
 		for (int i = 0; i < watched; i++) {
 			vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;
 			dim = max(dim, 1.0 - smoothstep(seen[i].z, seen[i].z * 1.7, length(gap)));

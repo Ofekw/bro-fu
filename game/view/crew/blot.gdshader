@@ -11,6 +11,9 @@ render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 // VERTEX is which corner it is, how far out, and 1 for its edge. UV is what it's part of (0 the middle, 2 the edge, 3 the gleam,
 // 4 to 6 the drops).
 uniform float clock;
+// Whatever came down before this has had its moment, because somebody else has been hit since. How far that has dried it.
+uniform float hush = -10.0;
+uniform float hushed = 0.0;
 uniform vec2 middle;
 uniform vec2 map;
 uniform float twin = 0.0;
@@ -39,7 +42,7 @@ void vertex() {
 	vec3 own = MODEL_MATRIX[2].xyz;
 	float grew = clock - own.x;
 	float dice = own.z * 97.0;
-	float dull = smoothstep(0.12, 0.9, grew);
+	float dull = max(smoothstep(0.12, 0.9, grew), own.x < hush ? hushed : 0.0);
 	float size = mix(own.y, 1.0, 1.0 - exp(-max(grew, 0.0) * 16.0)) * left * (1.0 - smoothstep(SOAKS, SOAKS + SOAKING, grew)) * (1.0 - 0.18 * dull);
 	bool gone = grew < 0.0 || size < 0.04 || dot(along, along) <= 0.0;
 	float kind = UV.x;
@@ -69,7 +72,7 @@ void vertex() {
 	vec3 off = (along * p.x + across * p.y) * size;
 	if (kind > 2.5 && kind < 3.5) {
 		float wide = 0.5 * (length(along.xy) + length(across.xy)) * size;
-		float shine = smoothstep(6.0, 10.0, wide) * (1.0 - smoothstep(0.4, 1.2, grew));
+		float shine = smoothstep(6.0, 10.0, wide) * (1.0 - smoothstep(0.4, 1.2, grew)) * (own.x < hush ? 1.0 - hushed : 1.0);
 		off = vec3(vec2(0.22, -0.34) * wide + vec2(0.36 * wide, 1.1) * VERTEX.xy, 0.0) * shine;
 	}
 	off.xy += normalize(off.xy + 0.0001) * edge * 1.4 * line;

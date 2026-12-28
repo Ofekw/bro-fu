@@ -15,6 +15,9 @@ render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 // spikes there, half as wide as its run is, how fat it was before it last grew, and where its run comes
 // out, along a floor or in from the edge of a wall.
 uniform float clock;
+// Whatever came down before this has had its moment, because somebody else has been hit since. How far that has dried it.
+uniform float hush = -10.0;
+uniform float hushed = 0.0;
 uniform float down = 1.0;
 // When gravity last turned over: every run starts again from there.
 uniform float turned = -10.0;
@@ -367,7 +370,7 @@ void vertex() {
 	float light = COLOR.g + luck * (0.5 - abs(COLOR.g - 0.5));
 	vec3 wet = glint ? gleam : light > 0.8 ? lit : light > 0.3 ? body : shade;
 	// It dries.
-	float dull = smoothstep(0.3, 1.5, grew + aged * 0.125);
+	float dull = max(smoothstep(0.3, 1.5, grew + aged * 0.125), MODEL_MATRIX[1].x < hush ? hushed : 0.0);
 	wet = mix(wet, dried, 0.9 * dull);
 	tone = mix(wet, mix(edge_ink, dried, 0.8 * dull), line);
 }

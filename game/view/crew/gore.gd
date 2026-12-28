@@ -118,6 +118,12 @@ const EDGE := Vector2(26, 15)
 # once, as if it had left this many seconds ago.
 const FAN := 0.35
 const SOONER := 0.05
+# Blood that has been out for this long, in seconds, when somebody else is hit has had its moment. From then on it's thin and dark, and
+# so is what it leaves on the ground, because the picture belongs to them.
+const MOMENT := 0.25
+# How long that takes it, and how many seconds what still comes down of it has been drying.
+const HUSHES := 0.15
+const STALE := 1.5
 # A blade makes a spray and no jet, all of it away from whoever swung it. For each of its waves: when it leaves, how many ropes
 # next to each other, how fast the one in the middle is, about how wide they are and how fast they rise. On the lying canyon,
 # where everybody is seen from above, they're finer, or they'd cover somebody. And how far to either side.
@@ -321,6 +327,9 @@ var _turned := -10.0
 # Everything hangs in the air while the map turns.
 var _hung := false
 var _eye := Vector3(0, 0, 30)
+# Whatever came out before this has had its moment, and how long what comes down right now has been drying.
+var _hush := -10.0
+var _stale := 0.0
 var _series: Series
 # How much longer the picture was going to stand still when this last looked.
 var _froze := 0.0
@@ -658,6 +667,8 @@ func _take(quiet: bool) -> void:
 	if _series and _series.freeze > 0.0001:
 		return
 	for wreck: Wreck in wrecks:
+		if wreck.ways:
+			_hush = _clock - MOMENT
 		for way: Vector2 in wreck.ways:
 			_spray(wreck, wreck.gash(), way, SHARES[wreck.style], quiet)
 		wreck.ways.clear()
@@ -690,6 +701,9 @@ func _light() -> void:
 		ink.set_shader_parameter(&"middle", middle)
 		ink.set_shader_parameter(&"map", Vector2(arena.width, arena.height))
 		ink.set_shader_parameter(&"edge", 1.35 / arena.view.x.x)
+	for ink: ShaderMaterial in _air_inks + _mess_inks + _blot_inks:
+		ink.set_shader_parameter(&"hush", _hush)
+		ink.set_shader_parameter(&"hushed", smoothstep(0.0, HUSHES, _clock - _hush - MOMENT))
 	var seen := _seen()
 	var watched := mini(seen.size(), SEEN)
 	seen.resize(SEEN)
@@ -1096,10 +1110,10 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		if pumps:
 			# The heart hasn't noticed yet either. In legs without anybody on them it does after two beats.
 			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0) * (1.0 if wreck.uncorked() else 1.0 - smoothstep(0.4, 0.75, age))
-		if flow <= 0.0:
-			continue
 		# A fountain goes along with a bro who runs on without his head.
 		var fountain := pumps and wreck.uncorked()
+		if flow <= 0.0 or not fountain and _clock - wreck.clock < _hush:
+			continue
 		spout.due += (20.0 if fountain else 12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
 		while spout.due > 0.0:
 			spout.due -= 1.0
@@ -1183,6 +1197,12 @@ func _land() -> void:
 
 # It's down.
 func _touch(flight: Surfaces.Flight) -> void:
+	_stale = STALE if flight.born < _hush else 0.0
+	_come_down(flight)
+	_stale = 0.0
+
+
+func _come_down(flight: Surfaces.Flight) -> void:
 	var landing := flight.landing
 	var quick := flight.dice >= 1.0
 	if landing.flat:
@@ -1261,7 +1281,7 @@ func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
 			old.was = lerpf(old.was, 1.0, 1.0 - exp((old.born - _clock) * 16.0)) / more
 			old.long *= more
 			old.wide *= more
-			old.born = _clock
+			old.born = _clock - _stale
 			_lay_down(slot)
 		return
 	var blot := Blot.new()
@@ -1274,7 +1294,7 @@ func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
 		blot.wide *= 0.6
 		if blot.wide < 2.0:
 			return
-	blot.born = _clock
+	blot.born = _clock - _stale
 	blot.dice = _dice.randf()
 	_spots[_next_blot] = blot
 	_blots.visible_instance_count = maxi(count, _next_blot + 1)
@@ -1581,6 +1601,8 @@ static func _where(stain: Stain) -> Vector2:
 # Blood gets onto a stain, which grows to at least this and runs at least this far. "late" is how long
 # the blood takes to get there, and "start" how fat it already is by then.
 func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late := 0.0, start := 0.0) -> void:
+	# Where the blood is new, a drop of the old doesn't show.
+	var older := _stale if stain.fat <= 2.0 or stain.since < _hush else 0.0
 	if stain.fat > 2.0:
 		# It's wet already, so the level rises everywhere at once.
 		late = 0.0
@@ -1593,7 +1615,7 @@ func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late 
 	stain.wish = maxf(stain.wish, run)
 	stain.run = maxf(stain.run, minf(run, stain.most))
 	stain.since = _clock + late
-	stain.older = 0.0
+	stain.older = older
 	_write(stain)
 
 
