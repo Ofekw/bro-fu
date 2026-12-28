@@ -91,10 +91,15 @@ func _parse() -> bool:
 func _expose(_bout: Series) -> bool:
 	RenderingServer.render_loop_enabled = film.draws(frame)
 	if not RenderingServer.render_loop_enabled:
+		_pass_over()
 		if frame % 60 == 0:
 			await process_frame
 		return true
 	await RenderingServer.frame_post_draw
+	# From here on it's the same moment again and again, so nothing may move.
+	var blades: Node = game.get(&"_blades")
+	if blades:
+		blades.set_process(false)
 	var fresh := true
 	for draw: Dictionary in _draws.get(frame, []):
 		var back: Array[Callable] = []
@@ -107,6 +112,8 @@ func _expose(_bout: Series) -> bool:
 			return false
 		for bring: Callable in back:
 			bring.call()
+	if blades:
+		blades.set_process(true)
 	return true
 
 
@@ -228,7 +235,12 @@ func _locate(bout: Series) -> void:
 	var tags: Array = marks[0].get(&"_marks") if marks and marks[0].get(&"_marks") else []
 	for body: Fighter in bout.fighters:
 		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)),
-			"armed":body.sword.in_hand(), "golden":body.sword.in_hand() and body.sword.golden, "dazed":body.daze > 0.0}
+			"armed":body.sword.in_hand(), "golden":body.sword.in_hand() and body.sword.golden,
+			"dazed":body.daze > 0.0, "shield":body.get(&"shielded") == true}
+		var most: Variant = bout.rules.get(&"battery")
+		if most and one.armed:
+			# How many slashes into nothing the beam still has in it. There's no beam once that's none.
+			one.left = 0 if body.sword.dark else most - body.sword.spent
 		if body.hp > 0 and body.id < tags.size():
 			# The number over their head: left, top, width and height. On its left somebody else's can point at it.
 			var tag: Object = tags[body.id]
@@ -239,7 +251,7 @@ func _locate(bout: Series) -> void:
 	for sword: Series.Sword in bout.swords:
 		if not sword.in_hand():
 			report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos + _lift(arena, sword)), "hot":sword.hot,
-				"spare":sword.spare, "golden":sword.golden})
+				"stuck":sword.state == Series.Sword.State.STUCK, "spare":sword.spare, "golden":sword.golden})
 	print(JSON.stringify(report))
 
 

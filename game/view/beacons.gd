@@ -2,6 +2,7 @@
 ## to tell from across the room who's where and who can cut: it's gone as long as the beam is out, or somebody else has knocked it
 ## away. Then the sword lies in a pool of that light, along the blade, or it would look like a line through a ball. It breathes,
 ## because nothing else in the canyon does. A tall shaft of light over it helped nobody, and a much smaller pool finds only half as many.
+## By day that isn't enough for a red one on red rock, so it has also burnt the canyon dark all round itself.
 extends "res://game/view/air.gd"
 
 const Blades = preload("res://game/view/blades.gd")
@@ -22,6 +23,9 @@ const LIES := Vector3(1.8, 0.75, 1.0)
 const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
+# How far a sword has burnt everything dark, along the blade and across it, next to how far its light reaches, and how dark.
+const BURNS := Vector3(2.2, 1.35, 1.0)
+const BURNT := Color(Look.INK, 0.85)
 # The same for whoever holds theirs: how far it reaches, how tall that is for how wide, how far over their middle it is, and how strong.
 const STANDS := 52.0
 const UPRIGHT := Vector3(0.86, 1.12, 1.0)
@@ -37,7 +41,9 @@ const PALE := Color("fff0c4")
 
 var _front := Node3D.new()
 var _glows := Part.new(Forms.disc(), 64, Look.glow())
+var _burns := Part.new(Forms.disc(), 32, _soot())
 var _inks := BY_DAY
+var _burnt := true
 var _clock := 0.0
 # How long each of them has been out of everyone's hands without being able to hurt anybody.
 var _lost: Dictionary[Sword, float] = {}
@@ -45,12 +51,14 @@ var _lost: Dictionary[Sword, float] = {}
 
 func _init() -> void:
 	add_child(_front)
-	_parts.append(_glows)
-	_front.add_child(_glows)
+	for part: Part in [_burns, _glows]:
+		_parts.append(part)
+		_front.add_child(part)
 
 
 func dress(night: bool) -> void:
 	_inks = Roster.INKS if night else BY_DAY
+	_burnt = not night
 
 
 ## Once a tick, when the camera has found its place.
@@ -94,8 +102,20 @@ func _shine(sword: Sword, since: float) -> void:
 		return
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
-	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
+	var along := Basis(Vector3.BACK, -sword.way.angle())
 	var gold := PALE if Rays.solid() else GOLDEN
 	var ink := gold if sword.golden else _inks[sword.owner]
-	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
-		_glows.put(Hang.at(along, size, at), Color(ink, 1.0))
+	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * BURNS.x):
+		if _burnt:
+			_burns.put(Hang.at(along * Basis.from_scale(BURNS), REACH * smoothstep(0.0, RISES, since), at), BURNT)
+		_glows.put(Hang.at(along * Basis.from_scale(LIES), size, at), Color(ink, 1.0))
+
+
+# The same soft disc as the light, but it hides what's behind it instead of shining, and the light lies on top.
+func _soot() -> ShaderMaterial:
+	var ink := ShaderMaterial.new()
+	ink.shader = Look.glow().shader
+	ink.set_shader_parameter(&"halo", BURNT)
+	ink.set_shader_parameter(&"glow", Vector2.ONE)
+	ink.render_priority = 1
+	return ink

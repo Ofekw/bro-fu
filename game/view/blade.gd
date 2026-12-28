@@ -51,6 +51,9 @@ const SLIM := 0.8
 const LOST := 1.45
 const CORE := 0.51
 const SHORT := 0.3
+# While it only falls it hurts nobody, so what would be white has this much of its colour. Without any of that, several beams on one sword
+# would run into each other.
+const PALE := 0.42
 # While its owner fights with the golden one, it's turned down to this much of an ordinary beam, and to this much of its light.
 const DIM := 0.5
 const DIM_SHINE := 0.4
@@ -141,7 +144,7 @@ static func outline(line: PackedVector3Array, share := 1.0, blunt := false) -> P
 
 
 ## A whole sword with these power-ups that nobody holds, in this color, hilt and all, as a flat mesh in which an ordinary beam is
-## 1 long. One that isn't [param hot] has no white in it, because it hurts nobody. A [param dim] one is only a thin beam.
+## 1 long. One that isn't [param hot] is pale instead of white inside, because it hurts nobody. A [param dim] one is only a thin beam.
 static func flat(kit: Array, tint: Color, hot := true, dim := false) -> ArrayMesh:
 	return _mesh(strokes(kit), true, tint, hot, dim)
 
@@ -255,7 +258,7 @@ static func _forged(line: PackedVector3Array, charged: bool) -> PackedVector3Arr
 	return made
 
 
-# Beams and maybe a hilt as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilt.
+# Beams and maybe a hilt as one mesh, from the back to the front: what glows, the color, the white or pale line inside it, and the hilt.
 static func _mesh(lines: Array[PackedVector3Array], hilt: bool, tint: Color, hot: bool, dim := false) -> ArrayMesh:
 	var paint := Paint.new()
 	var bodies: Array[PackedVector2Array] = []
@@ -263,7 +266,7 @@ static func _mesh(lines: Array[PackedVector3Array], hilt: bool, tint: Color, hot
 	for line: PackedVector3Array in lines:
 		bodies.append(outline(line, DIM if dim else LOST))
 		paint.edge(bodies[-1], GLOW * (DIM if dim else 1.0), Color(tint, SHINE * (DIM_SHINE if dim else 1.0)), Color(tint, 0.0))
-		if hot:
+		if not dim:
 			var inner := line.duplicate()
 			if not inner[-1].z:
 				inner[-1] = inner[-1].lerp(inner[-2], SHORT) * Vector3(1, 1, 0)
@@ -273,10 +276,11 @@ static func _mesh(lines: Array[PackedVector3Array], hilt: bool, tint: Color, hot
 		paint.edge(body, SOFT, tint, Color(tint, SHINE))
 	for body: PackedVector2Array in bodies:
 		paint.fill(body, tint)
+	var heart := Color.WHITE if hot else Color.WHITE.lerp(tint, PALE)
 	for core: PackedVector2Array in cores:
-		paint.edge(core, SOFT, Color.WHITE, tint)
+		paint.edge(core, SOFT, heart, tint)
 	for core: PackedVector2Array in cores:
-		paint.fill(core, Color.WHITE)
+		paint.fill(core, heart)
 	for part: Array in STEEL if hilt else []:
 		var box: Rect2 = part[0]
 		paint.fill([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)], part[1])

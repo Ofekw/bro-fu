@@ -923,6 +923,7 @@ func _run() -> void:
 			if frame == film.last:
 				break
 		if not capture.is_empty() and not captured:
+			_pass_over()
 			if frame == capture_frame or (capture_frame == 0 and totals.has("ko")):
 				await RenderingServer.frame_post_draw
 				var shot := root.get_texture().get_image()
@@ -965,10 +966,19 @@ func _run() -> void:
 	quit()
 
 
+# Swords that nobody holds count their time from one picture to the next. So a tick without a picture has to count for them as well,
+# or what's over in a tenth of a second is still there on the next picture, however much later that is.
+func _pass_over() -> void:
+	var blades: Object = game.get(&"_blades")
+	if blades:
+		blades._process(STEP)
+
+
 # Rendering is off away from the wanted ticks. Those still yield now and then to clear freed nodes.
 func _expose(bout: Series) -> bool:
 	RenderingServer.render_loop_enabled = film.draws(frame)
 	if not RenderingServer.render_loop_enabled:
+		_pass_over()
 		if frame % 60 == 0:
 			await process_frame
 		return true

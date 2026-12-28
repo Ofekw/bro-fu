@@ -175,12 +175,15 @@ def course(match, last):
 
 
 def lost(state):
-    """Everywhere the swords show that nobody holds, by the number of whose they are. With power-ups somebody can have two of
+    """Everywhere the swords show of whoever has none in their hand, by their number. With power-ups somebody can have two of
     them out there, or throw three at once. Those extra ones are gone as soon as they land, so on their own they don't count."""
+    bare = {one["player"] for one in state["fighters"] if not one["armed"]}
     places, real = {}, set()
     for one in state["swords"]:
-        if one["golden"]:
-            continue  # Anybody can take that one, so it isn't lost.
+        # Anybody can take the golden one, so that isn't lost. And whoever holds it, or the second one of a TWIN, doesn't have to
+        # find any other: that's drawn faint.
+        if one["golden"] or one["player"] not in bare:
+            continue
         places.setdefault(one["player"], []).extend(one["at"])  # setdefault returns what's there already, or puts [] there first.
         if one["at"] and not one["spare"]:
             real.add(one["player"])
@@ -219,6 +222,7 @@ def truth(match, last):
             "unarmed": [f"P{one['player']}" for one in end["fighters"] if one["up"] and not one["armed"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
             "gold": [f"P{one['player']}" for one in end["fighters"] if one["golden"]],
+            "left": {f"P{one['player']}": one["left"] for one in end["fighters"] if one["up"] and "left" in one},
             "changes": sorted(changes)}
 
 
@@ -997,8 +1001,8 @@ gets cut without it is out."""}
                    "empty list. If you know whose sword it was but not who did it, say \"lost\" for who did it. Leave out anybody who "
                    "threw theirs.",
         "unarmed": "Who of those still in the fight is without their sword in picture 6?",
-        "swords": "Where are the swords that nobody holds in picture 6, whether they fly, stick somewhere or lie about? Give a place "
-                  "for each by whose it is, or \"lost\" if you know it's gone but not where to.",
+        "swords": "Where are the swords of those who are without one in picture 6, whether they fly, stick somewhere or lie about? Give "
+                  "a place for each by whose it is, or \"lost\" if you know it's gone but not where to.",
         "changes": CHANGED + "; ".join(f'"{name}": {words}' for name, words in CHANGES.items()) + ".",
     }
     EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarms": [["P1", "P3"]], "unarmed": ["P3", "P4"],
