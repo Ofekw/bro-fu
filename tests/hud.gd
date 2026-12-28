@@ -99,12 +99,15 @@ func _fresh_3d() -> void:
 	_boot()
 
 
-# The links to night and to other hills still do what they say.
+# The links to night, to other hills and to no line round everybody still do what they say.
 func _links() -> void:
-	_opened("user://test-links", ["night=1", "hills=wave"])
+	_opened("user://test-links", ["night=1", "hills=wave", "outline=0"])
 	if game.stage.night_choice != 1 or Main.Ui.Look.hills != Main.Ui.Look.HILLS.find("wave"):
 		_fail("?night=1 and ?hills=wave must bring night and those hills")
+	if Main.FighterModel.band != Main.FighterModel.Band.UNARMED:
+		_fail("?outline=0 must leave the line to whoever has lost their sword")
 	Main.Ui.Look.hills = 0
+	Main.FighterModel.band = Main.FighterModel.Band.DAY
 
 
 # Each fighter's marker hangs over their head, on the screen and apart from everyone else's. Whatever happens around it, the stone
