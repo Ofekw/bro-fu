@@ -1,8 +1,9 @@
 extends Node3D
 ## The fighters on the stage, as models.
 
-## Two blades have met, each in somebody's hand. They cross here, as a place on the map, in the picture that's about to show it.
-signal met(one: int, other: int, at: Vector2)
+## Two blades have met, each in somebody's hand. They cross here, as a place on the map, in the picture that's about to show it, and
+## these are the ways the two of them point.
+signal met(one: int, other: int, at: Vector2, ways: PackedVector2Array)
 
 const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -151,21 +152,23 @@ func tick(flat: Overlay, dt: float) -> void:
 		model.echo(copies)
 		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
 	for pair: Array in _meets:
-		met.emit(pair[0], pair[1], _crossing(_models[pair[0]], _models[pair[1]], pair[2]))
+		var cross := _crossing(_models[pair[0]], _models[pair[1]], pair[2])
+		met.emit(pair[0], pair[1], cross[0], cross.slice(1))
 	_meets.clear()
 
 
-# Where the light of one crosses the light of the other, or comes closest to it, and "near" if one of them has none.
-func _crossing(one: FighterModel, other: FighterModel, near: Vector2) -> Vector2:
-	var there := near
+# Where the light of one crosses the light of the other, or comes closest to it, and then the ways the two of them point. It's "near" if
+# one of them has none.
+func _crossing(one: FighterModel, other: FighterModel, near: Vector2) -> PackedVector2Array:
+	var cross := PackedVector2Array([near, Vector2(1, -1), Vector2(-1, -1)])
 	var gap := INF
 	for mine: PackedVector2Array in _lines(one, near):
 		for theirs: PackedVector2Array in _lines(other, near):
 			var ends := Geometry2D.get_closest_points_between_segments(mine[0], mine[1], theirs[0], theirs[1])
 			if ends[0].distance_to(ends[1]) < gap:
 				gap = ends[0].distance_to(ends[1])
-				there = (ends[0] + ends[1]) * 0.5
-	return there
+				cross = PackedVector2Array([(ends[0] + ends[1]) * 0.5, mine[1] - mine[0], theirs[1] - theirs[0]])
+	return cross
 
 
 # His beams from one end to the other, as places on the map, on the same side of a seam as "near". Only before line_up: until then

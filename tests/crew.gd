@@ -491,7 +491,7 @@ func _meet(which: int, problems: PackedStringArray) -> void:
 	flat.arena = arena
 	var crew := Actors.new()
 	var said: Array[Vector2] = []
-	crew.met.connect(func(_one: int, _other: int, at: Vector2) -> void: said.append(at))
+	crew.met.connect(func(_one: int, _other: int, at: Vector2, _ways: PackedVector2Array) -> void: said.append(at))
 	var most := 0.0
 	for kit: Array in [[], [Perk.TWIN], [Perk.DOUBLE], [Perk.GIANT]]:
 		for middle: Vector2 in [Stage.MIDDLE, Vector2(0, Stage.FLOOR)]:

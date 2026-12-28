@@ -17,6 +17,11 @@ const Sword = preload("res://game/sword.gd")
 const Type = preload("res://game/ui/type.gd")
 const Perk = Perks.Perk
 const SPARK := 0.2
+# How long the light of two swords stays where they've crossed, how far it reaches to either side and how wide it is there, in pixels, and
+# how far apart the two of them are at least, in radians. The third number is how far the flash in the middle reaches between them.
+const CROSS := 0.13
+const LIGHTS := Vector3(42.0, 5.5, 13.0)
+const APART := 1.2
 # How long an ordinary beam is, in pixels.
 const LIGHT := 34.0
 # How fast a double one turns in the air.
@@ -72,6 +77,8 @@ var fist: Callable
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector4] = []
+# Where two in two hands have just crossed, which way each of them pointed, whose they are, and how long ago that was.
+var _crosses: Array[Array] = []
 # The same for a blade that has knocked another out of a hand. The third number is how high up it was, for both.
 var _rings: Array[Vector4] = []
 # Where something has just blown up: its middle and how far it reaches, whose it was, and how long ago.
@@ -96,6 +103,7 @@ func show_match(bout: Series) -> void:
 	series = bout
 	_flash.fill(0.0)
 	_sparks.clear()
+	_crosses.clear()
 	_rings.clear()
 	_blasts.clear()
 	_pings.clear()
@@ -136,8 +144,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 
 
 ## Two swords in two hands cross here, and that's for whoever shows them to say. See Actors.met.
-func meet(_one: int, _other: int, at: Vector2) -> void:
-	_sparks.append(Vector4(at.x, at.y, 0, SPARK))
+func meet(one: int, other: int, at: Vector2, ways: PackedVector2Array) -> void:
+	# Two that lie nearly along each other would be a line and not a cross.
+	var angle := ways[0].angle()
+	var turn := wrapf(ways[1].angle() - angle, -PI / 2.0, PI / 2.0)
+	var more := maxf(0.0, APART - absf(turn)) * (-0.5 if turn < 0.0 else 0.5)
+	_crosses.append([at, PackedVector2Array([Vector2.from_angle(angle - more), Vector2.from_angle(angle + turn + more)]), [one, other], 0.0])
 
 
 func _process(dt: float) -> void:
@@ -150,6 +162,10 @@ func _process(dt: float) -> void:
 		_sparks[i].w -= dt
 		if _sparks[i].w <= 0.0:
 			_sparks.remove_at(i)
+	for i: int in range(_crosses.size() - 1, -1, -1):
+		_crosses[i][3] += dt
+		if _crosses[i][3] >= CROSS:
+			_crosses.remove_at(i)
 	for i: int in range(_rings.size() - 1, -1, -1):
 		_rings[i].w -= dt
 		if _rings[i].w <= 0.0:
@@ -217,10 +233,43 @@ func _draw() -> void:
 		draw_arc(middle, size, 0, TAU, 48, Color(1, 1, 1, fade), (0.8 + 5.0 * fade) * zoom, true)
 	for spark: Vector4 in _sparks:
 		draw_circle(_show(stage, Vector2(spark.x, spark.y), spark.z), (6.0 + (SPARK - spark.w) * 160.0) * zoom, Color(1, 1, 1, spark.w / SPARK))
+	for cross: Array in _crosses:
+		_draw_cross(stage, cross)
 	for ring: Vector4 in _rings:
 		# Hollow and small, because nobody is hurt.
 		draw_arc(_show(stage, Vector2(ring.x, ring.y), ring.z), (8.0 + (SPARK - ring.w) * 90.0) * zoom, 0, TAU, 32,
 				Color(1, 1, 1, ring.w / SPARK), 2.5 * zoom, true)
+
+
+# The light of both stays right where they've crossed for a moment, however far away the two who held them already are. As soon as
+# they fly apart it folds up into a glint, or it would look like two more swords.
+func _draw_cross(stage: Arena, cross: Array) -> void:
+	var zoom := stage.view.get_scale().y
+	var middle := stage.on_screen(cross[0])
+	var share: float = cross[3] / CROSS
+	var folds := smoothstep(0.38, 0.75, share)
+	var wide := LIGHTS.y * zoom * lerpf(1.0, 0.45, folds) * (1.0 - smoothstep(0.75, 1.0, share))
+	# Thinner than this it would be a row of dots.
+	if wide < 2.0:
+		return
+	var one: Vector2 = stage.view.basis_xform(cross[1][0])
+	var other: Vector2 = stage.view.basis_xform(cross[1][1])
+	var long := LIGHTS.x * lerpf(1.0, 0.24, folds)
+	_sliver(middle, one * long, wide, _color(cross[2][0]))
+	_sliver(middle, other * long, wide, _color(cross[2][1]))
+	# The flash is only where one blade is on the other, and small, or there'd be no cross left to see.
+	var flash := LIGHTS.z * (1.0 - smoothstep(0.6, 1.0, share))
+	for way: Vector2 in [(one + other).normalized() * zoom, (one - other).normalized() * zoom]:
+		if flash > 1.0:
+			_sliver(middle, way * flash, 0.36 * flash * zoom, Color.WHITE)
+	_sliver(middle, one * long * 0.86, wide * 0.45, Color.WHITE)
+	_sliver(middle, other * long * 0.86, wide * 0.45, Color.WHITE)
+
+
+# Pointed at both ends, and widest in the middle.
+func _sliver(middle: Vector2, reach: Vector2, wide: float, tint: Color) -> void:
+	var aside := reach.normalized().orthogonal() * wide
+	draw_colored_polygon(PackedVector2Array([Lean.spot(middle - reach), Lean.spot(middle + aside), Lean.spot(middle + reach), Lean.spot(middle - aside)]), tint)
 
 
 # Where this place on the map shows. A canyon on its back lifts whatever is this many pixels above its lowest ground.

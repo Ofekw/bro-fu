@@ -17,7 +17,7 @@ const Series = preload("res://game/series.gd")
 const Hang = preload("res://game/view/hang.gd")
 
 const AHEAD := 0.24
-const RAYS := 12
+const RAYS := 8
 # How far out from the middle of a body the plates of its guard stand, and those of a second one round it. Then how many there
 # are and how large.
 const RADIUS := 30.0
@@ -252,13 +252,13 @@ func _burst(victim: Fighter, at: Vector2) -> void:
 
 ## Two fists meet, or two blades, and each side of the star has the colour of who it flies back to. Where two swords in two hands
 ## cross is for whoever shows them to say: see Actors.met.
-func meet(one: int, other: int, at: Vector2) -> void:
+func meet(one: int, other: int, at: Vector2, _ways := PackedVector2Array()) -> void:
 	# The way the first of the two came.
 	var swing := _body(one).swing
 	for i: int in RAYS:
 		var way := Vector2.from_angle(TAU * (i + 0.5) / RAYS)
 		var near := one if way.dot(swing) < 0 else other
-		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(swing))), 1.1, 330.0, _crew(near, 0.3), 0.28)
+		_ray(at, way.angle(), (0.6 if i % 2 else 0.42) * (0.85 + 0.3 * absf(way.dot(swing))), 0.85, 270.0, _crew(near, 0.3), 0.1)
 
 
 # A sword flies out of a hand, with three short rays behind it in the colour of whoever has lost it. They're still on
