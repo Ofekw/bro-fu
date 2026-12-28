@@ -20,7 +20,7 @@ const World = Rules.World
 
 # How tall the number of whoever did it is, in pixels of the screen, and how much taller the arrow.
 const TALL := 64.0
-const TALLER := {World.SWING: 1.3, World.ROLL: 1.3, World.TILT: 1.5}
+const TALLER := {World.SWING: 1.3, World.ROLL: 1.3, World.FLIP: 1.3, World.TILT: 1.5}
 # The room there is for that along the bottom edge, and how many places in there it looks at. It likes to be this far from everyone who
 # fights, where they are now and where they'll be this soon, and it costs this much to be half a screen off, if touching somebody
 # costs 2.
@@ -41,8 +41,8 @@ const APART := 24.0
 const FLIES := 0.25
 const RISES := 120.0
 const SWELLS := 0.2
-# How many pixels the arrow moves the way it points by the time the rock turns, half of them past its place. For a roll it goes round
-# by this many degrees instead, until its tip is on the side that goes down.
+# How many pixels the arrow moves the way it points by the time the rock turns, half of them past its place. If the rock goes round in
+# the picture, the arrow does too, by this many degrees, until its tip is on the side that goes down.
 const MOVES := 14.0
 const ROUND := 60.0
 # How long it takes to go once the canyon turns, and how long it stays up then while nothing on the screen may move.
@@ -289,7 +289,7 @@ func _announce(effect: int, who: int, at: Vector2, back: bool) -> void:
 	_effect = effect
 	_back = back
 	_who = who
-	_way = _arena.way if effect in [World.SWING, World.ROLL] else 0
+	_way = _arena.way if effect != World.TILT and Rules.turns(effect) else 0
 	_from = Fall.moved(_series, &"omen", who, -1, at)
 	_age = 0.0
 	_told = 0.0
@@ -406,7 +406,7 @@ func _point(dt: float) -> void:
 		var turn := Basis.IDENTITY
 		var at := middle + Vector2(piece[1], 0) * size
 		if piece[0] == arrow:
-			if _effect == World.ROLL:
+			if _way and _effect != World.SWING:
 				turn = Basis(Vector3.BACK, deg_to_rad(ROUND) * _way * (0.0 if still else 1.0 - moved))
 			elif _effect in TALLER:
 				at += MOVES * (0.0 if still else moved - 0.5) * size * (Vector2(_way, 0) if _way else Vector2(0, 1.0 if _back else -1.0))

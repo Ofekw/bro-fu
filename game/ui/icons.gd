@@ -93,7 +93,7 @@ const PERKS := [BOTH_WAYS, PAIR, HUGE, FORK, HOOK, RICOCHET, THROUGH, BANG]
 # One per level of the computer players, in the order of Rules.Skill.
 const SKILLS := [CHILLER, TRY_HARD, CRACKED]
 # The same signs for rock that turns to the left. They're the others in a mirror, each with a letter of its own.
-const LEFT := {SWING: "\ue0ad", ROLL: "\ue0ae"}
+const LEFT := {SWING: "\ue0ad", ROLL: "\ue0ae", FLIP: "\ue0b1"}
 
 # In the same units and format as the letters.
 const CUTS := {

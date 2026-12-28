@@ -761,6 +761,7 @@ func _comes_in_front() -> void:
 # is. All of its pieces have been cut before it comes, so nothing ever stops for it.
 func _turn_signs() -> void:
 	const STEP := 1.0 / 60
+	const ROUND := [Rules.World.ROLL, Rules.World.FLIP]
 	_open_air()
 	var bout := game.series
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
@@ -771,7 +772,7 @@ func _turn_signs() -> void:
 	var arrows := {}
 	for still: bool in [false, true]:
 		game.stage.overlay.still = still
-		for kind: Rules.World in [Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+		for kind: Rules.World in Herald.TALLER:
 			for way: int in [-1, 1]:
 				# A canyon that lies on its back only gets up.
 				var back := kind == Rules.World.TILT and way < 0
@@ -818,9 +819,9 @@ func _turn_signs() -> void:
 				if still:
 					if moved.length() > 0.001 or turns[0] != turns[1]:
 						_fail("With motion off, the arrow should stay as it is, not move by %s" % moved)
-				elif (turns[1] > turns[0] - 0.3) if kind == Rules.World.ROLL else (moved.normalized().dot(goes) < 0.95):
+				elif (turns[1] > turns[0] - 0.3) if kind in ROUND else (moved.normalized().dot(goes) < 0.95):
 					_fail("The arrow should move the way it points (%s, %d): %s, %s" % [Rules.world_name(kind), way, moved, turns])
-	if arrows.size() != 6:
+	if arrows.size() != 2 * Herald.TALLER.size():
 		_fail("Every way the canyon can turn should have an arrow of its own: %s" % [arrows.keys()])
 	if herald._shapes.size() != cut:
 		_fail("Every arrow should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
@@ -989,7 +990,7 @@ func _makes_way() -> void:
 	var runs := bout.fighters[1]
 	for still: bool in [false, true]:
 		game.stage.overlay.still = still
-		for kind: int in [Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+		for kind: int in Herald.TALLER:
 			for body: Main.Fighter in bout.fighters:
 				body.pos = under * Vector2(250 + 260 * body.id, 300)
 				body.velocity = Vector2.ZERO
@@ -1043,7 +1044,7 @@ func _which_way() -> void:
 	var arena := bout.arena
 	var board: Main.Ui.MatchHud.Board = game.hud._match.board
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	for kind: int in [Rules.World.SWING, Rules.World.ROLL]:
+	for kind: int in arena.STIRS:
 		arena.other_side(kind)
 		arena._stir = kind
 		arena._stir_in = 0.0
