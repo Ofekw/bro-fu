@@ -1109,30 +1109,49 @@ func _check_calls() -> void:
 		_fail("A computer with BLAST doesn't get whoever it just missed: %s" % [_said])
 
 
-# On a canyon that lies on its back a hook drags people along as well, up hill and down, to whoever calls it.
+# While the canyon lies, a hook takes them to their sword as well: up a cliff, out of a pit and through whoever is in between. They
+# fly so low that a slash still gets them.
 func _check_hook() -> void:
-	for kit: Array in [[], [Perks.Perk.HOOK]]:
-		for back: bool in [false, true]:
-			_pair(Vector2(-250, 0), Vector2(150, 90) if back else Vector2(-60, 0), [PLATEAU])
-			_game.rules.disarms = true
-			for perk: int in kit:
-				_equip(0, perk)
-			var body := _game.fighters[0]
-			var rival := _game.fighters[1]
-			_game.controls.seats[0].aim = Vector2.RIGHT
-			_press(0, Controls.THROW)
-			_ticks(50)
-			if back:
-				rival.center_on(MIDDLE + Vector2(-60, 0))
-				_game.controls.seats[0].button(Controls.THROW, true)
-			for tick: int in 80:
-				if &"recall" in _said:
-					_game.controls.seats[0].button(Controls.THROW, false)
-				_ticks(1)
-			var gap := _game.arena.delta(body.center(), rival.center()).length()
-			if &"disarm" not in _said or body.sword.in_hand() == (kit.is_empty() and not back) or rival.hp <= 0 or (gap < 60.0) == kit.is_empty():
-				_fail("With %s somebody in the way %s ends up %.0f px away: %s" % ["a hook" if kit else "nothing", "back" if back else "out", gap, _said])
-
+	for case: String in ["open", "cliff", "pit", "somebody", "slash"]:
+		_pair(Vector2(-250, 0), Vector2(150, 90), [PLATEAU])
+		_equip(0, Perks.Perk.HOOK)
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		var seats := _game.controls.seats
+		seats[0].aim = Vector2.RIGHT
+		_wind_up(0, 300.0)
+		_ticks(50)
+		match case:
+			"cliff":
+				body.sword.plant(MIDDLE + Vector2(90, 0))
+				body.sword.thrown = true
+			"pit":
+				_dig_pit(Vector2(-250, 0))
+				_ticks(40)
+				if not Slopes.sunk(body):
+					_fail("There's nobody down in the pit")
+			"somebody", "slash":
+				rival.center_on(MIDDLE + Vector2(-110, 0))
+				rival.find_footing()
+		_said.clear()
+		seats[0].button(Controls.THROW, true)
+		var slashes := case == "slash"
+		var most := 0.0
+		for tick: int in 70:
+			if slashes and body.tow and _game.arena.delta(body.center(), rival.center()).length() < 110.0:
+				slashes = false
+				_aim(1)
+				_press(1, Controls.ATTACK)
+			_ticks(1)
+			if body.tow:
+				most = maxf(most, body.height - _game.arena.relief.at(body.center()))
+			if &"fetch" in _said:
+				break
+		var there := body.sword.in_hand() and &"recall" not in _said and not Slopes.sunk(body)
+		if there == (case == "slash") or (body.hp <= 0) != (case == "slash") or (rival.hp <= 0) != (case == "somebody") or most >= Slopes.CLEAR:
+			_fail("A hook while the canyon lies, %s: %s, up to %.0f px above the ground" % [case, _said, most])
+		if case == "cliff" and body.center().x < PLATEAU.position.x:
+			_fail("A hook doesn't take them up a cliff, they're at %v" % body.center())
 
 # Everybody's a computer from here on.
 func _brains(key: int) -> Array[Cpu]:

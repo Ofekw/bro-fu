@@ -101,6 +101,11 @@ const CLICKS := 7
 const BARE_PACE := 1.18
 # How long they hold Throw before the sword they've thrown sets out for them.
 const CALL_TIME := 0.15
+# Or it pulls them to where it is. How much of their speed is left if they let go on the way, how close they have to come to somebody
+# to run into them, and how high above the ground they fly while the canyon lies. Any higher and swords would go by under them.
+const LEFT_OVER := 0.75
+const RAMS := 4.0
+const SKIMS := 10.0
 # How fast they have to come down on a head to kill. That takes a fall of about 40 px, or a hop while the canyon lies. With
 # swords their middles are at most this far apart then, and the tick before their feet were no further than this below the
 # top of that head, so brushing past somebody or running into them in the air isn't a landing. A slash within this angle of
@@ -123,8 +128,7 @@ const PERCH_TIME := 0.08
 const SPRING := 0.9
 const KNEE_TIME := 0.25
 const REEL_TIME := 0.25
-# How long somebody who's dragged along can't do anything after each tick of that, and how high a step they still get over.
-const HAUL_TIME := 0.05
+# How high a step somebody who's pulled along still gets over.
 const BUMP := 14.0
 # A blast throws people up as well as away. Whoever would be pressed into the floor by it skims along that instead.
 # Nobody goes up faster than this, not even by jumping just before it.
@@ -254,6 +258,9 @@ var kit: Array = []
 var drawn := 0.0
 ## How long they've been calling the sword they've thrown, until it's back in their hand. 0 while they aren't.
 var calling := 0.0
+## The sword that's pulling them to where it is, or null, and how far that has taken them on this tick.
+var tow: Sword
+var hauled := Vector2.ZERO
 ## Seconds left knocked down.
 var daze := 0.0
 ## Seconds left with their sword locked to someone else's.
@@ -282,7 +289,7 @@ var firing := false
 var catching := 0.0
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0 \
+	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0 or tow \
 			or (stage.lies and Slopes.sunk(self))
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
@@ -446,6 +453,7 @@ func calm() -> void:
 	lunge = 0.0
 	diving = false
 	hang = 0.0
+	tow = null
 	if sword and sword.in_hand():
 		sword.finish()
 
@@ -601,28 +609,62 @@ func slide(travel: Vector2) -> bool:
 	return free <= 1.0
 
 
-## Dragged along by this much, on somebody's hook, for one tick. They bump along over whatever isn't much taller than a step, and
-## all they can do about it is dash, unless they've gone limp. Returns how far they got.
-func haul(travel: Vector2) -> float:
-	var from := center()
-	reel = maxf(reel, HAUL_TIME)
+## Off to where this sword of theirs is. It pulls them until they let go, jump, dash or are hit, and whoever they run into is out.
+func hitch(to: Sword) -> void:
+	_drop_hold()
+	tow = to
+	hauled = Vector2.ZERO
+	entry = 0.0
 	coast = 0.0
-	velocity = Vector2.ZERO
+	flung = false
+	thrown = false
 	_shove = 0.0
 	_cast_step = Vector2.ZERO
-	gripping = false
-	_jumping = false
-	if not stage.lies and travel.y * down > 0.0:
-		# Whatever they stand on holds them up, even if what drags them is a little lower.
-		travel.y = room_below(absf(travel.y)) * down
+	_struck = 0
+
+
+## One tick of that takes them this far. They scrape along over whatever isn't much taller than a step. Returns how far they got
+## that way.
+func haul(travel: Vector2) -> float:
+	var from := center()
+	if stage.lies:
+		# That gets them out of a pit as well.
+		height = stage.relief.at(from) + SKIMS
 	if slide(travel):
 		var rest := travel - stage.delta(from, center())
-		var up := center().y
+		var low := center()
 		slide(Vector2(0, -BUMP * down))
-		up -= center().y
+		var back := stage.delta(center(), low).y
 		slide(Vector2(rest.x, 0))
-		slide(Vector2(0, up + rest.y))
-	return stage.delta(from, center()).length()
+		slide(Vector2(0, back + rest.y))
+	if stage.lies:
+		height = stage.relief.at(center()) + SKIMS
+		rising = 0.0
+	ground = null
+	hauled = stage.delta(from, center())
+	return hauled.dot(travel.normalized())
+
+
+## Let go of the line on the way. They fly on, and are off again soon if they still hold the button.
+func cast_off() -> void:
+	tow.tug = 0.0
+	tow = null
+	calling = 0.0
+	var way := velocity * LEFT_OVER
+	velocity = Vector2.ZERO
+	if stage.lies:
+		_cast_step = way
+		_ledge_grace = 0.095
+		return
+	_shove = way.x
+	velocity.y = way.y
+	flung = true
+
+
+## They've got there, and don't shoot past it.
+func arrive() -> void:
+	tow = null
+	velocity = velocity.limit_length(SPEED)
 
 
 ## Whether they're dashing straight at something that's moving this way.
@@ -689,14 +731,6 @@ func knock_down(way: Vector2, force: float, time: float) -> Hit:
 	_steady = time + STEADY
 	protection = 0.0 if force else SQUASH_MERCY
 	return Hit.CLONK
-
-
-## Off their feet as if from a punch, but this way and only as far as somebody drags them.
-func go_limp(way: Vector2) -> void:
-	impact = way
-	stagger(way, 0.0, DAZE_TIME)
-	daze = DAZE_TIME
-	_steady = DAZE_TIME + STEADY
 
 
 ## Cut while they hold their sword. It takes the hit for them, and they're thrown back without it.
@@ -771,6 +805,7 @@ func bounce(way: float) -> bool:
 		return true
 	if (velocity.x + _shove + _cast_step.x) * way > BOUNCE * 0.5:
 		return false
+	tow = null
 	velocity.x = maxf(0.0, velocity.x * way) * way
 	_shove = way * BOUNCE
 	_cast_step = Vector2.ZERO
@@ -938,6 +973,8 @@ func fends(at: Vector2) -> bool:
 ## Whether they're slashing at whoever is about to come down on their head: upwards, which is also where somebody in a hop
 ## is seen while the canyon lies on its back. Then a slash to where they come from does it as well.
 func wards(other: Fighter) -> bool:
+	if other.tow:
+		return fends(other.center())
 	return slashing() and (absf(swing.angle_to(Vector2(0, -down))) <= UPWARD \
 		or (stage.lies and other.velocity.length() > 60.0 and absf(swing.angle_to(-other.velocity)) <= sword.arc))
 
@@ -1092,9 +1129,17 @@ func _lunge() -> void:
 
 # Whether this punch, dive or jump has got to someone it hasn't hit yet. No fist gets down into a pit.
 func reaches(rival: Fighter) -> bool:
-	if (lunge > 0.0 or diving) and _struck & (1 << rival.id):
+	if (lunge > 0.0 or diving or tow) and _struck & (1 << rival.id):
 		return false
 	var at := rival.center()
+	if tow:
+		if rival.side == side or (stage.lies and (rival.aloft() or Slopes.sunk(rival))):
+			return false
+		# Two bodies, and all the way they've come on this tick.
+		var gap := stage.delta(center(), at)
+		var spine := _spine() * 2.0
+		var near := Geometry2D.get_closest_points_between_segments(-hauled, Vector2.ZERO, gap - spine, gap + spine)
+		return near[0].distance_to(near[1]) <= 2.0 * _girth() + RAMS
 	if lunge > 0.0:
 		if stage.lies and rival.height < stage.relief.at(at) - Slopes.STEP:
 			return false
@@ -1116,8 +1161,10 @@ func reaches(rival: Fighter) -> bool:
 	return false
 
 
-## Whether they'd kill whoever they come down on. With swords an ordinary jump does that too.
+## Whether they'd kill whoever they come down on. With swords an ordinary jump does that too, and so does flying to their own.
 func treads() -> bool:
+	if tow:
+		return true
 	if diving:
 		return hang <= 0.0
 	return sword != null and not ground and hang <= 0.0 and dash <= 0.0 and lunge <= 0.0 and daze <= 0.0 \
@@ -1372,6 +1419,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_queued_jump = 0.12
 		_queued_roof_jump = false
 		_fresh_up = FRESH_UP
+	if tow:
+		if not (jumps(seat) or (seat.pressed & Controls.DODGE and recharge <= 0.0)):
+			# Where they go is up to their sword.
+			return motion
+		cast_off()
 	if stage.lies:
 		return Slopes.run(self, dt, seat)
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.

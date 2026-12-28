@@ -104,6 +104,12 @@ func _ready() -> void:
 	if _asked_for("tilt=0"):
 		# Then no prize lays it on its back, either.
 		_lend(&"perks", rules.perks & ~int(Rules.CARDS[Rules.World.TILT]))
+	# Only the power-ups that are asked for by name, one or more: ?perk=hook&perk=bounce.
+	var dealt := 0
+	for perk: int in Series.Perks.NAMES.size():
+		dealt |= int(_asked_for("perk=" + Series.Perks.NAMES[perk].to_lower())) << perk
+	if dealt:
+		_lend(&"perks", dealt)
 	if rules.swords:
 		# Which ways the canyon may turn is only up to the settings in the game with guns.
 		_lend(&"worlds", Rules.ALL_WORLDS)

@@ -983,6 +983,7 @@ func _swords_for_all() -> void:
 			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
 			[["onecut=1"], {&"disarms": false}], [["onecut=0"], {&"disarms": true}],
 			[["swing=combo"], {&"swing": Main.Rules.Swing.COMBO}], [["swing=beam"], {&"swing": Main.Rules.Swing.BEAM}],
+			[["perk=hook"], {&"perks": 16}], [["perk=double", "perk=blast"], {&"perks": 129}],
 			[["flip=up"], {&"flip": Main.Rules.Flip.UP}], [["flip=over"], {&"flip": Main.Rules.Flip.OVER}],
 			[["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
 		_opened(folder, case[0])
@@ -1142,7 +1143,6 @@ func _rows_that_count() -> void:
 		var rules := Rules.new()
 		rules.swords = true
 		rules.perks = 1 << perk
-		rules.disarms = perk == Perks.Perk.HOOK # Once every cut kills that one never comes up.
 		if Fight.new(7, rules).series.perks._deck != [perk]:
 			_fail("Only %s is left, so nothing else can come up" % Perks.NAMES[perk])
 

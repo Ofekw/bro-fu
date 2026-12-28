@@ -956,6 +956,9 @@ func _read(body: Fighter, dt: float) -> Act:
 		return Act.IDLE
 	if body.lunge > 0.0 or beam > 0.0:
 		return Act.LUNGE
+	if body.tow:
+		# Off to his sword, and all he does about that is hold on.
+		return Act.LEAP
 	if body.hang > 0.0:
 		return Act.TUCK if body.diving else Act.PERCH
 	if body.diving:

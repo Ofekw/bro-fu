@@ -165,8 +165,7 @@ func open(game: Series, body: Fighter) -> void:
 		return
 	var kept: Dictionary[RefCounted, Array] = {}
 	for who: Fighter in game.fighters:
-		# Whoever hangs on their own hook is no surprise, and they keep an eye on them for as long after that as they're late otherwise.
-		if who != body and who.hp > 0 and not (game.perks and game.perks.reels(body, who)) and _look_back(who, kept):
+		if who != body and who.hp > 0 and _look_back(who, kept):
 			_carry_on(who, _wait)
 	for sword: Sword in game.swords:
 		if sword.owner != body.id and _look_back(sword, kept):
@@ -221,6 +220,10 @@ func _carry_on(who: Fighter, wait: float) -> void:
 	if who.gripping or who.hang > wait:
 		return
 	var feet := Vector2(0, Fighter.HALF_HEIGHT * who.down)
+	if who.tow:
+		# Nothing turns them, and they don't fall either.
+		who.pos = stage.wrap_point(who.center() + way) + feet
+		return
 	if stage.lies:
 		var spot := who.center() + way
 		if who.ground and not Slopes.sunk(who):

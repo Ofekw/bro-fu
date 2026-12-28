@@ -238,9 +238,6 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	if rules.swords and mode == Mode.PAY:
 		# Whoever has the golden sword has no hand free for a second one.
 		rules.perks &= ~(1 << Perks.Perk.TWIN)
-	if rules.swords and not rules.disarms:
-		# There's nobody left to drag.
-		rules.perks &= ~(1 << Perks.Perk.HOOK)
 	if rules.swords and (rules.perks or rules.all_turns):
 		perks = Perks.new(self)
 	_dice.seed = key ^ 0x7117
@@ -892,6 +889,8 @@ func _scout(body: Fighter) -> void:
 func _uproot() -> void:
 	var turn := arena.turn
 	var falls := arena.world == Rules.World.TILT
+	if perks:
+		perks.uproot()
 	for body: Fighter in fighters:
 		body.uproot()
 		if turn.kind == Rules.World.TILT:
@@ -1688,7 +1687,9 @@ func _call_back(body: Fighter, dt: float) -> void:
 			return
 		event.emit(&"whistle", body.id, -1, out[0].pos, 1)
 	if not held and not out.any(func(sword: Sword) -> bool: return sword.called):
-		if body.calling < Fighter.CALL_TIME and perks:
+		if body.tow:
+			body.cast_off()
+		elif body.calling < Fighter.CALL_TIME and perks:
 			perks.whistle(body)
 		body.calling = 0.0
 		for sword: Sword in out:
@@ -1700,12 +1701,16 @@ func _call_back(body: Fighter, dt: float) -> void:
 		if sword.called or (sword.hot and sword.by != body.id):
 			continue
 		sword.tug = minf(1.0, sword.tug + dt / Fighter.CALL_TIME) if held else 0.0
-		if sword.tug < 0.9999:
-			continue
-		if perks:
-			perks.called(sword)
-		sword.call_home(true)
-		event.emit(&"recall", body.id, -1, sword.pos, 1)
+		if sword.tug >= 0.9999 and not (perks and perks.pulls(body, sword)):
+			recall(sword)
+
+
+## This sword sets out for whoever has thrown it.
+func recall(sword: Sword) -> void:
+	if perks:
+		perks.called(sword)
+	sword.call_home(true)
+	event.emit(&"recall", sword.owner, -1, sword.pos, 1)
 
 
 func _handle(body: Fighter, dt: float) -> void:
@@ -2010,8 +2015,6 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
 	if hit == Fighter.Hit.KO:
 		freeze = CUT_FREEZE
-		if perks:
-			perks.cut(sword, rival)
 	return hit
 
 
@@ -2049,7 +2052,6 @@ func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: 
 	event.emit(&"disarm", by.id, rival.id, rival.center(), [&"slash", &"sword", &"blast"].find(means))
 	if perks:
 		perks.disarm(rival, lost, by)
-		perks.cut(sword, rival)
 	_let_go(rival)
 	return hit
 
@@ -2122,7 +2124,7 @@ func _fly_swords(dt: float, live: bool) -> void:
 			perks.fly(sword, dt)
 		if sword.called:
 			var home := fighters[players.find(sword.owner)].center()
-			sword.come(perks.goes(sword, home) if perks else home, dt)
+			sword.come(home, dt)
 			if sword.hot:
 				# No rock stops it, but people and other swords can be in its way.
 				out.append(sword)
@@ -2139,8 +2141,7 @@ func _fly_swords(dt: float, live: bool) -> void:
 	for i: int in out.size():
 		if live and out[i].hot:
 			_run_through(out[i])
-			# A hook that has just got somebody turns round, even right in front of a wall.
-			if not out[i].hot or out[i].called:
+			if not out[i].hot:
 				continue
 		if ends[i].is_finite():
 			_run_into(out[i], ends[i])
@@ -2204,11 +2205,13 @@ func _fetch() -> void:
 		# One that's coming back at them has to be sent back, dodged or caught in a dash.
 		if sword.hot and side_of(sword.by) != body.side and body.dash <= 0.0:
 			continue
-		var called := sword.called and sword.hot
+		var called := (sword.called and sword.hot) or body.tow == sword
 		if not (_lands_in_hand(sword, body) if called else _reaches(sword, body)):
 			continue
 		var from := sword.pos
 		sword.home()
+		if body.tow:
+			body.arrive()
 		body.firm = Fighter.FIRM
 		body.windup = 0.0
 		body.calling = 0.0
@@ -2225,7 +2228,8 @@ func _reaches(sword: Sword, body: Fighter) -> bool:
 	return not (arena.lies and (Slopes.overhead(sword, body) or Slopes.sunk(body)))
 
 
-# One they've called is there once its handle is as close as their palm. By then it has cut whoever was in its way.
+# One they've called is there once its handle is as close as their palm. By then it has cut whoever was in its way, or they've run
+# into them on the way to it.
 func _lands_in_hand(sword: Sword, body: Fighter) -> bool:
 	var handle := arena.wrap_point(sword.pos - sword.way * sword.length * 0.5)
 	return body.grabs(sword.pos) \
@@ -2378,18 +2382,21 @@ func _tread(body: Fighter, rival: Fighter) -> void:
 	elif not (perks and perks.struck(rival, body, &"stomp")):
 		var way := Vector2(0, body.down)
 		var head := middle - way * Fighter.HALF_HEIGHT
-		if arena.lies:
+		if arena.lies or body.tow:
 			way = body.velocity.normalized() if body.velocity else body.heading
 			head = middle
 		var hit := rival.strike(0, way)
-		if hit == Fighter.Hit.KO:
+		if hit == Fighter.Hit.KO and not body.tow:
 			event.emit(&"stomp", body.id, rival.id, arena.wrap_point(head), 0)
-		_impact(hit, rival, body, 0, &"stomp")
+		_impact(hit, rival, body, 0, &"ram" if body.tow else &"stomp")
 		if hit == Fighter.Hit.KO:
 			freeze = CUT_FREEZE
 			if perks:
 				perks.stomp(body, rival)
-	if body.hp > 0:
+	if body.tow:
+		# On through whoever that was.
+		body.landed_on(rival.id)
+	elif body.hp > 0:
 		body.perch(middle, high)
 
 

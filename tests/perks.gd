@@ -169,17 +169,6 @@ func _check_split() -> void:
 	_ticks(80)
 	if _said.count("ricochet 0") != 1 or _said.count("stick 0") != 2:
 		_fail("SPLIT and BOUNCE: %s" % [_said])
-	# An extra one that somebody has sent back is theirs, so nobody can call it.
-	_pair(700, [Perk.SPLIT, Perk.HOOK])
-	_wall(800)
-	_throw(0, Vector2.RIGHT)
-	_ticks(2)
-	for sword: Sword in _game.swords:
-		if sword.spare:
-			sword.send_back(Vector2.RIGHT, 1)
-	_call(0)
-	if _game.swords.any(func(sword: Sword) -> bool: return sword.spare and sword.called):
-		_fail("Extra swords that were sent back come when they're called")
 	# All three cut, wherever they are a little later.
 	var spots: Array[Vector2] = []
 	for which: int in 6:
@@ -198,123 +187,114 @@ func _check_split() -> void:
 			_fail("Nobody gets hit by number %d of three, at %v: %s" % [which - 2, spots[which - 3], _said])
 
 
-# Whoever is in its way back comes along to its owner's feet and can act at once. Without a hook they only lose their sword. Rock
-# scrapes them off, unless the sword makes a tunnel, and a dash gets them away.
+# Holding Throw takes them to their sword instead of calling it, in the air as well. Rock in between makes way, and whoever is there is
+# out, unless they slash at them or dash. If they let go, jump or dash on the way they fly on without it, and as long as they still
+# hold the button they're soon off again. Blue rock holds them up, and then it comes to them, as it does after a tap.
 func _check_hook() -> void:
-	_disarms = true
-	for kit: Array in [[], [Perk.HOOK]]:
-		for case: String in ["open", "rock", "tunnel", "dash"]:
-			_pair(500, kit + ([Perk.PIERCE] if case == "tunnel" else []))
-			Stage.rock(_game.arena, Vector2(776, Stage.FLOOR - 96), Vector2(792, Stage.FLOOR), Arena.Ground.BEDROCK)
-			_put(1, Vector2(900, AIR))
-			_throw(0, Vector2.RIGHT, 386.0)
-			for tick: int in 40:
-				_hold_up(1, Vector2(900, AIR))
-				_ticks(1)
-			if case in ["rock", "tunnel"]:
-				Stage.rock(_game.arena, Vector2(496, Stage.FLOOR - 96), Vector2(560, Stage.FLOOR), Arena.Ground.ROCK)
-			_put(1, Vector2(640, Stage.FLOOR - 16))
-			_call(0)
-			var hung := false
-			for tick: int in 60:
-				if _game.perks.hooked and not hung:
-					hung = true
-					if case == "dash":
-						_ticks(4)
-						_game.controls.seats[1].aim = Vector2.UP
-						_press(1, Controls.DODGE)
-				_ticks(1)
-				if "fetch 0" in _said and not _game.perks.hooked:
-					break
-			var one := _game.fighters[0]
-			var other := _game.fighters[1]
-			var near := absf(other.pos.x - one.pos.x) < 45.0
-			var what := "%s and %s in the way" % [_names(kit), case]
-			if "disarm 0>1" not in _said or "fetch 0" not in _said or other.hp <= 0:
-				_fail("%s: %s" % [what, _said])
-			if hung != (Perk.HOOK in kit) or near != (Perk.HOOK in kit and case in ["open", "tunnel"]):
-				_fail("%s: they end up %d px away, %s" % [what, absf(other.pos.x - one.pos.x), _said])
-			if _game.perks.hooked or _said.count("hook 0>1") != _said.count("unhook 0>1"):
-				_fail("%s: somebody still hangs on it: %s" % [what, _said])
-			if near and (other.busy or absf(other.protection - Perks.GRACE) > 0.02):
-				_fail("%s: whoever arrives should be able to fight back at once, and not be safe for %.2f s" % [what, other.protection])
-	# It brings whoever has no sword as well, alive but flat on their back, instead of being the end of them. It goes a bit out of its
-	# way for people, but not for somebody far aside. In sudden death it does neither.
-	for case: String in ["bare", "near", "far", "sudden near", "sudden bare"]:
-		for kit: Array in [[], [Perk.HOOK]]:
-			_pair(500, kit)
-			_wall(776)
-			var there := Vector2(640, Stage.FLOOR - 16 - (0 if "bare" in case else 160 if case == "far" else 70))
-			_throw(0, Vector2.RIGHT, 386.0)
-			if "bare" in case:
-				_game.fighters[1].sword.plant(Vector2(900, Stage.FLOOR))
-			if "sudden" in case:
-				_game.elapsed = _game.sudden
-			for tick: int in 40:
-				_hold_up(1, Vector2(900, AIR))
-				_ticks(1)
-			_hold(0, Controls.THROW)
-			for tick: int in 60:
-				if not _game.perks.hooked and "fetch 0" not in _said:
-					_hold_up(1, there)
-				_ticks(1)
-			var brings := Perk.HOOK in kit and case in ["bare", "near"]
-			if ("unhook 0>1" in _said) != brings or ("ko 0>1 sword" in _said) != ("bare" in case and not brings):
-				_fail("%s with somebody %s aside of the way: %s" % [_names(kit), case, _said])
-	# On its way out it turns round with whoever it hits, even right in front of a wall. So does a beam that has flown off its side.
-	# A sword that has only just been caught holds once, and then there's nobody on it. Whoever had none lies there for a moment.
-	for case: String in ["armed", "wall", "bare", "side", "firm", "sudden"]:
-		for kit: Array in [[], [Perk.HOOK]]:
-			_pair(300, kit + ([Perk.SPLIT] if case == "side" else []))
-			var one := _game.fighters[0]
-			var other := _game.fighters[1]
-			var there := other.center()
-			match case:
-				"wall": _wall(800)
-				"bare": other.sword.plant(Vector2(960, Stage.FLOOR))
-				"firm": other.firm = 1.0
-				"sudden": _game.elapsed = _game.sudden
-			_throw(0, Vector2.RIGHT, 300.0)
-			if case == "side":
-				_ticks(1)
-				var upper: Sword = _game.swords.filter(func(sword: Sword) -> bool: return sword.spare)[0]
-				var ahead := upper.path(upper.pos, upper.velocity, STEP, 15)[-1]
-				there = Vector2(ahead.x, ahead.y)
-			for tick: int in 70:
-				if not _said.any(func(line: String) -> bool: return line.contains("0>1") or line.contains("1>0")):
-					_hold_up(1, there)
-				_ticks(1)
-				if "unhook 0>1" in _said:
-					break
-			var what := "%s thrown at somebody, %s" % [_names(kit), case]
-			var hooks := Perk.HOOK in kit and case != "sudden"
-			var near := absf(other.pos.x - one.pos.x) < 45.0
-			if near != (hooks and case != "firm") or ("unhook 0>1" in _said) != near or _game.perks.hooked:
-				_fail("%s: they end up %d px away, %s" % [what, absf(other.pos.x - one.pos.x), _said])
-			if ("fetch 0" in _said) != (hooks and case != "side") or (hooks and case == "wall" and "stick 0" in _said):
-				_fail("%s: it should be back by itself: %s" % [what, _said])
-			if (other.hp <= 0) != (case == "sudden" or (case == "bare" and not hooks)) or other.sword.in_hand() != (case in ["firm", "sudden"]):
-				_fail("%s: %s" % [what, _said])
-			if near and (other.daze > 0.3) != (case == "bare"):
-				_fail("%s: they lie there for another %.2f s" % [what, other.daze])
-	_disarms = false
-
-	# The two beams on its sides turn round with it, as long as they're in the air. Nobody has to catch them.
-	for kit: Array in [[Perk.SPLIT], [Perk.SPLIT, Perk.HOOK]]:
-		_pair(700, kit)
-		_aim(0, Vector2.RIGHT)
-		_press(0, Controls.THROW)
-		var back := 0
-		for tick: int in 120:
-			_hold_up(0, Vector2(300, AIR))
-			if tick in [DRAWN + 1, DRAWN + 12]:
-				_game.controls.seats[0].button(Controls.THROW, tick == DRAWN + 1)
+	for case: String in ["open", "air", "returned", "somebody", "slash", "dash", "rock", "blue rock", "lets go", "jumps", "dashes", "tap", "sent back"]:
+		_pair(500, [Perk.HOOK])
+		_wall(776)
+		var one := _game.fighters[0]
+		var other := _game.fighters[1]
+		var seats := _game.controls.seats
+		var aside := Vector2(900, AIR)
+		var there := Vector2(640, Stage.FLOOR - 16)
+		_put(1, aside)
+		_throw(0, Vector2.RIGHT, 386.0)
+		for tick: int in 2 if case == "air" else 40:
+			_hold_up(1, aside)
 			_ticks(1)
-			back = maxi(back, _game.swords.filter(func(sword: Sword) -> bool: return sword.spare and sword.called).size())
-		if back != (2 if Perk.HOOK in kit else 0):
-			_fail("%d side beams turn round with %s" % [back, _names(kit)])
-		if _game.swords.size() != 2 or "fetch 0" not in _said:
-			_fail("%s, thrown and called: %s, %d swords" % [_names(kit), _said, _game.swords.size()])
+		_said.clear()
+		match case:
+			"returned": one.sword.by = 1 # A rival has sent it here.
+			"rock": Stage.rock(_game.arena, Vector2(496, Stage.FLOOR - 160), Vector2(592, Stage.FLOOR), Arena.Ground.ROCK)
+			"blue rock": Stage.rock(_game.arena, Vector2(496, Stage.FLOOR - 240), Vector2(512, Stage.FLOOR))
+		if case in ["somebody", "slash", "dash"]:
+			_put(1, there)
+			_aim(1, Vector2.LEFT if case == "slash" else Vector2.UP)
+		_hold(0, Controls.THROW)
+		if case == "tap":
+			_ticks(3)
+			seats[0].button(Controls.THROW, false)
+		var fastest := 0.0
+		var flew := false
+		var off := -1
+		var from := 0.0
+		for tick: int in 70:
+			if case not in ["somebody", "slash", "dash"]:
+				_hold_up(1, aside)
+			var gap := there.x - one.pos.x
+			if one.tow and off < 0 and gap < (110.0 if case == "slash" else 40.0 if case == "dash" else 160.0):
+				off = tick
+				from = one.pos.x
+				match case:
+					"slash": _press(1, Controls.ATTACK)
+					"dash": _press(1, Controls.DODGE)
+					"lets go": seats[0].button(Controls.THROW, false)
+					"jumps": _press(0, Controls.JUMP)
+					"dashes": _press(0, Controls.DODGE)
+					"sent back":
+						one.sword.send_back(Vector2.LEFT, 1, Vector2(-200, 0))
+						one.sword.hot = true
+			_ticks(1)
+			if one.tow:
+				fastest = maxf(fastest, one.velocity.length())
+			flew = flew or one.flung
+			if "fetch 0" in _said and case != "lets go":
+				break
+		var wanted: Array[String] = ["hook 0>-1", "fetch 0", "unhook 0>-1"]
+		match case:
+			"somebody": wanted = ["hook 0>-1", "ko 0>1 ram"]
+			"slash": wanted = ["hook 0>-1", "ko 1>0 slash", "unhook 0>-1"]
+			"blue rock": wanted = ["hook 0>-1", "recall 0", "unhook 0>-1", "fetch 0"]
+			"lets go", "sent back": wanted = ["hook 0>-1", "unhook 0>-1"]
+			"jumps", "dashes": wanted = ["hook 0>-1", "unhook 0>-1", "hook 0>-1", "fetch 0", "unhook 0>-1"]
+			"tap": wanted = ["recall 0", "fetch 0"]
+		_said.assign(_said.filter(func(what: String) -> bool: return what.get_slice(" ", 0) in ["hook", "unhook", "recall", "fetch", "ko", "stomp"]))
+		if case == "somebody":
+			# With them the round is over, and what's left of the way is part of the break.
+			_said.resize(2)
+		elif case == "sent back":
+			_said.resize(2)
+		if _said != wanted:
+			_fail("A hook, %s: %s, not %s" % [case, _said, wanted])
+		if case in ["open", "air", "returned", "dash", "rock"] and (one.tow or not one.sword.in_hand() or absf(one.pos.x - 740.0) > 60.0 or fastest < 900.0 or one.velocity.length() > Fighter.SPEED + 60.0):
+			_fail("A hook, %s: they end up at %d with %.0f px/s, after %.0f" % [case, one.pos.x, one.velocity.length(), fastest])
+		if case == "rock" and _game.arena.ground.hits(Rect2(536, one.pos.y - 24, 16, 16)):
+			_fail("A hook doesn't leave a hole in the rock it takes them through")
+		if case == "blue rock" and one.pos.x > 496.0:
+			_fail("Blue rock doesn't hold up whoever has a hook, they're at %d" % one.pos.x)
+		if case == "lets go" and (not flew or one.pos.x < from + 80.0):
+			_fail("Whoever lets go of a hook flies on, not from %d to %d" % [from, one.pos.x])
+	# Nobody runs into their partner.
+	_pair(14, [Perk.HOOK])
+	var body := _game.fighters[0]
+	body.hitch(body.sword)
+	for side: int in [1, 0]:
+		_game.fighters[1].side = side
+		if body.reaches(_game.fighters[1]) != (side == 1):
+			_fail("Somebody on a hook runs into %s" % ("their partner" if side == 0 else "nobody"))
+	# With two swords out they get one at a time, and one that blows up does that while they're on their way to it.
+	_pair(700, [Perk.HOOK, Perk.TWIN])
+	_wall(800)
+	for far: float in [510.0, 0.0]:
+		_throw(0, Vector2.RIGHT, far)
+		_ticks(40)
+	_said.clear()
+	_hold(0, Controls.THROW)
+	_ticks(60)
+	if _said != ["hook 0>-1", "fetch 0", "unhook 0>-1"] or not _game.fighters[0].sword.in_hand() or _game.fighters[0].other.in_hand():
+		_fail("A hook with two swords out: %s" % [_said])
+	_pair(700, [Perk.HOOK, Perk.BLAST])
+	_wall(800)
+	_throw(0, Vector2.RIGHT)
+	while "stick 0" not in _said and _said.size() < 9:
+		_ticks(1)
+	_said.clear()
+	_hold(0, Controls.THROW)
+	_ticks(90)
+	if _said.count("boom 0") != 1 or not _game.fighters[0].sword.in_hand() or _game.fighters[0].hp <= 0:
+		_fail("A hook that blows up: %s" % [_said])
 
 func _check_bounce() -> void:
 	# In a shaft with bedrock on both sides. If it sees nobody it comes back to whoever threw it.
@@ -457,7 +437,7 @@ func _check_armed() -> void:
 # When one that's thrown knocks another sword away, it drops, unless something makes more of it.
 func _check_rebound() -> void:
 	_disarms = true
-	for kit: Array in [[], [Perk.PIERCE], [Perk.BOUNCE], [Perk.HOOK]]:
+	for kit: Array in [[], [Perk.PIERCE], [Perk.BOUNCE]]:
 		_pair(200, kit)
 		_throw(0, Vector2.RIGHT)
 		var sword: Sword
@@ -574,7 +554,7 @@ func _check_blades() -> void:
 # A tap on Throw while it's away sets one off in mid-air, and never calls it. Holding Throw calls it and never sets it off, not even
 # if it already hums.
 func _check_again() -> void:
-	for kit: Array in [[], [Perk.BLAST], [Perk.HOOK], [Perk.BLAST, Perk.HOOK]]:
+	for kit: Array in [[], [Perk.BLAST], [Perk.BLAST, Perk.HOOK]]:
 		_pair(300, kit)
 		var there := _game.fighters[1].center() - Vector2(0, 50)
 		_throw(0, Vector2.RIGHT, 300.0)
@@ -589,7 +569,7 @@ func _check_again() -> void:
 				_fail("A tap on Throw with %s: %s" % [_names(kit), _said])
 		if "recall 0" in _said or "fetch 0" in _said:
 			_fail("After a tap on Throw with %s: %s" % [_names(kit), _said])
-		if Perk.BLAST not in kit:
+		if Perk.BLAST not in kit or Perk.HOOK in kit:
 			continue
 		for sticks: bool in [false, true]:
 			_pair(900, kit)
@@ -736,20 +716,15 @@ func _check_prizes() -> void:
 		_ticks(400)
 		if perks.prize:
 			_fail("Seed %d: with somebody out another prize comes" % seed_key)
-	# Everyone together can carry more than there are, so then there's a second of each. Once every cut kills there's nothing for a
-	# hook to do, so that doesn't come up at all.
-	for robs: bool in [true, false]:
-		_disarms = robs
-		_match(108, 4)
-		var dealt := {}
-		for i: int in Perk.size() - int(not robs):
-			var perk := _game.perks._deal(null)
-			if dealt.has(perk):
-				_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
-			dealt[perk] = true
-		if dealt.has(Perk.HOOK) != robs:
-			_fail("A hook must only come up while a sword in the hand takes the first cut (%s)" % robs)
-		_game.perks._deal(null)
+	# Everyone together can carry more than there are, so then there's a second of each.
+	_match(108, 4)
+	var dealt := {}
+	for i: int in Perk.size():
+		var perk := _game.perks._deal(null)
+		if dealt.has(perk):
+			_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
+		dealt[perk] = true
+	_game.perks._deal(null)
 
 
 # From the second round on, everybody who has nothing gets one before it starts.
@@ -1205,7 +1180,7 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 	match kind:
 		&"throw", &"fetch", &"recall", &"ricochet", &"boom", &"stick":
 			_said.append("%s %d" % [kind, actor])
-		&"clash", &"parry", &"disarm", &"hook", &"unhook":
+		&"clash", &"parry", &"disarm", &"hook", &"unhook", &"stomp":
 			_said.append("%s %d>%d" % [kind, actor, target])
 		&"perk", &"unperk", &"omen":
 			_said.append("%s %d =%d" % [kind, actor, value])

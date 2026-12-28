@@ -56,9 +56,6 @@ class Spy extends "res://game/perks.gd":
 	func land(_sword: Sword) -> void:
 		calls.append(&"land")
 
-	func cut(_sword: Sword, _rival: Fighter) -> void:
-		calls.append(&"cut")
-
 	func disarm(_body: Fighter, _sword: Sword, _by: Fighter) -> void:
 		calls.append(&"disarm")
 
@@ -801,7 +798,7 @@ func _check_boots() -> void:
 		var rival := _game.fighters[1]
 		match how:
 			"bare": rival.sword.drop(Vector2(1000, Stage.FLOOR - 40))
-			"down": rival.go_limp(Vector2.RIGHT)
+			"down": rival.daze = Fighter.DAZE_TIME
 			"in sudden death": _game.elapsed = _game.sudden + 0.1
 		_ticks(24)
 		var from := body.center().y
@@ -943,7 +940,7 @@ func _check_perks() -> void:
 	spy.calls.clear()
 	_slash_at(0)
 	_ticks(10)
-	_heard(spy, "A slash", [&"slash", &"struck by slash", &"cut"])
+	_heard(spy, "A slash", [&"slash", &"struck by slash"])
 
 	_disarms = true
 	_pair(50)
@@ -951,7 +948,7 @@ func _check_perks() -> void:
 	_game.perks = spy
 	_slash_at(0)
 	_ticks(10)
-	_heard(spy, "A slash at somebody with a sword", [&"slash", &"struck by slash", &"disarm", &"cut"])
+	_heard(spy, "A slash at somebody with a sword", [&"slash", &"struck by slash", &"disarm"])
 
 	for bounces: bool in [true, false]:
 		_pair(600)

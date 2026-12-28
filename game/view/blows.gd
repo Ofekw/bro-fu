@@ -380,14 +380,14 @@ func _rush(body: Fighter, spots: Array[Vector2], radius: float, inks: Array[Colo
 		_link(spots, body.dash_way.angle() + off, radius, NARROW * clampf((span - absf(off)) / 0.3 + 0.5, 0, 1), inks)
 
 
-# The way someone has come in a dash: it points back to where it started. Afterwards it stays in the air for a
-# moment and shrinks to where the dash ended.
+# The way someone has come in a dash or on the line to their sword: it points back to where it started. Afterwards it stays in the
+# air for a moment and shrinks to where that ended.
 func _trail(body: Fighter, dt: float) -> void:
 	var wake: Wake = _dashes.get(body.id)
 	var now := _middle(body)
 	var before: Vector2 = _places.get(body.id, now)
 	_places[body.id] = now
-	if body.dash > 0 and body.hp > 0:
+	if (body.dash > 0 or body.tow) and body.hp > 0:
 		if not wake or wake.age > 0:
 			wake = Wake.new()
 			wake.from = before
@@ -396,7 +396,7 @@ func _trail(body: Fighter, dt: float) -> void:
 		if _arena.delta(before, now).length() > 60:
 			wake.from = now
 		wake.to = now
-		wake.way = body.dash_way
+		wake.way = body.velocity.normalized() if body.tow else body.dash_way
 	elif wake:
 		wake.age += dt
 	if not wake or wake.age >= CALM:

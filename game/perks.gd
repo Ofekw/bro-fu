@@ -20,7 +20,7 @@ const HINTS: Array[String] = [
 	"TWO SWORDS. THROW ONE, KEEP ONE.",
 	"HUGE. HITS FROM FAR AWAY, SWINGS SLOWLY.",
 	"ONE THROW IS THREE.",
-	"DRAGS WHOEVER IT HITS TO YOUR FEET.",
+	"HOLD THROW TO FLY TO YOUR SWORD, RIGHT THROUGH PEOPLE.",
 	"BOUNCES THREE TIMES, TOWARDS SOMEBODY.",
 	"NO WALL STOPS IT BUT BLUE ROCK.",
 	"BLOWS UP WHERE IT STICKS. TAP THROW TO SET IT OFF.",
@@ -53,16 +53,13 @@ const SPREAD := 0.16
 const FORK_ARC := 1.45
 const FORK_REACH := 1.15
 const PRONG := 0.6
-# How far aside of its way home a hook still goes for somebody. Whoever hangs on it comes off if they fall this far behind, and
-# they're heavy: it's this fast with them. Its owner has it back a little before they're there, so they go on like that until
-# they're this close. How long nothing can hurt them then, so that both have to be quick, and how wide a tunnel a piercing one
-# makes for them.
-const FISHES := 90.0
-const LINE := 60.0
-const REELS := 600.0
-const FEET := 34.0
-const GRACE := 0.14
+# How fast a hook pulls whoever it belongs to, at first and at most, and how much faster every second. Rock makes way for them, this
+# wide, if they'd get less than this share of the way past it. If they haven't come any closer for this long, it comes to them instead.
+const PULLS := Vector2(450.0, 1100.0)
+const PULLS_MORE := 3300.0
 const TUNNEL := 24.0
+const SCRAPES := 0.5
+const HELD_UP := 0.1
 const BOUNCES := 3
 # It gets this much faster with each of them, unless it skips over the ground.
 const BOUNCY := 1.12
@@ -186,6 +183,17 @@ class Fuse:
 		reach = how_far
 
 
+# Somebody on the way to their sword: how fast they are by now, how close to it they've got, and how long ago that was.
+class Ride:
+	var body: Fighter
+	var pace := PULLS.x
+	var near := INF
+	var stuck := 0.0
+
+	func _init(who: Fighter) -> void:
+		body = who
+
+
 # How long somebody takes to everywhere.
 class Walk:
 	extends Paths.Search
@@ -197,8 +205,7 @@ class Walk:
 var kits: Dictionary[int, Array] = {}
 var prize: Prize
 var fuses: Array[Fuse] = []
-## Who hangs on a hook, by player, and on which sword.
-var hooked: Dictionary[int, Sword] = {}
+var _rides: Array[Ride] = []
 # The match holds on to this, so this can't hold on to the match.
 var _match: WeakRef
 var _dice := RandomNumberGenerator.new()
@@ -259,7 +266,7 @@ func open() -> void:
 	var bout := _bout()
 	_trips.clear()
 	fuses.clear()
-	hooked.clear()
+	_rides.clear()
 	_put_back()
 	_to_come = PRIZES
 	_gifts.clear()
@@ -389,8 +396,6 @@ func looks(sword: Sword) -> Array:
 
 ## A sword in the air is about to move.
 func fly(sword: Sword, _dt: float) -> void:
-	if sword.called and sword in hooked.values():
-		sword.velocity = sword.velocity.limit_length(REELS)
 	if not sword.hot or sword.spare:
 		return
 	if sword.called:
@@ -401,25 +406,6 @@ func fly(sword: Sword, _dt: float) -> void:
 	if trip.dug and sword.stage.delta(trip.met, sword.pos).length() > THROUGH:
 		trip.dug = false
 		_hunt(sword)
-
-
-## Where a sword that's been called goes next, if its owner is here. A hook goes fishing: it takes everybody along who's roughly in
-## between, one after the other. Once a single cut is the end of somebody, it flies straight home like any other.
-func goes(sword: Sword, home: Vector2) -> Vector2:
-	if not sword.hot or not _hooks(sword) or not _bout().only_disarms():
-		return home
-	var bout := _bout()
-	var way := sword.stage.delta(sword.pos, home)
-	var least := way.length()
-	var next := home
-	for body: Fighter in bout.fighters:
-		if body.hp <= 0 or body.side == bout.side_of(sword.owner) or sword.has_cut(body.id):
-			continue
-		var gap := sword.stage.delta(sword.pos, body.center())
-		if gap.dot(way) > 0.0 and gap.length() < least and absf(gap.cross(way.normalized())) < FISHES:
-			least = gap.length()
-			next = body.center()
-	return next
 
 
 ## A deadly sword has run into something here, and [param normal] is the way out of it, or nothing if it has come down onto
@@ -452,9 +438,6 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 
 ## A sword in the air has knocked another one out of somebody's hand. Return true if it flies on instead of dropping there.
 func rebound(sword: Sword, rival: Fighter) -> bool:
-	if _bites(sword):
-		_turn_back(sword, rival)
-		return true
 	if sword.spare:
 		return false
 	if Perk.PIERCE in kits[sword.owner]:
@@ -490,12 +473,6 @@ func _arrive(sword: Sword) -> void:
 		_blow_up(Fuse.new(sword, at, POP))
 	elif trip.loaded:
 		_light(sword, at, FUSE_LOST if trip.lost else FUSE)
-
-
-## A sword has knocked somebody out or taken theirs from them, with a slash or in the air.
-func cut(sword: Sword, rival: Fighter) -> void:
-	if sword.called and rival.hp > 0 and _hooks(sword):
-		_catch(sword, rival)
 
 
 ## This sword of somebody's has just been knocked out of their hand, instead of them.
@@ -541,11 +518,10 @@ func punch(_body_: Fighter, _rival: Fighter) -> void:
 
 ## Someone has pressed Throw while their sword is away, and let go of it again. Return true if that did something.
 func whistle(body: Fighter) -> bool:
-	if not body.has(Perk.BLAST):
-		return false
+	var bout := _bout()
 	var did := false
-	for sword: Sword in _bout().swords.duplicate():
-		if sword.owner != body.id or sword.by != body.id or sword.spare or not sword.hot:
+	for sword: Sword in bout.swords.duplicate():
+		if not body.has(Perk.BLAST) or sword.owner != body.id or sword.by != body.id or sword.spare or not sword.hot:
 			continue
 		var trip := _trip(sword)
 		if trip.loaded or hums(sword):
@@ -555,34 +531,37 @@ func whistle(body: Fighter) -> bool:
 			_blow_up(Fuse.new(sword, sword.pos, _reach_of_blast(sword)))
 			sword.drop()
 			did = true
+	if did or not body.has(Perk.HOOK):
+		return did
+	# Whoever would rather stay where they are can have it come to them.
+	for sword: Sword in [body.sword, body.other]:
+		if sword and sword.thrown and not sword.called and not (sword.hot and sword.by != body.id):
+			bout.recall(sword)
+			did = true
 	return did
+
+
+## Whether this sword takes whoever calls it to where it is, instead of coming to them.
+func pulls(body: Fighter, sword: Sword) -> bool:
+	if not body.has(Perk.HOOK):
+		return false
+	if not body.tow:
+		body.hitch(sword)
+		_rides.append(Ride.new(body))
+		_bout().event.emit(&"hook", body.id, -1, body.center(), 0)
+	return true
 
 
 ## Somebody has called the sword they've thrown, and it's about to set out for them. Whatever it was up to is over.
 func called(sword: Sword) -> void:
 	_put_out(sword)
 	_fit(sword, kits[sword.owner])
-	if not _hooks(sword):
-		return
-	# The beams on its sides can catch somebody as well, as long as they're still in the air.
-	for extra: Sword in _bout().swords:
-		if extra.spare and extra.owner == sword.owner and extra.by == sword.owner and extra.hot and not extra.called:
-			extra.call_home(true)
 
 
 ## A sword, a fist or a pair of boots is about to get somebody. [param how] is slash, sword, blast, punch or stomp. Return
 ## true if it doesn't count.
-func struck(body: Fighter, _by: Fighter, how: StringName, sword: Sword = null) -> bool:
-	if how != &"sword" or not _bout().only_disarms() or not (_bites(sword) or (sword.called and sword.hot and _hooks(sword))):
-		return false
-	if body.sword.in_hand() or body.guards() or body.entry > 0.0 or body.protection > 0.0:
-		return false
-	# Without a sword they'd be out. A hook brings them along instead, flat on their back, and leaves the rest to its owner.
-	if not sword.called:
-		_turn_back(sword, body)
-	body.go_limp(sword.velocity.normalized())
-	_catch(sword, body)
-	return true
+func struck(_body_: Fighter, _by: Fighter, _how: StringName, _sword: Sword = null) -> bool:
+	return false
 
 
 # --- Once a tick ---------------------------------------------------------------------------------
@@ -593,7 +572,7 @@ func step(dt: float) -> void:
 	if not _match:
 		return
 	_burn_down(dt)
-	_reel_in(dt)
+	_pull_along(dt)
 	_tidy()
 	if _bout().phase == Series.Phase.PLAY:
 		_offer(dt)
@@ -692,71 +671,55 @@ func _seek(sword: Sword, may_return: bool) -> Vector2:
 	return best
 
 
-## Whether they're bringing in this rival right now.
-func reels(body: Fighter, rival: Fighter) -> bool:
-	return hooked.has(rival.id) and hooked[rival.id].owner == body.id
+## The canyon has begun to turn, and nobody holds on to anything.
+func uproot() -> void:
+	for ride: Ride in _rides:
+		_bout().event.emit(&"unhook", ride.body.id, -1, ride.body.center(), 0)
+	_rides.clear()
 
 
-func _hooks(sword: Sword) -> bool:
-	return Perk.HOOK in kits.get(sword.owner, [])
-
-
-# Whether it's a hook on its way out, that takes home whoever it hits. The golden one doesn't, and neither does one that a rival has
-# sent back.
-func _bites(sword: Sword) -> bool:
-	return _hooks(sword) and sword.hot and not sword.called and sword.by == sword.owner and (sword.thrown or sword.spare) \
-			and _body(sword.owner).hp > 0
-
-
-# It has got somebody, so there's nothing left to do out there.
-func _turn_back(sword: Sword, body: Fighter) -> void:
-	sword.call_home(true)
-	sword.mark(body.id)
-	# Nobody has called it.
-	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 2)
-
-
-func _catch(sword: Sword, body: Fighter) -> void:
-	hooked[body.id] = sword
-	_bout().event.emit(&"hook", sword.owner, body.id, body.center(), 0)
-
-
-# Whoever hangs on a hook goes where it goes, until they're at its owner's feet. A dash gets them off it, and so does rock that holds
-# them back, unless the sword goes through that.
-func _reel_in(dt: float) -> void:
+# Whoever flies to their hook goes straight through whatever is in between, except for blue rock.
+func _pull_along(dt: float) -> void:
 	var bout := _bout()
-	for id: int in hooked.keys():
-		var body := _body(id)
-		var sword := hooked[id]
-		var whose := _body(sword.owner)
-		var stage := sword.stage
-		var home := sword.in_hand() or sword not in bout.swords
-		# It comes hilt first, so the hook gets to them last.
-		var gap := stage.delta(body.center(), sword.point())
-		if home:
-			gap = stage.delta(body.center(), whose.center())
-			gap = gap.normalized() * maxf(0.0, gap.length() - FEET)
-		var there := home and gap.length() <= REELS * dt
-		var off := body.hp <= 0 or body.dash > 0.0 or whose.hp <= 0 or gap.length() > LINE + sword.length or not (home or sword.called)
-		if not off:
-			var travel := gap.limit_length(REELS * dt) if home else gap if gap.dot(sword.velocity) > 0.0 else Vector2.ZERO
-			if Perk.PIERCE in kits[sword.owner]:
-				_tunnel(sword, body.center(), travel.normalized(), TUNNEL)
-			off = body.haul(travel) < minf(1.0, travel.length()) and home
-		if there or off:
-			hooked.erase(id)
-			body.reel = 0.0
-			if not off:
-				# However much was left of it from the cut that took their sword. Whoever lies there had none.
-				body.protection = GRACE if body.daze <= 0.0 else 0.0
-			bout.event.emit(&"unhook", sword.owner, id, body.center(), int(not off))
+	for ride: Ride in _rides.duplicate():
+		var body := ride.body
+		var sword := body.tow
+		if sword and (sword not in bout.swords or not sword.thrown or sword.called or (sword.hot and sword.by != body.id)):
+			# It's gone, or somebody has sent it back or knocked it away.
+			body.cast_off()
+		if not body.tow:
+			_rides.erase(ride)
+			bout.event.emit(&"unhook", body.id, -1, body.center(), int(body.sword.in_hand()))
+			continue
+		var gap := bout.arena.delta(body.center(), sword.hilt())
+		var way := gap.normalized()
+		ride.pace = minf(PULLS.y, ride.pace + PULLS_MORE * dt)
+		var travel := gap.limit_length(ride.pace * dt)
+		if body.haul(travel) < travel.length() * SCRAPES:
+			_tunnel(sword, body.center() + way * AHEAD, way, TUNNEL)
+			body.haul(travel)
+		body.velocity = way * ride.pace
+		body.heading = way
+		if absf(way.x) > 0.2:
+			body.facing = signf(way.x)
+		# One that's still in the air may be faster than they are.
+		var left := bout.arena.delta(body.center(), sword.hilt()).length()
+		if left < ride.near - 1.0 or left < Sword.PALM or sword.hot:
+			ride.near = left
+			ride.stuck = 0.0
+			continue
+		ride.stuck += dt
+		if ride.stuck > HELD_UP:
+			body.velocity = Vector2.ZERO
+			body.cast_off()
+			bout.recall(sword)
 
 
-# Rock makes way for whatever comes along here on its way back.
+# Rock makes way for whatever comes along here.
 func _tunnel(sword: Sword, at: Vector2, way: Vector2, wide: float) -> void:
 	var ahead := sword.stage.wrap_point(at + way * AHEAD)
-	if sword.stage.dig(ahead, wide, Arena.Ground.MAKE_WAY, sword.by):
-		_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(wide))
+	if sword.stage.dig(ahead, wide, Arena.Ground.MAKE_WAY, sword.owner):
+		_bout().event.emit(&"dig", sword.owner, -1, ahead, roundi(wide))
 
 
 func _reach_of_blast(sword: Sword) -> float:

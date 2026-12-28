@@ -33,7 +33,7 @@ const STANDING := 30.0
 const LEAVE := 2.0
 # How far it goes for a power-up that would push out another one. With room for it, it always goes.
 const TREAT := 110.0
-# How far off it throws from, and how much more often with another one in its other hand.
+# How far off it throws from, and how much more often with another one in its other hand or if it can fly right after it.
 const NEAR := 120.0
 const FAR := 440.0
 const CAREFREE := 0.3
@@ -208,7 +208,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_way = Slopes.towards(body, _rival).normalized()
 		seat.motion(_way if _way else body.heading, false)
 		return
-	if body.daze > 0.0 or body.lock > 0.0:
+	if body.daze > 0.0 or body.lock > 0.0 or body.tow:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
@@ -403,7 +403,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		_nerve = _among(NERVE) * _habits.patience
 		# From higher up a throw is faster and not so easy to stop.
 		var odds := _throws + 0.008 * maxf(0.0, above)
-		if body.other and body.other.in_hand():
+		if Habits.carefree(body):
 			odds += CAREFREE
 		# With the golden one it would only give it away.
 		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
@@ -471,8 +471,7 @@ func _tosses(body: Fighter, seat: Controls.Seat, later: float) -> void:
 func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _move != Move.HUNT:
 		_move = Move.HUNT
-		var carefree := body.other != null and body.other.in_hand()
-		_spear = _dice.randf() < _habits.tosses * (SPEAR + (CAREFREE if carefree else 0.0))
+		_spear = _dice.randf() < _habits.tosses * (SPEAR + (CAREFREE if Habits.carefree(body) else 0.0))
 	var arena := game.arena
 	var gap := arena.delta(body.center(), _rival.center())
 	var far := gap.length()

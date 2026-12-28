@@ -327,7 +327,7 @@ static func bounce(body: Fighter, way: float) -> void:
 static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void:
 	var last := body.prey
 	body.prey = -1
-	if body.ground or not body.sword or body.flung or maxf(maxf(body.dash, body.lunge), maxf(body.hang, maxf(body.daze, body.reel))) > 0.0:
+	if body.ground or not body.sword or body.flung or body.tow or maxf(maxf(body.dash, body.lunge), maxf(body.hang, maxf(body.daze, body.reel))) > 0.0:
 		return
 	var least := 1.0
 	for rival: Fighter in others:
@@ -409,7 +409,7 @@ static func above(body: Fighter, low: float) -> float:
 ## Where they come down if nobody gets in the way, or INF while they're on their feet, dashing or knocked down. Over a pit it's
 ## there even for whoever is knocked down, because that shows them when to press Jump.
 static func touchdown(body: Fighter) -> Vector2:
-	if body.ground or maxf(body.dash, body.hang) > 0.0:
+	if body.ground or body.tow or maxf(body.dash, body.hang) > 0.0:
 		return Vector2.INF
 	if body.daze > 0.0:
 		return body.center() if body.stage.relief.pit_at(body.center()) else Vector2.INF

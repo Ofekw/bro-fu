@@ -145,7 +145,7 @@ const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
 # In an arc also how much too little or too much they wind it up.
 const WIND_ERROR := 0.1
-# How much more often with another one in the other hand, and how often to throw one through rock.
+# How much more often with another one in the other hand or if we can fly right after it, and how often to throw one through rock.
 const TOSS_FREE := 2.5
 const TOSS_BLIND := 0.35
 # How far to go for a power-up: this far in any case, and this far with a hand free for it.
@@ -684,7 +684,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.THROW, not armed and _habits.calls(game, body))
 	if _opens < 0.0:
 		_opens = _clock + _rng.randf_range(OPENING.x, OPENING.y) * _habits.opening
-	if body.diving or body.daze > 0.0:
+	if body.diving or body.daze > 0.0 or body.tow:
 		return
 	var rival := _victim(game, body)
 	if body.drawn > 0.0:
@@ -1004,7 +1004,7 @@ func _meets(stage: Arena, body: Fighter, rival: Fighter, gap: Vector2) -> float:
 	if _habits.spares(rival) or body.windup > 0.0 or (armed and body.sword.rest > 0.0):
 		return INF
 	var reach := body.sword.reach + Fighter.HALF_WIDTH if armed else JAB_RANGE
-	var pull := Fighter.GRAVITY * stage.gravity * stage.down * (float(body.ground != null) - float(rival.ground != null))
+	var pull := Fighter.GRAVITY * stage.gravity * stage.down * (float(body.ground != null) - float(rival.ground != null or rival.tow != null))
 	var soon := Habits.meets(gap, rival.velocity - body.velocity, pull, reach)
 	return maxf(soon, rival.protection - Sword.LANDS) if soon < INF and _sees(stage, body, rival) else INF
 
@@ -1019,8 +1019,7 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 		# They'd only give it away.
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
-	if body.other and body.other.in_hand():
-		# There's little to lose.
+	if Habits.carefree(body):
 		odds *= TOSS_FREE
 	if _rng.randf() > odds * _habits.tosses:
 		return false

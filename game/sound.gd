@@ -96,7 +96,7 @@ const MIX := {
 	&"tug": [&"sword", -7.0, 0.02],
 	&"come": [&"flight", -15.0, 0.0],
 	&"palm": [&"sword", -4.0, 0.02],
-	# If there's a hook on it, whoever it hits comes along, until they lie at somebody's feet or the line snaps.
+	# If it's a hook, they fly to it instead: the line goes tight and reels them in until they're there, or it snaps.
 	&"hook": [&"duel", -9.0, 0.02],
 	&"reel": [&"flight", -9.0, 0.0],
 	&"hook_home": [&"duel", -11.0, 0.03],
@@ -379,8 +379,6 @@ var _safe: Dictionary[AudioStreamPlayer2D, float] = {}
 var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
 # Who's down, and how. When everyone's sword last answered.
 var _down: Dictionary[int, Down] = {}
-# Which sword each player was last caught on.
-var _lines: Dictionary[int, Sword] = {}
 var _answered: Dictionary[int, float] = {}
 # How much longer the next big rock shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
@@ -776,7 +774,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var body := _fighter(actor)
 			if value:
 				var strains := func() -> bool:
-					return body.calling > 0.0 and not body.sword.called and not (body.other and body.other.called)
+					return body.calling > 0.0 and not body.tow and not body.sword.called and not (body.other and body.other.called)
 				_hold(&"pull", body.center(), strains, _soft, _size(actor), body.center)
 			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
 				_answered[actor] = _series.elapsed
@@ -790,25 +788,17 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"ricochet":
 			var sword := _sword_at(at)
 			_soon(kind, at, SPARE_DB if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))
-		&"recall" when value == 2: pass # Nobody has called it, but there's somebody on it. See hook.
 		&"recall" when value:
 			_drop(_blade("here", _fighter(actor).own))
 			_soon(&"tug", at, 0.0, _size(actor))
 			_come(_sword_at(at))
 		&"recall": _soon(&"home", at) # However many sudden death calls, that's one sound.
-		# The line goes tight as soon as the picture moves on, and what comes nearer from then on is the reel. Once somebody has
-		# got off, the sword rolls on without them. Whoever had none to lose arrives flat on their back.
 		&"hook":
-			var hooked := _series.perks.hooked
-			_lines[target] = hooked[target]
-			_soon(kind, at, 0.0, 1.0, TICK)
-			_hold(&"reel", at, func() -> bool: return hooked.has(target), _soft, 1.0, _fighter(target).center)
-			if _fighter(target).daze > 0.0 and not _soft:
-				_down[target] = Down.SITS
-		&"unhook":
-			_soon(&"hook_home" if value else &"hook_lost", at)
-			if _lines.get(target) == _fighter(actor).sword:
-				_come(_fighter(actor).sword)
+			var body := _fighter(actor)
+			_drop(_blade("here", body.own))
+			_soon(kind, at)
+			_hold(&"reel", at, func() -> bool: return body.tow != null, _soft, 1.0, body.center)
+		&"unhook": _soon(&"hook_home" if value else &"hook_lost", at)
 		# The clock has been saying so for three seconds: see _count.
 		&"sudden":
 			_warn(&"toll", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)
@@ -957,9 +947,9 @@ func _come(sword: Sword) -> void:
 			return sword.pos
 
 
-# Whether it's on its way to whoever has called it, with nobody on its hook.
+# Whether it's on its way to whoever has called it.
 func _rolls(sword: Sword) -> bool:
-	return sword.called and sword.hot and sword not in _series.perks.hooked.values()
+	return sword.called and sword.hot
 
 
 func _nearness(sword: Sword) -> int:
@@ -1169,7 +1159,6 @@ func _forget() -> void:
 	_boom = 0.0
 	_thaw()
 	_down.clear()
-	_lines.clear()
 	_answered.clear()
 	_second.clear()
 	_bored.clear()

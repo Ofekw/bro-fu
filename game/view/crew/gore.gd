@@ -804,11 +804,11 @@ func _style(left: Model.Remains) -> Wreck.Style:
 		return Wreck.Style.CUT
 	if left.bro >= 0 and left.how == &"stomp":
 		return Wreck.Style.PANCAKE
-	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch"]:
+	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch", &"ram"]:
 		return Wreck.Style.BURST
 	match left.how:
 		&"stomp", &"rock", &"roll": return Wreck.Style.STOMP
-		&"punch": return Wreck.Style.PUNCH
+		&"punch", &"ram": return Wreck.Style.PUNCH
 		&"beam": return Wreck.Style.BEAM
 		&"spikes", &"walls", &"rally", &"blast": return Wreck.Style.BURST
 		&"bite", &"gold": return Wreck.Style.HEADLESS

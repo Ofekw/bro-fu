@@ -1746,90 +1746,39 @@ func _perks() -> void:
 			_fail("A throw that is three sounds like %s" % duel.ears.told)
 	duel.ears.free()
 
-	# Three that are called home are one sound. Whoever they hit on the way hangs on a hook, and from then on nobody hears a blade
-	# come nearer but the reel, until they lie at somebody's feet. If they dash off it, the sword rolls on without them, and if
-	# they get off a beam beside it, it has been rolling all along.
-	var bites := {
-		"aside": {&"come_deep": 1},
-		"caught": {&"come_deep": 1, &"hook": 1, &"reel": 1, &"hook_home": 1},
-		"dashes": {&"come_deep": 2, &"hook": 1, &"reel": 1, &"hook_lost": 1},
-		"beside": {&"come_deep": 1, &"hook": 1, &"reel": 1, &"hook_lost": 1},
+	# Whoever has a hook strains at their sword like anybody who calls theirs. Then the line goes tight and reels them in until it's in
+	# their palm, or it snaps because they've let go. After a tap it comes to them like any other.
+	var flights := {
+		"holds": {&"hook": 1, &"reel": 1, &"hook_home": 1, &"palm_deep": 1},
+		"lets go": {&"hook": 1, &"reel": 1, &"hook_lost": 1},
+		"taps": {&"tug": 1, &"come_deep": 1, &"palm_deep": 1},
 	}
-	for case: String in bites:
-		duel = Duel.new(root, 500, [Perks.Perk.HOOK, Perks.Perk.SPLIT])
+	for case: String in flights:
+		duel = Duel.new(root, 500, [Perks.Perk.HOOK])
 		ears = duel.ears
-		var seats := duel.game.controls.seats
-		var cut := case in ["caught", "dashes"]
-		duel.game.rules.disarms = true
+		var button := duel.game.controls.seats[0]
 		Stage.rock(duel.game.arena, Vector2(960, Stage.FLOOR - 96), Vector2(976, Stage.FLOOR))
 		duel.throw(0, 570.0)
 		for i: int in 60:
 			duel.run(1)
-			if ears.when(&"sling"):
-				duel.hold(1, Vector2(890, Stage.FLOOR - 200))
+			duel.hold(1, Vector2(890, Stage.FLOOR - 200))
 		ears.told.clear()
-		if cut:
-			duel.hold(1, Vector2(640, Stage.FLOOR - 16))
-		if case == "beside":
-			# The ones that have split off are long gone, so here's another that's still in the air.
-			var beam := Sword.new(0, duel.game.arena)
-			beam.spare = true
-			beam.fly(Vector2(640, Stage.FLOOR - 120), Vector2.UP)
-			duel.game.swords.append(beam)
-		seats[0].button(Controls.THROW, true)
-		var both := 0
+		button.button(Controls.THROW, true)
 		var ride: Array[float] = []
-		for i: int in 90:
-			if not cut:
-				duel.hold(1, Vector2(890, Stage.FLOOR - 200))
-			if case == "dashes" and ears.when(&"hook") == [ears.now - 9]:
-				seats[1].aim = Vector2.UP
-				seats[1].button(Controls.DODGE, true)
-				seats[1].button(Controls.DODGE, false)
-			if case == "beside" and ears.when(&"tug") == [ears.now - 3]:
-				duel.game.perks.hooked[1] = duel.game.swords.filter(func(sword: Sword) -> bool: return sword.spare)[0]
-				duel.game.event.emit(&"hook", 0, 1, Stage.MIDDLE, 0)
-				duel.game.perks.hooked.clear()
-				duel.game.event.emit(&"unhook", 0, 1, Stage.MIDDLE, 0)
+		for i: int in 70:
+			duel.hold(1, Vector2(890, Stage.FLOOR - 200))
+			if i == {"holds": 69, "lets go": 20, "taps": 4}[case]:
+				button.button(Controls.THROW, false)
 			duel.run(1)
-			var held: Array = ears.get(&"_held").keys()
-			for reel: AudioStreamPlayer2D in held.filter(_plays.bind("reel")):
+			for reel: AudioStreamPlayer2D in ears.get(&"_held").keys().filter(_plays.bind("reel")):
 				ride.append(reel.position.x)
-				both += int(held.any(_plays.bind("come_deep")))
-		seats[0].button(Controls.THROW, false)
 		var heard := {}
 		for cue: StringName in ears.told:
 			if cue.get_slice("_", 0) in ["pull", "tug", "come", "palm", "home", "fetch", "reel", "hook"]:
 				heard[cue] = ears.when(cue).size()
-		var wanted: Dictionary = {&"pull": 1, &"tug": 1, &"palm_deep": 1}.merged(bites[case])
-		# One fades out while the other begins, each time they take turns.
-		if heard != wanted or ears.get(&"_held") or both > 4 * wanted[&"come_deep"]:
-			_fail("Three swords with a hook are called home, and somebody is %s: %s, and for %d ticks both can be heard" % [case, ears.told, both])
-		elif cut and (ears.when(&"hook")[0] - ears.when(&"disarm")[0] < Series.DISARM_FREEZE / STEP or ride[-1] >= ride[0]):
-			_fail("They're yanked off their feet too soon, or the reel doesn't come along: %s, %s" % [ears.told, ride])
+		if heard != {&"pull": 1}.merged(flights[case]) or ears.get(&"_held") or (ride and ride[-1] <= ride[0]):
+			_fail("Somebody with a hook %s, and it sounds like %s, with the reel at %s" % [case, ears.told, ride])
 		ears.free()
-
-	# On its way out it brings them by itself. Nobody has called it, so nothing is torn loose and nothing rolls nearer. Whoever had
-	# no sword to lose lies on their back, and can be heard to get up again.
-	for armed: bool in [true, false]:
-		duel = Duel.new(root, 300, [Perks.Perk.HOOK])
-		ears = duel.ears
-		duel.game.rules.disarms = true
-		if not armed:
-			duel.game.fighters[1].sword.drop(Vector2(1000, Stage.FLOOR - 40))
-			duel.run(30)
-		ears.told.clear()
-		duel.throw(0, 300.0)
-		duel.run(110)
-		var wanted := {&"sling": 1, &"fly_deep": 1, &"hook": 1, &"reel": 1, &"hook_home": 1, &"palm_deep": 1, &"disarm" if armed else &"up": 1}
-		var heard := {}
-		for cue: StringName in ears.told:
-			if cue in wanted or cue == &"fetch_deep" or cue.get_slice("_", 0) in ["pull", "tug", "come", "home", "hook", "disarm", "up", "ko", "cut"]:
-				heard[cue] = ears.when(cue).size()
-		if heard != wanted or ears.get(&"_held"):
-			_fail("A hook gets somebody %s a sword on its way out, and it sounds like %s" % ["with" if armed else "without", ears.told])
-		ears.free()
-
 	duel = Duel.new(root, 600, [Perks.Perk.BOUNCE])
 	for x: int in [200, 400]:
 		Stage.rock(duel.game.arena, Vector2(x, Stage.FLOOR - 96), Vector2(x + 16, Stage.FLOOR))

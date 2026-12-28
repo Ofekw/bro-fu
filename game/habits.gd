@@ -21,8 +21,11 @@ const AGAIN := 0.4
 const FOOLED := 0.2
 ## How often CRACKED taps Throw when a sword that can blow up only just misses.
 const DEFT := 0.6
-# How often anybody with a hook calls their sword back at least, because that's what they have it for.
-const FISHES := 0.7
+# How often anybody with a hook flies to their sword at least, because that's what they have it for. If somebody who can slash is
+# this close to where they'd go, only the most daring do, and only this often.
+const HOOKS := 0.7
+const WIDE_OF := 90.0
+const HEADLONG := 0.5
 
 # One habit a line, for CHILLER, TRY-HARD and CRACKED. Unless it says otherwise, that's how much of it they do compared with
 # CRACKED.
@@ -114,8 +117,9 @@ var _dice := RandomNumberGenerator.new()
 var _clock := 0.0
 var _body: Fighter
 var _armed := true
-# Whether they mean to call back the sword they've just thrown.
+# Whether they mean to call back the sword they've just thrown, and whether they'd fly to it right through somebody.
 var _calls := false
+var _headlong := false
 # Until when they leave somebody alone, and from when they'd send a sword back again.
 var _until: Dictionary[int, float] = {}
 var _fresh_at := 0.0
@@ -149,8 +153,9 @@ func watch(dt: float, game: Series, body: Fighter) -> void:
 	elif _armed:
 		puzzled = _among(gaze if body.sword.hot else wits)
 		brisk = snatch >= 1.0 or _dice.randf() < snatch
-		var keen := maxf(recalls, FISHES) if body.has(Perks.Perk.HOOK) else recalls
+		var keen := maxf(recalls, HOOKS) if body.has(Perks.Perk.HOOK) else recalls
 		_calls = body.sword.thrown and (keen >= 1.0 or _dice.randf() < keen)
+		_headlong = body.has(Perks.Perk.HOOK) and _dice.randf() < through * HEADLONG
 		_turn_at = 0.0
 	else:
 		puzzled -= dt
@@ -195,9 +200,30 @@ func calls(game: Series, body: Fighter) -> bool:
 	var sword := body.sword
 	if not _calls or puzzled > 0.0 or not sword.thrown or sword.in_hand():
 		return false
-	if sword.called:
+	if sword.called or body.tow:
 		return true
-	return not sword.hot and not (game.perks and game.perks.hums(sword))
+	if sword.hot or (game.perks and game.perks.hums(sword)):
+		return false
+	# Once they've made up their mind to fly there, they do.
+	_headlong = _headlong or not body.has(Perks.Perk.HOOK) or _free_to_fly(game, body)
+	return _headlong
+
+
+## Whether they have little to lose with a throw: there's another one in their other hand, or they can fly right after it.
+static func carefree(body: Fighter) -> bool:
+	return (body.other != null and body.other.in_hand()) or body.has(Perks.Perk.HOOK)
+
+
+# Whether nobody would be waiting for them with a sword on the way to theirs.
+static func _free_to_fly(game: Series, body: Fighter) -> bool:
+	var way := game.arena.delta(body.center(), body.sword.pos)
+	for rival: Fighter in game.fighters:
+		if rival.hp <= 0 or rival.side == body.side or rival.daze > 0.0 or not rival.sword.in_hand():
+			continue
+		var gap := game.arena.delta(body.center(), rival.center())
+		if gap.distance_to(Geometry2D.get_closest_point_to_segment(gap, Vector2.ZERO, way)) < WIDE_OF:
+			return false
+	return true
 
 
 ## How many seconds it is until somebody this far away is within [param reach], if we both carry on like this, or INF if that
