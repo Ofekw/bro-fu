@@ -42,6 +42,8 @@ var _froze := 0.0
 
 
 func show_match(flat: Overlay) -> void:
+	if series and series.event.is_connected(_event):
+		series.event.disconnect(_event)
 	series = flat.series
 	for id: int in _models:
 		_models[id].queue_free()
