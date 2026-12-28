@@ -139,6 +139,7 @@ var _aim := Vector2.ZERO
 # In an arc: how much it winds a throw up, and how far off its aim is.
 var _far := 0.0
 var _askew := 0.0
+var _way_there := Vector2.ZERO
 var _deft := false
 var _move := Move.NONE
 var _left := 0.0
@@ -222,8 +223,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	_trap = _find_trap(_rival)
 	if body.drawn > 0.0 and game.rules.arc:
-		var left := _flight(body, game.arena.delta(body.center(), _rival.center()).length()) - body.drawn * Fighter.WIND_TIME
-		_aim = (Slopes.towards(body, _rival) + _rival.velocity * maxf(0.0, left)).normalized().rotated(_askew)
+		# With its arm back it doesn't change its mind, even if the way over the edge of the map gets shorter.
+		_way_there += game.arena.delta(_way_there, Slopes.towards(body, _rival))
+		var left := _flight(body, _way_there.length()) - body.drawn * Fighter.WIND_TIME
+		_aim = (_way_there + _rival.velocity * maxf(0.0, left)).normalized().rotated(_askew)
 		seat.button(Controls.THROW, body.wound() < _far)
 	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if _deft and not body.sword.in_hand() and Habits.just_missed(game, body):
@@ -454,7 +457,8 @@ func _flight(body: Fighter, far: float) -> float:
 # Throw at where they'll be this much later.
 func _tosses(body: Fighter, seat: Controls.Seat, later: float) -> void:
 	_askew = _dice.randfn(0.0, 0.05 * _habits.wild)
-	var there := Slopes.towards(body, _rival) + _rival.velocity * later
+	_way_there = Slopes.towards(body, _rival)
+	var there := _way_there + _rival.velocity * later
 	_aim = there.normalized().rotated(_askew)
 	# A little too far does no harm: it's level with them all the way.
 	_far = minf(1.0, body.sword.winds(there.length()) + SPARE)

@@ -1090,7 +1090,8 @@ func _rob(which: int, problems: PackedStringArray) -> void:
 				model.pose(body, STEP)
 			var blade: Transform3D = model.hilts()[-1]
 			var line := _flat(blade.basis.x)
-			off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(way)))
+			# He holds it along the way it's going to set out, which is a little above that.
+			off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(body.sword.launch(way, body.wound()))))
 			var hand := _flat(model.spot(Physique.OFF_HAND if pair else Physique.HAND, Vector3.ZERO) - model.spot(Physique.CHEST, Vector3.ZERO))
 			ahead = maxf(ahead, Vector2(hand.x, -hand.y).dot(way) * Model.UNIT)
 		print("%s: about to throw his sword is at most %.2f off and his hand %.0f px or more behind his chest" % [title, off, -ahead])

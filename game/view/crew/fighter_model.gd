@@ -99,6 +99,8 @@ const WARM := 0.45
 # How long a punch hangs in the air once it's over, and the acts that let it. A dash is over at once.
 const FOLLOW := 0.20
 const BRAKE := 0.08
+# How long the light flashes once he has wound up a throw all the way.
+const FLASHES := 0.14
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
 # Seen from above, what goes straight along its own way is as flat as the map, and so is whoever lies on it. Everybody else stands
 # there and turns to where they're going, this many radians a second.
@@ -326,8 +328,9 @@ var _look := -1
 var _two := false
 # Whether the one in his hand is the golden one.
 var _gilt := false
-# How far he has wound up for a throw in an arc.
+# How far he has wound up for a throw in an arc, and how much is left of the flash once he can't any further.
 var _charge := 0.0
+var _flash := 0.0
 # The way of his slash: where he aims in the picture, how far it goes to either side of that and how many pixels out, and which
 # side the blade comes from. How far along it the ends of the lights have been and where they came from, the upper and the lower
 # one of his sword and then of the other one, as Rays.route() wants it, and where they are now. And how much of it hasn't faded yet.
@@ -336,8 +339,9 @@ var _way := 1.0
 var _arcs: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 var _ends: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _lingers := 0.0
-# How wide his light glows and how much longer the wind-up makes it, and whether he has to wait before he can slash again.
-var _kindled := Vector2.RIGHT
+# How wide his light glows, how far the wind-up has got it and how much of its flash is left, and whether he has to wait before he
+# can slash again.
+var _kindled := Vector3(1, 0, 0)
 var _rests := false
 # How a pixel of the picture lies in this node's own space, for whoever stands upright as large as in the fights. The stage says so
 # for everybody else.
@@ -786,7 +790,9 @@ func pose(body: Fighter, dt: float) -> void:
 			windup = minf(1.0, body.drawn * Fighter.WIND_TIME / Fighter.DRAW_TIME)
 			strain = body.wound()
 			aim = body.sword.launch(aim, strain).normalized()
-	_charge = body.wound() if body.sword and body.stage and body.stage.rules.arc and body.sword.in_hand() else 0.0
+	var wound := body.wound() if body.sword and body.stage and body.stage.rules.arc and body.sword.in_hand() else 0.0
+	_flash = 0.0 if wound < 1.0 else 1.0 if _charge < 1.0 else maxf(0.0, _flash - dt / FLASHES)
+	_charge = wound
 	if hum > 0.0:
 		aim = mate
 	var bare := _bare_handed(body)
@@ -1401,7 +1407,7 @@ func _flag() -> void:
 	_lights[1].visible = _lights[0].visible and _two
 	if _lights[0].visible:
 		# It goes back into the hilt.
-		var left := Transform3D(Basis.from_scale(Vector3(long * (1.0 + Rays.STRETCHED * _charge), 1, 1)), Vector3.ZERO)
+		var left := Transform3D(Basis.from_scale(Vector3(long * (1.0 + Rays.STRETCHED * pow(_charge, Rays.EARLY)), 1, 1)), Vector3.ZERO)
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
@@ -1454,11 +1460,11 @@ func _swoosh(dt: float) -> void:
 		_lights[2].transform = _inner.transform.affine_inverse()
 		var place := Transform3D(pixel * _route.z, middle + pixel.orthonormalized() * Vector3(0, 0, Rays.BEHIND))
 		Rays.route((_lights[2] as MeshInstance3D).mesh, place, _route.x, _route.y, _way, _arcs, _lingers)
-	var glows := Vector2(HOT if cuts else COLD if _rests and swipe < 0.0 and _charge <= 0.0 else 1.0, _charge)
+	var glows := Vector3(HOT if cuts else COLD if _rests and swipe < 0.0 and _charge <= 0.0 else 1.0, _charge, _flash)
 	if glows != _kindled:
 		_kindled = glows
 		for light: Node3D in [_lights[0], _lights[1]]:
-			Rays.kindle(light, glows.x, glows.y)
+			Rays.kindle(light, glows.x, glows.y, glows.z)
 
 
 # How far in front of the fight the way of his slash hangs, wherever he stands himself. Then it hides nobody.

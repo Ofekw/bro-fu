@@ -237,8 +237,9 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 
 
 ## The rock tips over about the middle of the map, so the camera has to be there by then. "Tips_in" is
-## how long that leaves it. The ring at the end of a sword fight is there as well.
-func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) -> void:
+## how long that leaves it. The ring at the end of a sword fight is there as well. Once a round is over a canyon that was about
+## to get up stays down, so "gets_up" is false.
+func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, gets_up := true) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
 		var going := body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
@@ -253,7 +254,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 		_across.follow(dt, spots, dear, only.x)
 	if not _lies(arena):
 		_down.settle()
-	elif arena.world_left <= RETURN:
+	elif arena.world_left <= RETURN and gets_up:
 		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
 		_down.centre(dt, arena.world_left - dt * 0.5, dear)
 	else:

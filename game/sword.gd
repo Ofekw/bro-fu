@@ -136,8 +136,9 @@ var returns := 0
 var spare := false
 ## The golden one, which anyone can take. Its owner is whoever has it or has just thrown it, and -1 while it's nobody's.
 var golden := false
-## The way out of the wall it has just run into.
+## The way out of the wall it has just run into, and how much of its way was left on that tick.
 var normal := Vector2.ZERO
+var left := Vector2.ZERO
 ## Where it hangs while the rock turns, and how far it has to move to be clear of it.
 var hung: Vector2
 var aside := Vector2.ZERO
@@ -311,16 +312,16 @@ func power(how_far: float) -> float:
 func reach_of(how_far: float) -> float:
 	var pace := power(how_far)
 	if stage.lies:
-		return pace * cos(LOW) * lasts(how_far)
-	return pace * pace * sin(2.0 * lerpf(LOFT.x, LOFT.y, how_far)) / (PULL * stage.gravity)
+		return pace * cos(_flat(LOW)) * lasts(how_far)
+	return pace * pace * sin(2.0 * _flat(lerpf(LOFT.x, LOFT.y, how_far))) / (PULL * stage.gravity)
 
 
 ## How long it takes for that. While the canyon lies on its back it starts from this high above the ground.
 func lasts(how_far: float, high := Slopes.HAND) -> float:
 	var pace := power(how_far)
 	if not stage.lies:
-		return 2.0 * pace * sin(lerpf(LOFT.x, LOFT.y, how_far)) / (PULL * stage.gravity)
-	var lift := pace * sin(LOW)
+		return 2.0 * pace * sin(_flat(lerpf(LOFT.x, LOFT.y, how_far))) / (PULL * stage.gravity)
+	var lift := pace * sin(_flat(LOW))
 	return (lift + sqrt(lift * lift + 2.0 * WEIGHT * high)) / WEIGHT
 
 
@@ -354,7 +355,13 @@ func aim_for(how: Vector2, how_far: float) -> Vector2:
 func _loft(heading: Vector2, how_far: float) -> float:
 	if stage.lies:
 		return 0.0
-	return -signf(heading.x) * stage.down * lerpf(LOFT.x, LOFT.y, how_far) * minf(1.0, absf(heading.x) * STEEP)
+	return -signf(heading.x) * stage.down * _flat(lerpf(LOFT.x, LOFT.y, how_far)) * minf(1.0, absf(heading.x) * STEEP)
+
+
+# One that's faster than an ordinary sword doesn't get further with the same wind-up. It flies flatter instead, or a mere tap would
+# go over people's heads.
+func _flat(angle: float) -> float:
+	return angle / maxf(1.0, pow(speed / SPEED, 2.0))
 
 ## How it has to set out to get to the end of this gap, that fast, in the flatter of the two arcs that do. ZERO if it's too far.
 func launch_at(gap: Vector2, pace: float) -> Vector2:
@@ -395,9 +402,9 @@ func set_out(how: Vector2) -> void:
 	velocity = how
 	airtime = 2.0 * how.length() * sin(LOFT.y) / (PULL * stage.gravity) * straight / STRAIGHT
 	if stage.lies:
-		velocity *= cos(LOW)
-		rising = how.length() * sin(LOW)
-		airtime = (rising + sqrt(rising * rising + 2.0 * WEIGHT * over)) / WEIGHT
+		velocity *= cos(_flat(LOW))
+		rising = how.length() * sin(_flat(LOW))
+		airtime = (rising + sqrt(rising * rising + 2.0 * WEIGHT * maxf(0.0, over))) / WEIGHT
 
 ## Where it gets to in an arc if it sets out from here like this: a spot after each of these steps, up to the first rock. While the
 ## canyon lies on its back the third number is how far above the ground that is. It starts from [param high] there, and cliffs up
@@ -405,8 +412,8 @@ func set_out(how: Vector2) -> void:
 func path(from: Vector2, how: Vector2, step: float, steps: int, high := 0.0, wall := -INF) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
 	var at := from
-	var going := how * (cos(LOW) if stage.lies else 1.0)
-	var lift := how.length() * sin(LOW)
+	var going := how * (cos(_flat(LOW)) if stage.lies else 1.0)
+	var lift := how.length() * sin(_flat(LOW))
 	var thrown_from := stage.relief.at(from) + high - Slopes.HAND if stage.lies else 0.0
 	for i: int in steps:
 		var travel := going * step
@@ -634,6 +641,7 @@ func advance(dt: float) -> Vector2:
 		way = velocity.normalized()
 		lead = way * length * 0.5
 	pos = stage.wrap_point(at - lead)
+	left = sweep * (1.0 - wall.fraction)
 	return stage.wrap_point(at)
 
 

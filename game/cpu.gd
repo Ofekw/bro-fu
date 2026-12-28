@@ -260,6 +260,8 @@ var _haven_left := 0.0
 var _meant_for: Fighter
 var _askew := 0.0
 var _slack := 0.0
+# In an arc: how far away they were a moment ago, on the side of the map it means to throw to.
+var _gap := Vector2.ZERO
 # Whether an arm is back for a punch, how long since it went back or came forward, and how close to get first.
 var _fist := false
 var _fist_age := 1.0
@@ -1039,6 +1041,10 @@ func _throw_way(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	var gap := stage.delta(body.center(), rival.center())
 	var flight := gap.length() / body.sword.speed + (1.0 - body.drawn) * Fighter.DRAW_TIME
 	if stage.rules.arc:
+		if body.drawn > 0.0:
+			# With its arm back it doesn't change its mind, even if the way over the edge of the map gets shorter.
+			gap = _gap + stage.delta(_gap, gap)
+		_gap = gap
 		var far := body.sword.winds(gap.length())
 		flight = gap.length() / (body.sword.power(far) * cos(Sword.LOFT.y)) + maxf(0.0, Fighter.winds_for(far) - body.drawn * Fighter.WIND_TIME)
 	return gap + rival.estimated_travel(flight, Fighter.SPEED)

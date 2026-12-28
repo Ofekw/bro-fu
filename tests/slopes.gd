@@ -20,7 +20,7 @@ const Overlay = preload("res://game/view/overlay.gd")
 
 const STEP := 1.0 / 60
 # How many ticks after the press a throw leaves the hand.
-const DRAWN := 5
+const DRAWN := 1
 const MIDDLE := Vector2(640, 392)
 # The right half of the map as one big rock. Its cliff goes from low to HIGH within 24 px to either side of the middle.
 const PLATEAU := Rect2(640, 88, 640, 608)
@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_check_pit_swords()
 	_check_rim()
 	_check_left_alone()
+	_check_over()
 	_check_copies()
 	_check_fall()
 	_check_computers()
@@ -154,7 +155,7 @@ func _check_hop() -> void:
 			_aim(0)
 			_press(0, bit)
 			if bit == Controls.THROW:
-				_ticks(8 + DRAWN)
+				_ticks(6 + DRAWN)
 			if hops:
 				_press(1, Controls.JUMP)
 			var top := 0.0
@@ -284,19 +285,20 @@ func _check_throws() -> void:
 	var level := _flight(Vector2(-150, 0), Vector2(150, 0))
 	# Both on a slope that starts right at their feet.
 	var uphill := _flight(Vector2(-150, 0), Vector2(150, 0), [], func(at: Vector2) -> float: return clampf(0.25 * (at.x - 480), 0, 80))
-	if above >= level or level >= uphill or uphill > 40:
-		_fail("Over 300 px a throw takes %d ticks from above, %d on the flat and %d uphill" % [above, level, uphill])
+	if above < level + 5.0 or level < uphill + 5.0:
+		_fail("In 10 ticks a throw gets %.0f px far from above, %.0f on the flat and %.0f uphill" % [above, level, uphill])
 
 
-# How many ticks a throw takes from here to there, or a lot if it never gets there.
-func _flight(from: Vector2, to: Vector2, rocks: Array[Rect2] = [], hill := Callable()) -> int:
+# How far a throw from here at somebody there has got after 10 ticks. In the end it gets them.
+func _flight(from: Vector2, to: Vector2, rocks: Array[Rect2] = [], hill := Callable()) -> float:
 	_pair(from, to, rocks, hill)
-	_throw_at(0, 1)
-	for tick: int in 60:
-		_ticks(1)
-		if _game.fighters[1].hp <= 0:
-			return tick
-	return 999
+	_throw_at(0, 1, 420.0)
+	_ticks(10)
+	var far := _game.arena.delta(_game.fighters[0].center(), _game.fighters[0].sword.pos).length()
+	_ticks(30)
+	if _game.fighters[1].hp > 0:
+		_fail("A throw from %s doesn't get to somebody at %s" % [from, to])
+	return far
 
 
 # A sword that bounces off a cliff goes on along it. It doesn't come straight back.
@@ -322,7 +324,7 @@ func _check_landings() -> void:
 		_equip(0, perk)
 		# Not straight ahead, or it'd come round the canyon to whoever threw it.
 		_game.controls.seats[0].aim = Vector2(5, -1).normalized()
-		_press(0, Controls.THROW)
+		_wind_up(0, 500.0)
 		var sword := _game.fighters[0].sword
 		var far := 0.0
 		for tick: int in 180:
@@ -825,6 +827,26 @@ func _check_left_alone() -> void:
 			_fail("Left alone at the %s of the picture, P1 is still %.0f px off its middle 1.5 s later" % ["top" if way < 0 else "bottom", off])
 
 
+# A round can end just before the canyon gets up. Then it stays down, and the picture doesn't jump.
+func _check_over() -> void:
+	for left: float in [0.9, 0.3, 0.06, 0.02]:
+		_pair(Vector2(-20, -200), Vector2(20, -200))
+		var track := _game._framing._down
+		track.focus -= 150.0
+		track.goal = track.focus
+		_game._framing._show(_game.arena)
+		_aim(0)
+		_press(0, Controls.ATTACK)
+		for tick: int in 60:
+			_ticks(1)
+			if _game.phase == Series.Phase.RESULT:
+				break
+		if _game.phase != Series.Phase.RESULT:
+			_fail("Nobody has won that round")
+		_game.arena.world_left = left
+		_ticks(70)
+
+
 # It drops away under them, its landing throws them where they all show and nobody's in reach of anybody, they come down
 # there, and it lifts them all off before it stands again. In between the camera goes round the map with the only one at the
 # controls. With four of them, it goes neither up nor down.
@@ -1039,8 +1061,9 @@ func _check_calls() -> void:
 	var brain := Cpu.new(3, 0)
 	brain.drive(STEP, _game, body, seat)
 	brain._rover._deft = true
-	brain._rover._aim = Vector2.from_angle(0.2)
-	seat.aim = brain._rover._aim
+	brain._rover._askew = 0.2
+	brain._rover._far = 0.0
+	seat.aim = Vector2.from_angle(0.2)
 	_press(0, Controls.THROW)
 	for tick: int in 120:
 		_ticks(1)
@@ -1234,9 +1257,16 @@ func _equip(id: int, perk: Perks.Perk) -> void:
 	_game.perks.outfit(_game.fighters[id])
 
 
-func _throw_at(id: int, other: int) -> void:
+func _throw_at(id: int, other: int, far := 0.0) -> void:
 	_game.controls.seats[id].aim = Slopes.towards(_game.fighters[id], _game.fighters[other]).normalized()
-	_press(id, Controls.THROW)
+	_wind_up(id, far)
+
+
+# Throw so that it comes down this far away. On the next tick it's in the air.
+func _wind_up(id: int, far: float) -> void:
+	_game.controls.seats[id].button(Controls.THROW, true)
+	_ticks(maxi(1, roundi(Fighter.winds_for(_game.fighters[id].sword.winds(far)) / STEP)))
+	_game.controls.seats[id].button(Controls.THROW, false)
 
 
 # At the other one.

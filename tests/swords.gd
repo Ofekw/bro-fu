@@ -207,7 +207,7 @@ func _check_slash() -> void:
 			_throw_at(0)
 			for tick: int in 40:
 				if tick == late:
-					_slash_beside(1, off)
+					_slash_beside(1, off, _game.fighters[0].sword.pos)
 				_ticks(1)
 			stopped += int("parry 1>0" in _said)
 		if (stopped > 4) != (absf(off) < 1.2):
@@ -363,7 +363,7 @@ func _check_throw() -> void:
 	var body := _game.fighters[0]
 	var rival := _game.fighters[1]
 	var sword := body.sword
-	_throw_at(0)
+	_throw_far(0, 470.0)
 	_ticks(48)
 	_expect("A throw at a wall", ["throw 0", "stick 0 =1"])
 	if sword.state != Sword.State.STUCK or absf(stage.delta(sword.point(), Vector2(800, sword.pos.y)).x) > 16:
@@ -582,7 +582,7 @@ func _stuck(disarms := false) -> Fighter:
 	_pair(600)
 	_disarms = false
 	Stage.rock(_game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(832, Stage.FLOOR))
-	_throw_at(0)
+	_throw_far(0, 470.0)
 	_ticks(48)
 	var body := _game.fighters[0]
 	if body.sword.state != Sword.State.STUCK:
@@ -970,7 +970,10 @@ func _check_disarm() -> void:
 			_throw_at(0)
 		else:
 			_slash_at(0)
-		_ticks(24 if thrown else 9)
+		for tick: int in 24 if thrown else 9:
+			_ticks(1)
+			if thrown and "disarm 0>1" in _said:
+				break
 		var said: Array[String] = ["throw 0" if thrown else "slash 0", "disarm 0>1"]
 		_expect("A cut at someone with a sword", said)
 		if _dead() or rival.sword.in_hand() or body.sword.hot:
@@ -1452,7 +1455,7 @@ func _check_gold_thrown() -> void:
 	for dashes: bool in [false, true]:
 		var gold := _gold(340.0, 0.0)
 		_ticks(20)
-		_throw_at(0)
+		_throw_far(0)
 		for tick: int in 40:
 			if dashes and tick == 16:
 				_press(1, Controls.DODGE)
@@ -1466,7 +1469,7 @@ func _check_gold_thrown() -> void:
 	_disarms = true
 	var thrown := _gold(340.0, 0.0)
 	_ticks(20)
-	_throw_at(0)
+	_throw_far(0)
 	for tick: int in 40:
 		if "clash 1>0" in _said:
 			break
@@ -1921,10 +1924,12 @@ func _hammer(count: int) -> Array[int]:
 	return begun
 
 
-# This far past them, in radians.
-func _slash_beside(id: int, off: float) -> void:
+# This far past them, or past something that's here, in radians.
+func _slash_beside(id: int, off: float, what := Vector2.INF) -> void:
 	_aim(id)
 	var seat := _game.controls.seats[id]
+	if what.is_finite():
+		seat.aim = _game.arena.delta(_game.fighters[id].center(), what).normalized()
 	seat.aim = seat.aim.rotated(-off)
 	_press(id, Controls.ATTACK)
 
@@ -1932,6 +1937,15 @@ func _slash_beside(id: int, off: float) -> void:
 func _throw_at(id: int) -> void:
 	_aim(id)
 	_press(id, Controls.THROW)
+
+
+# The same, wound up so that it comes down on them, or this far away. On the next tick it's in the air.
+func _throw_far(id: int, far := 0.0) -> void:
+	_aim(id)
+	var gap := far if far else _game.arena.delta(_game.fighters[id].center(), _game.fighters[1 - id].center()).length()
+	_hold(id, Controls.THROW)
+	_ticks(maxi(1, roundi(Fighter.winds_for(_game.fighters[id].sword.winds(gap)) / STEP)))
+	_release(id, Controls.THROW)
 
 
 # At the other one.

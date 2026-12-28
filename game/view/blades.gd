@@ -50,8 +50,8 @@ const LINE: Array[Vector2] = [Vector2(10.0, 4.5), Vector2(6.0, 2.0), Vector2(2.5
 const DOT_GAP := 22.0
 const DOT_FIRST := 2
 const DOT_SHARE := 0.55
-const DOTS := Vector2(4.2, 2.2)
-const DOT_EDGE := 1.6
+const DOTS := Vector2(5.6, 3.2)
+const DOT_EDGE := 1.8
 
 var series: Series
 # How much longer each one's sword lights up after they've called it, and where blades have just met.

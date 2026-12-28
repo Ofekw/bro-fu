@@ -432,6 +432,8 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 			_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(sword.hole))
 		elif not stage.ground.hits(Rect2(ahead, Vector2.ZERO).grow(AHEAD)):
 			sword.pos = stage.wrap_point(sword.pos + sword.way * ROOF)
+		# The rock doesn't slow it down, or it would come down in front of whoever is behind that.
+		sword.pos = stage.wrap_point(sword.pos + sword.left)
 		trip.dug = true
 		return true
 	if _bounces(sword):

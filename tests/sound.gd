@@ -95,6 +95,14 @@ class Duel:
 		game.fighters[id].velocity = Vector2.ZERO
 		game.fighters[id].ground = null
 
+	# Throw at the other one, wound up so that it comes down this far away. On the next tick it's in the air.
+	func throw(id: int, far: float) -> void:
+		var seat: Controls.Seat = game.controls.seats[id]
+		seat.aim = game.arena.delta(game.fighters[id].center(), game.fighters[1 - id].center()).normalized()
+		seat.button(Controls.THROW, true)
+		run(maxi(1, roundi(Fighter.winds_for(game.fighters[id].sword.winds(far)) / STEP)))
+		seat.button(Controls.THROW, false)
+
 	# At the other one.
 	func press(id: int, bit: int) -> void:
 		var seat: Controls.Seat = game.controls.seats[id]
@@ -1636,7 +1644,7 @@ func _perks() -> void:
 		var cut := case in ["caught", "dashes"]
 		duel.game.rules.disarms = true
 		Stage.rock(duel.game.arena, Vector2(960, Stage.FLOOR - 96), Vector2(976, Stage.FLOOR))
-		duel.press(0, Controls.THROW)
+		duel.throw(0, 570.0)
 		for i: int in 60:
 			duel.run(1)
 			if ears.when(&"sling"):
@@ -1644,6 +1652,12 @@ func _perks() -> void:
 		ears.told.clear()
 		if cut:
 			duel.hold(1, Vector2(640, Stage.FLOOR - 16))
+		if case == "beside":
+			# The ones that have split off are long gone, so here's another that's still in the air.
+			var beam := Sword.new(0, duel.game.arena)
+			beam.spare = true
+			beam.fly(Vector2(640, Stage.FLOOR - 120), Vector2.UP)
+			duel.game.swords.append(beam)
 		seats[0].button(Controls.THROW, true)
 		var both := 0
 		var ride: Array[float] = []
@@ -1687,7 +1701,7 @@ func _perks() -> void:
 			duel.game.fighters[1].sword.drop(Vector2(1000, Stage.FLOOR - 40))
 			duel.run(30)
 		ears.told.clear()
-		duel.press(0, Controls.THROW)
+		duel.throw(0, 300.0)
 		duel.run(110)
 		var wanted := {&"sling": 1, &"fly_deep": 1, &"hook": 1, &"reel": 1, &"hook_home": 1, &"palm_deep": 1, &"disarm" if armed else &"up": 1}
 		var heard := {}
@@ -1714,13 +1728,13 @@ func _perks() -> void:
 		_fail("A sword bounces %d times, at these pitches: %s" % [Perks.BOUNCES, climbs])
 	duel.ears.free()
 
-	# Two holes a tick are one growl, and that's all there is to hear of the rock.
+	# However many holes that takes, it's one growl or a few, and that's all there is to hear of the rock.
 	duel = Duel.new(root, 600, [Perks.Perk.PIERCE])
 	Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(800, Stage.FLOOR), Stage.Ground.DIRT)
-	duel.press(0, Controls.THROW)
+	duel.throw(0, 640.0)
 	duel.run(44)
 	var growls := duel.ears.when(&"bore")
-	if growls.size() < 2 or growls.size() > 3 or duel.ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
+	if growls.size() < 1 or growls.size() > 3 or duel.ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
 		_fail("A sword goes through 240 px of dirt with %s" % duel.ears.told)
 	duel.ears.free()
 
@@ -1735,7 +1749,7 @@ func _perks() -> void:
 	duel.game.event.connect(rumble.event)
 	duel.press(0, Controls.THROW)
 	while not ears.when(&"boom") and ears.now < 90:
-		duel.hold(1, Vector2(520, Stage.FLOOR - 66)) # Over it, and just within reach.
+		duel.hold(1, Vector2(520, Stage.FLOOR - 80)) # Over it, and just within reach.
 		duel.run(1)
 		rumble.tick(STEP)
 	# The bang goes on while the picture stands still, and they burst after that.

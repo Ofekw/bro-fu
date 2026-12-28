@@ -604,6 +604,9 @@ func haul(travel: Vector2) -> float:
 	_cast_step = Vector2.ZERO
 	gripping = false
 	_jumping = false
+	if not stage.lies and travel.y * down > 0.0:
+		# Whatever they stand on holds them up, even if what drags them is a little lower.
+		travel.y = room_below(absf(travel.y)) * down
 	if slide(travel):
 		var rest := travel - stage.delta(from, center())
 		var up := center().y

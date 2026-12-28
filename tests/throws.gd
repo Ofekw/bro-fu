@@ -265,7 +265,7 @@ func _check_bounce() -> void:
 func _check_pierce() -> void:
 	_pair(LEFT, LEFT + Vector2(420, 0), [Perk.PIERCE])
 	Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 96), Vector2(480, Stage.FLOOR), Arena.Ground.ROCK)
-	_throw(Vector2.RIGHT, 12)
+	_throw(Vector2.RIGHT, 20)
 	_ticks(60)
 	if "ko 0>1 sword" not in _said:
 		_fail("PIERCE at somebody behind a rock: %s" % [_said])

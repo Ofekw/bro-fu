@@ -736,7 +736,7 @@ func _wind_down(dt: float) -> void:
 		if perks:
 			perks.step(dt)
 	if _framing:
-		_framing.advance(dt, arena, fighters)
+		_framing.advance(dt, arena, fighters, INF, false)
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
 

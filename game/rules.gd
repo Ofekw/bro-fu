@@ -147,8 +147,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 ## Every prize turns the canyon. Only the page's address asks for that, and it's never saved.
 @export var all_turns := false
 ## A sword flies in an arc, and the longer they wind up the further it goes. Without it, it flies straight ahead and then drops.
-## Only the page's address asks for that so far, and it's never saved.
-@export var arc := false
+## Only the page's address asks for that, and it's never saved.
+@export var arc := true
 ## What becomes of somebody who slashes again and again. Only the page's address asks for that as well.
 @export var swing := Swing.FREE
 ## Whoever is cut with their sword in hand only loses hold of it. Without this, one cut is the end, sword or no sword.

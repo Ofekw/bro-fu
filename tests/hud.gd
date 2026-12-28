@@ -1482,24 +1482,26 @@ func _blade_light() -> void:
 	hunter.pos = Vector2(1000, 250)
 	hunter.sword.home()
 	hunter.sword.fly(hunter.center(), Vector2(-275, 184).normalized())
+	var spots: Array[Vector2] = []
 	for i: int in 60:
 		far.pos = Vector2(450, 250)
 		_ticks(1)
 		if far.hp <= 0:
 			break
+		spots.append(hunter.sword.pos)
 	for share: float in [0.25, 0.5, 0.75]:
-		var at := Vector2(lerpf(450.0, 1000.0, share), 332.0 if share != 0.5 else 415.0)
+		var at := spots[int(spots.size() * share)]
 		var way := await _shine_of(stage.verdict, at, Vector2(20, 20))
 		if far.hp or way.w < 200 or way.z < way.x + 0.1:
 			_fail("The whole way from P3 to P2 should light up in blue (%d pixels at %s, %s)" % [way.w, at, way])
-	if (await _shine_of(stage.verdict, Vector2(725, 234), Vector2(60, 60))).w:
+	if (await _shine_of(stage.verdict, Vector2(725, 120), Vector2(60, 60))).w:
 		_fail("There should be no light where the sword hasn't been")
 	stage.tick(0.5, false)
 	if (await _shine_of(stage.verdict, Vector2(640, 360), Vector2(640, 360))).w:
 		_fail("The light of a throw should be gone half a second later")
 	# P1 throws at the floor in front of them.
 	var other := bout.fighters[0]
-	other.sword.fly(other.center(), Vector2(0.995, 0.1))
+	other.sword.fly(other.center(), Vector2(0.6, 0.8))
 	_ticks(30)
 	# The light breathes, so look at it when it's widest.
 	stage.beacons._clock = stage.beacons.BREATH * 0.25

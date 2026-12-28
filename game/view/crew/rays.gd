@@ -46,9 +46,12 @@ const AFTER_FLAT := 3
 # The golden sword, whoever has it: what glows, the colour and the white. It's much paler than the yellow player's.
 const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
 # Whoever winds up for a throw has a light that's fatter by up to this much, for what glows, the colour and the white, and longer by
-# up to this share.
-const CHARGED: Array[float] = [0.055, 0.024, 0.018]
-const STRETCHED := 0.3
+# up to this share. Most of that comes early, because hardly anybody winds up all the way. Once they have, it flashes: it's this
+# much fatter still for a moment.
+const CHARGED: Array[float] = [0.13, 0.058, 0.04]
+const STRETCHED := 0.65
+const EARLY := 0.7
+const FLASHES: Array[float] = [0.05, 0.03, 0.075]
 
 static var _made := {}
 static var _tips := {}
@@ -177,11 +180,12 @@ static func route(into: ImmediateMesh, place: Transform3D, turn: float, arc: flo
 	into.surface_end()
 
 
-# Makes the glow of a light "by" times as wide as it usually is. "share" is how far somebody has wound up for a throw, 0 to 1.
-static func kindle(light: Node3D, by: float, share: float) -> void:
+# Makes the glow of a light "by" times as wide as it usually is. "share" is how far somebody has wound up for a throw, and "flash" how
+# much is left of the flash once they can't any further, both 0 to 1.
+static func kindle(light: Node3D, by: float, share: float, flash := 0.0) -> void:
 	for i: int in LAYERS.size():
 		var more: Vector2 = LAYERS[i][1] * (by if i == 0 else 1.0)
-		more.x += CHARGED[i] * share
+		more.x += CHARGED[i] * pow(share, EARLY) + FLASHES[i] * flash
 		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"more", more)
 
 
