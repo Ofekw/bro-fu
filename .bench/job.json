@@ -1,0 +1,16 @@
+{
+ "on": "arm",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "tools\\takenone.py",
+   "OUT\\x",
+   "day",
+   "20",
+   "--rules=solo:true",
+   "--seeds=90"
+  ]
+ ],
+ "revs": {}
+}
