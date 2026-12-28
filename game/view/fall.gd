@@ -142,7 +142,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	if down and not goes:
 		due = _arena.world_left if _arena.world_left <= 1.0 else 0.0
 	soon = 1.0 - due if due > 0.0 else 0.0
-	if soon > 0.0 and series.phase == Series.Phase.PLAY and not flat.still:
+	if soon > 0.0 and series.phase in [Series.Phase.READY, Series.Phase.PLAY] and not flat.still:
 		_slam.creak(_arena, soon, dt)
 		tremble = Vector3(sin(due * 171.0), sin(due * 233.0), 0) * TREMBLE * soon / UNIT
 	if not goes and not down:

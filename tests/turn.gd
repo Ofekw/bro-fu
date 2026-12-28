@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_check_patience()
 	_check_switched_off()
 	_check_cut_short()
+	_check_owed()
 	_check_plans()
 	_check_falls()
 	_check_cpus()
@@ -685,6 +686,94 @@ func _check_cut_short() -> void:
 		_fail("Warned of %d as the round ended, then %s, and the next map turns in %.2f s" % [said, told, due])
 
 
+# Where somebody had taken a prize for that turn, the next round begins with it, the same way round: the warning comes before GO and
+# the turn right after it. However short the rounds are it comes once, and never before that side has grown.
+func _check_owed() -> void:
+	var latest := 0.0
+	var late := 0
+	for effect: Rules.World in [SWING, ROLL, FLIP, TILT]:
+		for key: int in 6:
+			var players := 2 + key % 3
+			var game := _match(key, _rules(key % 2 == 0), players)
+			game.turn_over(game.fighters[0], effect)
+			var way := game.arena.way
+			_ticks(game, 30)
+			for short: int in 1 + key / 3:
+				while game.phase != Series.Phase.PLAY:
+					_tick(game)
+				# Whoever took it needn't be the one who's still up.
+				if _end_round(game, (players - 1) * (key % 2)).any(func(part: Array) -> bool: return part[1] == &"world"):
+					_fail("Seed %d: the canyon turns to %d after the round" % [key, effect])
+			var told := _heard(game, 2.0)
+			if _story(told) != [[&"omen", 0, effect], [&"world", 0, effect], [&"turned", -1, effect]]:
+				_fail("Seed %d: a turn to %d is owed, but %s" % [key, effect, told])
+				continue
+			if told[0][4] != (game.arena.ground.tipped if effect == ROLL else way):
+				_fail("Seed %d: the card for %d said way %d, and now %s" % [key, effect, way, told])
+			var at: float = told[1][0]
+			latest = maxf(latest, at)
+			late += int(at > Series.OWED_AFTER + 2 * STEP)
+			if (effect != ROLL and told[0][0] > 0.0) or at < Series.OWED_AFTER - 2 * STEP or at > 1.2 or not told[1][5]:
+				_fail("Seed %d: the turn to %d that's owed comes like this: %s" % [key, effect, told])
+			# That's settled now, and a turn back that comes too late is owed to nobody.
+			game.turn_over(game.fighters[0], effect)
+			_ticks(game, 30)
+			_end_round(game, 0)
+			told = _heard(game, 2.0)
+			if told or game.owed:
+				_fail("Seed %d: with nothing owed after %d, the next map does this: %s" % [key, effect, told])
+	print("A turn that's owed comes %.2f s after GO, %d of 24 later than that, the last after %.2f s" % [Series.OWED_AFTER, late, latest])
+	if late > 12:
+		_fail("%d of 24 turns that are owed come late" % late)
+	# Not once the match is over, and not where it always lies there.
+	var done := _match(1, _rules(true), 2)
+	done.scores[0] = done.to_win - 1
+	done.turn_over(done.fighters[0], SWING)
+	_ticks(done, 30)
+	_end_round(done, 0)
+	if done.phase != Series.Phase.DONE or done.owed:
+		_fail("The match is over, and a turn to %d is still owed" % done.owed)
+	var always := _tilting()
+	always.tilt = Rules.Tilt.ALWAYS
+	var flat := _match(2, always, 2)
+	flat.owed = SWING
+	flat._owed_by = 0
+	_end_round(flat, 0)
+	var heard := _heard(flat, 2.0)
+	if heard or flat.owed or not flat.arena.lies:
+		_fail("It should lie there on every map, but with a turn owed %s" % [heard])
+	# A fall that was due waits until the map after that.
+	var falls := 0
+	for key: int in 12:
+		var game := _match(key, _tilting(), 2)
+		if game._plan != Series.Plan.FALL:
+			continue
+		falls += 1
+		game.turn_over(game.fighters[0], SWING)
+		_ticks(game, 30)
+		_end_round(game, 0)
+		var story := _story(_heard(game, 2.0))
+		var plan := game._plan
+		_end_round(game, 0)
+		if story != [[&"omen", 0, SWING], [&"world", 0, SWING], [&"turned", -1, SWING]] or plan != Series.Plan.FALL or game.arena._stir != TILT:
+			_fail("Seed %d: a fall was due and a turn owed. First %s, then the next map has plan %d and a turn to %d" % [key, story, plan, game.arena._stir])
+	if not falls:
+		_fail("None of 12 matches begin with a map it falls over on")
+
+
+# Leave only this one up, so the round is over, and listen until the next map opens.
+func _end_round(game: Series, up: int) -> Array:
+	for i: int in game.fighters.size():
+		if i != up:
+			game.fighters[i].hp = 0
+	return _heard(game, INF)
+
+
+# What was heard, without the times: who did what to which side.
+func _story(told: Array) -> Array:
+	return told.map(func(part: Array) -> Array: return part.slice(1, 4))
+
+
 # It falls onto its back on one of the first two maps, and lies there from the start on one of the next two, and so on. With
 # the golden sword it never does. The setting can rule it out or have nothing else, and with a fourth value it falls on
 # every map.
@@ -743,8 +832,7 @@ func _check_falls() -> void:
 		game.elapsed = 2.0
 		told.append_array(_heard(game, game.countdown))
 		var arena := game.arena
-		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
-		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT]] or not arena.lies or arena.world_left != INF:
+		if _story(told) != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT]] or not arena.lies or arena.world_left != INF:
 			_fail("Seed %d: it should fall over and stay like that, but %s" % [key, told])
 			continue
 		if game._plan != Series.Plan.STAND:

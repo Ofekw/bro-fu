@@ -1075,12 +1075,16 @@ func _upcoming() -> Array[Rules.World]:
 
 
 ## Start the clock the canyon turns by, with nobody doing anything for it. On some maps the first thing it does is "fall"
-## onto its back. Its dice are its own, so everything else on the map stays where it is.
-func wind(timed: bool, fall := false) -> void:
+## onto its back. Its dice are its own, so everything else on the map stays where it is. The side for a turn that's "promised" to
+## somebody from the last map starts to grow at once, and nothing else turns by itself on this one.
+func wind(timed: bool, fall := false, promised := Rules.World.NORMAL) -> void:
 	_restless.seed = map_seed ^ 0x4D8B7
 	_rest = NEXT_TIMED_STIR if timed else NEXT_STIR
 	_spares_starts = timed
-	if fall:
+	if promised:
+		settle_down()
+		_stir = promised
+	elif fall:
 		var wait := DUEL_FALL if _players == 2 else FIRST_FALL
 		_stir = Rules.World.TILT
 		_stir_in = _restless.randf_range(wait.x, wait.y)

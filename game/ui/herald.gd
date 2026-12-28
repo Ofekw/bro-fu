@@ -369,7 +369,7 @@ func _point(dt: float) -> void:
 	_age += dt
 	if _gone >= 0.0:
 		_gone += dt
-	elif _series.phase != Series.Phase.PLAY:
+	elif _series.phase not in [Series.Phase.READY, Series.Phase.PLAY]:
 		_gone = 0.0
 	if _gone >= (RESTS if still else LEAVES):
 		arrow = ""

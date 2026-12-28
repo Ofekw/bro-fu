@@ -835,7 +835,7 @@ func _next_turn() -> Rules.World:
 	var pause := maxf(0.0, _next_in)
 	if not bout.rules.only_turns() and (_to_come <= 0 or _swords_first > 0 or _steady + pause < STEADY):
 		return Rules.World.NORMAL
-	if bout.coming or _time_left() - pause < WORTH_IT:
+	if bout.coming or bout.owed or _time_left() - pause < WORTH_IT:
 		return Rules.World.NORMAL
 	if Rules.turns(stage.world):
 		return stage.world if bout.rules.brings(stage.world) else Rules.World.NORMAL

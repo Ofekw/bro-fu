@@ -39,7 +39,7 @@ static func tick(series: Series, dt: float, still: bool) -> void:
 			_kind = goes.kind
 			_way = goes.way
 			share = 1.0 - smoothstep(0.0, RIGHTS, goes.progress)
-		elif series.phase == Series.Phase.PLAY:
+		elif series.phase in [Series.Phase.READY, Series.Phase.PLAY]:
 			var comes := Rules.turns(series.coming)
 			var left := series.coming_in if comes else arena.world_left
 			if (comes or Rules.turns(arena.world)) and left <= Series.HEADS_UP:

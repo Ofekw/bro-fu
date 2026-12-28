@@ -46,6 +46,8 @@ const TOO_SOON := 12.0
 # When it comes in a duel, where it's the same two chasing each other all the time.
 const DUEL_ENDS := 18.0
 const HEADS_UP := 1.0
+# How long after GO the canyon makes a turn that the last round was too short for.
+const OWED_AFTER := 0.5
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
 const MAPS := 7
@@ -137,6 +139,11 @@ var job: Objective
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
 var coming_in := 0.0
+## The turn somebody took a prize for right before the last round was over. This one begins with it.
+var owed := Rules.World.NORMAL
+# Who that was, and the way the rock goes.
+var _owed_by := -1
+var _owed_way := 1
 var map := 1
 # Whether it's two against two. Otherwise everyone's a side of their own.
 var pairs := false
@@ -261,11 +268,20 @@ func _open_map() -> void:
 	arena.rockfall.connect(_rockfall)
 	arena.split.connect(_split)
 	arena.rolled.connect(_rolled)
-	_plan = _next_plan()
-	if _plan == Plan.LIE:
-		arena.start_lying()
+	if rules.tilt == Rules.Tilt.ALWAYS:
+		owed = Rules.World.NORMAL
+	if owed:
+		# Whatever the canyon was going to do by itself waits for the next map.
+		if _plan == Plan.LIE:
+			_plan = Plan.STAND
+		arena.wind(timed, false, owed)
+		arena.way = _owed_way
 	else:
-		arena.wind(timed, _plan == Plan.FALL)
+		_plan = _next_plan()
+		if _plan == Plan.LIE:
+			arena.start_lying()
+		else:
+			arena.wind(timed, _plan == Plan.FALL)
 	if mode == Mode.PAY:
 		job = Objective.new(arena)
 	intermission = INTERMISSION
@@ -400,6 +416,11 @@ func step(dt: float) -> void:
 		return
 	if phase == Phase.READY:
 		_wait(dt, clock >= queue_opens_at())
+		if owed or coming:
+			# That side has less time to grow than a prize gives it.
+			arena.work()
+			coming_in = maxf(0.0, coming_in - dt)
+			_make_good()
 		if clock >= _ready_duration():
 			phase = Phase.PLAY
 			clock = 0.0
@@ -413,9 +434,12 @@ func step(dt: float) -> void:
 	elapsed += dt
 	_look_ahead()
 	if coming_in > 0:
-		coming_in -= dt
+		# One from the last round may have to wait until that side has grown.
+		if coming_in > dt + 0.00001 or not Rules.turns(coming) or arena.primed(coming):
+			coming_in -= dt
 		if coming_in <= 0.00001:
 			_change_world(coming, _bringer)
+	_make_good()
 	var previous := arena.world
 	var left := arena.world_left
 	if not arena.turn:
@@ -1043,6 +1067,20 @@ func turn_over(taker: Fighter, world: Rules.World) -> void:
 	coming = world
 	coming_in = HEADS_UP
 	event.emit(&"omen", taker.id, -1, taker.center(), coming)
+
+
+# The last round was over before the canyon could turn for somebody who had taken a prize for it, so it does that now. The warning
+# begins before GO. Which way it tips over is only certain once that side has grown.
+func _make_good() -> void:
+	if not owed or fights_in() > HEADS_UP - OWED_AFTER or (owed == Rules.World.ROLL and not arena.primed(owed)):
+		return
+	if owed == Rules.World.ROLL:
+		arena.way = arena.other_side(owed).ground.tipped
+	_bringer = fighters[players.find(_owed_by)]
+	coming = owed
+	coming_in = HEADS_UP
+	owed = Rules.World.NORMAL
+	event.emit(&"omen", _bringer.id, -1, _bringer.center(), coming)
 
 
 # Whether the walls that close in are here already.
@@ -2090,6 +2128,11 @@ func _over() -> bool:
 
 func _end_map(side: int) -> void:
 	round_winner = side
+	if coming and _bringer and not _over():
+		# Whoever took a prize for that gets it in the next round.
+		owed = coming
+		_owed_by = _bringer.id
+		_owed_way = arena.way
 	phase = Phase.RESULT
 	clock = 0.0
 	if freeze > 0.0:
