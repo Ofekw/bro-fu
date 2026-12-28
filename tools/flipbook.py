@@ -27,7 +27,7 @@ import tale
 GAME = Path(__file__).resolve().parent.parent
 LIGHTS = {"day": "light:1", "night": "light:2"}
 EVERY = 30  # Ticks between two pictures; there are 60 in a second.
-AFTER = 60  # How long a round goes on once it's over.
+AFTER = 140  # How long a round goes on once it's over: until just before the next GO.
 WARM = 8  # Ticks drawn before each picture, so that trails and signs are where they belong.
 COLUMNS, ROWS = 3, 4
 CELL, GAP = (480, 270), 6
