@@ -129,7 +129,7 @@ TAKES["fall"] = {
     "eye": [{"f": 0, "x": 572, "y": G - 36, "zoom": 3.2, "yaw": -6}, {"f": f(2.2), "x": 572, "y": G - 40, "zoom": 3.5, "yaw": 2}, {"f": f(4.5), "x": 572, "y": G - 30, "zoom": 2.5, "yaw": 0}, {"f": SLAM, "x": 572, "y": G - 14, "zoom": 2.2, "ease": "out"},
             {"f": SLAM + 24, "x": 572, "y": G - 74, "zoom": 2.4}, {"f": f(9), "x": 574, "y": G - 84, "zoom": 3.3}, {"f": f(12) + TAIL, "x": 578, "y": G - 88, "zoom": 4.0}],
     "words": [behind("SOMETIMES", 640, 104, 104, (572, G - 38, 3.2), z=0.8, f=f(2.6), enters="slam", until=f(4.1)), behind("THE CANYON", 640, 104, 104, (572, G - 27, 2.4), z=0.8, f=f(4.1), enters="slam", until=SLAM),
-              behind("FALLS OVER.", 640, 126, 104, (572, G - 62, 2.36), z=0.8, f=SLAM, enters="slam", until=f(8.3)), rides("ANYWAY.", 640, 112, 116, z=0.8, f=f(8.3))],
+              behind("FALLS OVER.", 640, 126, 104, (572, G - 62, 2.36), z=0.8, f=SLAM, enters="slam", until=f(8.3))],
     "shake": [[f(1), 9], [f(2), 9], [SLAM, 26], [f(9), 9], [f(10), 12]], "every": 11, "stills": [f(1) + 2, f(3.5), f(5.5), f(6.4), SLAM + 4, f(8), f(9) + 3]}
 
 # The end. The Bro-800 gets a card as well, but he's the one who throws, and it goes through all three who come for him. Every blow does

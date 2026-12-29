@@ -1045,17 +1045,6 @@
      "style": "rock",
      "enters": "slam",
      "until": 237
-    },
-    {
-     "text": "ANYWAY.",
-     "sx": 640,
-     "sy": 112,
-     "high": 116,
-     "z": 0.8,
-     "style": "rock",
-     "enters": "slam",
-     "rides": 0.92,
-     "f": 237
     }
    ],
    "shake": [
