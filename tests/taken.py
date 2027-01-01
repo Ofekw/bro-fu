@@ -64,6 +64,23 @@ def main():
             assert "fights differ" in str(error)
         else:
             raise AssertionError("Mismatched fights were accepted")
+
+        many = []
+        metadata = {}
+        for seed in range(41):
+            moment = moments[1].copy()
+            moment["seed"] = seed
+            many.append(moment)
+            metadata[f"{seed}:night:100"] = {"eyes": [2], "who": 1, "near": [2], "what": "TWIN"}
+        for folder in (before, after):
+            (folder / "clutter.json").write_text(json.dumps({"moments": many}), encoding="utf-8")
+        (after / "taken.json").write_text(json.dumps(metadata), encoding="utf-8")
+        try:
+            taken.pack(before, after, root / "too-many")
+        except ValueError as error:
+            assert "at most 40" in str(error)
+        else:
+            raise AssertionError("A judge was given more than 40 pictures")
     print("Pickup judge packs: ok")
 
 

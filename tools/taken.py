@@ -20,6 +20,8 @@ def pack(before, after, root):
     # Dictionary key views compare as sets, independently of capture order.
     if not sets[0] or sets[0].keys() != sets[1].keys():
         raise ValueError("The two draws must contain the same nonempty set of moments.")
+    if len(sets[0]) > 40:
+        raise ValueError("A judge can see at most 40 pictures; split this comparison.")
     if any(sets[0][k][2]["truth"] != sets[1][k][2]["truth"] for k in sets[0]):
         raise ValueError("The fights differ between the two draws; they cannot be judged as paired moments.")
     keys = list(sets[0]); random.Random(31).shuffle(keys); print(len(keys), "moments in both")
