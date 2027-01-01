@@ -1,0 +1,62 @@
+"""Exercise paired pickup judge packs without running the game."""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import taken
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        before, after = root / "before", root / "after"
+        moments = []
+        metadata = {}
+        for number, light in enumerate(("day", "night"), 1):
+            key = f"1:{light}:100"
+            metadata[key] = {"eyes": [2], "who": 1, "near": [2], "what": "TWIN"}
+            moments.append({"name": f"{number:02}", "seed": 1, "light": light, "tick": 100,
+                            "truth": {"fighters": 4}, "there": [{"P2": [[20, 20]]}] * 6})
+        for folder in (before, after):
+            folder.mkdir()
+            (folder / "clutter.json").write_text(json.dumps({"moments": moments}), encoding="utf-8")
+            for moment in moments:
+                taken.Image.new("RGB", (640, 2160)).save(folder / f"{moment['name']}-frames.png")
+        (after / "taken.json").write_text(json.dumps(metadata), encoding="utf-8")
+        pack = root / "pack"
+        with contextlib.redirect_stdout(io.StringIO()):
+            taken.pack(before, after, pack)
+        keys = sorted(pack.glob("judge-*-key.json"))
+        assert len(keys) == 2
+        assignments = []
+        for path in keys:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            assignments.append({(s["seed"], s["light"], s["tick"]): s["set"] for s in data["sheets"].values()})
+            answers = {n: {"who": "P1" if s["set"] == "before" else "lost", "what": "TWIN"}
+                       for n, s in data["sheets"].items()}
+            (pack / data["pack"] / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
+        assert len(assignments[0]) == len(assignments[1]) == 2
+        assert all(assignments[0][key] != assignments[1][key] for key in assignments[0])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            taken.mark(pack)
+        assert "before who: {'right': 2}" in output.getvalue()
+        assert "after who: {'lost': 2}" in output.getvalue()
+
+        moments[0]["truth"] = {"fighters": 3}
+        (before / "clutter.json").write_text(json.dumps({"moments": moments}), encoding="utf-8")
+        try:
+            taken.pack(before, after, root / "invalid")
+        except ValueError as error:
+            assert "fights differ" in str(error)
+        else:
+            raise AssertionError("Mismatched fights were accepted")
+    print("Pickup judge packs: ok")
+
+
+if __name__ == "__main__":
+    main()

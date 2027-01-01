@@ -1,26 +1,37 @@
-"""Can somebody tell who has taken a prize, and what it was? taken.py pack BASE NEW | mark TOKEN TOKEN. Two judges, each sees every moment only once: half of them today, half of them new."""
+"""Judge a pickup: taken.py pack BEFORE AFTER OUT | mark OUT.
+
+BEFORE and AFTER are clutter.py draw folders; AFTER must have takenone.py's taken.json.
+Two judges see each moment only once, in opposite versions.
+"""
 import collections, json, random, secrets, sys
 from pathlib import Path
-F = Path(__file__).resolve().parent; sys.path.insert(0, str(F / "deep/tools"))
 import clutter
 clutter.gear()
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-STORE = Path.home() / "AppData/Local/bro-fu"; NAMES = {"1": "green", "2": "red", "3": "blue", "4": "yellow"}; PERKS = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "HOOK", "BOUNCE", "PIERCE", "BLAST"]
-def folder(name): return next((F / "runs" / name).glob("*/clutter.json")).parent
+NAMES = {"1": "green", "2": "red", "3": "blue", "4": "yellow"}; PERKS = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "HOOK", "BOUNCE", "PIERCE", "BLAST"]
 def shot(strip, i, eye): return Image.fromarray(clutter.on_screen(clutter.glimpse(clutter.LIGHT[strip[360 * i:360 * (i + 1)]], eye))).resize(clutter.COUCH, Image.LANCZOS)
-def load(name):
-    at = folder(name); taken = json.loads((at / "taken.json").read_text(encoding="utf-8")); return {(m["seed"], m["tick"]): (name, at, m, taken[f"{m['seed']}:{m['light']}:{m['tick']}"]) for m in json.loads((at / "clutter.json").read_text(encoding="utf-8"))["moments"]}
-def pack(names):
-    sets = [load(n) for n in names]; keys = [k for k in sets[0] if k in sets[1]]; random.Random(31).shuffle(keys); print(len(keys), "moments in both")
-    for judge in (0, 1): make([(k, *sets[(i + judge) % 2][k]) for i, k in enumerate(keys)])
-def make(all_):
-    token = secrets.token_hex(4); out = STORE / "packs" / f"taken-{token}"; out.mkdir(parents=True); key = {"pack": str(out), "sheets": {}}; lines = []
+def load(at, name, taken):
+    moments = json.loads((at / "clutter.json").read_text(encoding="utf-8"))["moments"]
+    return {(m["seed"], m["light"], m["tick"]): (name, at, m, taken[f"{m['seed']}:{m['light']}:{m['tick']}"]) for m in moments}
+def pack(before, after, root):
+    taken = json.loads((after / "taken.json").read_text(encoding="utf-8"))
+    sets = [load(before, "before", taken), load(after, "after", taken)]
+    # Dictionary key views compare as sets, independently of capture order.
+    if not sets[0] or sets[0].keys() != sets[1].keys():
+        raise ValueError("The two draws must contain the same nonempty set of moments.")
+    if any(sets[0][k][2]["truth"] != sets[1][k][2]["truth"] for k in sets[0]):
+        raise ValueError("The fights differ between the two draws; they cannot be judged as paired moments.")
+    keys = list(sets[0]); random.Random(31).shuffle(keys); print(len(keys), "moments in both")
+    root.mkdir(parents=True, exist_ok=False)
+    for judge in (0, 1): make([(k, *sets[(i + judge) % 2][k]) for i, k in enumerate(keys)], root, judge + 1)
+def make(all_, root, judge):
+    token = f"judge-{judge}-{secrets.token_hex(4)}"; out = root / token; out.mkdir(); key = {"pack": token, "sheets": {}}; lines = []
     for n, (k, name, at, m, t) in enumerate(all_, 1):
         strip = np.asarray(Image.open(at / f"{m['name']}-frames.png").convert("RGB")); top, gap = 22, 14; w, h = clutter.COUCH[0] + gap, clutter.COUCH[1] + top + gap; page = Image.new("RGB", (3 * w, h), "#20242c"); pen = ImageDraw.Draw(page); you = f"P{random.Random(k[0]).choice(t['eyes'])}"
         for c, i in enumerate((3, 4, 5)):
             spot = m["there"][i][you][0]; page.paste(shot(strip, i, (spot[0] * 2, spot[1] * 2)), (c * w, top)); pen.text((c * w + 5, 1), str(c + 1), "white", ImageFont.load_default(17))
-        page.save(out / f"{n:02}.jpg", quality=92); key["sheets"][f"{n:02}"] = {"set": name, "seed": k[0], "tick": k[1], "you": you, "who": f"P{t['who']}", "near": [f"P{o}" for o in t["near"]], "what": t["what"]}; lines.append(f"- `{n:02}.jpg`: you're {you}, the {NAMES[you[1]]} one.")
+        page.save(out / f"{n:02}.jpg", quality=92); key["sheets"][f"{n:02}"] = {"set": name, "seed": k[0], "light": k[1], "tick": k[2], "you": you, "who": f"P{t['who']}", "near": [f"P{o}" for o in t["near"]], "what": t["what"]}; lines.append(f"- `{n:02}.jpg`: you're {you}, the {NAMES[you[1]]} one.")
     (out / "brief.md").write_text(f"""# Who took it?
 
 Bro-Fu is a couch brawler for four players, everybody on their own. You're one of them, sitting on the couch a few steps from the screen. Each
@@ -41,7 +52,7 @@ the first and the last look of every sheet somebody has taken one.
 - **who**: who has taken it: "P1", "P2", "P3", "P4" or "lost".
 - **what**: which one it was: {", ".join(f'"{p}"' for p in PERKS)} or "lost".
 
-Write all of it to `{out / "answers.json"}` as JSON, in this form. These answers are made up:
+Write all of it to `answers.json` in this folder, in this form. These answers are made up:
 
 ```json
 {{"01": {{"who": "P3", "what": "HOOK"}}, "02": {{"who": "lost", "what": "GIANT"}}, "why": "..."}}
@@ -54,15 +65,23 @@ Then reply with one line that says you're done. Don't explain anything there.
 ## The sheets
 
 """ + "\n".join(lines) + "\n", encoding="utf-8")
-    (STORE / "clutter" / f"taken-{token}.txt").write_text(json.dumps(key), encoding="utf-8"); print(token, len(all_), "sheets", collections.Counter(s["set"] for s in key["sheets"].values())); print(f"Read {out}\\brief.md and do what it says.")
-def mark(tokens):
+    (root / f"{token}-key.json").write_text(json.dumps(key), encoding="utf-8"); print(token, len(all_), "sheets", collections.Counter(s["set"] for s in key["sheets"].values())); print(f"Read {out}\\brief.md and do what it says.")
+def mark(root):
     rows = {}; whys = []
-    for token in tokens:
-        key = json.loads((STORE / "clutter" / f"taken-{token}.txt").read_text(encoding="utf-8")); said = json.loads((Path(key["pack"]) / "answers.json").read_text(encoding="utf-8")); whys.append(said.get("why"))
+    keys = sorted(root.glob("judge-*-key.json"))
+    if len(keys) != 2:
+        raise ValueError("Expected the two judge keys in the pack folder.")
+    for path in keys:
+        key = json.loads(path.read_text(encoding="utf-8")); said = json.loads((root / key["pack"] / "answers.json").read_text(encoding="utf-8")); whys.append(said.get("why"))
         for n, s in key["sheets"].items():
-            a = said.get(n, {}); rows[(s["set"], s["seed"], s["tick"])] = ("right" if a.get("who") == s["who"] else "lost" if a.get("who", "lost") == "lost" else "the one beside" if a["who"] in s["near"] else "somebody else", "right" if a.get("what") == s["what"] else "lost" if a.get("what", "lost") == "lost" else f"{s['what']} taken for {a['what']}")
+            a = said.get(n, {}); rows[(s["set"], s["seed"], s["light"], s["tick"])] = ("right" if a.get("who") == s["who"] else "lost" if a.get("who", "lost") == "lost" else "the one beside" if a["who"] in s["near"] else "somebody else", "right" if a.get("what") == s["what"] else "lost" if a.get("what", "lost") == "lost" else f"{s['what']} taken for {a['what']}")
     names = sorted({k[0] for k in rows})
     for s in names: print(s, "who:", dict(collections.Counter(v[0] for k, v in rows.items() if k[0] == s)), " what:", dict(collections.Counter(v[1] for k, v in rows.items() if k[0] == s)))
     both = collections.Counter((rows[k][0] == "right", rows[(names[1], *k[1:])][0] == "right") for k in rows if k[0] == names[0]); print(f"who: only in {names[0]} {both[(True, False)]}, only in {names[1]} {both[(False, True)]}, both {both[(True, True)]}, neither {both[(False, False)]}"); print(*("why: " + str(w) for w in whys), sep="\n")
-if sys.argv[1] == "pack": pack(sys.argv[2:])
-else: mark(sys.argv[2:])
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "pack":
+        pack(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "mark":
+        mark(Path(sys.argv[2]))
+    else:
+        raise SystemExit(__doc__)
