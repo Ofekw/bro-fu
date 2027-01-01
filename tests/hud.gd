@@ -1744,9 +1744,9 @@ func _house_pages() -> void:
 	var screen := game.settings
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS, Settings.Page.SOUND]:
 		screen.page = page
-		if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.SAVE.position.y:
+		if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.CHANGE.position.y:
 			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
-	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
+	# A change is noticed as soon as it is made, and no longer counts once it's put back.
 	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS]:
 		screen.page = page
 		screen.index = 1
@@ -1787,7 +1787,7 @@ func _volumes() -> void:
 		_key(KEY_A)
 	if screen.value(0) != "7" or screen.value(1) != "OFF" or screen.value(2) != "4":
 		_fail("Three steps down from the top is 7, twelve is off and three down from 7 is 4, not %s, %s and %s" % [screen.value(0), screen.value(1), screen.value(2)])
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	var kept := Rules.new()
 	if kept.read_from(path) != OK or kept.music_volume != 7 or kept.effects_volume != 0 or kept.rumble != 4:
 		_fail("Volumes and rumble saved from pause must be there next time")
@@ -2867,7 +2867,7 @@ func _how_good() -> void:
 		_fail("Four people have no computer players to change")
 	# The defaults of the settings leave what was chosen on this page.
 	game.rules.still = true
-	for key: Key in [KEY_O, KEY_R, KEY_R, KEY_ENTER]:
+	for key: Key in [KEY_O, KEY_R, KEY_R, KEY_ESCAPE]:
 		_key(key)
 	if game.settings or game.rules.still or game.rules.skill != Rules.Skill.CRACKED:
 		_fail("Back to the defaults must keep how good the computer players are")

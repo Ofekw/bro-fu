@@ -136,6 +136,10 @@ func _run() -> void:
 	_held_steering()
 	_quick_start()
 	_title_settings()
+	_settings_kept_on_back()
+	_settings_kept_bindings_on_back()
+	_settings_enter_changes()
+	_settings_preserve_other_files()
 	_team_setup()
 	_spare_join()
 	_sparse_cpu_hint()
@@ -498,7 +502,7 @@ func _title_settings() -> void:
 	_boot()
 	_key(KEY_O)
 	_key(KEY_RIGHT)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if game.settings or game.page != Controls.Page.TITLE or not game.controls.lineup().is_empty():
 		_fail("Saving a rule from the title must return the temporary seat")
 	_key(KEY_SPACE)
@@ -507,13 +511,104 @@ func _title_settings() -> void:
 	_boot()
 	_key(KEY_O)
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_pad(9, JOY_BUTTON_X)
 	if game.settings or game.series or game.controls.lineup() != [0] or game.controls.seat_of(Controls.WASD) != 0:
 		_fail("Saving new buttons from the title must keep their owner's seat, and Solo from anyone else")
 	_key(KEY_SPACE)
 	if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != Controls.WASD or game.controls.seats[1].source != Controls.CPU:
 		_fail("Changing a button, saving and Space must start Solo")
+
+
+func _settings_kept_on_back() -> void:
+	var folder := "user://test-settings-back-%d" % OS.get_process_id()
+	DirAccess.make_dir_absolute(folder)
+	_opened(folder, [])
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	var before := game.settings.draft.tilt
+	_pad(9, JOY_BUTTON_DPAD_RIGHT)
+	var wanted := game.settings.draft.tilt
+	if wanted == before:
+		_fail("Changing a settings row must change its value")
+	_pad(9, JOY_BUTTON_B)
+	if game.settings or game.rules.tilt != wanted:
+		_fail("Going back from settings must keep the changed rule")
+	_opened(folder, [])
+	if game.rules.tilt != wanted:
+		_fail("A rule kept on Back must survive reopening the game")
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	DirAccess.remove_absolute(folder)
+
+
+func _settings_kept_bindings_on_back() -> void:
+	var folder := "user://test-bindings-back-%d" % OS.get_process_id()
+	DirAccess.make_dir_absolute(folder)
+	_opened(folder, [])
+	_key(KEY_O)
+	_key(KEY_Q)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_key(KEY_SPACE)
+	_key(KEY_ENTER)
+	_key(KEY_UP)
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("Going back from settings must keep the new jump binding")
+	_opened(folder, [])
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("A binding kept on Back must survive reopening the game")
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	DirAccess.remove_absolute(folder)
+
+
+func _settings_enter_changes() -> void:
+	_boot()
+	_key(KEY_O)
+	var screen := game.settings
+	var before := screen.draft.tilt
+	_key(KEY_ENTER)
+	if game.settings != screen or screen.draft.tilt == before:
+		_fail("Enter must change the selected rule without leaving settings")
+	if game.settings:
+		_key(KEY_ESCAPE)
+
+
+func _settings_preserve_other_files() -> void:
+	var path := "user://test-settings-files-%d.cfg" % OS.get_process_id()
+	var keys := _keys_file(path)
+	for file: String in [path, keys]:
+		var broken := FileAccess.open(file, FileAccess.WRITE)
+		broken.store_string("[[[ not a config")
+		broken.close()
+	var bad_rules := FileAccess.get_file_as_bytes(path)
+	var bad_controls := FileAccess.get_file_as_bytes(keys)
+	_fresh_game(path)
+	_key(KEY_O)
+	_key(KEY_ESCAPE)
+	if FileAccess.get_file_as_bytes(path) != bad_rules or FileAccess.get_file_as_bytes(keys) != bad_controls:
+		_fail("Visiting Settings without a change must leave both rejected files alone")
+
+	_key(KEY_O)
+	game.settings.draft.tilt = Rules.Tilt.NEVER
+	_key(KEY_ESCAPE)
+	if game.settings or game.rules.tilt != Rules.Tilt.NEVER or FileAccess.get_file_as_bytes(keys) != bad_controls:
+		_fail("Changing rules alone must not replace rejected controls")
+
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_buffer(bad_rules)
+	broken.close()
+	_fresh_game(path)
+	_key(KEY_O)
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP \
+			or FileAccess.get_file_as_bytes(path) != bad_rules:
+		_fail("Changing controls alone must not replace rejected rules")
+	for file: String in [path, keys]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
 func _team_setup() -> void:
@@ -636,7 +731,7 @@ func _house_rules() -> void:
 	for row: int in rows.find(&"dash_ways") - disarms:
 		_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
-	_pad(7, JOY_BUTTON_A)
+	_pad(7, JOY_BUTTON_B)
 	if game.series or game.controls.lineup() != [0, 1] or not FileAccess.file_exists(path):
 		_fail("Saving a mixed-device rules edit must not start play or alter seats")
 		return
@@ -652,7 +747,7 @@ func _house_rules() -> void:
 	_fresh_game(path)
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
-	_pad(2, JOY_BUTTON_A)
+	_pad(2, JOY_BUTTON_B)
 	_fresh_game(path)
 	if game.rules.tilt != Rules.Tilt.ALWAYS or not game.rules.disarms:
 		_fail("A single pad Join followed by Save must not wipe the rules somebody changed")
@@ -660,14 +755,14 @@ func _house_rules() -> void:
 	_key(KEY_R)
 	_key(KEY_TAB)
 	_key(KEY_R)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_fresh_game(path)
 	if game.rules.tilt != Rules.Tilt.ALWAYS:
 		_fail("Switching pages must disarm an earlier reset request")
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
 	_pad(2, JOY_BUTTON_X)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_fresh_game(path)
 	if game.rules.tilt != Rules.Tilt.SOMETIMES or game.rules.disarms or not game.rules.dash_ways:
 		_fail("Confirming the reset must restore defaults on disk")
@@ -744,17 +839,17 @@ func _mouse_setup() -> void:
 	_click(_tab(Settings.Page.PERKS))
 	_click(_arrow(0, 1)) # All of them off
 	_click(Settings.RESET.get_center()) # Arm reset, do not reset
-	_click(Settings.SAVE.get_center())
+	_click(Settings.BACK.get_center())
 	if game.settings or game.rules.tilt != Rules.Tilt.NEVER or game.rules.perks or game.series:
-		_fail("Clicks on tabs, arrows and Save must edit the draft without starting play")
+		_fail("Clicks on tabs, arrows and Back must save the draft without starting play")
 		return
 	_click_on(KEY_O)
 	_click(_arrow(0, 1))
-	_click(Settings.CANCEL.get_center())
+	_click(Settings.BACK.get_center())
 	_click_on(KEY_ENTER)
 	_ticks(69)
-	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.tilt != Rules.Tilt.NEVER or _swings(game.series.fighters[0]):
-		_fail("Cancel must discard the last edit; Start must not leak a click into combat")
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.tilt != Rules.Tilt.SOMETIMES or _swings(game.series.fighters[0]):
+		_fail("Back must keep the last edit; Start must not leak a click into combat")
 		return
 	_key(KEY_ESCAPE)
 	_click_on(KEY_ENTER)
@@ -950,7 +1045,7 @@ func _swords_for_all() -> void:
 	_key(KEY_O)
 	game.settings.draft.music_volume = 6
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 1, KEY_I)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_opened(folder, ["swords=1"]) # Links from when that was a choice still work.
 	first = game.controls.seats[0].layout
 	if game.rules.music_volume != 6 or not first.bits(Bindings.Side.DESK, KEY_UP) or not first.bits(Bindings.Side.DESK, KEY_I):
@@ -1003,7 +1098,7 @@ func _sword_settings() -> void:
 		if each != screen.page:
 			_fail("Tab must open the pages in the order of their tabs, not %s after %s" % [screen.page, each])
 		if each != Settings.Page.CONTROLS:
-			if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.SAVE.position.y:
+			if screen.row_rect(screen.count() - 1).end.y + 12 > Settings.CHANGE.position.y:
 				_fail("The rows of %s don't fit on the page" % titles.back())
 			for row: int in screen.count():
 				var before := screen.value(row)
@@ -1030,7 +1125,7 @@ func _sword_settings() -> void:
 		if i < Perks.TURNS.size() - 1:
 			_click(arrow)
 	var wanted := screen.draft.duplicate() as Rules
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_opened(folder, [])
 	for key: StringName in Rules.OPTIONS.keys() + [&"perks"]:
 		if game.rules.get(key) != wanted.get(key):
@@ -1042,11 +1137,11 @@ func _sword_settings() -> void:
 	_opened(folder, ["tilt=1", "onecut=%d" % int(wanted.disarms), "skill=0"])
 	_key(KEY_O)
 	game.settings.draft.lifts = not game.settings.draft.lifts
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_opened(folder, ["tilt=1"])
 	_key(KEY_O)
 	game.settings.draft.tilt = Rules.Tilt.NEVER
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_opened(folder, [])
 	if game.rules.lifts == wanted.lifts or game.rules.disarms != wanted.disarms or game.rules.skill != Rules.Skill.CRACKED \
 			or game.rules.tilt != Rules.Tilt.NEVER:
@@ -1057,7 +1152,7 @@ func _sword_settings() -> void:
 	_key(KEY_O)
 	_key(KEY_R)
 	_key(KEY_R)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	var saved := Rules.new()
 	var usual := Rules.new()
 	if saved.read_from(file) != OK:
@@ -1072,7 +1167,7 @@ func _sword_settings() -> void:
 	_opened(folder, ["tilt=0"])
 	_key(KEY_O)
 	game.settings.draft.perks ^= 1 << Perks.Perk.TWIN
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_opened(folder, [])
 	if game.rules.perks != Rules.ALL_PERKS & ~(1 << Perks.Perk.TWIN):
 		_fail("Only TWIN is switched off, not %s" % String.num_int64(game.rules.perks, 2))
@@ -1205,9 +1300,11 @@ func _custom_controls() -> void:
 		return
 	_key(KEY_DOWN)
 	_key(KEY_ENTER)
-	if game.settings:
-		_fail("Outside edit mode, Enter must still save and close the editor")
+	if game.settings != screen or not screen.editing:
+		_fail("Enter on Controls must enter edit mode without closing the editor")
 		return
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
 	_key(KEY_O)
 	_key(KEY_Q)
 	screen = game.settings
@@ -1239,9 +1336,9 @@ func _custom_controls() -> void:
 	_key(KEY_ESCAPE)
 	if game.settings != screen or screen.editing:
 		_fail("Esc in edit mode must leave edit mode, not the editor")
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if game.settings or not FileAccess.file_exists(_keys_file(path)):
-		_fail("Enter after editing must save the new controls")
+		_fail("Back after editing must save the new controls")
 		return
 	_fresh_game(path)
 	_key(KEY_TAB) # A mode change rewrites the preset
@@ -1280,9 +1377,9 @@ func _custom_controls() -> void:
 	_pad_press(4, JOY_BUTTON_RIGHT_SHOULDER, false)
 
 	# Mouse: click a slot to listen, click away to back out, click it again to bind,
-	# any other button binds anywhere, right-click clears, then cancel it all.
+	# any other button binds anywhere, right-click clears, then Back saves.
 	_fresh_game(path)
-	_key(KEY_F) # Seated, so the cancel below keeps P1
+	_key(KEY_F)
 	_key(KEY_O)
 	_click(_tab(Settings.Page.CONTROLS))
 	screen = game.settings
@@ -1290,7 +1387,7 @@ func _custom_controls() -> void:
 	if not screen or not screen.listening or not screen.editing:
 		_fail("Clicking a slot must open it for a new input")
 		return
-	_click(Settings.SAVE.get_center()) # Away from the slot
+	_click(Settings.CHANGE.get_center()) # Away from the slot
 	if game.settings != screen or screen.listening or screen.editing or screen.binding(5, 2) != KEY_G:
 		_fail("A left click away from the slot must cancel and return to view mode")
 	if screen.binding(4, 0) != Bindings.MOUSE | MOUSE_BUTTON_LEFT:
@@ -1310,15 +1407,15 @@ func _custom_controls() -> void:
 	_click(Settings.cell_rect(5, 0).get_center(), MOUSE_BUTTON_RIGHT)
 	if screen.listening or screen.binding(5, 0) != Bindings.NONE:
 		_fail("Right-clicking a slot must clear it")
-	_click(Settings.CANCEL.get_center()) # Done
+	_click(Settings.BACK.get_center()) # Done
 	if game.settings != screen or screen.editing:
 		_fail("In edit mode the Esc keycap must read and act as Done")
-	_click(Settings.CANCEL.get_center())
+	_click(Settings.BACK.get_center())
 	table = game.controls.seats[0].layout
-	if game.settings or table.bits(Bindings.Side.DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != Controls.ATTACK:
-		_fail("Cancel must discard unsaved bindings")
-	if table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
-		_fail("Cancel must keep the cleared slot's old key")
+	if game.settings or table.bits(Bindings.Side.DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != Controls.DODGE:
+		_fail("Back must save a mouse button moved to Dash")
+	if table.bits(Bindings.Side.DESK, KEY_SPACE):
+		_fail("Back must save the cleared slot")
 
 	# Pad: Back cancels, B binds like any button, Start is reserved while listening
 	# and saves straight from edit mode.
@@ -1357,7 +1454,7 @@ func _custom_controls() -> void:
 		_fail("Resetting the house rules must keep custom controls")
 	_key(KEY_R)
 	_key(KEY_R)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_fresh_game(path)
 	if not game.controls.seats[0].layout.matches(Bindings.new()) or game.rules.tilt != Rules.Tilt.NEVER:
 		_fail("Resetting controls must restore default bindings and keep the house rules")
@@ -1370,7 +1467,10 @@ func _custom_controls() -> void:
 # The last row of the controls page has both sticks. One press or one click swaps them, for this player only.
 func _swapped_sticks() -> void:
 	var path := "user://test-sticks-%d.cfg" % OS.get_process_id()
-	for keeps: bool in [false, true]:
+	var keys := _keys_file(path)
+	for button: JoyButton in [JOY_BUTTON_B, JOY_BUTTON_START]:
+		if FileAccess.file_exists(keys):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 		_fresh_game(path)
 		_key(KEY_F)
 		_pad(4, JOY_BUTTON_A)
@@ -1386,9 +1486,9 @@ func _swapped_sticks() -> void:
 		_pad(4, JOY_BUTTON_Y)
 		if not page.bindings.swapped or page.editing or page.listening or not page.changed():
 			_fail("Y on that row must swap the sticks at once")
-		_pad(4, JOY_BUTTON_A if keeps else JOY_BUTTON_B)
-		if game.settings or game.controls.seats[1].layout.swapped != keeps or game.controls.seats[0].layout.swapped:
-			_fail("P2's sticks must be %s after leaving with %s, and nobody else's" % ["swapped" if keeps else "as before", "A" if keeps else "B"])
+		_pad(4, button)
+		if game.settings or not game.controls.seats[1].layout.swapped or game.controls.seats[0].layout.swapped:
+			_fail("P2's sticks must stay swapped after leaving with button %d, and nobody else's" % button)
 	_fresh_game(path)
 	if not game.controls.seats[1].layout.swapped or game.controls.seats[0].layout.swapped:
 		_fail("Swapped sticks must still be swapped after a restart")
@@ -1404,6 +1504,8 @@ func _swapped_sticks() -> void:
 	_axis(4, JOY_AXIS_RIGHT_X, 0.0)
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if FileAccess.file_exists(keys):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 
 	# The same with keys and with the mouse.
 	_fresh_game()
@@ -1474,7 +1576,7 @@ func _pause_controls() -> void:
 	_key(KEY_ENTER)
 	_key(KEY_UP)
 	_key(KEY_ESCAPE) # Done
-	_key(KEY_ENTER) # Save
+	_key(KEY_ESCAPE) # Save and close
 	if game.controls.seats[0].held:
 		_fail("Saving new controls must drop holds from the old table")
 	_press(KEY_D, false)
@@ -1528,7 +1630,7 @@ func _controls_storage() -> void:
 	_key(KEY_ENTER)
 	_key(KEY_UP)
 	_key(KEY_ESCAPE)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if FileAccess.get_file_as_bytes(path) != before or not FileAccess.file_exists(keys):
 		_fail("A pause save must write only the controls file, even beside a rejected preset")
 
@@ -1587,12 +1689,12 @@ func _seat_controls() -> void:
 	if game.controls.cursor != 2:
 		_fail("Cancelling must put the selection back where it was")
 	_key(KEY_O)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if game.settings or game.controls.seat_of(Controls.WASD) != -1:
 		_fail("Saving must hand that seat back too, as long as its buttons are the same")
 	_key(KEY_O)
 	game.settings.layouts[2].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if game.settings or game.controls.seat_of(Controls.WASD) != 2:
 		_fail("Whoever saves new buttons must keep the seat they belong to")
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
@@ -1617,8 +1719,8 @@ func _seat_controls() -> void:
 	_key(KEY_R)
 	_key(KEY_R)
 	_key(KEY_ESCAPE)
-	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
-		_fail("Cancel must discard edits to every player, not just the one shown")
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("Back must save edits to every player, not just the one shown")
 
 	# A full lobby has nowhere to join, so the editor opens on the selected card.
 	_pad(6, JOY_BUTTON_A)
@@ -1979,32 +2081,65 @@ func _focus_keeps_break_owner() -> void:
 
 func _failed_save_applies_nothing() -> void:
 	var path := "user://test-failsave-%d.cfg" % OS.get_process_id()
-	# Controls can't be written: nothing is saved or applied, and Cancel undoes it all.
+	var keys := _keys_file(path)
+	var missing := "user://no-such-folder-%d" % OS.get_process_id()
+	# Controls can't be written: keep the draft, retry, and apply both together.
 	_fresh_game(path)
-	game.controls_path = "user://no-such-folder-%d/controls.cfg" % OS.get_process_id()
+	game.controls_path = missing.path_join("controls.cfg")
 	_key(KEY_O)
 	game.settings.draft.seconds = 45
 	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
-	_key(KEY_ENTER)
-	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or game.rules.seconds == 45 or FileAccess.file_exists(path):
+	_key(KEY_ESCAPE)
+	if not game.settings or not game.settings.save_failed or game.rules.seconds == 45 or FileAccess.file_exists(path):
 		_fail("A failed controls save must not save or apply the house rules")
 	_key(KEY_ESCAPE)
-	if game.settings or game.rules.seconds == 45 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
-		_fail("Cancelling a failed save must leave rules and controls as they were")
-
-	# House rules can't be written: the controls file goes back to what was live.
-	_fresh_game("user://no-such-folder-%d/rules.cfg" % OS.get_process_id())
-	game.controls_path = _keys_file(path)
-	_key(KEY_O)
-	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
-	_key(KEY_ENTER)
-	var on_disk := Controls.load_layouts(game.controls_path)
-	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or on_disk.is_empty() or not on_disk[0].matches(Bindings.new()):
-		_fail("A failed rules save must put the old controls back on disk")
-	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
-		_fail("A failed rules save must not apply the new controls")
+	if not game.settings or game.settings.draft.seconds != 45 or game.rules.seconds == 45:
+		_fail("Retrying a failed save must retain the draft without applying it")
+	game.controls_path = keys
 	_key(KEY_ESCAPE)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(_keys_file(path)))
+	var saved := Rules.new()
+	if game.settings or game.rules.seconds != 45 or saved.read_from(path) != OK or saved.seconds != 45 \
+			or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("Retrying after the storage problem is fixed must save both changes")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+
+	# Discard requires two explicit presses after a failure.
+	_fresh_game(path)
+	game.controls_path = missing.path_join("controls.cfg")
+	_key(KEY_O)
+	game.settings.draft.seconds = 45
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ESCAPE)
+	_key(KEY_R)
+	if not game.settings or not game.settings.reset_armed:
+		_fail("The first discard press must ask for confirmation")
+	_key(KEY_R)
+	if game.settings or game.rules.seconds == 45 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("Confirmed discard must leave both live settings unchanged")
+
+	# A failed rules save restores the exact old controls file, including one the game rejected.
+	for existed: bool in [true, false]:
+		if existed:
+			var broken := FileAccess.open(keys, FileAccess.WRITE)
+			broken.store_string("[[[ not a config")
+			broken.close()
+		var before := FileAccess.get_file_as_bytes(keys) if existed else PackedByteArray()
+		_fresh_game(missing.path_join("rules.cfg"))
+		game.controls_path = keys
+		_key(KEY_O)
+		game.settings.draft.seconds = 45
+		game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+		_key(KEY_ESCAPE)
+		if not game.settings or not game.settings.save_failed or FileAccess.file_exists(keys) != existed \
+				or existed and FileAccess.get_file_as_bytes(keys) != before:
+			_fail("A failed rules save must restore the previous controls file exactly")
+		if game.rules.seconds == 45 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+			_fail("A failed rules save must not apply either change")
+		_key(KEY_R)
+		_key(KEY_R)
+		if existed:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 
 
 func _keyboard_join_carries_movement() -> void:
@@ -2056,9 +2191,14 @@ func _locked_editor_owner() -> void:
 	if not game.settings or game.settings.owner_device != 4:
 		_fail("A pad opens an editor it owns")
 		return
+	screen = game.settings
+	screen.layouts[1].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	game._pad_changed(4, false)
-	if game.settings:
-		_fail("An editor whose owner's pad is lost must close, or nobody could")
+	if game.settings != screen or screen.owner_device != Controls.EMPTY:
+		_fail("Losing the owner's pad must leave its draft open to another device")
+	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seats[1].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("Another device must be able to save the disconnected player's draft")
 
 
 func _capture_click_moves() -> void:
@@ -2081,13 +2221,13 @@ func _unbound_and_double_notices() -> void:
 	_key(KEY_F)
 	_key(KEY_O)
 	game.settings.layouts[0].clear(Bindings.Side.DESK, 2, 0)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	if game.notice != "SETTINGS SAVED / P1 HAS NO KEY FOR JUMP":
 		_fail("Saving a layout with an action left unbound must say so, got '%s'" % game.notice)
 	_key(KEY_O)
-	_key(KEY_ENTER)
-	if game.notice != "SETTINGS SAVED":
-		_fail("A layout left alone must not be warned about again, got '%s'" % game.notice)
+	_key(KEY_ESCAPE)
+	if game.settings or game.notice_time > 0.0:
+		_fail("A layout left alone must not be warned about again")
 
 	var path := "user://test-double-%d.cfg" % OS.get_process_id()
 	for file: String in [path, _keys_file(path)]:
@@ -2141,13 +2281,16 @@ func _fallen_match() -> void:
 	_key(KEY_RIGHT) # Tilt World: it falls in every fight
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
 	_pad(3, JOY_BUTTON_DPAD_LEFT) # No Restless Canyon
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
 	game.rules.perks = 0
 	game.next_seed = 108
 	_play()
 	var bout := game.series
+	if not bout:
+		_fail("Starting after Settings must begin a match")
+		return
 	var arena := bout.arena
 	if bout.rules.tilt != Rules.Tilt.FALLS or bout.rules.restless or bout.players.size() != 4:
 		_fail("What both of them have changed must reach the real match")
@@ -2271,7 +2414,7 @@ func _fixed_view() -> void:
 	_key(KEY_UP)
 	_key(KEY_UP) # Past Still Scenery, to the camera
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
-	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
 	_fresh_game(path)
 	if not game.rules.wide or game.rules.still or game.rules.dynamic_camera:
 		_fail("Saving a fixed camera must not change arena size or Still City")

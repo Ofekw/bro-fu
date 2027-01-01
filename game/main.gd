@@ -78,7 +78,7 @@ var _controls_rejected := false
 var _layouts_moved := false
 # Who people had chosen to be when that was last saved.
 var _chosen: Array[int] = []
-# The seat an unseated device took by opening Settings, given back on cancel.
+# The seat an unseated device took by opening Settings, given back unless its controls change.
 var _settings_join := -1
 var _settings_cursor := 0
 
@@ -843,19 +843,27 @@ func _settings_input(event: InputEvent) -> void:
 		_rumble.sample(Settings.device_of(event))
 	if action == Settings.Action.NONE:
 		return
-	_press([Controls.Cue.NONE, Controls.Cue.SELECT, Controls.Cue.START, Controls.Cue.BACK][action])
+	_press([Controls.Cue.NONE, Controls.Cue.SELECT, Controls.Cue.BACK, Controls.Cue.BACK][action])
 	notice_time = 0.0
-	var keep := false
-	if action == Settings.Action.APPLY:
-		keep = _settings_join >= 0 and not controls.seats[_settings_join].layout.matches(settings.layouts[_settings_join])
-		var gap := _unbound_note(settings.layouts)
-		if not _apply_settings():
-			_press(Controls.Cue.NEED_DEVICE)
-			_note("SAVE FAILED / RETRY OR CANCEL")
-			return
-		_note("SETTINGS SAVED" + gap)
-	if action != Settings.Action.EDIT:
-		_close_settings(keep)
+	if action == Settings.Action.EDIT:
+		return
+	if action == Settings.Action.DISCARD:
+		_close_settings()
+		_note("CHANGES DISCARDED")
+		return
+	if not settings.changed():
+		_close_settings()
+		return
+	var keep := _settings_join >= 0 and not controls.seats[_settings_join].layout.matches(settings.layouts[_settings_join])
+	var gap := _unbound_note(settings.layouts)
+	if not _apply_settings():
+		settings.save_failed = true
+		settings.reset_armed = false
+		_press(Controls.Cue.NEED_DEVICE)
+		_note("SAVE FAILED / BACK RETRIES, R OR X TWICE DISCARDS")
+		return
+	_note("SETTINGS SAVED" + gap)
+	_close_settings(keep)
 
 
 # Sound and full screen work on every page. This is the one an event asks for, as its key.
@@ -876,12 +884,23 @@ func _unbound_note(next: Array[Bindings]) -> String:
 
 
 func _apply_settings() -> bool:
-	# Both files are written before anything changes in play, so a failed save leaves
-	# the game as it was and Cancel really cancels. Mid-series the draft can differ from the
-	# house rules only on the sound page, and its file is left alone if nothing does.
-	var changed := Settings.ROWS[Settings.Page.SOUND].any(func(row: StringName) -> bool: return settings.draft.get(row) != rules.get(row))
-	var save_rules := not settings_path.is_empty() and (not settings.locked or changed)
-	if not controls_path.is_empty():
+	# Write only the files whose settings changed. Neither a rejected file nor an
+	# address-only rule should be replaced just because somebody visited this page.
+	var rules_changed := settings.rules_changed()
+	var controls_changed := settings.controls_changed()
+	var save_rules := not settings_path.is_empty() and rules_changed
+	var save_controls := not controls_path.is_empty() and controls_changed
+	var existed := false
+	var previous := PackedByteArray()
+	if save_controls and save_rules:
+		existed = FileAccess.file_exists(controls_path)
+		if existed:
+			var file := FileAccess.open(controls_path, FileAccess.READ)
+			if not file:
+				push_warning("Could not read controls before saving: " + error_string(FileAccess.get_open_error()))
+				return false
+			previous = file.get_buffer(file.get_length())
+	if save_controls:
 		var error := Controls.save_layouts(controls_path, settings.layouts)
 		if error != OK:
 			push_warning("Could not save controls: " + error_string(error))
@@ -890,16 +909,27 @@ func _apply_settings() -> bool:
 		var error := _owned(settings.draft).save_to(settings_path)
 		if error != OK:
 			push_warning("Could not save house rules: " + error_string(error))
-			# Put the old controls back on disk too, unless that file was unreadable.
-			if not controls_path.is_empty() and not _controls_rejected:
-				Controls.save_layouts(controls_path, controls.layouts())
+			if save_controls:
+				var restored := OK
+				if existed:
+					var file := FileAccess.open(controls_path, FileAccess.WRITE)
+					if file:
+						file.store_buffer(previous)
+						restored = file.get_error()
+					else:
+						restored = FileAccess.get_open_error()
+				else:
+					restored = DirAccess.remove_absolute(ProjectSettings.globalize_path(controls_path))
+				if restored != OK:
+					push_warning("Could not restore controls after a failed save: " + error_string(restored))
 			return false
 		_preset_rejected = false
-	if not controls_path.is_empty():
+	if save_controls:
 		_controls_rejected = false
-	if not settings.locked or changed:
+	if rules_changed:
 		rules = settings.draft
-	controls.rebind(settings.layouts)
+	if controls_changed:
+		controls.rebind(settings.layouts)
 	return true
 
 
@@ -992,14 +1022,18 @@ func _pad_changed(device: int, connected: bool) -> void:
 		_leaver = Controls.EMPTY
 	if device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
-	if settings and settings.owner_device == device:
-		_close_settings() # Only that pad could close its editor, so close it unsaved.
+	var lost_editor := settings != null and settings.owner_device == device
+	if lost_editor:
+		settings.owner_device = Controls.EMPTY
 	if not series and controls.awaits(device) >= 0:
 		controls.seats[controls.awaits(device)].assign(Controls.EMPTY) # Nobody ever played there.
 	if controls.disconnect_pad(device):
 		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
-		_note("PAD LOST  /  CPU COVERING P%d" % (controls.cursor + 1))
+		if not lost_editor:
+			_note("PAD LOST  /  CPU COVERING P%d" % (controls.cursor + 1))
+	if lost_editor:
+		_note("PAD LOST / FINISH SETTINGS WITH ANOTHER DEVICE")
 
 
 func _notification(what: int) -> void:

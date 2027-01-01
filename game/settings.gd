@@ -7,7 +7,7 @@ const Controls = preload("res://game/controls.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Menu = preload("res://game/ui/menu.gd")
 
-enum Action { NONE, EDIT, APPLY, CANCEL }
+enum Action { NONE, EDIT, APPLY, DISCARD }
 enum Page { MATCH, PERKS, ROOFS, SOUND, CONTROLS }
 const TABS := ["RULES", "POWER-UPS", "TERRAIN", "SOUND", "CONTROLS"]
 # The pages that stay open while a match is paused. The others would change its rules.
@@ -19,8 +19,8 @@ const COLUMNS := 6
 # Letters per cell.
 const CELL_LETTERS := 11
 const RESET := Menu.OTHER
-const CANCEL := Menu.BACK
-const SAVE := Menu.MAIN
+const BACK := Menu.BACK
+const CHANGE := Menu.MAIN
 # Where a rule's value starts, and its middle: a click before that takes the choice before, and one
 # after it the next. The arrows for that stand at both ends.
 const VALUE_X := 538
@@ -104,6 +104,7 @@ var bindings: Bindings:
 var page := Page.MATCH
 var index := 0
 var reset_armed := false
+var save_failed := false
 # On the controls page: edit mode moves a cell cursor, listening waits for the new input.
 var editing := false
 var listening := false
@@ -133,15 +134,23 @@ func _init(current: Rules, current_layouts: Array[Bindings], opener: int, contro
 		page = Page.CONTROLS
 
 
-# Whether there's anything to save.
-func changed() -> bool:
+# Whether the rules or any player's controls differ from when the editor opened.
+func rules_changed() -> bool:
 	for key: StringName in Rules.OPTIONS.keys() + Rules.POOLS.keys():
 		if draft.get(key) != _kept.get(key):
 			return true
+	return false
+
+
+func controls_changed() -> bool:
 	for i: int in layouts.size():
 		if not layouts[i].matches(_kept_layouts[i]):
 			return true
 	return false
+
+
+func changed() -> bool:
+	return rules_changed() or controls_changed()
 
 
 ## The pages that can be opened now.
@@ -263,6 +272,8 @@ func binding(row: int, cell: int) -> int:
 
 
 func hint() -> String:
+	if save_failed and not editing and not listening:
+		return "PRESS AGAIN TO DISCARD CHANGES" if reset_armed else "GO BACK TO RETRY SAVING. R / X TWICE TO DISCARD"
 	if page == Page.CONTROLS:
 		return _controls_hint()
 	if reset_armed:
@@ -331,8 +342,7 @@ func feed(event: InputEvent) -> Action:
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = Bindings.key_of(event)
 	elif event is InputEventJoypadButton and event.pressed:
-		if editing and event.button_index == JOY_BUTTON_START:
-			# A means bind here, so Start keeps its usual meaning of save.
+		if event.button_index == JOY_BUTTON_START:
 			editing = false
 			return Action.APPLY
 		key = PAD_KEYS.get(event.button_index, KEY_NONE)
@@ -342,9 +352,9 @@ func feed(event: InputEvent) -> Action:
 		var point: Vector2 = event.position
 		if RESET.has_point(point):
 			key = KEY_R
-		elif CANCEL.has_point(point):
+		elif BACK.has_point(point):
 			key = KEY_ESCAPE
-		elif SAVE.has_point(point):
+		elif CHANGE.has_point(point):
 			key = KEY_ENTER
 		else:
 			reset_armed = false
@@ -375,9 +385,17 @@ func feed(event: InputEvent) -> Action:
 	if _navigate(key):
 		return Action.EDIT
 	match key:
-		KEY_ENTER, KEY_KP_ENTER: return Action.APPLY
-		KEY_ESCAPE: return Action.CANCEL
+		KEY_ENTER, KEY_KP_ENTER:
+			if on_sticks(index):
+				_swap(not bindings.swapped)
+			elif page == Page.CONTROLS:
+				editing = true
+			else:
+				_adjust(1)
+		KEY_ESCAPE: return Action.APPLY
 		KEY_R:
+			if reset_armed and save_failed:
+				return Action.DISCARD
 			if reset_armed and page == Page.CONTROLS:
 				bindings.reset()
 			elif reset_armed:
@@ -556,7 +574,7 @@ func _listen(event: InputEvent) -> Action:
 
 
 func _stop_listening() -> void:
-	# A capture begun with a click hands back to view mode, where one click saves.
+	# A capture begun with a click hands back to view mode.
 	listening = false
 	if clicked:
 		editing = false
@@ -578,8 +596,8 @@ func _controls_hint() -> String:
 	if reset_armed:
 		return "PRESS AGAIN TO RESET THE CONTROLS OF PLAYER %d" % (seat + 1)
 	if on_sticks(index):
-		return "TO SWAP THE STICKS, CLICK THEM OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
-	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
+		return "CLICK THE STICKS OR PRESS ENTER" + (" / A" if Menu.pads else "") + " TO SWAP"
+	return "CLICK A CELL OR PRESS ENTER" + (" / A" if Menu.pads else "") + " TO CHANGE A BUTTON"
 
 
 # A row's switch among all of those on its page.

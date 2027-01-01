@@ -19,7 +19,7 @@ const Type = preload("res://game/ui/type.gd")
 # One for each of Settings.Page.
 const SIGNS := [Icon.CROWN, Icon.SWORD, Icon.LAND, Icon.SOUND, Icon.KEYS]
 const BUTTONS := {
-	KEY_ENTER: Settings.SAVE, KEY_R: Settings.RESET, KEY_ESCAPE: Settings.CANCEL,
+	KEY_ENTER: Settings.CHANGE, KEY_R: Settings.RESET, KEY_ESCAPE: Settings.BACK,
 	KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,
 }
 # The panel under the tabs, which reaches further on the controls page. A shelf along its top carries them all.
@@ -82,11 +82,13 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	if not settings.listening:
 		var editing := settings.editing
 		var change := "SWAP" if settings.on_sticks(settings.index) else "CHANGE"
-		Menu.plate(on, change if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, editing or settings.changed(), over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
-		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.SAVE.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
-		var reset := "CLEAR" if editing else "SURE?" if settings.reset_armed else Icon.AGAIN + " RESET"
+		Menu.plate(on, change, Settings.CHANGE, 42, true, over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
+		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.CHANGE.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
+		var reset := "CLEAR" if editing else "SURE?" if settings.reset_armed else "DISCARD" if settings.save_failed else Icon.AGAIN + " RESET"
 		Menu.plate(on, reset, Settings.RESET, 21, false, over == KEY_R)
 		Menu.caps(on, KEY_R, "X", Vector2(Settings.RESET.get_center().x, Menu.CAPS), Menu.PROMPT)
+	if settings.changed() and not settings.save_failed:
+		Type.draw(on, "CHANGES SAVE WHEN YOU GO BACK", Vector2(640, 699), 14, Look.PAPER, Type.MID, 3.0, Look.INK)
 	Menu.corner(on, over)
 	Menu.back(on, over, "B", true)
 
