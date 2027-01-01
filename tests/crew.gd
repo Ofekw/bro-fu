@@ -51,6 +51,7 @@ const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 
 func _initialize() -> void:
 	var problems := PackedStringArray()
+	_pickup(problems)
 	var sits := []
 	for which: int in Roster.LIST.size():
 		sits.append(_sit(which, problems))
@@ -96,6 +97,21 @@ func _initialize() -> void:
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
+
+
+func _pickup(problems: PackedStringArray) -> void:
+	var crew := Actors.new()
+	crew._event(&"perk", 0, -1, Vector2.ZERO, 0)
+	crew._event(&"perk", 1, 0, Vector2.ZERO, 0)
+	if not crew.takes.has(0) or crew.takes.has(1):
+		problems.append("A shared prize highlights the partner instead of only its taker")
+	crew._event(&"omen", -1, -1, Vector2.ZERO, 0)
+	if crew.takes.has(-1):
+		problems.append("A world turn without a taker highlights a nonexistent fighter")
+	crew._event(&"omen", 2, -1, Vector2.ZERO, 0)
+	if not crew.takes.has(2):
+		problems.append("A world card does not highlight its taker")
+	crew.free()
 
 
 # What they do on the podium goes round and round. No limb may sink into the rock, and nothing may jump where it

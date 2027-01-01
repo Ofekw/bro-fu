@@ -36,6 +36,7 @@ import json
 import os
 import secrets
 import shutil
+import site
 import statistics
 import subprocess
 import sys
@@ -104,6 +105,8 @@ def gear():
         if not os.environ.get("GITHUB_ACTIONS"):
             raise Problem("This needs numpy and Pillow. Run it on GitHub with bench.py, which has them.")
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "numpy", "pillow"], check=True)
+        # Python does not add a user site directory that did not exist when this process started.
+        site.addsitedir(site.getusersitepackages())
         import numpy
     from PIL import Image, ImageDraw, ImageFont
     np = numpy

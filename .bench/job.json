@@ -1,0 +1,15 @@
+{
+ "on": "arm",
+ "minutes": 15,
+ "commands": [
+  [
+   "python",
+   "-c",
+   "import io,os,pathlib,subprocess,sys,tarfile,tempfile; p=pathlib.Path(tempfile.mkdtemp()); tarfile.open(fileobj=io.BytesIO(subprocess.check_output(['git','archive','4f1b2752']))).extractall(path=p,filter='data'); g=os.environ['GODOT']; subprocess.run([g,'--headless','--path',str(p),'--import'],check=True); sys.exit(subprocess.call([g,'--headless','--path',str(p),'--script',str(p.joinpath('tests','series.gd'))]))",
+   "--rev=4f1b2752"
+  ]
+ ],
+ "revs": {
+  "4f1b2752": "4f1b2752a57116a887a23e25cd787965fb981ae3"
+ }
+}

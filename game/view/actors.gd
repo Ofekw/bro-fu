@@ -34,6 +34,9 @@ const LEAN := 0.454
 # to get back to where he is by the rules, once he has pushed off, in seconds.
 const TREADS := 7.0
 const SPRINGS := 0.07
+# Whoever takes a prize is flooded with his own colour for this long and stands in front of everybody else meanwhile. People get there
+# together and overlap, and so do the numbers over their heads.
+const TAKES := 0.5
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
@@ -43,6 +46,8 @@ var _lain := 0.0
 # Who's standing on somebody he has just killed: for how long, and how much of that the game didn't stand still.
 var _trod: Dictionary[int, Vector2] = {}
 var _froze := 0.0
+## Who has just taken a prize, and how much of that moment is left: from 1 to 0.
+var takes: Dictionary[int, float] = {}
 # Whose blades have met since the last picture, and where that is between the two.
 var _meets: Array[Array] = []
 
@@ -56,6 +61,7 @@ func show_match(flat: Overlay) -> void:
 	_models.clear()
 	_trod.clear()
 	_meets.clear()
+	takes.clear()
 	if not series:
 		return
 	if not series.event.is_connected(_event):
@@ -79,6 +85,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_trod[actor] = Vector2.ZERO
 	elif kind == &"clash" and value == 1:
 		_meets.append([actor, target, Fall.moved(series, kind, actor, target, at)])
+	elif (kind == &"perk" and target < 0) or (kind == &"omen" and actor >= 0):
+		takes[actor] = 1.0
 	elif kind == &"burst":
 		_models[target].spare()
 		if _models.has(actor):
@@ -112,6 +120,10 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not series:
 		return
 	_clock += dt
+	for id: int in takes.keys():
+		takes[id] -= dt / TAKES
+		if takes[id] <= 0.0:
+			takes.erase(id)
 	_lain = series.arena.leant
 	var victor := -1
 	if series.phase == Series.Phase.RESULT:
@@ -207,14 +219,16 @@ func fist(id: int, camera: Camera3D) -> Vector2:
 
 
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
-# they find themselves at once, and whoever has the golden sword is, so that it's never in anybody else's hand. Seen from
-# above, whoever is further down the screen is in front.
-static func ahead(body: Fighter, everyone: Array[Fighter], above := false) -> float:
+# they find themselves at once, and so is whoever has just taken a prize. Then comes whoever has the golden sword, so that it's never in
+# anybody else's hand. Seen from above, whoever is further down the screen is in front.
+static func ahead(body: Fighter, everyone: Array[Fighter], above := false, taking: Dictionary[int, float] = {}) -> float:
 	var behind := Look.CREW.size()
 	if body.hp > 0:
 		behind = 0
 		for other: Fighter in everyone:
 			var newer := int(body.entry > 0) - int(other.entry > 0)
+			if not newer:
+				newer = int(taking.has(body.id)) - int(taking.has(other.id))
 			if not newer:
 				newer = int(_gilded(body)) - int(_gilded(other))
 			if above and not newer:
@@ -233,7 +247,7 @@ func line_up(eye: Vector3) -> void:
 	if not series:
 		return
 	for body: Fighter in series.fighters:
-		var share := 1.0 - ahead(body, series.fighters, series.arena.tilt >= 1.0) / eye.z
+		var share := 1.0 - ahead(body, series.fighters, series.arena.tilt >= 1.0, takes) / eye.z
 		_models[body.id].position = eye.lerp(_models[body.id].position, share)
 		_models[body.id].rotation.x = LEAN * _lain
 		_models[body.id].scale = Vector3.ONE * SIZE * share * lerpf(1.0, TALLER, _lain)
@@ -241,6 +255,8 @@ func line_up(eye: Vector3) -> void:
 
 # The colour that floods a body for a moment, and how much of it.
 func _wash(body: Fighter) -> Color:
+	if takes.has(body.id):
+		return Color(Look.CREW[body.id][0].lerp(Look.HOT, 0.35), 0.9 * smoothstep(0.0, 0.5, takes[body.id]))
 	# Nobody can hurt them just now. Their pose tells what has happened to them, so that has to stay clear.
 	if body.entry > 0 or body.protection > 0:
 		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))

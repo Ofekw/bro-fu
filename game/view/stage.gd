@@ -114,6 +114,7 @@ func _ready() -> void:
 	add_child(beacons)
 	add_child(actors)
 	actors.met.connect(blows.meet)
+	beacons.takes = actors.takes
 	add_child(beds)
 	add_child(bubbles)
 	gore.rock = world.side
