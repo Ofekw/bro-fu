@@ -2,9 +2,11 @@
 import contextlib
 import io
 import json
+import runpy
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import taken
@@ -81,6 +83,16 @@ def main():
             assert "at most 40" in str(error)
         else:
             raise AssertionError("A judge was given more than 40 pictures")
+
+        night = root / "night"
+        night.mkdir()
+        args = ["takenone.py", str(night), "night", "1", "--seeds=1"]
+        # run_path executes the command-line entry point; the mocks keep Godot out of this test.
+        with mock.patch.object(sys, "argv", args), \
+                mock.patch.object(taken.clutter, "play", return_value={"seed": 800, "events": [], "states": {}}) as play, \
+                mock.patch.object(taken.clutter, "main"), contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools" / "takenone.py"), run_name="__main__")
+        assert play.call_args.args[2] == "night"
     print("Pickup judge packs: ok")
 
 

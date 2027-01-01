@@ -27,7 +27,7 @@ if __name__ == "__main__":
     clutter.gear()
     out, light, most = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]); flags = sys.argv[4:]; many = next((int(a[8:]) for a in flags if a.startswith("--seeds=")), 40); flags = [a for a in flags if not a.startswith("--seeds=")]
     chosen = {"mode": "last", "seats": "pilot,pilot,pilot,pilot", "rules": next((a[8:] for a in flags if a.startswith("--rules=")), ""), "set": "", "seconds": 80, "drive": []}
-    with ThreadPoolExecutor(4) as pool: matches = list(pool.map(lambda seed: clutter.play(clutter.HERE.parent, seed, "day", chosen), range(800, 800 + many)))
+    with ThreadPoolExecutor(4) as pool: matches = list(pool.map(lambda seed: clutter.play(clutter.HERE.parent, seed, light, chosen), range(800, 800 + many)))
     picked = {}; found = [(m["seed"], fits(m)) for m in matches]; print("moments:", sum(len(f) for _, f in found), "in", len(found), "matches", flush=True)
     for turn in range(4):  # One of each match first, then a second one, so that there's as much of a mix as possible.
         for seed, some in found:
