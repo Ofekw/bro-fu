@@ -73,8 +73,13 @@ def mark(root):
         raise ValueError("Expected the two judge keys in the pack folder.")
     for path in keys:
         key = json.loads(path.read_text(encoding="utf-8")); said = json.loads((root / key["pack"] / "answers.json").read_text(encoding="utf-8")); whys.append(said.get("why"))
+        if set(said) - {"why"} != set(key["sheets"]):
+            raise ValueError(f"{key['pack']}: answer every sheet exactly once.")
         for n, s in key["sheets"].items():
-            a = said.get(n, {}); rows[(s["set"], s["seed"], s["light"], s["tick"])] = ("right" if a.get("who") == s["who"] else "lost" if a.get("who", "lost") == "lost" else "the one beside" if a["who"] in s["near"] else "somebody else", "right" if a.get("what") == s["what"] else "lost" if a.get("what", "lost") == "lost" else f"{s['what']} taken for {a['what']}")
+            a = said[n]
+            if a.get("who") not in ("P1", "P2", "P3", "P4", "lost") or a.get("what") not in (*PERKS, "lost"):
+                raise ValueError(f"{key['pack']} sheet {n}: invalid or missing answer.")
+            rows[(s["set"], s["seed"], s["light"], s["tick"])] = ("right" if a["who"] == s["who"] else "lost" if a["who"] == "lost" else "the one beside" if a["who"] in s["near"] else "somebody else", "right" if a["what"] == s["what"] else "lost" if a["what"] == "lost" else f"{s['what']} taken for {a['what']}")
     names = sorted({k[0] for k in rows})
     for s in names: print(s, "who:", dict(collections.Counter(v[0] for k, v in rows.items() if k[0] == s)), " what:", dict(collections.Counter(v[1] for k, v in rows.items() if k[0] == s)))
     both = collections.Counter((rows[k][0] == "right", rows[(names[1], *k[1:])][0] == "right") for k in rows if k[0] == names[0]); print(f"who: only in {names[0]} {both[(True, False)]}, only in {names[1]} {both[(False, True)]}, both {both[(True, True)]}, neither {both[(False, False)]}"); print(*("why: " + str(w) for w in whys), sep="\n")

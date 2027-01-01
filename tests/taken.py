@@ -47,6 +47,15 @@ def main():
         assert "before who: {'right': 2}" in output.getvalue()
         assert "after who: {'lost': 2}" in output.getvalue()
 
+        first = json.loads(keys[0].read_text(encoding="utf-8"))
+        (pack / first["pack"] / "answers.json").write_text("{}", encoding="utf-8")
+        try:
+            taken.mark(pack)
+        except ValueError as error:
+            assert "answer every sheet" in str(error)
+        else:
+            raise AssertionError("A missing judge answer was counted as a result")
+
         moments[0]["truth"] = {"fighters": 3}
         (before / "clutter.json").write_text(json.dumps({"moments": moments}), encoding="utf-8")
         try:
