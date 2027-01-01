@@ -85,7 +85,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_trod[actor] = Vector2.ZERO
 	elif kind == &"clash" and value == 1:
 		_meets.append([actor, target, Fall.moved(series, kind, actor, target, at)])
-	elif kind == &"perk" or (kind == &"omen" and actor >= 0):
+	elif (kind == &"perk" and target < 0) or (kind == &"omen" and actor >= 0):
 		takes[actor] = 1.0
 	elif kind == &"burst":
 		_models[target].spare()
